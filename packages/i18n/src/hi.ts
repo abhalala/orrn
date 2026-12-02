@@ -3399,6 +3399,7 @@ export const hi = {
         at_nitriding: "नाइट्राइडिंग में",
         at_maker: "Die मेकर के पास",
         on_trial: "ट्रायल पर",
+        pending: "समीक्षा बाकी",
         retired: "बंद",
       },
       openSection: "सेक्शन {code} खोलें",
@@ -4910,6 +4911,7 @@ export const hi = {
       at_maker: "Die मेकर के पास",
       retired: "बंद",
       on_trial: "ट्रायल पर",
+      pending: "समीक्षा बाकी",
     },
     bands: {
       title: "बैंड",
@@ -5140,6 +5142,17 @@ export const hi = {
       releaseConfirm: "छोड़ें",
       releasedToast: "{code} उपलब्ध है",
     },
+    pending: {
+      title: "कैटलॉग समीक्षा बाकी",
+      body: "इम्पोर्ट की गई कॉपी प्रोडक्शन से बाहर है। मापा हुआ वजन और कैविटी भरें, टियर मंज़ूर करें, फिर समीक्षा के बाद छोड़ें।",
+      release: "समीक्षा करके छोड़ें",
+      releaseTitle: "{code} को प्रोडक्शन के लिए छोड़ें?",
+      releaseBody: "सर्वर सेक्शन, मापा हुआ वजन, कैविटी और टियर जाँचेगा, तभी कॉपी उपलब्ध होगी।",
+      reviewNote: "आपने क्या जाँचा?",
+      reasonRequired: "जो जाँचा वह लिखें। कुछ शब्द काफ़ी हैं।",
+      releaseConfirm: "प्रोडक्शन के लिए छोड़ें",
+      releasedToast: "{code} समीक्षा के बाद उपलब्ध है",
+    },
     bulk: {
       menu: "फ़ाइल के नाम से ड्रॉइंग जोड़ें",
       title: "ड्रॉइंग जोड़ें",
@@ -5195,6 +5208,7 @@ export const hi = {
       noFilterMatchBody: "सभी die देखने के लिए फ़िल्टर हटाएं।",
       tiles: {
         on_trial: "ट्रायल पर",
+        pending: "समीक्षा बाकी",
         available: "रैक में",
         in_use: "प्रेस पर",
         at_nitriding: "नाइट्राइडिंग पर",

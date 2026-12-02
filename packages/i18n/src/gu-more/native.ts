@@ -169,6 +169,7 @@ export const guNative = {
         at_nitriding: "નાઇટ્રાઇડિંગ પર",
         at_maker: "Die મેકર પાસે",
         on_trial: "ટ્રાયલ પર",
+        pending: "સમીક્ષા બાકી",
         open_issue: "Press પર",
         stale_reading: "30 દિવસથી રીડિંગ નથી",
         never_read: "હજી રીડિંગ નથી",

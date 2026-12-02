@@ -1,7 +1,7 @@
 /** The shapes the die room's route files read from the URL, in a module with no imports (route files run in the app entry). */
-export type CopyStatus = "available" | "in_use" | "at_nitriding" | "at_maker" | "retired" | "on_trial";
+export type CopyStatus = "available" | "in_use" | "at_nitriding" | "at_maker" | "retired" | "on_trial" | "pending";
 
-export const COPY_STATUSES: readonly CopyStatus[] = ["available", "in_use", "at_nitriding", "at_maker", "on_trial", "retired"];
+export const COPY_STATUSES: readonly CopyStatus[] = ["available", "in_use", "at_nitriding", "at_maker", "on_trial", "pending", "retired"];
 
 /** Tabs of the die card, in the order the spec lists them. */
 export const CARD_TABS = ["readings", "runs", "nitriding", "work", "tier", "maker", "files"] as const;

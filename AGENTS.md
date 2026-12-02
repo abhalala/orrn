@@ -281,6 +281,9 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   nullable for legacy stock and not a foreign key; validate it in code).
 - `dieInstance.create`/`update` (die card fields) accept `die.card` OR `masters.publish` (ruling RP7,
   `anyActionProcedure`); nitriding stays `die.card`, tier proposals `die.rerank`.
+- FCMS-seeded copies enter only through `legacy.importDieCopies` as `pending`: no tier, measured weight or
+  cavities, no production transition and no bundle copy link. Sections can still pack without them. `releasePending`
+  (masters.publish) requires an active section, measured kg/12ft, effective cavity count, approved tier and a review note.
 - The oblique code `{sectionCode}-{n}` and `n` are allocated inside the insert (`INSERT … SELECT`),
   unique per section, permanent, never reused; `update` cannot change them.
 - A tier (`tier_rank`, 1 = best, several copies may share one) changes only through `die_tier_change`:

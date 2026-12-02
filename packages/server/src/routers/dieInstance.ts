@@ -209,6 +209,7 @@ function copyBusyMessage(instance: { code: string; status: string }, what: strin
     retired: "is retired",
     available: "is on the rack",
     on_trial: "is on trial",
+    pending: "is pending catalogue review",
   };
   return `${instance.code} ${where[instance.status] ?? `is ${instance.status}`}; it cannot be ${what}`;
 }
@@ -248,7 +249,7 @@ export const dieInstanceRouter = router({
           sectionId: z.string().min(1).optional(),
           status: z.enum(dieInstanceStatuses).optional(),
           /** Any of these statuses (the issue form lists copies on the rack and on trial). */
-          statuses: z.array(z.enum(dieInstanceStatuses)).min(1).max(6).optional(),
+          statuses: z.array(z.enum(dieInstanceStatuses)).min(1).max(7).optional(),
           /** A copy code as the floor writes it: `12170-2`, or `12170/2`. Matches anywhere in the code. */
           search: z.string().trim().max(40).optional(),
           limit: z.number().int().min(1).max(200).default(50),
@@ -1131,6 +1132,64 @@ export const dieInstanceRouter = router({
   suggestFirst: companyProcedure
     .input(z.object({ sectionId: z.string().min(1), bandId: z.string().min(1).nullable().optional() }))
     .query(async ({ ctx, input }) => (await driftOf(ctx, { ...input, readings: 2, includeRetired: false })).suggestFirst),
+
+  /** Activate an imported placeholder only after its section and physical card have been reviewed. */
+  releasePending: actionProcedure("masters.publish")
+    .input(z.object({ id: z.string().min(1), reviewNote: z.string().trim().min(3).max(500) }))
+    .mutation(async ({ ctx, input }) => {
+      const existing = await loadInstance(ctx, input.id);
+      if (existing.status !== "pending") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `${existing.code} is not pending catalogue review` });
+      }
+      const [section] = await ctx.db
+        .select({ status: die.status, cavityCount: die.cavityCount })
+        .from(die)
+        .where(and(eq(die.id, existing.sectionId), eq(die.companyId, ctx.companyId), isNull(die.deletedAt)))
+        .limit(1);
+      if (!section || section.status !== "active") {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Review and activate the section band first" });
+      }
+      const [latestReading] = await ctx.db
+        .select({ milli: dieWeightReading.kgPer12ftMilli })
+        .from(dieWeightReading)
+        .where(and(eq(dieWeightReading.companyId, ctx.companyId), eq(dieWeightReading.dieInstanceId, existing.id)))
+        .orderBy(desc(dieWeightReading.readAt))
+        .limit(1);
+      if (existing.trialKgPer12ftMilli === null && !latestReading) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Enter the physical copy's measured kg/12ft first" });
+      }
+      if ((existing.cavityCount ?? section.cavityCount) === null) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Enter the cavity count first" });
+      }
+      if (existing.tierRank === null) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Assign and approve a tier first" });
+      }
+      const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
+      const landed = and(eq(dieInstance.id, existing.id), eq(dieInstance.serverSeq, seq));
+      await atomicBatch(ctx.db, [
+        ctx.db
+          .update(dieInstance)
+          .set({ status: "available", serverSeq: seq })
+          .where(and(eq(dieInstance.id, existing.id), eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.status, "pending"))),
+        auditInsertGuarded(
+          auditCtx(ctx),
+          {
+            action: "die_review.release",
+            subjectType: "die_instance",
+            subjectId: existing.id,
+            meta: { code: existing.code, from: "pending", to: "available", reviewNote: input.reviewNote },
+          },
+          { from: dieInstance, where: landed },
+        ),
+      ]);
+      const [after] = await ctx.db
+        .select({ status: dieInstance.status })
+        .from(dieInstance)
+        .where(and(eq(dieInstance.id, existing.id), eq(dieInstance.companyId, ctx.companyId)))
+        .limit(1);
+      if (after?.status !== "available") throw new TRPCError({ code: "CONFLICT", message: "The copy changed during review; reload it" });
+      return { success: true };
+    }),
 
   /**
    * Nitriding out (FP-DR-09): the log row and the copy `available -> at_nitriding` in one batch.

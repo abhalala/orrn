@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 
 /** Die copy (`die_instance`) status. `in_use` and `at_maker` are written only by issue and maker jobs. */
-export const DIE_COPY_STATUSES = ["available", "in_use", "at_nitriding", "at_maker", "retired", "on_trial"] as const;
+export const DIE_COPY_STATUSES = ["available", "in_use", "at_nitriding", "at_maker", "retired", "on_trial", "pending"] as const;
 export type DieCopyStatus = (typeof DIE_COPY_STATUSES)[number];
 
 export const DIE_COPY_EVENTS = [
@@ -29,6 +29,8 @@ export const DIE_COPY_EVENTS = [
   "trialRelease", // manager + reason: available without a trial
   "trialToMaker", // failed trial: back to the maker
   "trialRetire", // failed trial: retired
+  // FCMS legacy placeholders: only an explicit reviewed release may activate these.
+  "reviewRelease",
   // W4-NEXTROWS (FP-DR-18): an in-house correction sends a rack copy back on trial.
   "workCorrect",
 ] as const;
@@ -52,6 +54,7 @@ const COPY_MOVES: Record<DieCopyEvent, { from: DieCopyStatus; to: DieCopyStatus 
   trialRelease: { from: "on_trial", to: "available" },
   trialToMaker: { from: "on_trial", to: "at_maker" },
   trialRetire: { from: "on_trial", to: "retired" },
+  reviewRelease: { from: "pending", to: "available" },
   workCorrect: { from: "available", to: "on_trial" },
 };
 
@@ -290,7 +293,7 @@ export function issueAfterLog(input: { copyId: string; nextQueuedRunCopyId: stri
  * on an available copy it moves it to `on_trial` (event `workCorrect`); a copy already on trial
  * stays there. No stock moves.
  */
-export type DieWorkRefusal = "copy_in_use" | "copy_at_maker" | "copy_at_nitriding" | "copy_retired" | "trial_needs_correct";
+export type DieWorkRefusal = "copy_in_use" | "copy_at_maker" | "copy_at_nitriding" | "copy_retired" | "copy_pending" | "trial_needs_correct";
 
 export const DIE_WORK_STATUSES = ["available", "on_trial"] as const satisfies readonly DieCopyStatus[];
 
@@ -306,6 +309,8 @@ export function dieWorkCheck(input: { status: DieCopyStatus; code: string; setOn
       return { ok: false, refusal: "copy_at_nitriding" };
     case "retired":
       return { ok: false, refusal: "copy_retired" };
+    case "pending":
+      return { ok: false, refusal: "copy_pending" };
     default:
       break;
   }

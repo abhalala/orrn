@@ -28,7 +28,14 @@ import {
 
 describe("die copy status machine (FP-DR §6)", () => {
   test("the shared enum, in order", () => {
-    expect([...DIE_COPY_STATUSES]).toEqual(["available", "in_use", "at_nitriding", "at_maker", "retired", "on_trial"]);
+    expect([...DIE_COPY_STATUSES]).toEqual(["available", "in_use", "at_nitriding", "at_maker", "retired", "on_trial", "pending"]);
+  });
+
+  test("pending legacy copies have no production transition except reviewed release", () => {
+    expect(dieCopyNext("pending", "issue")).toBeNull();
+    expect(dieCopyNext("pending", "trialIssue")).toBeNull();
+    expect(dieCopyNext("pending", "makerSend")).toBeNull();
+    expect(dieCopyNext("pending", "reviewRelease")).toBe("available");
   });
 
   test("every move starts from the rack or returns to it", () => {

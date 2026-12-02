@@ -41,6 +41,7 @@ export function statusTone(status: CopyStatus): StatusTone {
     case "at_nitriding":
     case "at_maker":
     case "on_trial":
+    case "pending":
       return "amber";
     case "retired":
       return "neutral";

@@ -3412,6 +3412,7 @@ export const en = {
         at_nitriding: "At nitriding",
         at_maker: "At die maker",
         on_trial: "On trial",
+        pending: "Pending review",
         retired: "Retired",
       },
       openSection: "Open section {code}",
@@ -4928,6 +4929,7 @@ export const en = {
       at_maker: "At die maker",
       retired: "Retired",
       on_trial: "On trial",
+      pending: "Pending review",
     },
     bands: {
       title: "Bands",
@@ -5158,6 +5160,17 @@ export const en = {
       releaseConfirm: "Release",
       releasedToast: "{code} is available",
     },
+    pending: {
+      title: "Pending catalogue review",
+      body: "This imported copy stays out of production. Add its measured weight and cavities, approve a tier, then release it after review.",
+      release: "Review and release",
+      releaseTitle: "Release {code} for production?",
+      releaseBody: "The server checks the section, measured weight, cavities and tier before making this copy available.",
+      reviewNote: "What did you check?",
+      reasonRequired: "Write what you checked. A few words are enough.",
+      releaseConfirm: "Release for production",
+      releasedToast: "{code} is reviewed and available",
+    },
     bulk: {
       menu: "Attach drawings by file name",
       title: "Attach drawings",
@@ -5213,6 +5226,7 @@ export const en = {
       noFilterMatchBody: "Clear the filters to see every die.",
       tiles: {
         on_trial: "On trial",
+        pending: "Pending review",
         available: "In rack",
         in_use: "On press",
         at_nitriding: "At nitriding",

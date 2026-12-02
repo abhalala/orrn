@@ -32,6 +32,7 @@ export function statusTone(status: CopyStatus): StatusTone {
     case "at_nitriding":
     case "at_maker":
     case "on_trial":
+    case "pending":
       return "amber";
     case "retired":
       return "neutral";
@@ -122,7 +123,7 @@ export function copyAbilities(status: CopyStatus, allowed: (action: "die.reading
     nitridingOut: status === "available" && allowed("die.card"),
     nitridingBack: status === "at_nitriding" && allowed("die.card"),
     issue: status === "available" && allowed("die.issue"),
-    maker: allowed("die.maker"),
+    maker: status !== "pending" && allowed("die.maker"),
   };
 }
 

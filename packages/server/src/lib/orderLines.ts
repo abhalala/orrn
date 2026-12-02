@@ -19,7 +19,7 @@ import {
   type WeightBasis,
 } from "@orrn/domain";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, notInArray, sql } from "drizzle-orm";
 
 import { die } from "@orrn/db/schema/catalog";
 import { dieBand, dieInstance } from "@orrn/db/schema/dies";
@@ -110,7 +110,7 @@ export async function sectionCopies(db: OrrnDb, companyId: string, section: Sect
       and(
         eq(dieInstance.companyId, companyId),
         eq(dieInstance.sectionId, section.id),
-        sql`${dieInstance.status} <> 'retired'`,
+        notInArray(dieInstance.status, ["retired", "pending"]),
       ),
     )
     .orderBy(asc(dieInstance.seqNo));

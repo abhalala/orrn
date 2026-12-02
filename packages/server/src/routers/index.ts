@@ -27,6 +27,7 @@ export const appRouter = router({
   platform: lazy(() => import("./platform").then((m) => m.platformRouter)),
   company: lazy(() => import("./company").then((m) => m.companyRouter)),
   invite: lazy(() => import("./invite").then((m) => m.inviteRouter)),
+  legacy: lazy(() => import("./legacy").then((m) => m.legacyRouter)),
   customer: lazy(() => import("./customer").then((m) => m.customerRouter)),
   die: lazy(() => import("./die").then((m) => m.dieRouter)),
   dieInstance: lazy(() => import("./dieInstance").then((m) => m.dieInstanceRouter)),
