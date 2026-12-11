@@ -321,7 +321,6 @@ export async function buildFcmsCutoverPackage(options: { input: string; output: 
     schemaVersion: 2,
     converterVersion: CONVERTER_VERSION,
     packageId,
-    companySlug: "fourcubes",
     generatedAt: options.generatedAt ?? new Date().toISOString(),
     source: {
       system: "FCMS PostgreSQL",
@@ -363,8 +362,9 @@ export async function buildFcmsCutoverPackage(options: { input: string; output: 
     `\`\`\`bash\nORRN_SESSION_COOKIE='__Host-better-auth.session_token=…' \\\n` +
     `bun packages/server/scripts/fcms-cutover-import.ts \\\n` +
     `  --package /path/to/package --url https://api.orrn.in/trpc \\\n` +
-    `  --company COMPANY_ID${exceptions.length ? " --allow-exceptions" : ""}\n\`\`\`\n\n` +
-    `Use an owner session for the real Four Cubes plant. Do not run against the demo company. ` +
+    `  --company COMPANY_ID --company-slug COMPANY_SLUG${exceptions.length ? " --allow-exceptions" : ""}\n\`\`\`\n\n` +
+    `The package names no tenant. Give the target company's ID and slug; the runner refuses unless the session's active company ` +
+    `matches both. Use an owner session for the real Four Cubes plant. Do not run against the demo company. ` +
     `Stop FCMS writes and ORRN packing during the final cutover; dispatch remains available after import.\n`;
   await writeFile(join(output, "README.md"), readme, { mode: 0o600 });
 

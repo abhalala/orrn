@@ -65,13 +65,14 @@ psql "$FCMS_CUTOVER_DATABASE_URL" -X -qAt -c \
 bun packages/server/scripts/fcms-cutover-package.ts --input work --output fourcubes-cutover
 ```
 
-Review `manifest.json` and every exception. Run the no-write preflight (`--check-only` still requires the package, URL and company
-arguments, but needs no session cookie and authenticates nothing):
+Review `manifest.json` and every exception. The package names no tenant: the target is chosen at import time with both
+`--company` (company ID) and `--company-slug` (that company's slug). Run the no-write preflight (`--check-only` still requires
+the package, URL, company ID and company slug, but needs no session cookie and authenticates nothing):
 
 ```bash
 bun packages/server/scripts/fcms-cutover-import.ts \
   --package /secure/path/fourcubes-cutover --url https://api.orrn.in/trpc \
-  --company COMPANY_ID --allow-exceptions --check-only
+  --company COMPANY_ID --company-slug COMPANY_SLUG --allow-exceptions --check-only
 ```
 
 `serial_exists_in_live_or_history` means the sold row shares ORRN's unique serial with a live or earlier sold row; the earlier
@@ -91,10 +92,15 @@ bun packages/server/scripts/fcms-cutover-import.ts \
   --package /secure/path/fourcubes-cutover \
   --url https://api.orrn.in/trpc \
   --company COMPANY_ID \
+  --company-slug COMPANY_SLUG \
   --allow-exceptions   # only after reviewing exceptions.json; omit when there are none
 ```
 
-The runner checks all checksums, tenant ID and `fourcubes` slug before any write. It prepares missing standard locations,
+The runner checks all checksums before it authenticates. It then calls `auth.me` and refuses to continue unless the session's
+active company has exactly the given `--company` ID and `--company-slug` slug; it reads no tenant data and writes nothing before
+this check. Packages built before this change carry `"companySlug": "fourcubes"` in `manifest.json`; the runner prints that the
+field is ignored and uses only the command-line target. A manifest with any other `companySlug` is refused. Rebuilding a package
+from the same `source/` files gives the same package ID and request IDs. It prepares missing standard locations,
 validates/imports sections, creates one pending copy per section, imports live rows, then sold history. Each confirmed step updates `import-receipt.json` atomically.
 After a timeout or lost response, rerun the identical command: content-derived request IDs make landed chunks replay safely.
 A regenerated later snapshot has different request IDs and is a new migration decision, not an incremental sync.

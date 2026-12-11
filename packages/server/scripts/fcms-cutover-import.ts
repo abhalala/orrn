@@ -14,7 +14,10 @@ const reconcileSchema = z.object({
 const manifestSchema = z.object({
   schemaVersion: z.literal(2),
   packageId: z.string().regex(/^[0-9a-f]{16}$/),
-  companySlug: z.literal("fourcubes"),
+  // Packages no longer name a tenant: the operator names it with --company and --company-slug.
+  // Packages built before that carry companySlug "fourcubes", which no tenant has. It is accepted
+  // and ignored; any other value is refused, so a manifest can never claim to target a tenant.
+  companySlug: z.literal("fourcubes").optional(),
   ready: z.object({
     dies: z.number().int().nonnegative(),
     dieCopies: z.number().int().nonnegative(),
@@ -93,20 +96,28 @@ async function readValidated<S extends z.ZodType>(path: string, schema: S): Prom
 const args = process.argv.slice(2);
 const option = (name: string) => {
   const index = args.indexOf(name);
-  return index === -1 ? undefined : args[index + 1];
+  const value = index === -1 ? undefined : args[index + 1];
+  // A missing value must not swallow the next flag (`--company-slug --check-only`).
+  return value === undefined || value === "" || value.startsWith("--") ? undefined : value;
 };
 const packageDir = option("--package");
 const url = option("--url")?.replace(/\/$/, "");
 const companyId = option("--company");
+const companySlug = option("--company-slug");
 const allowExceptions = args.includes("--allow-exceptions");
 const checkOnly = args.includes("--check-only");
-if (!packageDir || !url || !companyId) {
-  throw new Error("Usage: bun fcms-cutover-import.ts --package DIR --url https://api.orrn.in/trpc --company COMPANY_ID [--allow-exceptions] [--check-only]");
+if (!packageDir || !url || !companyId || !companySlug) {
+  throw new Error(
+    "Usage: bun fcms-cutover-import.ts --package DIR --url https://api.orrn.in/trpc --company COMPANY_ID --company-slug COMPANY_SLUG [--allow-exceptions] [--check-only]",
+  );
 }
 const cookie = checkOnly ? "check-only" : process.env.ORRN_SESSION_COOKIE;
 if (!cookie) throw new Error("Set ORRN_SESSION_COOKIE to the owner session cookie; it is never written to the package");
 
 const manifest = await readValidated(join(packageDir, "manifest.json"), manifestSchema);
+if (manifest.companySlug !== undefined) {
+  console.log(`manifest.json companySlug "${manifest.companySlug}" is from an older package and is ignored; the target is --company ${companyId} --company-slug ${companySlug}`);
+}
 const exceptions = await readValidated(join(packageDir, "exceptions.json"), z.array(z.unknown()));
 if (exceptions.length !== manifest.review.exceptions) throw new Error("Exception count does not match manifest");
 if (exceptions.length > 0 && !allowExceptions) {
@@ -211,8 +222,11 @@ const client = createTRPCClient<AppRouter>({
   ],
 });
 const me = await client.auth.me.query();
-if (me.company?.id !== companyId || me.company.slug !== manifest.companySlug) {
-  throw new Error(`Refusing tenant ${me.company?.slug ?? "unknown"}; package requires ${manifest.companySlug} and the requested company id`);
+// Both must match before the first read of tenant data or any write.
+if (me.company?.id !== companyId || me.company.slug !== companySlug) {
+  throw new Error(
+    `Refusing tenant ${me.company?.id ?? "unknown"} (${me.company?.slug ?? "unknown"}); this run requires --company ${companyId} --company-slug ${companySlug}`,
+  );
 }
 
 const receiptPath = join(packageDir, "import-receipt.json");
@@ -306,4 +320,4 @@ if (final.legacyDieCopyCount - receipt.baseline.legacyDieCopyCount !== manifest.
 }
 receipt.reconciledAt = new Date().toISOString();
 await saveReceipt(receipt);
-console.log(`Reconciled ${expectedMaps} bundles and old QR links plus ${manifest.ready.dieCopies} pending die copies for ${manifest.companySlug}; receipt: ${receiptPath}`);
+console.log(`Reconciled ${expectedMaps} bundles and old QR links plus ${manifest.ready.dieCopies} pending die copies for ${companySlug} (${companyId}); receipt: ${receiptPath}`);

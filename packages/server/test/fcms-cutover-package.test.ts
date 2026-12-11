@@ -64,6 +64,8 @@ describe("FCMS cutover package", () => {
 
     const manifest = await buildFcmsCutoverPackage({ input, output, generatedAt: "2026-11-28T00:00:00.000Z" });
     expect(manifest.source).toMatchObject({ variants: 3, liveBundles: 2, soldBundles: 3 });
+    // The target tenant is a runner argument (--company, --company-slug), never baked into the package.
+    expect(manifest).not.toHaveProperty("companySlug");
     expect(manifest.ready).toEqual({ dies: 3, dieCopies: 3, liveBundles: 2, historyBundles: 1, liveWeightG: 77_400, historyWeightG: 52_400 });
     expect(manifest.review).toMatchObject({ exceptions: 2, brochureDieBands: 1, inferredDieBands: 1, provisionalDieBands: 1, pendingDieCopies: 3, returnedLiveRows: 1, nonPlantSerials: 1 });
     expect(manifest.steps.map((step) => [step.kind, step.count])).toEqual([["dies", 3], ["copies", 3], ["live", 2], ["history", 1]]);
