@@ -15,6 +15,7 @@ export const diesEn = {
       at_nitriding: "At nitriding",
       at_maker: "At die maker",
       on_trial: "On trial",
+      pending: "Pending review",
       open_issue: "On a press",
       stale_reading: "No reading in 30 days",
       never_read: "No reading yet",

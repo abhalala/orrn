@@ -212,6 +212,7 @@ export function dieCopyStatusView(status: DieCopyStatus): StatusView {
     at_nitriding: "amber",
     at_maker: "amber",
     on_trial: "amber",
+    pending: "amber",
     retired: "neutral",
   };
   return { tone: tone[status], key: `masters.dieCopies.status.${status}` as MessageKey };

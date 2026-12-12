@@ -13,6 +13,7 @@ export const REASON_KEY: Record<AttentionReason, MessageKey> = {
   at_nitriding: "native.dies.reason.at_nitriding",
   at_maker: "native.dies.reason.at_maker",
   on_trial: "native.dies.reason.on_trial",
+  pending: "native.dies.reason.pending",
   open_issue: "native.dies.reason.open_issue",
   stale_reading: "native.dies.reason.stale_reading",
   never_read: "native.dies.reason.never_read",
@@ -24,6 +25,7 @@ const STATUS_KEY: Record<CopyStatus, MessageKey> = {
   at_nitriding: "dieRoom.status.at_nitriding",
   at_maker: "dieRoom.status.at_maker",
   on_trial: "dieRoom.status.on_trial",
+  pending: "dieRoom.status.pending",
   retired: "dieRoom.status.retired",
 };
 

@@ -6,11 +6,11 @@ import { naturalCompare } from "@/lib/format";
  * `dieInstance.list`; this file only decides which copies to show and in what
  * order. Pure, so the ranking is unit-tested.
  */
-export type CopyStatus = "available" | "in_use" | "at_nitriding" | "at_maker" | "on_trial" | "retired";
+export type CopyStatus = "available" | "in_use" | "at_nitriding" | "at_maker" | "on_trial" | "pending" | "retired";
 export type DriftTone = "none" | "under" | "green" | "amber" | "red";
 export type BandPosition = "in" | "above" | "below";
 
-export const ATTENTION_REASONS = ["above_band", "at_nitriding", "at_maker", "on_trial", "open_issue", "stale_reading", "never_read"] as const;
+export const ATTENTION_REASONS = ["above_band", "at_nitriding", "at_maker", "on_trial", "pending", "open_issue", "stale_reading", "never_read"] as const;
 export type AttentionReason = (typeof ATTENTION_REASONS)[number];
 
 /** A reading older than this is stale. */
@@ -38,6 +38,7 @@ export function attentionReasons(copy: AttentionCopy, nowMs: number): AttentionR
   if (copy.status === "at_nitriding") out.push("at_nitriding");
   if (copy.status === "at_maker") out.push("at_maker");
   if (copy.status === "on_trial") out.push("on_trial");
+  if (copy.status === "pending") out.push("pending");
   if (copy.status === "in_use") out.push("open_issue");
   // A copy out of the room cannot be weighed; the others are due a reading.
   if (copy.status !== "at_nitriding" && copy.status !== "at_maker") {

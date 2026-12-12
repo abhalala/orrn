@@ -16,7 +16,7 @@ export type BoardOwner = (typeof BOARD_OWNERS)[number];
 
 /** A tile: a copy status (the copies in it) or the sections that have no copies. */
 export type BoardTile = Exclude<CopyStatus, "retired"> | "none";
-export const BOARD_TILES: readonly BoardTile[] = ["on_trial", "available", "in_use", "at_nitriding", "at_maker", "none"];
+export const BOARD_TILES: readonly BoardTile[] = ["pending", "on_trial", "available", "in_use", "at_nitriding", "at_maker", "none"];
 
 export type BoardFilters = {
   q: string;

@@ -1,0 +1,245 @@
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+
+import { dieCopyNext } from "@orrn/domain";
+import { bundle, bundleGroup, bundleStatusEvent, die, dieInstance, dieWeightReading, dispatchItem, docSeries, legacyBundleMap, stockLedger } from "@orrn/db/schema";
+import { and, eq, inArray } from "drizzle-orm";
+
+import { createTestEnv, type TestEnv } from "./harness";
+
+let env: TestEnv;
+let setClock: (at: Date | null) => void;
+
+beforeAll(async () => {
+  env = await createTestEnv();
+  // Lazy clock import is required by the D1 harness's cloudflare:workers mock.
+  setClock = (await import("../src/lib/clock")).setClockForTests;
+});
+
+afterEach(() => setClock(null));
+
+afterAll(async () => {
+  await env.dispose();
+});
+
+const oldId = (suffix: string) => `c${suffix.padStart(24, "0")}`;
+const sourceRow = (over: Record<string, unknown> = {}) => ({
+  legacyId: oldId("1"),
+  serial: "26I4086",
+  dieSeries: "R",
+  dieSectionCode: "D1",
+  quantity: 20,
+  weightG: 52_400,
+  lengthMm: 3_658,
+  poNumber: "PO-OLD",
+  createdAt: Date.parse("2026-09-01T04:00:00.000Z"),
+  updatedAt: Date.parse("2026-09-01T05:00:00.000Z"),
+  locationCode: "Y2",
+  ...over,
+});
+
+async function plant() {
+  const { companyId } = await env.seedCompany({ settings: { bundleNumbering: "plant" } });
+  const owner = env.caller({ role: "owner", companyId });
+  await owner.stock.locations.seedDefaults();
+  const dieId = await env.seedDie(companyId, { series: "R", sectionCode: "D1" });
+  const customerId = await env.seedCustomer(companyId);
+  const copyRequestId = `fcms-cutover-copies-${companyId}`;
+  const copies = await owner.legacy.importDieCopies({
+    clientRequestId: copyRequestId,
+    rows: [{ dieSeries: "R", dieSectionCode: "D1", reviewReason: "brochure" }],
+  });
+  return { companyId, owner, dieId, customerId, copyId: copies.ids[0]!, copyRequestId };
+}
+
+describe("FCMS legacy cutover", () => {
+  test("sequential chunks with different sections allocate distinct legacy groups", async () => {
+    const p = await plant();
+    await env.seedDie(p.companyId, { series: "R", sectionCode: "D2" });
+    await env.seedDie(p.companyId, { series: "R", sectionCode: "D3" });
+    await p.owner.legacy.importLive({
+      clientRequestId: "fcms-cutover-live-multiple-groups",
+      rows: [
+        sourceRow(),
+        sourceRow({ legacyId: oldId("2"), serial: "26I4087", dieSectionCode: "D2", locationCode: null }),
+      ],
+    });
+    await p.owner.legacy.importHistory({
+      clientRequestId: "fcms-cutover-history-new-group",
+      rows: [sourceRow({ legacyId: oldId("3"), serial: "25J540", dieSectionCode: "D3", locationCode: null })],
+    });
+    const groups = await env.db.select().from(bundleGroup).where(eq(bundleGroup.companyId, p.companyId));
+    expect(groups).toHaveLength(3);
+    expect(new Set(groups.map((row) => row.code)).size).toBe(3);
+    expect((await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId))).length).toBe(3);
+  });
+
+  test("physical copies start pending, replay once, and release only after review", async () => {
+    const p = await plant();
+    const [copy] = await env.db.select().from(dieInstance).where(eq(dieInstance.id, p.copyId));
+    expect(copy).toMatchObject({ sectionId: p.dieId, seqNo: 1, code: "D1-1", status: "pending", tierRank: null, trialKgPer12ftMilli: null });
+    expect(copy!.notes).toContain("FCMS legacy seed; brochure section band");
+    expect(dieCopyNext(copy!.status, "issue")).toBeNull();
+    expect(dieCopyNext(copy!.status, "trialIssue")).toBeNull();
+
+    const replay = await p.owner.legacy.importDieCopies({
+      clientRequestId: p.copyRequestId,
+      rows: [{ dieSeries: "R", dieSectionCode: "D1", reviewReason: "brochure" }],
+    });
+    expect(replay).toMatchObject({ replayed: true, copyCount: 1, ids: [p.copyId] });
+    expect((await env.db.select().from(dieInstance).where(eq(dieInstance.companyId, p.companyId))).length).toBe(1);
+
+    await expect(p.owner.dieInstance.releasePending({ id: p.copyId, reviewNote: "Checked physical card" })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    await env.db.update(die).set({ cavityCount: 2 }).where(eq(die.id, p.dieId));
+    await env.db.update(dieInstance).set({ tierRank: 2 }).where(eq(dieInstance.id, p.copyId));
+    await env.db.insert(dieWeightReading).values({ id: crypto.randomUUID(), companyId: p.companyId, dieInstanceId: p.copyId, kgPer12ftMilli: 2_600, readAt: new Date() });
+    await expect(p.owner.dieInstance.releasePending({ id: p.copyId, reviewNote: "Checked physical card" })).resolves.toEqual({ success: true });
+    const [released] = await env.db.select().from(dieInstance).where(eq(dieInstance.id, p.copyId));
+    expect(released!.status).toBe("available");
+  });
+
+  test("live rows preserve identity, section, dates and yard, resolve old QR, replay, and dispatch", async () => {
+    const p = await plant();
+    const input = {
+      clientRequestId: "fcms-cutover-live-0001",
+      rows: [sourceRow(), sourceRow({ legacyId: oldId("2"), serial: "OLD-NUMBER", locationCode: null, weightG: 25_000 })],
+    };
+    const result = await p.owner.legacy.importLive(input);
+    expect(result).toMatchObject({ replayed: false, bundleCount: 2, historicalCount: 0, dieCount: 1 });
+
+    const rows = await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId)).orderBy(bundle.serial);
+    expect(rows.map((row) => [row.serial, row.status, row.historical, row.numberStyle, row.dieId])).toEqual([
+      ["26I4086", "available", false, "plant", p.dieId],
+      ["OLD-NUMBER", "available", false, "legacy", p.dieId],
+    ]);
+    expect(rows[0]!.createdAt.toISOString()).toBe("2026-09-01T04:00:00.000Z");
+    expect(rows[0]!.updatedAt.toISOString()).toBe("2026-09-01T05:00:00.000Z");
+    const locations = (await p.owner.stock.locations.list()).items;
+    expect(rows[0]!.locationId).toBe(locations.find((row) => row.code === "Y2")!.id);
+    expect(rows[1]!.locationId).toBeNull();
+
+    const ledger = await env.db.select().from(stockLedger).where(eq(stockLedger.companyId, p.companyId)).orderBy(stockLedger.line);
+    expect(ledger.map((row) => [row.voucherType, row.itemRef, row.locationId, row.qtyG])).toEqual([
+      ["opening", result.ids[0]!, locations.find((row) => row.code === "Y2")!.id, 52_400],
+      ["opening", result.ids[1]!, null, 25_000],
+    ]);
+    expect(await p.owner.resolve.byCode({ code: oldId("1") })).toEqual({ kind: "bundle", bundleId: result.ids[0]!, number: "26I4086" });
+
+    const replay = await p.owner.legacy.importLive(input);
+    expect(replay).toMatchObject({ replayed: true, bundleCount: 2, ids: result.ids });
+    expect((await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId))).length).toBe(2);
+    expect((await env.db.select().from(legacyBundleMap).where(eq(legacyBundleMap.companyId, p.companyId))).length).toBe(2);
+
+    const [series] = await env.db.select().from(docSeries).where(and(eq(docSeries.companyId, p.companyId), eq(docSeries.period, "2026-09")));
+    expect(series!.value).toBe(4086);
+    expect(rows.every((row) => row.dieInstanceId === null)).toBe(true);
+
+    // Pending copies do not stop normal section-based ORRN packing or numbering.
+    setClock(new Date("2026-09-15T04:00:00.000Z"));
+    const receipt = await p.owner.bundle.createReceipt({
+      dieId: p.dieId,
+      unit: "pcs",
+      locationId: locations.find((row) => row.code === "Y1")!.id,
+      rows: [{ quantity: 10, weightG: 25_000, lengthMm: 3_658 }],
+    });
+    const [newBundle] = await env.db.select().from(bundle).where(eq(bundle.groupId, receipt.groupId));
+    expect(newBundle).toMatchObject({ serial: "26I4087", numberStyle: "plant", dieInstanceId: null, status: "available" });
+    expect((await env.db.select().from(legacyBundleMap).where(eq(legacyBundleMap.companyId, p.companyId))).length).toBe(2);
+
+    const dispatch = await p.owner.dispatch.create({ customerId: p.customerId, vehicleNo: "GJ05AB1234" });
+    await p.owner.dispatch.addBundle({ id: dispatch.id, bundleId: result.ids[0]!, allowUnassigned: true });
+    await p.owner.dispatch.reserve({ id: dispatch.id });
+    await p.owner.dispatch.complete({ id: dispatch.id });
+    const [dispatched] = await env.db.select().from(bundle).where(eq(bundle.id, result.ids[0]!));
+    expect(dispatched!.status).toBe("dispatched");
+    const after = await env.db.select().from(stockLedger).where(and(eq(stockLedger.companyId, p.companyId), eq(stockLedger.itemRef, result.ids[0]!)));
+    expect(after.reduce((sum, row) => sum + row.qtyG, 0)).toBe(0);
+    expect(await p.owner.resolve.byCode({ code: oldId("1") })).toEqual({ kind: "bundle", bundleId: result.ids[0]!, number: "26I4086" });
+  });
+
+  test("sold rows stay historical and dispatched with no stock ledger or synthetic dispatch", async () => {
+    const p = await plant();
+    const live = await p.owner.legacy.importLive({ clientRequestId: "fcms-cutover-live-0002", rows: [sourceRow()] });
+    const history = await p.owner.legacy.importHistory({
+      clientRequestId: "fcms-cutover-history-0001",
+      rows: [sourceRow({ legacyId: oldId("3"), serial: "25J540", locationCode: null, createdAt: Date.parse("2025-10-02T04:00:00.000Z"), updatedAt: Date.parse("2025-10-03T04:00:00.000Z") })],
+    });
+    expect(history).toMatchObject({ replayed: false, bundleCount: 1, historicalCount: 1, openingVoucherId: null });
+
+    const [old] = await env.db.select().from(bundle).where(eq(bundle.id, history.ids[0]!));
+    expect(old).toMatchObject({ serial: "25J540", status: "dispatched", historical: true, locationId: null, currentDispatchId: null, dieId: p.dieId });
+    expect(await env.db.select().from(stockLedger).where(eq(stockLedger.itemRef, old!.id))).toEqual([]);
+    expect(await env.db.select().from(dispatchItem).where(eq(dispatchItem.bundleId, old!.id))).toEqual([]);
+    const events = await env.db.select().from(bundleStatusEvent).where(eq(bundleStatusEvent.bundleId, old!.id)).orderBy(bundleStatusEvent.at);
+    expect(events.map((row) => [row.fromStatus, row.toStatus, row.reason, row.actorId])).toEqual([
+      [null, "available", "legacy-import", null],
+      ["available", "dispatched", "legacy-import", null],
+    ]);
+    expect(await p.owner.resolve.byCode({ code: oldId("3") })).toEqual({ kind: "bundle", bundleId: old!.id, number: "25J540" });
+    const [series] = await env.db.select().from(docSeries).where(and(eq(docSeries.companyId, p.companyId), eq(docSeries.period, "2025-10")));
+    expect(series!.value).toBe(540);
+    expect((await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId))).map((row) => row.id).sort()).toEqual([...live.ids, ...history.ids].sort());
+    const reconciled = await p.owner.legacy.reconcile();
+    const [liveRow] = await env.db.select().from(bundle).where(eq(bundle.id, live.ids[0]!));
+    expect(reconciled.mapCount).toBe(2);
+    expect(reconciled.bundleCount).toBe(2);
+    expect(reconciled.legacyDieCopyCount).toBe(1);
+    expect(reconciled.rows).toHaveLength(2);
+    expect(reconciled.rows).toEqual(expect.arrayContaining([
+      { historical: false, locationId: liveRow!.locationId, count: 1, weightG: 52_400 },
+      { historical: true, locationId: null, count: 1, weightG: 52_400 },
+    ]));
+  });
+
+  test("reconcile counts every bundle in the company, also bundles that have no old QR link", async () => {
+    const p = await plant();
+    await env.seedBundles(p.companyId, p.dieId, 3);
+    const reconciled = await p.owner.legacy.reconcile();
+    // The runner's empty-target guard needs this: a tenant packed in ORRN has bundles but no maps.
+    expect(reconciled).toMatchObject({ rows: [], mapCount: 0, bundleCount: 3 });
+    const other = await env.seedCompany();
+    expect(await env.caller({ role: "owner", companyId: other.companyId }).legacy.reconcile()).toMatchObject({ bundleCount: 0 });
+  });
+
+  test("preflight rejects missing sections, serial/CUID conflicts and cross-mode duplicates without writes", async () => {
+    const p = await plant();
+    await expect(
+      p.owner.legacy.importLive({ clientRequestId: "fcms-cutover-live-0003", rows: [sourceRow({ dieSectionCode: "MISSING" })] }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    expect(await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId))).toEqual([]);
+
+    await p.owner.legacy.importLive({ clientRequestId: "fcms-cutover-live-0004", rows: [sourceRow()] });
+    await expect(
+      p.owner.legacy.importHistory({ clientRequestId: "fcms-cutover-history-0002", rows: [sourceRow({ legacyId: oldId("4"), locationCode: null })] }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(
+      p.owner.legacy.importHistory({ clientRequestId: "fcms-cutover-history-0003", rows: [sourceRow({ serial: "26I4087", locationCode: null })] }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect((await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId))).length).toBe(1);
+  });
+
+  test("history refuses a stock location and duplicate serials inside one chunk", async () => {
+    const p = await plant();
+    await expect(
+      p.owner.legacy.importHistory({ clientRequestId: "fcms-cutover-history-0004", rows: [sourceRow()] }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(
+      p.owner.legacy.importLive({
+        clientRequestId: "fcms-cutover-live-0005",
+        rows: [sourceRow(), sourceRow({ legacyId: oldId("2") })],
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId))).toEqual([]);
+  });
+
+  test("tenant isolation: another plant's serial, CUID and section do not satisfy preflight", async () => {
+    const a = await plant();
+    const b = await plant();
+    await a.owner.legacy.importLive({ clientRequestId: "fcms-cutover-live-0006", rows: [sourceRow()] });
+    const other = await b.owner.legacy.importLive({ clientRequestId: "fcms-cutover-live-0006", rows: [sourceRow({ locationCode: "Y1" })] });
+    expect(other.replayed).toBe(false);
+    expect(await b.owner.resolve.byCode({ code: oldId("1") })).toEqual({ kind: "bundle", bundleId: other.ids[0]!, number: "26I4086" });
+    const maps = await env.db.select().from(legacyBundleMap).where(inArray(legacyBundleMap.companyId, [a.companyId, b.companyId]));
+    expect(maps.length).toBe(2);
+    expect(new Set(maps.map((row) => row.bundleId)).size).toBe(2);
+  });
+});

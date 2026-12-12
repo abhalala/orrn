@@ -16,6 +16,7 @@ import { statusTone } from "./die-room-model";
 describe("board URL params", () => {
   test("only known values pass; anything else is the default", () => {
     expect(boardTileParam("on_trial")).toBe("on_trial");
+    expect(boardTileParam("pending")).toBe("pending");
     expect(boardTileParam("none")).toBe("none");
     expect(boardTileParam("retired")).toBeUndefined();
     expect(boardTileParam(3)).toBeUndefined();
@@ -87,11 +88,12 @@ describe("tiles", () => {
   test("counts come from the server: copies by status, dies without copies", () => {
     const counts = {
       sectionsWithoutCopies: 4,
-      copies: { available: 10, in_use: 2, at_nitriding: 1, at_maker: 0, retired: 3, on_trial: 5 },
+      copies: { available: 10, in_use: 2, at_nitriding: 1, at_maker: 0, retired: 3, on_trial: 5, pending: 7 },
     };
     expect(tileCount("on_trial", counts)).toBe(5);
     expect(tileCount("none", counts)).toBe(4);
     expect(tileCount("available", counts)).toBe(10);
+    expect(tileCount("pending", counts)).toBe(7);
   });
 
   test("filters are on when any is set or the sort is not the default", () => {
@@ -100,7 +102,8 @@ describe("tiles", () => {
     expect(hasBoardFilters({ q: "", tile: "none", sort: "newest" })).toBe(true);
   });
 
-  test("on trial reads as a warning tone, like a copy at the maker", () => {
+  test("on trial and pending review read as warning tones, like a copy at the maker", () => {
     expect(statusTone("on_trial")).toBe("amber");
+    expect(statusTone("pending")).toBe("amber");
   });
 });

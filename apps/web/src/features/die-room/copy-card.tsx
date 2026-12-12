@@ -40,6 +40,7 @@ import {
 import { PrintCard, printCard } from "./print-card";
 import { ShareSheet } from "./share-sheet";
 import { TrialPanel } from "./trial-panel";
+import { PendingPanel } from "./pending-panel";
 import { WorkPanel } from "./card-work";
 import { ReadingPad } from "./reading-pad";
 import type { CardData } from "./types";
@@ -249,6 +250,7 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
         </div>
 
         <TrialPanel card={card} />
+        <PendingPanel card={card} />
 
         <Card className="min-w-0">
           <CardTitle>{t("dieRoom.card.cardTitle")}</CardTitle>

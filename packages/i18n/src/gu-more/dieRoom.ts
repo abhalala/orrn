@@ -96,6 +96,7 @@ export const guDieRoom = {
       at_maker: "Die મેકર પાસે",
       retired: "બંધ",
       on_trial: "ટ્રાયલ પર",
+      pending: "સમીક્ષા બાકી",
     },
     bands: {
       title: "બૅન્ડ",
@@ -326,6 +327,17 @@ export const guDieRoom = {
       releaseConfirm: "છોડો",
       releasedToast: "{code} ઉપલબ્ધ છે",
     },
+    pending: {
+      title: "કેટલોગ સમીક્ષા બાકી",
+      body: "આયાત કરેલી કૉપી પ્રોડક્શનથી બહાર છે. માપેલું વજન અને કેવિટી ભરો, ટિયર મંજૂર કરો, પછી સમીક્ષા કરીને છોડો.",
+      release: "સમીક્ષા કરીને છોડો",
+      releaseTitle: "{code} પ્રોડક્શન માટે છોડવી છે?",
+      releaseBody: "સર્વર સેક્શન, માપેલું વજન, કેવિટી અને ટિયર તપાસે છે, પછી જ કૉપી ઉપલબ્ધ થાય છે.",
+      reviewNote: "તમે શું તપાસ્યું?",
+      reasonRequired: "જે તપાસ્યું તે લખો. થોડા શબ્દો પૂરતા છે.",
+      releaseConfirm: "પ્રોડક્શન માટે છોડો",
+      releasedToast: "{code} સમીક્ષા પછી ઉપલબ્ધ છે",
+    },
     bulk: {
       menu: "ફાઇલના નામથી ડ્રૉઇંગ જોડો",
       title: "ડ્રૉઇંગ જોડો",
@@ -381,6 +393,7 @@ export const guDieRoom = {
       noFilterMatchBody: "બધી die જોવા માટે ફિલ્ટર હટાવો.",
       tiles: {
         on_trial: "ટ્રાયલ પર",
+        pending: "સમીક્ષા બાકી",
         available: "રૅકમાં",
         in_use: "Press પર",
         at_nitriding: "નાઇટ્રાઇડિંગ પર",

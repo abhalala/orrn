@@ -15,7 +15,7 @@ import { die } from "@orrn/db/schema/catalog";
 import { customer } from "@orrn/db/schema/customers";
 import { dieInstance } from "@orrn/db/schema/dies";
 import { TRPCError } from "@trpc/server";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 
 import type { OrrnDb } from "./atomic";
 import { TRPCMetaError } from "./errorMeta";
@@ -87,7 +87,7 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
         owned: sql<number>`coalesce(sum(case when ${dieInstance.ownerCustomerId} is not null then 1 else 0 end), 0)`,
       })
       .from(dieInstance)
-      .where(and(eq(dieInstance.companyId, companyId), eq(dieInstance.sectionId, sectionId), ne(dieInstance.status, "retired")));
+      .where(and(eq(dieInstance.companyId, companyId), eq(dieInstance.sectionId, sectionId), notInArray(dieInstance.status, ["retired", "pending"])));
     sectionCopyCount = Number(counts?.copies ?? 0);
     anyCopyOwned = Number(counts?.owned ?? 0) > 0;
   }

@@ -15,6 +15,7 @@ export const diesHi = {
       at_nitriding: "नाइट्राइडिंग पर",
       at_maker: "डाई मेकर के पास",
       on_trial: "ट्रायल पर",
+      pending: "समीक्षा बाकी",
       open_issue: "प्रेस पर",
       stale_reading: "30 दिन से रीडिंग नहीं",
       never_read: "अभी रीडिंग नहीं",
