@@ -284,6 +284,12 @@ T is the moment FCMS writes stop.
 - It writes the receipt after each confirmed step. Each step replaces the file in one move.
 - It waits max(`--min-gap-ms`, 3 x the last step's time) before every write step and before the final reconcile. The
   default floor is 10,000 ms. `--check-only` sends nothing and waits for nothing.
+- A `--write` run also waits the floor before its first request (`auth.me`), so a rerun right after a stop does not land
+  inside D1's refusal window. The startup reads (`auth.me`, the baseline reconcile, the locations list) are not resent:
+  if one fails, nothing was written, and you rerun the same line.
+- Each request has a client deadline of 180 s. On prod, Cloudflare answers 524 after about 100 s first, and that 524 is
+  resent like any 5xx. The deadline only cuts a stalled connection with nothing in front of the server, such as a local
+  rehearsal or a tunnel. It is kept well above the longest batch, so a write that is still running is not resent.
 - It resends a step only after a transient failure: an HTTP 5xx, a tRPC `INTERNAL_SERVER_ERROR`, a D1 overload (`7429`,
   "overloaded", "Failed to get session", "Failed query"), or a network failure (ECONNRESET, a refused connection, a
   timeout). The resend uses the same `clientRequestId`, so a step that landed before its answer was lost comes back

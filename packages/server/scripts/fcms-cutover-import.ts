@@ -296,6 +296,12 @@ export async function runFcmsCutoverImport(argv: readonly string[], overrides: P
       }),
     ],
   });
+  // Pacing (doc 13, 2026-12-12): a wait before the first request and before every write step, and a transient
+  // failure of a step resends the same step. Every step is keyed by its clientRequestId, so a resend of a step
+  // that landed answers `replayed`. The first wait matters for a rerun right after a stop: its first request
+  // would otherwise land inside D1's refusal window. Startup reads are not resent; nothing is written yet.
+  const pacer = createPacer({ minGapMs, sleep: deps.sleep, now: deps.now, random: deps.random, log });
+  await pacer.gap("the first request");
   const me = await client.auth.me.query();
   // Both must match before the first read of tenant data or any write.
   if (me.company?.id !== companyId || me.company.slug !== companySlug) {
@@ -372,9 +378,6 @@ export async function runFcmsCutoverImport(argv: readonly string[], overrides: P
     if (!yardId.has(`Y${index}`)) throw new Error(`Required active yard Y${index} is unavailable`);
   }
 
-  // Pacing (doc 13, 2026-12-12): a wait before every write step, and a transient failure resends the same
-  // step. Every step is keyed by its clientRequestId, so a resend of a step that landed answers `replayed`.
-  const pacer = createPacer({ minGapMs, sleep: deps.sleep, now: deps.now, random: deps.random, log });
   const pending = manifest.steps.filter((step) => !receipt.completed[step.clientRequestId]);
   log(
     `${manifest.steps.length - pending.length} of ${manifest.steps.length} steps already confirmed; ${pending.length} to send. ` +

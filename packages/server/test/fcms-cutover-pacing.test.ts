@@ -5,9 +5,11 @@ import { createTRPCClient, httpBatchLink, TRPCClientError } from "@trpc/client";
 import {
   classifyFailure,
   createPacer,
+  createStatusAwareFetch,
   DEFAULT_MIN_GAP_MS,
   MAX_ATTEMPTS,
   redactedErrorText,
+  REQUEST_TIMEOUT_MS,
   RETRY_DELAYS_MS,
   statusAwareFetch,
   StepStoppedError,
@@ -104,6 +106,46 @@ describe("FCMS cutover pacing: what is resent", () => {
     expect(classifyFailure(reset).transient).toBe(true);
     const refused = await realFailure(`http://127.0.0.1:${port}/trpc`);
     expect(classifyFailure(refused).transient).toBe(true);
+  });
+
+  test("a request with no answer is cut at the client deadline and is transient", async () => {
+    // A stalled connection: the server reads the request and never answers.
+    const sockets = new Set<import("node:net").Socket>();
+    const server = createServer((socket) => {
+      sockets.add(socket);
+      socket.on("data", () => undefined);
+    }).listen(0, "127.0.0.1");
+    await new Promise((resolve) => server.once("listening", resolve));
+    const port = (server.address() as { port: number }).port;
+    try {
+      // biome-ignore lint/suspicious/noExplicitAny: an untyped client, only to see the error it throws
+      const client = createTRPCClient<any>({ links: [httpBatchLink({ url: `http://127.0.0.1:${port}/trpc`, fetch: createStatusAwareFetch({ timeoutMs: 200 }) })] }) as any;
+      const started = performance.now();
+      const stalled = (await client.auth.me.query().then(() => null, (error: unknown) => error)) as unknown;
+      expect(stalled).not.toBeNull();
+      expect(performance.now() - started).toBeLessThan(3_000);
+      expect(classifyFailure(stalled).transient).toBe(true);
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      server.close();
+    }
+  });
+
+  test("the default client deadline is well above the edge's 100 s limit, so a running batch is not resent early", () => {
+    expect(REQUEST_TIMEOUT_MS).toBe(180_000);
+  });
+
+  test("a caller's own abort still cancels the request under the deadline", async () => {
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Promise<Response>(() => undefined) });
+    try {
+      const controller = new AbortController();
+      const pending = createStatusAwareFetch({ timeoutMs: 60_000 })(`http://127.0.0.1:${server.port}/`, { signal: controller.signal });
+      controller.abort();
+      const error = (await pending.then(() => null, (caught: unknown) => caught)) as { name?: string } | null;
+      expect(error?.name).toBe("AbortError");
+    } finally {
+      server.stop(true);
+    }
   });
 
   test("a real non-JSON error page carries its status: 5xx is transient, 4xx is not", async () => {

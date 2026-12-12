@@ -62,18 +62,32 @@ type ErrorLike = {
 };
 
 /**
+ * The client deadline for one request. Prod sits behind Cloudflare, which answers 524 after about 100 s, so
+ * this only bites where nothing is in front of the origin (a local rehearsal, a tunnel) and a connection
+ * stalls. It is well above the longest batch: a shorter deadline would resend a write that is still running.
+ */
+export const REQUEST_TIMEOUT_MS = 180_000;
+
+/**
  * fetch for the tRPC link. An error answer that is not JSON (a Cloudflare 502 page, a WAF 403) would reach the
  * runner as a bare "JSON Parse error" with no status. This turns it into an error that carries the status, so a
- * 5xx page is resent and a 4xx page is not.
+ * 5xx page is resent and a 4xx page is not. A request with no answer after `timeoutMs` is aborted with a
+ * TimeoutError, which is transient; a caller's own abort signal still works.
  */
-export async function statusAwareFetch(input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<Response> {
-  const response = await fetch(input, init);
-  if (!response.ok && !(response.headers.get("content-type") ?? "").includes("json")) {
-    await response.body?.cancel().catch(() => undefined);
-    throw Object.assign(new Error(`HTTP ${response.status} ${response.statusText} with no tRPC answer`.replace(/\s+/g, " ")), { httpStatus: response.status });
-  }
-  return response;
+export function createStatusAwareFetch(options: { timeoutMs: number } = { timeoutMs: REQUEST_TIMEOUT_MS }) {
+  return async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<Response> => {
+    const deadline = AbortSignal.timeout(options.timeoutMs);
+    const signal = init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
+    const response = await fetch(input, { ...init, signal });
+    if (!response.ok && !(response.headers.get("content-type") ?? "").includes("json")) {
+      await response.body?.cancel().catch(() => undefined);
+      throw Object.assign(new Error(`HTTP ${response.status} ${response.statusText} with no tRPC answer`.replace(/\s+/g, " ")), { httpStatus: response.status });
+    }
+    return response;
+  };
 }
+
+export const statusAwareFetch = createStatusAwareFetch();
 
 function chainOf(error: unknown): ErrorLike[] {
   const out: ErrorLike[] = [];

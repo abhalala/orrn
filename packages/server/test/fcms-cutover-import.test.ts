@@ -89,9 +89,13 @@ afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
-/** A run with the package and URL filled in. A run that is not --check-only gets --write, as the runbook types it. */
+/**
+ * A run with the package and URL filled in. A run that is not --check-only gets --write, as the runbook types it.
+ * The subprocess sleeps for real, so a write run gets --min-gap-ms 0 unless the test sets its own: the startup
+ * gap would otherwise hold every guard test for 10 s. The in-process pacing tests check the waits.
+ */
 async function runImport(args: string[], dir = packageDir) {
-  const mode = args.includes("--check-only") ? [] : ["--write"];
+  const mode = args.includes("--check-only") ? [] : args.includes("--min-gap-ms") ? ["--write"] : ["--min-gap-ms", "0", "--write"];
   return runRaw(["--package", dir, "--url", url, "--allow-exceptions", ...args, ...mode]);
 }
 
@@ -514,10 +518,12 @@ describe("FCMS cutover runner pacing and retry", () => {
   async function runInProcess(dir: string, extra: string[] = []) {
     calls = [];
     const waits: number[] = [];
+    const callsAtWait: number[] = [];
     const lines: string[] = [];
     const run = runFcmsCutoverImport(["--package", dir, "--url", url, "--allow-exceptions", ...target, ...extra, "--write"], {
       sleep: async (ms) => {
         waits.push(ms);
+        callsAtWait.push(calls.length);
         fakeNow += ms;
       },
       now: () => fakeNow,
@@ -528,19 +534,33 @@ describe("FCMS cutover runner pacing and retry", () => {
       env: { ORRN_SESSION_COOKIE: "fake-session=1" },
     });
     const error = await run.then(() => null, (caught: unknown) => caught as Error);
-    return { error, waits, lines, calls: [...calls], out: `${lines.join("\n")}\n${error?.message ?? ""}` };
+    return { error, waits, callsAtWait, lines, calls: [...calls], out: `${lines.join("\n")}\n${error?.message ?? ""}` };
   }
 
   const receiptOf = async (dir: string) => JSON.parse(await readFile(join(dir, "import-receipt.json"), "utf8")) as { completed: Record<string, unknown>; reconciledAt?: string };
+
+  test("a write run waits the minimum gap before its first request, so a rerun after a stop misses D1's refusal window", async () => {
+    const { dir } = await resumable("pace-startup");
+    const result = await runInProcess(dir);
+    expect(result.error).toBeNull();
+    expect(result.waits[0]).toBe(10_000);
+    // The first wait comes before auth.me, while nothing has been sent.
+    expect(result.callsAtWait[0]).toBe(0);
+    expect(result.lines.find((line) => line.startsWith("waiting"))).toContain("before the first request");
+    const slow = await runInProcess((await resumable("pace-startup-floor")).dir, ["--min-gap-ms", "45000"]);
+    expect(slow.waits[0]).toBe(45_000);
+    expect(slow.callsAtWait[0]).toBe(0);
+  });
 
   test("waits max(10 s, 3 x the last step) before every step and before the final reconcile", async () => {
     const { dir, manifest } = await resumable("pace-gap");
     costMs = { "die.validateImport": 500, "die.processImport": 1_500, "legacy.importDieCopies": 4_000, "legacy.importLive": 7_000 };
     const result = await runInProcess(dir);
     expect(result.error).toBeNull();
-    // dies: first gap 10 s; copies after a 2 s dies step: 10 s; live after a 4 s copies step: 12 s; reconcile after a 7 s live step: 21 s.
-    expect(result.waits).toEqual([10_000, 10_000, 12_000, 21_000]);
-    expect(result.lines.filter((line) => line.startsWith("waiting"))).toHaveLength(4);
+    // startup: 10 s before auth.me; dies: 10 s; copies after a 2 s dies step: 10 s; live after a 4 s copies step: 12 s;
+    // reconcile after a 7 s live step: 21 s.
+    expect(result.waits).toEqual([10_000, 10_000, 10_000, 12_000, 21_000]);
+    expect(result.lines.filter((line) => line.startsWith("waiting"))).toHaveLength(5);
     const receipt = await receiptOf(dir);
     expect(Object.keys(receipt.completed).sort()).toEqual(["locations", ...manifest.steps.map((step) => step.clientRequestId)].sort());
     expect(receipt.reconciledAt).toBeString();
@@ -551,7 +571,7 @@ describe("FCMS cutover runner pacing and retry", () => {
     costMs = { "legacy.importLive": 5_000 };
     const result = await runInProcess(dir, ["--min-gap-ms", "30000"]);
     expect(result.error).toBeNull();
-    expect(result.waits).toEqual([30_000, 30_000, 30_000, 30_000]);
+    expect(result.waits).toEqual([30_000, 30_000, 30_000, 30_000, 30_000]);
     const fast = await runInProcess((await resumable("pace-zero-gap")).dir, ["--min-gap-ms", "0"]);
     expect(fast.error).toBeNull();
     expect(fast.waits).toEqual([15_000]);
@@ -576,8 +596,8 @@ describe("FCMS cutover runner pacing and retry", () => {
       "legacy.importLive",
       "legacy.reconcile",
     ]);
-    // Gaps before dies, copies and live; then 15, 30 and 60 s before attempts 2 to 4; then the gap before reconcile.
-    expect(result.waits).toEqual([10_000, 10_000, 10_000, 15_000, 30_000, 60_000, 10_000]);
+    // Startup gap; gaps before dies, copies and live; then 15, 30 and 60 s before attempts 2 to 4; then the gap before reconcile.
+    expect(result.waits).toEqual([10_000, 10_000, 10_000, 10_000, 15_000, 30_000, 60_000, 10_000]);
     expect(result.lines.filter((line) => line.includes("Resending the same request"))).toHaveLength(3);
     expect(result.out).toContain("HTTP 502");
     // The 500 text carried a bound parameter (on prod, the session token). It is never logged.
@@ -626,7 +646,7 @@ describe("FCMS cutover runner pacing and retry", () => {
     expect(result.error?.message).toContain("2 of 3 steps confirmed");
     expect(result.calls.filter((call) => call === "legacy.importLive")).toHaveLength(1);
     expect(result.calls).not.toContain("legacy.reconcile");
-    expect(result.waits).toEqual([10_000, 10_000, 10_000]);
+    expect(result.waits).toEqual([10_000, 10_000, 10_000, 10_000]);
     const receipt = await receiptOf(dir);
     expect(Object.keys(receipt.completed).sort()).toEqual(["locations", ...manifest.steps.filter((step) => step.kind !== "live").map((step) => step.clientRequestId)].sort());
     expect(receipt.reconciledAt).toBeUndefined();
@@ -649,7 +669,7 @@ describe("FCMS cutover runner pacing and retry", () => {
     expect(stopped.error?.message).toContain("The receipt is intact");
     expect(stopped.error?.message).toContain("Rerun the identical command");
     expect(stopped.calls.filter((call) => call === "legacy.importLive")).toHaveLength(5);
-    expect(stopped.waits).toEqual([10_000, 10_000, 10_000, 15_000, 30_000, 60_000, 120_000]);
+    expect(stopped.waits).toEqual([10_000, 10_000, 10_000, 10_000, 15_000, 30_000, 60_000, 120_000]);
     const before = await receiptOf(dir);
     const live = manifest.steps.find((step) => step.kind === "live")!.clientRequestId;
     expect(before.completed[live]).toBeUndefined();
