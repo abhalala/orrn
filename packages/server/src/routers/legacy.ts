@@ -228,6 +228,9 @@ async function importLegacy(ctx: ImportContext, input: Input, mode: Mode) {
         .where(and(eq(bundle.companyId, ctx.companyId), inArray(bundle.serial, part))),
     ),
   ]);
+  // A resend whose first copy committed after the probe above (its answer was lost) finds its own rows here.
+  // Probe again: this request's rows mean replayed; anything else is a real collision.
+  if ((linked.length > 0 || serialClashes.length > 0) && (await landed()) === "replayed") return replayed;
   if (linked.length > 0) {
     throw new TRPCError({
       code: "CONFLICT",

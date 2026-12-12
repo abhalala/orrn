@@ -381,7 +381,7 @@ export async function runFcmsCutoverImport(argv: readonly string[], overrides: P
   const pending = manifest.steps.filter((step) => !receipt.completed[step.clientRequestId]);
   log(
     `${manifest.steps.length - pending.length} of ${manifest.steps.length} steps already confirmed; ${pending.length} to send. ` +
-      `Pacing: wait max(${minGapMs} ms, 3 x last step) before each step; a transient failure is resent after 15, 30, 60 and 120 s, 5 attempts in all`,
+      `Pacing: wait max(${minGapMs} ms, 3 x last step) before each step; a transient failure is resent after 15, 30, 60 and 120 s, or 3 x the failed attempt when that is longer, 5 attempts in all`,
   );
   if (minGapMs < DEFAULT_MIN_GAP_MS) {
     log(`--min-gap-ms ${minGapMs} is below ${DEFAULT_MIN_GAP_MS}. On 2026-12-12 chunks sent back to back overloaded prod D1 for every tenant`);

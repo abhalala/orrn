@@ -162,6 +162,39 @@ describe("FCMS cutover pacing: what is resent", () => {
     }
   });
 
+  test("a JSON-typed error answer that does not parse keeps its status: 5xx is transient, 4xx is not", async () => {
+    let status = 502;
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("{", { status, headers: { "content-type": "application/json" } }) });
+    try {
+      const gateway = await realFailure(`http://127.0.0.1:${server.port}/trpc`);
+      expect(classifyFailure(gateway)).toMatchObject({ transient: true, status: 502 });
+      status = 403;
+      const refused = await realFailure(`http://127.0.0.1:${server.port}/trpc`);
+      expect(classifyFailure(refused)).toMatchObject({ transient: false, status: 403 });
+    } finally {
+      server.stop(true);
+    }
+  });
+
+  test("a real tRPC error answer passes through intact", async () => {
+    const body = [{ error: { message: "D1 DB is overloaded [7429]", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }];
+    let status = 500;
+    let errorBody = body;
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => Response.json(errorBody, { status }) });
+    try {
+      const overloaded = await realFailure(`http://127.0.0.1:${server.port}/trpc`);
+      expect((overloaded as Error).message).toBe("D1 DB is overloaded [7429]");
+      expect(classifyFailure(overloaded)).toMatchObject({ transient: true, status: 500, code: "INTERNAL_SERVER_ERROR" });
+      status = 409;
+      errorBody = [{ error: { message: "Bundle serial 1 is already in orrn", code: -32009, data: { code: "CONFLICT", httpStatus: 409 } } }];
+      const conflict = await realFailure(`http://127.0.0.1:${server.port}/trpc`);
+      expect((conflict as Error).message).toBe("Bundle serial 1 is already in orrn");
+      expect(classifyFailure(conflict)).toMatchObject({ transient: false, status: 409, code: "CONFLICT" });
+    } finally {
+      server.stop(true);
+    }
+  });
+
   test("logged error text stops before the bound parameters", () => {
     const text = redactedErrorText(serverError(500, "INTERNAL_SERVER_ERROR", "Failed query: select * from session where token = ? params: secret-token-123"));
     expect(text).toContain("Failed query: select * from session where token = ?");

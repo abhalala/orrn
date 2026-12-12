@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 
 import { dieCopyNext } from "@orrn/domain";
 import { bundle, bundleGroup, bundleStatusEvent, die, dieInstance, dieWeightReading, dispatchItem, docSeries, legacyBundleMap, stockLedger } from "@orrn/db/schema";
@@ -279,6 +279,32 @@ describe("FCMS legacy cutover", () => {
     ).rejects.toMatchObject({ code: "CONFLICT" });
     expect((await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId))).length).toBe(1);
   });
+
+  // CodeRabbit PR #35: the first answer is lost but the server commits it anyway. The commit lands after the
+  // resend's replay probe and before its old-ID and serial lookups. Those lookups then find this request's own
+  // rows. The resend must answer replayed, not CONFLICT.
+  for (const mode of ["live", "history"] as const) {
+    test(`a ${mode} resend whose first copy commits after its replay probe answers replayed`, async () => {
+      const p = await plant();
+      const input = {
+        clientRequestId: `fcms-cutover-${mode}-probe-race`,
+        rows: [sourceRow({ locationCode: mode === "live" ? "Y2" : null })],
+      };
+      const send = () => (mode === "live" ? p.owner.legacy.importLive(input) : p.owner.legacy.importHistory(input));
+      const first = await send();
+      expect(first.replayed).toBe(false);
+      const importReplay = await import("../src/lib/importReplay");
+      // The resend's first probe ran before the first copy committed, so it saw nothing.
+      const spy = spyOn(importReplay, "replayState").mockImplementationOnce(() => "new");
+      try {
+        expect(await send()).toMatchObject({ replayed: true, bundleCount: 1, ids: first.ids });
+      } finally {
+        spy.mockRestore();
+      }
+      expect((await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId))).length).toBe(1);
+      expect((await env.db.select().from(legacyBundleMap).where(eq(legacyBundleMap.companyId, p.companyId))).length).toBe(1);
+    });
+  }
 
   test("history refuses a stock location and duplicate serials inside one chunk", async () => {
     const p = await plant();

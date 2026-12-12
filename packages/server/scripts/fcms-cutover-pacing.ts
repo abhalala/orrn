@@ -10,7 +10,7 @@
  * - Before every write step it waits max(--min-gap-ms, 3 x the last step's duration). Any 10 s window then
  *   holds at most one short batch.
  * - A transient failure resends the SAME step (same clientRequestId) after 15, 30, 60 and 120 s plus jitter,
- *   5 attempts in all. A step that landed before its answer was lost comes back `replayed` and writes nothing.
+ *   or 3 x the failed attempt's duration when that is longer, 5 attempts in all. A step that landed before its answer was lost comes back `replayed` and writes nothing.
  * - A refusal (any 4xx, a validation error, the runner's own checks) is never resent.
  *
  * Error text is cut at "params:" before it is logged or rethrown: a failed drizzle query puts its bound
@@ -69,9 +69,10 @@ type ErrorLike = {
 export const REQUEST_TIMEOUT_MS = 180_000;
 
 /**
- * fetch for the tRPC link. An error answer that is not JSON (a Cloudflare 502 page, a WAF 403) would reach the
- * runner as a bare "JSON Parse error" with no status. This turns it into an error that carries the status, so a
- * 5xx page is resent and a 4xx page is not. A request with no answer after `timeoutMs` is aborted with a
+ * fetch for the tRPC link. An error answer that is not JSON (a Cloudflare 502 page, a WAF 403), or that says it
+ * is JSON but does not parse, would reach the runner as a bare "JSON Parse error" with no status. This turns it
+ * into an error that carries the status, so a 5xx answer is resent and a 4xx answer is not. A valid tRPC error
+ * answer passes through unchanged. A request with no answer after `timeoutMs` is aborted with a
  * TimeoutError, which is transient; a caller's own abort signal still works.
  */
 export function createStatusAwareFetch(options: { timeoutMs: number } = { timeoutMs: REQUEST_TIMEOUT_MS }) {
@@ -79,9 +80,21 @@ export function createStatusAwareFetch(options: { timeoutMs: number } = { timeou
     const deadline = AbortSignal.timeout(options.timeoutMs);
     const signal = init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
     const response = await fetch(input, { ...init, signal });
-    if (!response.ok && !(response.headers.get("content-type") ?? "").includes("json")) {
+    if (response.ok) return response;
+    const noAnswer = () =>
+      Object.assign(new Error(`HTTP ${response.status} ${response.statusText} with no tRPC answer`.replace(/\s+/g, " ")), { httpStatus: response.status });
+    if (!(response.headers.get("content-type") ?? "").includes("json")) {
       await response.body?.cancel().catch(() => undefined);
-      throw Object.assign(new Error(`HTTP ${response.status} ${response.statusText} with no tRPC answer`.replace(/\s+/g, " ")), { httpStatus: response.status });
+      throw noAnswer();
+    }
+    // A JSON-typed error answer can still be cut short or broken ("{"). tRPC would then raise a bare parse
+    // error with no status, so check it parses here. A caller's own abort is rethrown as it is.
+    try {
+      JSON.parse(await response.clone().text());
+    } catch (error) {
+      if (init?.signal?.aborted) throw error;
+      await response.body?.cancel().catch(() => undefined);
+      throw noAnswer();
     }
     return response;
   };

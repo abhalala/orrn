@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-import { buildFcmsCutoverPackage } from "../scripts/fcms-cutover-package";
+import { buildFcmsCutoverPackage, LEGACY_CHUNK_SIZE, requestSizeToken } from "../scripts/fcms-cutover-package";
 
 const roots: string[] = [];
 afterAll(async () => {
@@ -288,4 +288,14 @@ describe("FCMS cutover package chunk size", () => {
     expect(legacy.code).toBe(0);
     expect(JSON.parse(await readFile(join(root, "cli-2000", "manifest.json"), "utf8")).steps[0].clientRequestId).toBe(`fcms-${GOLDEN_ID}-dies-0001`);
   });
+});
+
+// CodeRabbit PR #35: the request IDs with no size token belong to the size every package had before
+// --chunk-size existed. That is a fixed 2,000, not whatever the server cap is later raised or lowered to.
+test("only the legacy chunk size 2,000 leaves the size out of request IDs", () => {
+  expect(LEGACY_CHUNK_SIZE).toBe(2000);
+  expect(requestSizeToken(2000)).toBe("");
+  expect(requestSizeToken(500)).toBe("c500-");
+  expect(requestSizeToken(250)).toBe("c250-");
+  expect(requestSizeToken(1999)).toBe("c1999-");
 });
