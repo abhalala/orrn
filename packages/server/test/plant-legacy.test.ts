@@ -190,6 +190,69 @@ describe("FCMS legacy cutover", () => {
     ]));
   });
 
+  // Review of doc 13: sold history was refused only because its status is `dispatched`. Each case below
+  // first moves the historical bundle to the status the path would accept, so only the explicit guard stops it.
+  describe("historical bundles never go back to stock", () => {
+    async function soldBundle() {
+      const p = await plant();
+      const history = await p.owner.legacy.importHistory({
+        clientRequestId: `fcms-cutover-history-guard-${p.companyId}`,
+        rows: [sourceRow({ legacyId: oldId("9"), serial: "25J541", locationCode: null })],
+      });
+      const id = history.ids[0]!;
+      const force = (status: "available" | "void") => env.db.update(bundle).set({ status }).where(eq(bundle.id, id));
+      const read = async () => (await env.db.select().from(bundle).where(eq(bundle.id, id)))[0]!;
+      const dispatch = await p.owner.dispatch.create({ customerId: p.customerId, vehicleNo: "GJ05AB1234" });
+      return { ...p, id, force, read, dispatch };
+    }
+
+    test("the floor scan and the office add by serial refuse it, also when its status reads available", async () => {
+      const s = await soldBundle();
+      await s.force("available");
+      const scan = await s.owner.dispatch.scan({ id: s.dispatch.id, serials: ["25J541"] });
+      expect(scan.added).toEqual([]);
+      expect(scan.results.map((row) => row.outcome)).toEqual(["dispatched"]);
+      const office = await s.owner.dispatch.addBundlesBySerial({ id: s.dispatch.id, serials: ["25J541"], allowUnassigned: true });
+      expect(office.added).toEqual([]);
+      expect(office.unavailable.map((row) => row.code)).toEqual(["dispatched"]);
+      // By its old FCMS QR too.
+      const byQr = await s.owner.dispatch.addBundlesBySerial({ id: s.dispatch.id, serials: [oldId("9")], allowUnassigned: true });
+      expect(byQr.added).toEqual([]);
+      expect(await env.db.select().from(dispatchItem).where(eq(dispatchItem.bundleId, s.id))).toEqual([]);
+      expect((await s.read()).status).toBe("available");
+    });
+
+    test("the office add by id refuses it, also when its status reads available", async () => {
+      const s = await soldBundle();
+      await s.force("available");
+      await expect(s.owner.dispatch.addBundle({ id: s.dispatch.id, bundleId: s.id, allowUnassigned: true })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(await env.db.select().from(dispatchItem).where(eq(dispatchItem.bundleId, s.id))).toEqual([]);
+    });
+
+    test("reserve refuses a dispatch that lists it", async () => {
+      const s = await soldBundle();
+      await s.force("available");
+      await env.db.insert(dispatchItem).values({ id: crypto.randomUUID(), companyId: s.companyId, dispatchId: s.dispatch.id, bundleId: s.id });
+      await expect(s.owner.dispatch.reserve({ id: s.dispatch.id })).rejects.toMatchObject({ code: "CONFLICT" });
+      expect((await s.read()).status).toBe("available");
+    });
+
+    test("no status change applies to it: void to available, available to void, or out of dispatched", async () => {
+      const s = await soldBundle();
+      await expect(s.owner.bundle.transitionStatus({ id: s.id, toStatus: "available" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await s.force("void");
+      await expect(s.owner.bundle.transitionStatus({ id: s.id, toStatus: "available", reason: "found it" })).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: expect.stringContaining("FCMS sold history"),
+      });
+      expect((await s.read()).status).toBe("void");
+      await s.force("available");
+      await expect(s.owner.bundle.transitionStatus({ id: s.id, toStatus: "void" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect((await s.read()).status).toBe("available");
+      expect(await env.db.select().from(stockLedger).where(eq(stockLedger.itemRef, s.id))).toEqual([]);
+    });
+  });
+
   test("reconcile counts every bundle in the company, also bundles that have no old QR link", async () => {
     const p = await plant();
     await env.seedBundles(p.companyId, p.dieId, 3);

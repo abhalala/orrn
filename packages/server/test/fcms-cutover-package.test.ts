@@ -178,11 +178,12 @@ async function importHashes(output: string) {
 const GOLDEN_ID = "fab06f03f4bcb9e2";
 
 describe("FCMS cutover package chunk size", () => {
-  test("the default chunk size keeps packageId, every request ID and every import file byte-identical", async () => {
+  test("chunk size 2,000 keeps packageId, every request ID and every import file byte-identical", async () => {
     const { root, input } = await goldenInput();
     const output = join(root, "output");
-    const manifest = await buildFcmsCutoverPackage({ input, output, generatedAt: "2026-11-28T00:00:00.000Z" });
-    // Pinned from the builder before --chunk-size existed. A change here breaks resume of every built package.
+    const manifest = await buildFcmsCutoverPackage({ input, output, generatedAt: "2026-11-28T00:00:00.000Z", chunkSize: 2000 });
+    // Pinned from the builder before --chunk-size existed (2,000 was then the only size). A change here breaks
+    // resume of every package built at 2,000, including every package built before the default became 500.
     expect(manifest.packageId).toBe(GOLDEN_ID);
     expect(manifest.steps).toEqual([
       { kind: "dies", file: "imports/dies-0001.json", clientRequestId: `fcms-${GOLDEN_ID}-dies-0001`, count: 2 },
@@ -199,9 +200,26 @@ describe("FCMS cutover package chunk size", () => {
       "live-0002.json": "623519dc200b553f68671c1a2b9c7743cefbce00449cf0c8c8def176ed0e6428",
     });
     expect(manifest.chunkSize).toBe(2000);
-    const explicit = await buildFcmsCutoverPackage({ input, output: join(root, "explicit"), generatedAt: "2026-11-28T00:00:00.000Z", chunkSize: 2000 });
+  });
+
+  test("a new build with no chunk size gets 500 rows per request, with the size in every request ID", async () => {
+    const { root, input } = await goldenInput();
+    const manifest = await buildFcmsCutoverPackage({ input, output: join(root, "default"), generatedAt: "2026-11-28T00:00:00.000Z" });
+    expect(manifest.packageId).toBe(GOLDEN_ID);
+    expect(manifest.chunkSize).toBe(500);
+    expect(manifest.steps.map((step) => [step.clientRequestId, step.count])).toEqual([
+      [`fcms-${GOLDEN_ID}-c500-dies-0001`, 2],
+      [`fcms-${GOLDEN_ID}-c500-copies-0001`, 2],
+      [`fcms-${GOLDEN_ID}-c500-live-0001`, 500],
+      [`fcms-${GOLDEN_ID}-c500-live-0002`, 500],
+      [`fcms-${GOLDEN_ID}-c500-live-0003`, 500],
+      [`fcms-${GOLDEN_ID}-c500-live-0004`, 500],
+      [`fcms-${GOLDEN_ID}-c500-live-0005`, 1],
+      [`fcms-${GOLDEN_ID}-c500-history-0001`, 2],
+    ]);
+    const explicit = await buildFcmsCutoverPackage({ input, output: join(root, "explicit"), generatedAt: "2026-11-28T00:00:00.000Z", chunkSize: 500 });
     expect(explicit.steps).toEqual(manifest.steps);
-    expect(await importHashes(join(root, "explicit"))).toEqual(await importHashes(output));
+    expect(await importHashes(join(root, "explicit"))).toEqual(await importHashes(join(root, "default")));
   });
 
   test("a smaller chunk size keeps the packageId but puts the size into every request ID", async () => {
@@ -263,5 +281,11 @@ describe("FCMS cutover package chunk size", () => {
     const manifest = JSON.parse(await readFile(join(root, "cli-ok", "manifest.json"), "utf8"));
     expect(manifest.packageId).toBe(GOLDEN_ID);
     expect(manifest.chunkSize).toBe(1000);
+    const plain = await run(["--input", input, "--output", join(root, "cli-default")]);
+    expect(plain.code).toBe(0);
+    expect(JSON.parse(await readFile(join(root, "cli-default", "manifest.json"), "utf8")).chunkSize).toBe(500);
+    const legacy = await run(["--input", input, "--output", join(root, "cli-2000"), "--chunk-size", "2000"]);
+    expect(legacy.code).toBe(0);
+    expect(JSON.parse(await readFile(join(root, "cli-2000", "manifest.json"), "utf8")).steps[0].clientRequestId).toBe(`fcms-${GOLDEN_ID}-dies-0001`);
   });
 });

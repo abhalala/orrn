@@ -1400,6 +1400,10 @@ export const bundleRouter = router({
       if (!existing) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Bundle not found" });
       }
+      // FCMS sold history never goes back to stock and is never voided, whatever its status reads.
+      if (existing.historical) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Bundle ${existing.serial} is FCMS sold history; its status never changes` });
+      }
 
       // Reserved/dispatched bundles belong to the dispatch flow; say who holds them.
       if (

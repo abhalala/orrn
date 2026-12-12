@@ -5,7 +5,8 @@
  *   1 not_found            no bundle has this code
  *   2 ambiguous            the code matches several bundles (month-only number, shared party no)
  *   3 void                 the bundle is void
- *   4 dispatched           the bundle already left
+ *   4 dispatched           the bundle already left (FCMS sold history, `historical`, always lands here,
+ *                          whatever its status reads)
  *   5 held                 another dispatch holds it ("Bundle is held by {code}")
  *   5a held_for_order      held for another customer's open line (FP-OP-17, "Held for SO-n (customer)")
  *   5b reallocation_pending in an `order_reallocate` request still waiting on approval (W1-OP-S r1 m-4)
@@ -360,7 +361,8 @@ export async function classifyBundles(
         ).map((r) => [r.id, r.code])
       : [],
   );
-  const live = bundles.filter((b) => b.status !== "void" && b.status !== "dispatched");
+  // FCMS sold history (`historical`) left the plant before ORRN; it is refused whatever its status reads.
+  const live = bundles.filter((b) => !b.historical && b.status !== "void" && b.status !== "dispatched");
   const { lineCustomer, latestTransfer } = await allocations(ctx, live);
   const owned = await ownedDieBlocks(ctx.db, ctx.companyId, d.customerId, live, opts.approvalId);
   // FP-OP-17: holds of the live bundles (held for another customer's open line = refused; for this
@@ -382,6 +384,8 @@ export async function classifyBundles(
   const toAdd: ScanBundle[] = [];
   const decide = (code: string, b: ScanBundle): ScanResult => {
     const base = { bundleId: b.id, serial: b.serial };
+    // Explicit, not via its status: sold history is `dispatched` today, but nothing may ever load it again.
+    if (b.historical) return result(code, "dispatched", base);
     if (b.status === "void") return result(code, "void", base);
     if (b.status === "dispatched") return result(code, "dispatched", base);
     if (b.status === "reserved" && b.currentDispatchId !== d.id) {
