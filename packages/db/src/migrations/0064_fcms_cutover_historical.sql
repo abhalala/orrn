@@ -1,0 +1,1 @@
+ALTER TABLE `bundle` ADD `historical` integer DEFAULT 0 NOT NULL;

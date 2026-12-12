@@ -104,6 +104,51 @@ const MATRIX: Record<string, CompanyRole[]> = {
   "ingest.merge": ["admin"],
   // Item 16 (owner decision "Price-viewers tick, admin approves").
   "ingest.check": ["admin", "office", "manager", "accountant"],
+  // XE parity lane REG.
+  "complaint.open": ["office", "supervisor", "manager", "admin", "packer"],
+  "complaint.manage": ["office", "supervisor", "manager", "admin"],
+  "mis.view": ["admin"],
+  // XE parity lane ADM.
+  "docs.manage": ["admin", "manager", "office"],
+  "approvalRule.manage": ["admin"],
+  "refFormat.manage": ["admin"],
+  // XE parity lane QA.
+  "qa.check": ["press", "supervisor", "manager", "foundry", "storekeeper"],
+  "qa.hold": ["supervisor", "manager"],
+  "qa.release": ["supervisor", "manager"],
+  "qa.masters": ["manager", "admin"],
+  // XE-PRICE (lane PRICE).
+  "price.view": ["admin", "office", "manager", "accountant"],
+  "price.manage": ["admin", "office", "manager"],
+  // XE parity lane COST: admin reads cost but holds no order.price, so never a margin.
+  "cost.view": ["admin", "manager", "accountant"],
+  "cost.manage": ["admin", "manager"],
+  "quote.manage": ["office", "manager"],
+  "enquiry.manage": ["office", "manager"],
+  // XE-BILL.
+  "gst.settings": ["admin", "manager", "accountant", "office"],
+  "invoice.read": ["office", "manager", "accountant", "admin"],
+  "invoice.issue": ["office", "manager", "accountant"],
+  "invoice.cancel": ["office", "manager", "accountant"],
+  "payment.record": ["office", "accountant", "manager"],
+  // XE store (rows 69 to 73).
+  "indent.raise": ["storekeeper", "supervisor", "foundry", "press", "die_room", "office", "manager", "admin"],
+  "indent.approve": ["manager", "admin"],
+  "po.view": ["storekeeper", "office", "manager", "admin", "accountant"],
+  "po.manage": ["office", "manager", "admin"],
+  "store.value": ["office", "manager", "admin", "accountant"],
+  "store.rate": ["office", "manager", "admin", "accountant"],
+  // XE parity lane MAINT.
+  "maint.view": ["admin", "manager", "supervisor", "office", "storekeeper", "operator", "press", "foundry"],
+  "maint.manage": ["admin", "manager", "supervisor"],
+  "maint.workorder": ["admin", "manager", "supervisor", "operator", "press", "foundry"],
+  // XE parity lane FOUNDRY.
+  "foundry.homog": ["foundry", "supervisor"],
+  "foundry.homogRelease": ["supervisor", "manager"],
+  "foundry.logs": ["foundry", "supervisor", "storekeeper"],
+  "foundry.billets": ["foundry", "supervisor"],
+  "foundry.reject": ["foundry", "supervisor"],
+  "foundry.plan": ["supervisor", "office", "manager"],
   "support.request": ALL_ROLES.filter((r) => r !== "owner"),
 };
 
@@ -336,6 +381,8 @@ describe("approvals", () => {
       melt_correct: ["owner", "admin", "manager"],
       dispatch_off_band: ["owner", "admin", "manager"],
       dispatch_late_entry: ["owner", "admin", "manager"],
+      price_change: ["owner", "admin", "manager"],
+      invoice_cancel: ["owner", "admin", "manager"],
     });
   });
 

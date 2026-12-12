@@ -149,12 +149,19 @@ export const salesOrderLine = sqliteTable(
     temper: text("temper"),
     /** Rs per kg in paise; null unless `priceOnSalesOrder` and the writer holds `order.price` (C23). */
     ratePaise: integer("rate_paise"),
+    /**
+     * XE-PRICE (0058): the price breakdown frozen at confirm (`@orrn/domain` PriceBreakup); null on
+     * older orders and while pricing is off. Read with the same gate as `ratePaise`.
+     */
+    priceBreakup: text("price_breakup", { mode: "json" }).$type<Record<string, unknown>>(),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).default(nowMs).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" })
       .default(nowMs)
       .$onUpdate(() => new Date())
       .notNull(),
+    /** XE ADM #76: mode of packing (`plant_master` kind packing_mode), printed on the PL. */
+    packingModeId: text("packing_mode_id"),
   },
   (table) => [
     uniqueIndex("sales_order_line_order_no_unique").on(table.salesOrderId, table.lineNo),

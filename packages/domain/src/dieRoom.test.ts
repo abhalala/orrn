@@ -28,7 +28,14 @@ import {
 
 describe("die copy status machine (FP-DR §6)", () => {
   test("the shared enum, in order", () => {
-    expect([...DIE_COPY_STATUSES]).toEqual(["available", "in_use", "at_nitriding", "at_maker", "retired", "on_trial"]);
+    expect([...DIE_COPY_STATUSES]).toEqual(["available", "in_use", "at_nitriding", "at_maker", "retired", "on_trial", "pending"]);
+  });
+
+  test("pending legacy copies have no production transition except reviewed release", () => {
+    expect(dieCopyNext("pending", "issue")).toBeNull();
+    expect(dieCopyNext("pending", "trialIssue")).toBeNull();
+    expect(dieCopyNext("pending", "makerSend")).toBeNull();
+    expect(dieCopyNext("pending", "reviewRelease")).toBe("available");
   });
 
   test("every move starts from the rack or returns to it", () => {
@@ -163,6 +170,10 @@ describe("die issue lock (FP-DR-16, C6, C43)", () => {
 
   test("refusals", () => {
     expect(canIssueDie({ copy, openIssueForCopy: true, pressLineId: "p1" })).toEqual({ ok: false, refusal: "open_issue_exists" });
+    // XE ADM #59: a copy that failed its receive inspection is never issued; a pass or none issues.
+    expect(canIssueDie({ copy, openIssueForCopy: false, pressLineId: "p1", inspection: "fail" })).toEqual({ ok: false, refusal: "copy_failed_inspection" });
+    expect(canIssueDie({ copy, openIssueForCopy: false, pressLineId: "p1", inspection: "pass" })).toEqual({ ok: true });
+    expect(canIssueDie({ copy, openIssueForCopy: false, pressLineId: "p1", inspection: null })).toEqual({ ok: true });
     expect(canIssueDie({ copy: { ...copy, status: "at_nitriding" }, openIssueForCopy: false, pressLineId: "p1" })).toEqual({
       ok: false,
       refusal: "copy_not_available",

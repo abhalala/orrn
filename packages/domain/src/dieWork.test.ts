@@ -21,6 +21,7 @@ describe("dieWorkCheck", () => {
     expect(dieWorkCheck({ status: "at_maker", code: "polish" })).toEqual({ ok: false, refusal: "copy_at_maker" });
     expect(dieWorkCheck({ status: "at_nitriding", code: "clean" })).toEqual({ ok: false, refusal: "copy_at_nitriding" });
     expect(dieWorkCheck({ status: "retired", code: "inspect" })).toEqual({ ok: false, refusal: "copy_retired" });
+    expect(dieWorkCheck({ status: "pending", code: "inspect" })).toEqual({ ok: false, refusal: "copy_pending" });
   });
   test("workCorrect event: available -> on_trial only", () => {
     expect(dieCopyNext("available", "workCorrect")).toBe("on_trial");

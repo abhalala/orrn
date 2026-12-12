@@ -62,6 +62,13 @@ describe("bundle.bulkImport with a clientRequestId", () => {
     expect(await countRows(bundle, eq(bundle.companyId, companyId))).toBe(3);
   });
 
+  test("sequential imports with different dies never reuse legacy group codes", async () => {
+    const { companyId, api } = await owner();
+    await api.bundle.bulkImport({ rows: [...bundleRows(1, "L", "D1"), ...bundleRows(1, "L", "D2")], clientRequestId: `${REQ}-groups-a` });
+    await expect(api.bundle.bulkImport({ rows: bundleRows(1, "L", "D3"), clientRequestId: `${REQ}-groups-b` })).resolves.toMatchObject({ bundleCount: 1 });
+    expect(await countRows(bundle, eq(bundle.companyId, companyId))).toBe(3);
+  });
+
   test("the same id in another company is a different request", async () => {
     const a = await owner();
     const b = await owner();

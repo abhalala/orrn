@@ -161,7 +161,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 
 - Do **not** use `db.transaction()` on Cloudflare D1 — Drizzle emits SQL `BEGIN`, which D1 rejects.
 - Perform reads with `db` first, then `atomicBatch()` from `@orrn/db/atomic` (re-exported as `@orrn/server/lib/atomic`) for writes that must succeed or fail together. `atomicBatchLast` returns the rows of the last statement (a SELECT).
-- `nextCompanySeq()` runs outside the batch (a failed batch may leave a gap in sequence numbers; that is acceptable). The same holds for numbers from `nextDocNumber` / `allocateDocNumbers`.
+- `nextCompanySeq()` runs outside the batch (a failed batch may leave a gap in sequence numbers; that is acceptable). The same holds for numbers from `nextDocNumber` / `allocateDocNumbers`. `docNumberInBatch` is the gap-free exception (work orders, `maint_wo`): it predicts the next number and returns a bump plus a guard to put in the document's own batch, so a failed batch takes no number; a stale prediction fails the batch (`isDocNumberStale`) and the caller reads again (work orders: at most 5 tries, then CONFLICT, never the raw D1 error).
 - **At most 100 bound parameters per statement** (`D1_MAX_PARAMS` in `packages/db/src/chunk.ts`). `IN (...)` lists go through `mapInChunks` / `chunk` with `IN_LIST_CHUNK` (90); multi-row inserts use `rowsPerStatement(columnsPerRow)` or `pushChunkedInserts`. Never bind an id list into one statement; aggregate with GROUP BY instead. `packages/server/test/d1-limits.test.ts` exercises the limit.
 - Name every bound column of a multi-row INSERT explicitly. Drizzle binds a JS default (`time_unconfirmed`, `source`, ...) for a column a row leaves out, which silently breaks the chunk arithmetic (seen at 7 dies in `pressRunInserts`).
 - No transactions means every multi-row write needs a guard that makes a lost race fail the whole batch. The pattern: the guard lives in the statement's own WHERE (not only in a read before it), and the batch ends with an abort statement (`batchAbortUnless(...)`, or a module's own `dieRoomAbortUnless` / `foundryAbort` / `isStoreDrawAbort` / `isDieRoomAbort`) that violates a NOT NULL unless every statement landed. Catch the abort, re-read, and give the precise refusal (CONFLICT or BAD_REQUEST); `approval.decide` does the same through `explainApplyAbort`.
@@ -170,6 +170,16 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 
 ### Worker performance rules
 
+- **Worker startup (Cloudflare `[10021] Script startup exceeded CPU time limit`).** Everything the Worker
+  entry imports statically evaluates at isolate startup, and that CPU is capped. Register every new
+  top-level router lazily in `packages/server/src/routers/index.ts`:
+  `key: lazy(() => import("./file").then((m) => m.fileRouter)),`. Never import a router module,
+  `@orrn/auth` (the root), better-auth or `@anthropic-ai/sdk` statically from the entry path
+  (`apps/server/src/*.ts`, `context.ts`, `packages/server/src/index.ts`, eager `lib/**`); use
+  `const { x } = await import("...")` inside the handler. Code that enumerates
+  `appRouter._def.procedures` calls `await loadAllRouters()` first; `createCaller` and the fetch adapter
+  load what they call. A module-load side effect in a router (a registration) only runs when that router
+  loads, so register it where it is read. Guard: `packages/server/test/router-lazy.test.ts`.
 - Minimize Worker CPU and wall time.
 - Paginate all lists, sync pulls, platform admin views, and audit views.
 - Avoid full-table scans and N+1 query patterns.
@@ -212,7 +222,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 ## Document numbers (doc series)
 
 - Plant document numbers (bundle, cast, PL, lot, MRS/GRN, SO, press run, D/C note, count) come
-  only from `nextDocNumber` / `allocateDocNumbers` (`packages/server/src/lib/docNumber.ts`), backed by
+  only from `nextDocNumber` / `allocateDocNumbers` / `docNumberInBatch` (`packages/server/src/lib/docNumber.ts`), backed by
   the `doc_series` counter per (company, doc_type, period). Never build a number client-side or
   with `nextCompanySeq` (that is the `serverSeq` sync cursor and the legacy `BG-` group code).
 - Periods are computed on the company wall clock (`settings.timezone`, default `Asia/Kolkata`):
@@ -253,6 +263,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   | `press_reopen` | owner, admin, manager | reopens a logged run with reversal postings |
   | `press_late_entry` | owner, supervisor, manager | approved: the run's `late_entry_approval_id` names it and the close gate passes (billets still debit the cast); rejected: the late run is voided and a copy it held goes back to the rack |
   | `ageing_override` | owner, admin, manager | approved: stamps `ageing_batch.override_approval_id` (batch still held, guarded on status held/released); the supervisor's next `ageing.batches.release` then releases the soak/hardness rejects. Approving never releases by itself |
+  | `price_change` | owner, admin, manager | XE-PRICE: subject = the `price_rate` row (a master rate, a customer term or a line override below the computed rate). Approved: the row becomes `active` (audit `price.rate.activate`), and for a line override on a confirmed order the frozen `price_breakup` takes it (`override` with `approvalId`, `approvedBy`) and `rate_paise` becomes it, in the decision's batch; rejected: `rejected` (`price.rate.reject`). Meta is `{ rateKind, key, effectiveFrom, orderId? }`, never money; the review sheet reads figures from `pricing.rates.get` (price.view; a line row also needs `order.price`). A line override (`rateKind: "line"`) is decided only by an approver who also holds `order.price` (owner, manager): `approval.decide` refuses admin, and the web shows admin the request without figures or buttons (`decideState`, `isLineOverride`). A master-rate change keeps owner, admin, manager |
 - **Two people on every dispatch request (lead, 2026-11-10).** `dispatch_overdraw` and `dispatch_off_band` are requested by the person whose scan (or add) opened them, or by whoever pressed Complete when Complete opened them. The approver must be a different person holding an approver role (`approval.decide` refuses the requester). The person who presses Dispatch MAY be the approver: the scanner and the approver are then the two people. A note typed at Complete that fills a scanner's request keeps its author in `meta.noteById`; `approval.list` names that person as `noteByName`, and the approvals screens show "Note from {name}" when it is not the requester. Pinned by the "review 3" tests in `dispatch-tolerance-scan.test.ts` and `dispatch-off-band.test.ts`.
 - A hook runs in the decision's own batch, scopes its statements by company and guards them with `decisionLanded`. A hook that can refuse adds its own batch abort and an explanation in `explainApplyAbort`, which `approval.decide` calls when the batch fails. A kind with an effect adds its hook to `APPROVAL_APPLIERS`; a kind without one says so in this table.
 - **Prepare step.** Work that needs reads or allocation (party numbers, for one) cannot run inside the batch, so a kind may add an `APPROVAL_PREPARERS` entry (`lib/approvalApply.ts`). `approval.decide` runs it for the kind after the request is read and before the decision batch, and hands the result to the applier as `prepared`. A prepare step must spend only what the applier will really use (`order_reallocate` allocates party numbers only for bundles still available on the line they were asked from, so the customer's series has no gap); anything it allocates and the batch then refuses is lost, which the numbering convention (`allocateDocNumbers`) accepts as a residual gap.
@@ -270,6 +281,9 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   nullable for legacy stock and not a foreign key; validate it in code).
 - `dieInstance.create`/`update` (die card fields) accept `die.card` OR `masters.publish` (ruling RP7,
   `anyActionProcedure`); nitriding stays `die.card`, tier proposals `die.rerank`.
+- FCMS-seeded copies enter only through `legacy.importDieCopies` as `pending`: no tier, measured weight or
+  cavities, no production transition and no bundle copy link. Sections can still pack without them. `releasePending`
+  (masters.publish) requires an active section, measured kg/12ft, effective cavity count, approved tier and a review note.
 - The oblique code `{sectionCode}-{n}` and `n` are allocated inside the insert (`INSERT … SELECT`),
   unique per section, permanent, never reused; `update` cannot change them.
 - A tier (`tier_rank`, 1 = best, several copies may share one) changes only through `die_tier_change`:
@@ -422,7 +436,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   is exactly 18 ft). Without `qtyBasis` PL-8 figures are stored as typed. Alloy / temper default
   from the die, else `defaultAlloy` / `defaultTemper`.
 - Line edits (`orders.update`, `lib/orderLines.ts resolveLineEdits`): a W1 line keeps the basis it was locked with and recomputes the uncommitted side from it (typed kg on a pieces line is ignored); a section, pin or basis-choice change re-bases it like `repriceWeight` and writes `order.weight.refresh` (`via: "order.update"`). kg / pcs / length / section of a line on a released plan are refused (read time and in the line UPDATE's WHERE); a W1 line can't go below its dispatched kg. A line on any press plan can't be removed.
-- Price: `ratePaise` exists only on lines whose caller holds `order.price` and only while `priceOnSalesOrder` is on. Rates reach no other surface: not the portal, not the order book unless `withRates`, not the packing list. Accounts stay outside ORRN (O1): a rate is operational data, never a tax invoice.
+- Price: `ratePaise` exists only on lines whose caller holds `order.price` and only while `priceOnSalesOrder` is on. Rates reach no other surface: not the portal, not the order book unless `withRates`, not the packing list. Accounts stay outside ORRN (O1): a rate is operational data, never a tax invoice. `price_breakup` (XE-PRICE) follows exactly the same gate (`orders.get` `lineDetails[].priceBreakup`). Lead decision (fix round 1 of PR #15, the safe reading; the review leaves the other reading to the owner): every pricing procedure that returns or writes an order-line rate also needs `order.price`, whatever `price.view` / `price.manage` say: `pricing.rates.get` and `rates.history` on a `line` row, `pricing.lines.overrides`, `pricing.lines.requestOverride`, `pricing.proforma.create|list|get` for an order, and the money in the audit rows `price.override.request`, `proforma.create` and `order.rate.correct` (`audit.list` / `forSubject` drop `ratePaise`, `computedPaisePerKg`, `totalPaise`, `fromPaise`, `toPaise` for others; `lib/pricingKit.ts` `assertOrderPrice` / `holdsOrderPrice`). Admin keeps the master screens (`price.view` / `price.manage`) but not order-line rates; see "Pricing" below.
 - Dispatch value (`dispatch.getDispatch.value`, FP-OP-14) sums `round(weightG x ratePaise / 1000)` over items whose order line has a rate (unrated items counted in `rateMissing`), only with `order.price` and the switch; the web dispatch detail shows it as a value card, not a tax invoice.
 
 ## Balance strip, hold and reallocation
@@ -572,7 +586,8 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 - Reopen blockers: `lib/press/reopenBlockers.ts` `registerReopenBlocker((db, companyId, runId) =>
   Promise<string | null>)`; `press.runs.reopen` calls `reopenBlockers` and refuses with CONFLICT and
   the first reason. The ageing lane registers its check there (a non-void `ageing_row` pointing at
-  the run); register at module load of the ageing router so every worker has it. Late entry checks the copy with
+  the run); it is registered at module load of both the ageing router and `routers/pressRun.ts` (routers
+  load lazily, so a module-load registration must live in the router that reads it). Late entry checks the copy with
   `assertLateEntryCopy` (issue words, owner gate) and refuses retired lines and runs > 7 days old.
   The late-entry sheet's queued-run path names the copy when the run has none issued (BACKLOG 50):
   a searchable picker of the run's die only, `available` copies (+ `on_trial` for a die trial run).
@@ -699,6 +714,84 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   `storeCancelRows` + `storeCancelMark` per draw (they ignore `source_type`) plus its own "every draw
   reversed" abort, and explains a refusal with `diagnoseStoreCancel`. `store.txns` returns the marker
   so the screen offers "open the melt" instead of Cancel.
+
+## Store buying: indents, purchase orders, GRN against PO, valuation (XE store rows 69 to 73)
+
+- Migration `0061_xe_store`. Tables `store_indent` / `store_indent_line` / `store_po` / `store_po_line`
+  / `store_opening_rate` in `packages/db/src/schema/storeBuy.ts`; `store_item.min_milli` / `reorder_milli`;
+  `store_txn` gains `rate_paise` (nullable), `value_paise` and `rated_milli` (not null, default 0),
+  `rate_pending` (boolean, default false), `po_line_id`, `rejected_milli`.
+  Doc types `indent` (`IND-{n}`) and `store_po` (`PO-{n}`) through `nextDocNumber`.
+- Routers nest under `store` (so the store module gate applies): `store.indents` (`routers/storeIndent.ts`),
+  `store.po` (`routers/storePo.ts`), `store.valuation` / `store.settings` / `store.belowMinimum`
+  (`routers/storeValuation.ts`). Pure rules live in `packages/domain/src/store.ts`.
+- Actions: `indent.raise` (department heads, store, office, manager, admin), `indent.approve` (manager,
+  admin), `po.view` (+ accountant, storekeeper), `po.manage` (office, manager, admin), `store.value`
+  (office, manager, admin, accountant), `store.rate` (office, manager, admin, accountant: the rate is
+  settled by the bill, not at the gate). Indent: open -> approved | rejected (note required) ->
+  ordered (a PO made from it) | cancelled. PO: draft (editable) -> issued -> part_received -> closed;
+  cancel only with no live GRN that took goods in (the indent goes back to approved); close short by hand.
+  `store.indents.fromReorder` holds "no live indent with this item" in the header INSERT's WHERE plus
+  `abortBatchUnlessChanged`, so two clicks give one indent (the loser gets the live one back, `existing`).
+  "Live" is `indentCoversItemSql` (`lib/storeBuy.ts`), shared with `store.belowMinimum`: open or approved
+  with the item, or ordered while its PO is draft, issued or part received AND that PO has a line for the
+  item (an item the PO left out stays reorderable; a PO with no indent does not suppress reorder). The same
+  INSERT also holds the stock, unit and levels the quantity came from; on a lost write it re-reads (live
+  indent, then "not below its minimum") and tries once more, then CONFLICT. An indent decision reads its
+  outcome from the batch (`abortBatchUnlessChanged` right after the UPDATE), never from a later re-read.
+  `store.po.issue` holds "vendor still active" in its UPDATE. `items.update` holds the unit and any level
+  it validated from the row it read (CONFLICT "… changed; open it again" when they moved).
+- Lists page by `limit` + opaque `cursor` and return `{ items, nextCursor }`: `store.indents.list`,
+  `store.po.list` (newest first), `store.po.openLines` (oldest order first, cursor `poId/line`),
+  `store.valuation.pending`. The web shows "Show more" on the indents, orders and rate-pending lists and in
+  the GRN form's order-line picker; a picked line is "gone" only once every page is loaded.
+- GRN against PO: `store.receive` takes `poLineId`, `ratePaise` and `rejectedMilli`. The room check
+  (`poLineReceiveGuard`, ordered x (1 + tolerance) minus live GRNs) is in the document INSERT's WHERE, so
+  racing GRNs cannot overrun; `poStatusSync` runs in the same batch, and again on `store.cancel`. An order
+  a full delivery closed still takes a top-up within the tolerance (`poTakesDeliveries`,
+  `poTakesDeliveriesSql`); one closed short by hand takes none. "By hand" is `poClosedByHandSql`:
+  `close_note` set (only `store.po.close` writes it, always non-empty), or `closed_by` set; never
+  `closed_by` alone, because deleting the person nulls it. A GRN replay key reused with another
+  `poLineId` or `rejectedMilli` is CONFLICT; an exact resend replays even after the PO closed. Tolerance:
+  `company.settings.storePoOverReceiptBp` (default 500 = 5 %, max 5000), written with `settingsPatchSql`.
+  `qtyMilli` may be 0 when `rejectedMilli` > 0: a fully rejected delivery is recorded (vendor history) with
+  no stock and no value, and does not count as goods in on the order.
+- Rates: against a PO line the line's rate holds; a different rate, or any rate on a GRN with no PO,
+  needs `store.rate` (FORBIDDEN otherwise; the audit keeps `ratePaise` and `poRatePaise`). With no rate the
+  GRN is `rate_pending`: valued at the item's average when it lands (the average does not move), or unrated
+  at 0 when nothing rated is held. `store.valuation.setGrnRate` (store.rate) sets it later, only while no
+  live MRS of the item was written after the GRN (`storeOutSinceSql`, in the UPDATE's WHERE too).
+- Valuation (weighted average, `lib/storeValue.ts`): every `store_txn.value_paise` and `rated_milli` is
+  frozen at write. The average is held value over RATED held quantity, so stock with no rate never pulls it
+  down. MRS: takes rated stock first, valued at value x part / rated, computed in SQL inside
+  `storeTxnInsert` (`issueTakeSql`); the issue that takes all rated stock takes all the value. Old GRNs from
+  before 0061 are unrated (shown as "rate not set"); `store.valuation.setOpeningRate` (store.rate) inserts a
+  `store_opening_rate` row that rates the unrated quantity held at that moment (computed in the INSERT) and
+  closes any pending GRN it covered. Held qty/value/rated sum live txns plus opening rates; nothing is
+  clamped and the month report adds up (opening + in - out + rated = closing).
+- Cancel keeps values exact: `storeCancelRows` also requires, group-wide, that no live MRS of the item was
+  written after a group GRN that carries a rate or a value (commit order by `rowid`: `created_at` and
+  `server_seq` are read before the batch), and that the unrated quantity held stays >= 0 (an opening rate
+  already rated it). An unrated GRN (every GRN from before 0062, a pending one with no average to borrow)
+  holds no money, so it still cancels after later issues. Refusal, read time and after a lost write
+  (`diagnoseStoreCancel`): "Stock from this delivery has already been issued. Record a return to the vendor
+  instead." A GRN that accepted 0 is never blocked. The rowid order survives a backup restore because
+  `exportCompanyPayload` reads every table `order by rowid` and the restore inserts in payload order.
+- Exchange: value follows units (`exchangeInTake` = `issueTake` over the old leg): the new leg carries the
+  old leg's money on as many units as came back; with fewer in than out the rest is spent, so the average
+  does not move.
+- GRN rate from someone without `store.rate`: `ratePaise: null` is the same as omitted (pending with no PO,
+  the order's rate against a PO line); any other rate that differs from the PO line is FORBIDDEN.
+- MAINT and others read an issue's value with `storeIssueValuePaise(db, companyId, storeTxnId)` (a number;
+  0 for a non-MRS, cancelled, missing or other plant's entry). Issues take rated stock first, so an issue
+  bigger than the rated stock is only partly valued (the unrated part counts at 0). Pass `{ detail: true }`
+  as a 4th argument for `{ valuePaise, qtyMilli, ratedMilli, fullyRated }`; show a spares cost as complete
+  only when `fullyRated`. Rates are always per store unit (per kg, never converted to the plant's weight
+  unit).
+- Web: `/store/buy` (tabs indents, orders, value: rate not set, deliveries waiting for a rate, opening
+  rate), `/store/po/new`, `/store/po/$id` (+ `edit`, lazy A4 `print`), reorder levels on the item page, PO
+  line / rate (read-only without store.rate) / rejected on the GRN form, Today tile `TodayStoreLowTile`
+  (store.txn, store module on) with one-click `store.indents.fromReorder`. Strings in i18n `store2`.
 
 ## Foundry (casts, melts, spectro, close-out)
 
@@ -838,6 +931,70 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   across the range, biggest first), and `lotsG` / `streamsG` on every row and in the total; the report shows
   "Metal in by source" and the CSV carries "From lots kg" / "From return streams kg".
 
+## Foundry depth (XE parity lane FOUNDRY, rows 41-47 and 50; migration 0063)
+
+Rides the `foundry` module (no new module key; ROUTER_MODULE `foundry` gates every mutation). Tables in
+`packages/db/src/schema/foundryDepth.ts`, routers `routers/foundryDepth.ts` (`foundry.homog`, `foundry.logs`,
+`foundry.billets`, `foundry.rejects`) and `routers/foundryPlan.ts` (`foundry.chargeMix`, `foundry.casts.dataSheet`),
+shared SQL in `lib/foundryDepth.ts`, pure rules in `@orrn/domain` `foundryDepth.ts`. Actions (append-only in
+PLANT_ACTIONS): `foundry.homog`, `foundry.homogRelease`, `foundry.logs`, `foundry.billets`, `foundry.reject`, `foundry.plan`.
+
+- **Logs vs billets are told apart by location kind**, not by item: the `billet` item (item_ref = cast id) sits at
+  `billet_store` (logs as cast), `billet_rack` (cut billets) or `press_floor` (one press's billets; `location.press_line_id`
+  is required for that kind, another plant's press is Not found). Voucher types `log_receipt`, `billet_cut`, `billet_issue`,
+  `foundry_reject`. A cut debits the store and credits the rack (billets) and the end-cut stream (scrap, default PLANT-SCRAP);
+  an issue moves rack to a press floor; a reject debits a place and credits a return stream (scrap).
+- **Cast tail** = melt logs + bought-in receipts - on hand - press credited - foundry out (`castFoundryOutSql`: the net of
+  `billet_cut` and `foundry_reject` billet rows). `castCloseCheck` counts foundry out as credited. Never post a cut or a
+  reject without its paired credit, or the tail drifts.
+- **Press close draws where the billets are** (`pressDraws`): from the run's press floor when an active `press_floor`
+  exists for the line, whatever it holds (floor reality wins: a short floor goes negative, `press.runs.preview` and `close`
+  return `floorShort` and the screen warns, never blocks; a count corrects it). With no floor: the cast's kg on the active
+  racks first (each rack row guards its own kg at write time), then the billet store for the rest; a plant with no rack
+  stock of the cast draws everything from the store as before. No setting: making a press floor is the switch. A floor that
+  holds any cast (negative included) cannot move to another press (`stock.locations.update`).
+- **Melt cancel and correction** reverse the melt's logs at the billet store, so they also need the store (not only the cast
+  total) to hold the melt's logs after cuts or issues (`meltLogsPlace`, read and in the UPDATE).
+- **Bought-in logs (#42):** `logs.receive` makes a closed `cast` with `source = 'bought_in'` (number = the receipt number `OL-n`,
+  doc type `log_receipt`), the `log_receipt` row and a + ledger row at the billet store, in one batch. Melts, close and cancel
+  refuse it because it is closed. The mill test certificate rides the die-files R2 bucket ticket flow
+  (`{co}/dies/mtc-{receiptId}/{fileId}`, purged with the plant by `dieFilesPurge.ts`); `mtcUrl` mints the signed link.
+- **Homogenizing (#41):** `homog_batch` (doc type `homog`, `HB-n`) on a furnace of `kind = 'homogenizing'` (melts refuse that
+  kind; `seedDefaults` only checks melting furnaces). One `in_furnace` batch per furnace (partial unique index). Soak is ageing's
+  `soakCompliance` with a 60 min reading hold and 30 min over-temperature grace (`homogSoak`). `out` freezes the verdict;
+  `release` passes an ok soak, holds a failed one unless a note is given. No ledger rows. Plant setting
+  `settings.foundry.requireHomogenizing` (default off; off is fully off): one allowance per cast for every way logs leave the
+  billet store. Pieces: a cut and a whole-log issue from the store use released pieces (`homogPcsUsedSql`, re-checked in the
+  batch by `homogPcsAbort`). Kg: a press with no floor taking logs from the store is the close gate `billets_not_homogenized`
+  (released kg + `homogToleranceBp` of it, default 200 = 2 %, ≥ kg used by cuts, store issues and store press draws;
+  re-checked in the close batch). Switching the setting on stamps `requireHomogenizingSince` (epoch ms,
+  `applyFoundrySettingsEdit`): only cuts, issues and press draws from then on count as used (a reopen counts by the time of the
+  row it reverses); null = count everything. Released pieces and kg have no time bound (lenient). The way out of a wrong batch
+  (`settings.update`, owner/admin): switch the setting off and on (forgets earlier use, not a too-light released kg), turn it off for
+  the close, or raise `homogToleranceBp` (API only, no field on the card yet). 6xxx = a code that starts
+  with four digits from 6, optionally behind `AA`, `AW` or `EN AW` (`alloyNeedsHomogenizing`; the alloy master has no series).
+  A load re-checks pieces on batches against the cast's logs in its batch.
+- **Reject registers (#43):** reason kinds `log_reject`, `billet_reject` (seeded per plant; "other" needs a note).
+- **Charge mix (#47):** `suggestChargeMix` is a two-phase simplex (`solveLp`) on typical chemistry per scrap item and per
+  return stream (`charge_chemistry`, edited with masters.publish at `/foundry/chemistry`). It never writes a melt; the web
+  panel on the charge step is display only. Cost (lot rates; streams cost 0) is sent only to reports.read or purchase.receipt.
+- **Casting plan (#46):** `routers/foundryCastPlan.ts` (`foundry.castPlan`). `propose` sums REG's `planBilletNeed` per
+  production press plan (draft or released, window starting in the range, at most 40 plans and 31 days) on the plan's first
+  plant day, less the billets the plan's logged runs already used (they left the stock too), then `castingPlan` takes off
+  billet-item stock by alloy and metal to come (accepted lines in full; an opened line less what its cast MADE: billet rows of
+  voucher `melt`, `melt_cancel`, `log_receipt`, never cuts or issues, which only move billets). Cast size = the largest active melting furnace. `accept`/`update`/`drop` are
+  `foundry.plan` (`accept` takes a `clientRequestId`); `open` is `cast.enter` and opens the cast (doc series, return streams, `cast.open` audit) in the batch that
+  marks the line opened, aborting if the line is no longer accepted. Lines with no alloy are reported, never planned.
+- **Replay keys:** `logs.receive`, `billets.cut`, `billets.issue`, `rejects.create` and `castPlan.accept` take a
+  `clientRequestId` (audit-row record, `openFloorReplay` before any check or doc number, `keyedBatch` answers the first result
+  even when a duplicate trips a stock abort). The web forms send `useRequestKey` keys (`features/foundry/request-key.ts`). A
+  bought-in cast (`source = 'bought_in'`) never blocks the cast book's start for its month.
+- **Buddy:** every foundry-depth write is a `paths` deny in `lib/buddy/decisions.ts` until reviewed for drafts.
+- **Web:** `/foundry/homog`, `/foundry/homog/$id`, `/foundry/logs`, `/foundry/billets` (`tab=stock|cut|issue`),
+  `/foundry/rejects` (`kind=log|billet`, `from`, `to`), `/foundry/chemistry`, `/casts/$id/sheet` (A4 data sheet, a paper:
+  `paper-guard.test.ts`), linked from the `/casts` header. Strings in the `fdy2` namespace (`packages/i18n/src/fdy2`, en+hi).
+  Refusals go through `ErrorLine` and `@orrn/i18n/refusal-foundry` like every foundry screen.
+
 ## Ageing (contracts W3-AG-C, server W3-AG-S, web W3-AG-W)
 
 D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky` @1ebdd0d7 (and `wt/W2-FD-S-omafranky` @ddf3bd9c for the foundry); both are superseded, not merged (D32: the hub's lanes win; 8 satellite test cases were ported into W2-FD-S). Cheat-sheets: `.fp-build/reports/W3-AG-C-cheatsheet.md` (contracts) and `.fp-build/reports/W3-AG-S-cheatsheet.md` (procedures, inputs, outputs, permissions, refusals for the web and native lanes).
@@ -856,6 +1013,29 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - Server (W3-AG-S): `routers/ageing.ts` (masters, batches load → start → temp → out → hardness → release / hold / unhold / requestOverride / rework / discardRemaining / split / void / simulate, `packSource`, `bundleTrace`, `forOrder`), `reports.ageing`, `POST /collector/ageing/readings` (`lib/ageingCollector.ts`, node-signed, per `device_id`), pack's draw guarded inside its batch (`drawAgeingRowStatements`: released, non-bundle rows only; audited `ageing.draw`). A bundle void (Q60-A): while the row's batch is released/held the pieces go back on the row (`ageing.restore`); once the batch is closed nothing reopens, the pieces are written off as loose aged stock (the bundle's ledger void + `ageing.writeOff`), and a restore of that bundle undoes the write-off without drawing the row (`ageing.writeOffUndo`), dispatch's `assertDispatchAgeing` (scan, add, reserve, complete), `agedG` on the strip, Today's `ageing` tile (`inOven`, `held`, `out`) for `ageing.view`, `settings.ageing` via `company.updateSettings` (`requireAgeing` with no day starts today). Whole-bundle rows load with packed 0, are marked aged at release (`bundle.ageing_row_id` = its own row, row closed) and never feed pack. Rework moves held pieces once; press-line loaded pieces count in the line's cut length (round(Σ (pcs − rework_pcs) × length_mm / cut_length_mm), so a split keeps the count). A batch with rework or discard is never voided; a rework successor only while still `loading` (ageing.release), which undoes the rework. Migrations `0040_ageing_2` (indexes, `ageing_temp_log.device_id`) and `0041_ageing_3` (`ageing_hardness.pass` nullable: null = a sample of the other method, not deciding). Dev seed: PR-8's line on AG-1 (T-1, released on an approved override) and AG-2 (T-2, in OV-1, simulator curve); 10 pcs left to load.
 - Web (W3-AG-W, `apps/web/src/features/ageing`): `/ageing` (ovens with the batch, stage timer and a line of readings; trolleys; held batches; polls every 30 s), `/ageing/load`, `/ageing/batch/$id` (stage stepper; the one primary action is `nextAction` in `model.ts`; sheets in `batch-sheets.tsx`), `/ageing/history`, `/reports/ageing` (server paged, CSV walks every page), `/masters/ovens|trolleys|recipes` (`masters-pages.tsx`), Settings → Standards card (`settings-card.tsx`), Today's tile (`today.oven.*`, not `today.ageing.*`, which is stock age), nav "Ageing" (More, `ageing.view | ageing.enter`, module `ageing`), the approvals sheet's figures (`approval-figures.tsx`), the bundle page's badge (`bundle-trace.tsx`, with the void sheet's outcome: pieces go back while the batch is open, written off once it is closed), the order line's piece breakdown (FINAL-FIXES-4, FP-AG-15: `order-aged.tsx` under the balance strip, loaded / in the oven / out not tested / held / released to pack / packed from `ageing.forOrder`; hidden for a line that never went to a trolley), the pack Source step's trolley picker (`ageing.packSource`; picking a line sets its cast and copy and fills an empty cut length; `ageingRowId` goes into the receipt and the draft; `requireForPack` blocks Next). Route files carry no `validateSearch` for ageing (the pages parse their own query in the lazy chunk; nine new routes still cost the `/` entry about 0.9 kB gzip). The feature root (`hooks.ts`) imports `@orrn/i18n/refusal-ageing`; dispatch refusals of a bundle in ageing are matched locally in `scan/scan-outcome.ts` (`ageingDispatchRefusal`) so the scan screens do not load the table. Never show `error.message`: `RefusalNote` / `serverRefusal`. The `ageing` namespace is split into `ageing.en.ts` (base) and `ageing.web.en.ts` (screens), gu in `gu-more/ageing.ts` and `gu-more/ageing-web.ts`.
 - Specs: `ageing.spec.ts` (board, load, batch, release, hold, override with the manager's approval, rework and void, bundle badge and void note, history, report, Today, viewer) and `ageing-masters.spec.ts`, 375 / 820 / 1280, group C. Not built: typed (manual) trolley lines on the load screen, a device screen for the collector. The phone station is described under Native rules (Ageing on the phone).
+
+## Quality (XE parity lane QA, module `qa`, migration 0058)
+
+- Shape: about seven checkpoints on documents orrn already has, not one table per paper. One table `qa_check` (`schema/qa.ts`, `0058_xe_qa.sql`) holds every check: `incoming` (scrap lot or store GRN, row 22), `first_piece` and `in_process` (press run, 24 and 39), `clearance` for the next stage (lot, run, ageing batch, cast; 23), `dimension` (25), `mechanical` (26) and `ultrasonic` (27). Which document a kind takes is `QA_KIND_SUBJECTS` (`@orrn/domain` `qa.ts`). Each "register" is `qa.checks.list` filtered by kind (and stage for clearances); never add a register table.
+- The server computes every verdict: `dimensionVerdict` (nominal plus or minus tolerance, in µm) and `mechanicalVerdict` (against the temper picked, else the section's quality plan temper; hardness falls back to the ageing batch's lowest deciding sample on the temper's scale). Hardness is compared only on the temper's own scale (`hardness_method`, Webster or HB; the sheet sends `hardnessMethod`, omitted = the temper's): another scale leaves hardness in `flags.unchecked`, neither pass nor fail. A mechanical test with no temper, or where nothing with a minimum was compared, is result `unchecked` ("Not checked"), never `pass`. The client sends readings only. Other kinds take the person's pass or fail.
+- Quality hold (row 29): `qa_hold`, separate from the sales hold `bundleHold`; one open hold per bundle (partial unique index), the row stays as the log after `qa.holds.release` (note required). Only stock (`available`) that is on no open dispatch (draft or reserved) goes on hold, like the sales hold: "take it off the load first". A held bundle never leaves: `assertNoQaHold` (`lib/qa.ts`) runs next to `assertDispatchAgeing` in every dispatch load path of `routers/dispatch.ts` (scan and add by serial, `addBundle`, `reserve`, `complete`, so late entry and the phone too), and `qaHoldGuardStatements` puts the same rule inside each write (an abort into `qa_hold`, `isQaAbort`; the catch reads again and refuses by name), so a hold placed between the read and the write still stops it. The refusal is "Bundle X is on quality hold" (`qa.refusal.bundleOnHold`; web matches it in `scan/scan-outcome.ts` like the ageing words).
+- Gates, all no-ops with the module off, each starting on the day it is switched on (`firstPieceSince`, `lotInspectionSince` in `company.settings.qa`, `applyQaSettingsEdit`): pack waits for the run's first piece (`assertFirstPiece` in `bundle.ts`, default off; the run is the trolley row's, else the copy's newest started run, else the section's newest started run when the pack names no copy); a melt refuses a lot waiting for inspection or failed (`assertLotsInspected` in `foundry.ts` and `foundryMelt.ts`, and `lotsInspectedGuardStatements` inside the melt write; on for plants created after 0058 through `newPlantQaSettings` in the waitlist approvals, off for existing plants); in-process checks every N bundles or N minutes (plan value wins over the plant value; `inProcessDue`).
+- Masters (`routers/qaMasters.ts`, spread into `qa`): tempers (35; the line and die `temper` stay free text, the order line's temper box offers the plant's codes as a datalist; recipes link by temper code), quality plan per section or die copy (28; process limits as x10 integers, test frequency, dimensions; press readings out of limits come back as `breaches` on `qa.run` and flag the press station), inspection points (36; `qa_place` puts a waiting lot or run at one, `qa.waiting.list` per stage), alloy substitutes per alloy and optionally per party (37; `qa.substitutes.forLine` says short when billets on hand are below the kg left to press), instruments with calibration (38; certificate in the die-files bucket under section `qa-<instrumentId>`, which the die-files orphan purge keeps while an instrument references it; `calibrationState`, Today shows overdue and due within 7 days).
+- Actions: `qa.check` (press, supervisor, manager, foundry, storekeeper; also calibrations and placing at a point), `qa.hold` and `qa.release` (supervisor, manager), `qa.masters` (manager, admin; also the quality switches). `qc.enter` stays for the ageing QC verdict. Reads are open to members.
+- Refusals: `qaRefusal(code)` (`lib/qaRefusals.ts`); the table is `@orrn/i18n/refusal-qa` (registers on import, not in `SERVER_REFUSALS`), checked by `refusal-qa.test.ts`. The quality screens (`features/qa/hooks.ts`), pack (`use-pack-server.ts`) and the foundry (`foundry/errors.ts`) import it. `qa.refusal` is in `GU_FLOOR_NAMESPACES`; the rest of `qa` is office words (en and hi).
+- Web (`apps/web/src/features/qa`): `/qa?tab=waiting|holds|checks|instruments|lists|settings` (`search.ts`, plain parser), nav "Quality" (More, module `qa`). Flags on other screens render nothing and ask nothing without the module or a `qa.*` action (`flags.tsx`): Today tile, the press station line, the order line's alloy short note. Phone: not built (the phone hold screen is the sales hold).
+- Not built here: complaints (REG), test certificate print changes (the MTC is unchanged).
+
+## Maintenance (XE parity lane MAINT, rows 63 to 68)
+
+- Module key `maintenance` (`ROUTER_MODULE.maint`), router `maint`, migration `0062_xe_maint`, namespace `maint` (en + hi; gu has only `nav.maintenance` in `gu-more/maint.ts`). Pure rules in `@orrn/domain` `maintenance.ts` (`maintWoNext`, `pmDue`, `readingFlag`, `reliability`, `labourPaise`, `monthRange`).
+- Tables (`schema/maintenance.ts`): `maint_asset` (code unique per plant, case-insensitive; optional link `link_kind` press | furnace | oven + `link_id` to the existing master, one asset per master; never a copy of the master), `maint_plan` (days and/or run hours, `base_at` is when the plan last counted from), `maint_work_order` (kind breakdown | preventive | condition; a work order from an out-of-limit reading is `condition`, never a breakdown. `WO-n` per financial year, doc type `maint_wo`, reserved inside the insert batch with `docNumberInBatch` so a lost race leaves no gap; one not-cancelled work order per downtime entry and per reading, and one live per plan, all partial unique indexes, so a second tap returns the first with `replayed: true`; a cancelled one frees its source and clears the reading's `work_order_id`), `maint_wo_spare` (MAINT's own link to `store_txn`, one work order per store entry; `store.ts` is never edited), `maint_reading_kind` (limits in thousandths), `maint_reading` (limits snapshot + flag; `source` hand | device), `maint_setting` (labour rate, paise per hour).
+- Actions: `maint.view` (admin, manager, supervisor, office, storekeeper, operator, press, foundry), `maint.manage` (admin, manager, supervisor: register, plans, limits, labour rate, money on the report), `maint.workorder` (admin, manager, supervisor, operator, press, foundry: raise, edit, move, link spares, take readings). Reads call `assertModule(ctx, "maintenance")` themselves; `<Can>` knows nothing of modules, so a query on a shared screen (Today, the press station) is enabled only through `maintReady(me, actions)` in `features/maintenance/model.ts`.
+- Run hours are real, from `base_at` (`lib/maintenance.ts planUsageMinutes`): press runs (not void) minus each run's cuts, furnace melts (`locked`, preheat or charging start to casting end), ageing batches (in to out, not void). A press run's cuts are its downtime entries and its stop-to-resume pauses, each clipped to the run's own span (a downtime logged after the run stopped takes nothing off) and merged so overlaps count once (`mergedMinutes`). There is no pause table: a pause runs from the run's latest `press_run.stop` audit row to each `press_run.resume` audit row (server times, the same clock as `stopped_at`); a resume with no stop row before it takes nothing off, so a plan can only come due earlier. The press queries (`pressUsageSql`) fix their join order by hand because prod D1 has no ANALYZE stats: `maint_plan CROSS JOIN maint_asset CROSS JOIN press_run CROSS JOIN` downtime or audit_log; press_run is read as a range on `press_run_company_line_end_idx` with `coalesce(r.stopped_at, 9007199254740991) > +p.base_at` (the `+` drops affinity, or SQLite skips the expression index), audit_log per run on `audit_subject_idx` with `+` on `at`; a test pins the plans with EXPLAIN QUERY PLAN. Due days are plant calendar days in the company timezone (`pmDue` with `dayOf`: the base's plant day plus the interval, so a clock change never moves it): due today on the due day, overdue from the next plant day; run hours left round up while time is left. An hours plan needs a linked asset whose kind matches the link (press asset to a press, and so on); while an active one exists the link cannot be removed or pointed at another master (no carry-over of hours). Write-time guards (`batchAbortUnlessOn`, refused with no audit row): the asset update re-checks for an active hours plan, an hours plan create/update re-checks the asset still has the link it was checked against, a unit change re-checks for readings, `readings.record` lands only while its kind is still on with the same unit and limits (else `kindOff` or `READING_KIND_CHANGED`), and `spares.link`/`unlink` only while the work order is not cancelled. `plans.due` and `plansDue` have no row cap; `assets.get` takes due figures from the plan rows it returns (`dueOfPlan`). `assets.list` returns at most 500 (`ASSET_LIST_CAP`) and takes `q` (code or name contains, server side). `addFromMasters` leaves out masters already linked before its limit. Asset dates and a plan's `startOn` must be real calendar days. A preventive work order marked done resets its plan's `base_at` in the same batch, guarded on the move landing; editing the finish time of the plan's last done work order moves `base_at` too (the audit row says `planReset` only when the plan really moved). A move to in progress or done refuses effective times that run backwards (start after finish). Start and finish times may not be in the future (5 minutes of clock skew allowed); a done work order cannot clear them. `plans.update` carries `serverSeq`; switching a plan back on restarts `base_at` from now and clears `last_work_order_id`. A reading kind's unit is fixed once it has readings. Status moves only through `maintWoNext`; done needs the work done, cancel a reason; every edit carries `serverSeq` (CONFLICT, no audit row, on a stale save).
+- Spares: the work order screen issues through the existing `store.issue` (purpose `maintenance`, `refId` = work order id, its own `clientRequestId`) and then calls `maint.spares.link`. A storekeeper holds `store.txn` but not `maint.workorder`, so maintenance links it later from the candidates list. A cancelled store entry stays linked and shows as cancelled. Spares value is not counted yet (`valuePaise` null, `TODO(xe-store2)` until `storeIssueValuePaise` exists); the report shows quantity and entries only.
+- Report (`maint.reports.summary`, months bucketed on the plant clock, at most 12): a breakdown is one event, either a press downtime entry with reason `breakdown` on a linked press or a breakdown work order not made from one (never both); condition work orders are not breakdowns. Only closed breakdowns count (downtime stopped, work order done); open ones are listed per asset as `stillOpen` with their age and left out of every figure, their labour and spares entries too (a breakdown work order counts its labour and spares once done and, when made from a downtime entry, once that entry is stopped). Overlapping breakdowns are down time once (`reliability` merges the clipped spans). A breakdown counts wholly in the month it started (failures, MTTR = full repair length / failures); each month's downtime is clipped to the month; MTBF = (minutes in the month minus that downtime) / failures. Each source, the asset list too, reads at most 5,000 rows; past that `truncated` is true and the screen asks for fewer months. Labour cost only for `maint.manage`.
+- Device readings (row 68) are built, not live: `lib/maintDevice.ts` fixes the message shape and the pure mapping; no route writes `source: "device"` yet.
+- Web (`features/maintenance`): `/maintenance` (due plans, open work orders, breakdowns without a work order, readings outside limits), `/maintenance/assets`, `/maintenance/assets/$id` (details, plans, readings, history, spares), `/maintenance/work-orders` (`?status=&asset=`), `/maintenance/work-orders/$id` (moves, edit, spares), `/maintenance/report`. Today's tile (`today-tile.tsx`) and the press station's "Make work order" on a breakdown downtime entry (`station-breakdown.tsx`, online only, never in the outbox). Both show only once the plant has at least one maintenance asset (`maint.today` returns null and `workOrders.breakdowns` returns `hasAssets: false` while the register is empty), so a plant on the default "empty list = every module on" sees nothing new until someone sets maintenance up. Selects and text areas inside a `Field` use `field-controls.tsx` so the label is tied to the control. The demo reseed deletes every maintenance row before `doc_series`, or the next work order reuses WO-1. Spec `maintenance.spec.ts`, group A.
 
 # 10. Pack, stock and dispatch
 
@@ -904,7 +1084,8 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 
 - Floor writes that a bad network retries take an optional
   `clientRequestId` (`clientRequestIdSchema`): `bundle.createReceipt`, `dispatch.scan`,
-  `dispatch.addBundlesBySerial`, `stock.move`, `orders.create`, `count.start`, the store's receive / issue / exchange, and the
+  `dispatch.addBundlesBySerial`, `stock.move`, `orders.create`, `count.start`, the store's receive / issue / exchange, the
+  foundry's `logs.receive`, `billets.cut`, `billets.issue`, `rejects.create` and `castPlan.accept` (XE FOUNDRY), and the
   `dispatch.create` / `dieInstance.addReading` pair below. The write's own audit row is the record
   (`lib/requestReplay.ts`): its id comes from (company, kind, key), its meta carries the request
   fingerprint and the first answer. A repeat answers the first result with `replayed: true` and writes
@@ -1171,6 +1352,25 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 
 # 11. Analytics and reports
 
+## Pricing: price master, quotes, proforma, works order, enquiries (XE-PRICE)
+
+- Module `pricing` (`COMPANY_MODULES`), router `pricing` (`routers/pricing.ts`, documents in `routers/pricingDocs.ts`, server helpers `lib/pricing.ts`, `lib/pricingKit.ts`), migration `0059_xe_price`. Mutations are gated at the router level; every read calls `pricingOn` (`assertModule`) itself. Actions: `price.view` (admin, office, manager, accountant) reads the master, quotes, proformas and breakdowns; `price.manage` (admin, office, manager) proposes rates and terms, asks for line overrides and sets `company.settings.pricing` (`metalSource` nalco | lme | manual, `estimatedGstBp`, `quoteValidDays`; `readPricingSettings`); `quote.manage` (office, manager) quotes and proformas; `enquiry.manage` (office, manager) enquiries. `order.price` still gates rates on order lines, including line overrides, order proformas and their audit money (see the C23 price rule). Changing `metalSource` needs a `price_change` approver (owner, admin, manager) as well; office keeps GST and quote days.
+- Pure rules in `packages/domain/src/pricing.ts`: `PriceBreakup` (shape `v: 1`), `resolveRate` (the active row of a (kind, key) with the latest `effective_from` on or before the date; pending and rejected never apply), `computeLineRate` (metal + conversion + alloy surcharge + finish + add-ons per kg - discount, floored at 0; a customer's fixed rate replaces the sum; an override is the final rate with the computed one kept), `lmePaisePerKg` (USD/t cents x Rs/USD paise / 100000 + premium), `spreadByWeight` (a per-order add-on spread over lines, parts add up exactly), `proformaTotals`, `estimateGstPaise`. Money is integer paise, rates per kg (add-ons per piece or per order).
+- One table `price_rate` for every kind (metal key nalco | lme | manual; conversion key `default` | `series:<series>` | `die:<sectionId>`; alloy and finish keys lower case; component key a slug with `detail { label, basis, always }`; customer key `<customerId>:<conversion|discount|fixed>`; line key = the order line id). Figures are never edited: a change is a new `pending` row with a `price_change` approval in the same batch (the INSERT itself refuses a second pending row of the same kind and key). Conversion order: customer term, section, section series, plant default. No live fetch of NALCO or LME: the office types the rate (auto-fetch is not built).
+- **Freeze at confirm.** `confirmOrder` calls `planConfirmFreeze`: only when the module is on, `priceOnSalesOrder` is on, the order is not an Infinity Portal import, and the plant has an active metal rate of its `metalSource` and an active plant default conversion on the confirm date (company wall clock). Then each line without a breakdown gets `rate_paise` and `price_breakup` in the confirm batch, guarded by "the order landed at this seq"; an active line override wins only if it was approved or is at or above that day's computed rate (an unapproved one below it is dropped, audit meta `overridesDropped`). A line that already has a breakdown (it came from a quote) keeps it as is. Otherwise confirm changes nothing (plants without a master confirm as before; existing orders are never touched). `orders.update` (`planOrderEditPricing`), while the module and `priceOnSalesOrder` are on: a different `ratePaise` on a line with a breakdown is refused (`FROZEN_RATE_MESSAGE`; a rate change goes through `pricing.lines.requestOverride`: at or above the computed rate it applies at once, below it waits for `price_change`); a section, alloy or finish change on such a line is refused on a confirmed order (`FROZEN_PRODUCT_MESSAGE`) and clears the breakdown on a booking (confirm prices the new product); a line added to a confirmed order is priced from the master on today's date and frozen on add (a typed rate is replaced; per-order add-ons are not charged again), and refused (`ADDED_LINE_UNPRICED`) when the master can't price it and the order already has a frozen line. With the module or `priceOnSalesOrder` off, an `order.price` holder may change a frozen line's rate on the order: the breakdown takes it as an override and `order.rate.correct` is audited; a section, alloy or finish change then clears the breakdown. At confirm, a per-order add-on already carried by a quoted line is not charged again on the other lines. `requestOverride` refuses a confirmed line that has no breakdown (`UNFROZEN_CONFIRMED`; its rate is edited on the order).
+- Quotes `Q-{n}`, proformas `PI-{n}`, works orders `WO-{n}` per FY (doc types `quote`, `proforma`, `works_order`). A quote line may not go below the master (`BELOW_MASTER`); `quotes.convert` makes a booking order through `createSalesOrder` with replay key `quote:<id>` (one order per quote); when rates go on orders each line takes its quote line's rate and breakdown (with `quote: { id, number, lineNo }`, picked add-ons included) in the convert batch, and confirm keeps it, even after the master moved or the quote's validity date passed (convert checked validity; the order is the agreement). A proforma is a numbered print with a frozen snapshot (not a tax invoice, not a ledger document; GST shown as an estimate; bank line null until ADM's `getPlantBankForPrint`, marked `TODO(xe-adm)`). `pricing.worksOrder.get` is open to every member and never selects a price column. Enquiries: open, quoted, won, lost, dropped; the Today tile `enquiries` (owner, admin, manager, office; module `pricing`) counts open ones whose follow-up date is before today. Tested in `packages/server/test/pricing-xe.test.ts` and `packages/domain/src/pricing.test.ts`.
+
+## Costing: cost per kg, margins, capacity, forecast, dies due (XE COST)
+
+- Module `costing` (`COMPANY_MODULES`), **opt-in**: on only when the plant's module list names it; an empty list leaves it off (it is in `OPT_IN_MODULES`; `costingOn` = `isModuleOn(modules, "costing")`). The router-level gate (`ROUTER_MODULE.costing`) covers mutations; every procedure, reads included, also calls `assertCostingOn` (`lib/costing.ts`). The nav hides it unless named, and the order screen's cost panel fires no query unless the module is on and the caller holds `cost.view`. Router `costing` (`routers/costing.ts`, lazy), server reads in `lib/costing.ts`, no migration (settings live in `company.settings.costing`, `readCostingSettings`).
+- Actions: `cost.view` (owner, admin, manager, accountant) reads; `cost.manage` (owner, admin, manager) writes the settings (audit `cost.settings.update`; buddy denied by name). Every save carries `rev`, the counter in `company.settings.costing.rev` it read; the UPDATE's WHERE matches that counter and a `changes() > 0` abort follows it, so a stale save is CONFLICT with no audit row (the web says the settings changed and reloads them). `runs` never returns a `nextOffset` past its input maximum (`nextPageOffset`; `capped` instead). A rate or a margin is shown only with `order.price` AND `priceOnSalesOrder` (`ratesAllowed`, the C23 rule): `orderLines` leaves `ratePaise`, `frozen` and `margin` out for anyone else and `profitability` is FORBIDDEN. Admin reads cost, never a margin.
+- Row 16, cost per good kg of a logged PRODUCTION run (`runCost`): metal = billet metal per kg × input ÷ good. Billet metal is the cast's own cost (Σ bought lot kg × lot rate ÷ billets produced, the FP-FD-20 figure; a run's billets from several casts are kg-weighted from `press_billet_use`). Return streams enter a cast at no cost, so press scrap is never credited again. A run without a cast cost takes the price master's metal rate of its day (`metalSource`) × the plant's bought share of the melt charge ÷ its melt yield (last year of locked melts; both 100 % without foundry data). Stage rates (casting, extrusion, ageing, finishing, packing; per kg or per hour) are effective-dated versions; a run takes the version of its production day. Costs are computed at read time, so a version dated after a run's day leaves that run unchanged, but removing a version (`removeRateFrom`) or adding one dated on or before a past run's day re-prices that run (the settings screen says so). Casting per kg is per billet kg (× input ÷ good); an hourly extrusion rate uses the run's trusted press minutes with their fraction (tapped times first; `time_unconfirmed` runs fall back to the section's kg per hour, then the plant's, then the stage's typed kg per hour; a speed that rounds to 0 is no speed); other hourly stages need a typed kg per hour. A stage with no rate counts as zero and is listed in `missing` (a section or plant rollup counts it as zero too once any run of the group has a figure for that stage); an unknown metal cost gives a null total, never zero. Every answer lists its inputs (metal basis, casts, rate date, melt yield, bought share, losses, rate version).
+- Row 17: `marginOf` (rate − cost per kg, share of the rate in bp, `low` below `lowMarginBp`; null when either side is unknown). A line's cost: its own runs (good-weighted through `press_run_line`), else its section's last 90 days, else the plant's (`pickCost`). `profitability` (by section, customer or month of the order date): revenue = ordered kg × line rate for every rated line, costed or not; cost = the section's cost in that month, else the section's, else the plant's month, else the plant's, from runs pressed inside the window only (`costBasisKgG` says how much kg each basis carried). Margin compares only the costed lines (`costedRevenuePaise` − `costPaise`); `costPaise`, `marginPaise` and `marginBp` are null when no line has a cost.
+- Row 51 `capacity`: open lines' kg still to press (ordered − the larger of good kg pressed for the line on logged runs and packed kg; pressed kg waiting in ageing is not press load, and a line filled from stock has bundles but no press rows), due on the expected date (else order date + `leadDays`; late work lands in this week), turned into minutes at the section's kg per hour from its trusted runs of the last 180 days (else the plant's, else `defaultKgPerHour`), on the press that ran the section most (else the only press). Available = press days × hours − planned stops (per press override). Optional forecast top-up (expected orders above what is booked) and a what-if percent per customer. TODO(xe-maint): planned maintenance stops.
+- Row 52 `forecast`: booked kg per month (cancelled orders left out), average of the last three full months, with a seasonal index per calendar month once 24 months exist; a backtest and its error are returned. No outside service.
+- Row 61 `dies`: every live copy is estimated, then the list is picked (`attention` or `all`), ranked (urgency, code, id) and paged (`offset` / `nextOffset`, web "Show more"); per live copy, nitriding and correction (die work `correct`, maker jobs `correction` / `repair` received) due from the median kg between the copy's own past treatments (2+ intervals), else its section's, else the plant's (3+), else the setting; days left at its last 60 days' pace. Drift: a straight line through up to 20 readings since the last correction, against the section band; needs 3 readings over 2 t of pressing (`driftProjection`).
+- Row 92: the web Outlook tab composes `dies`, `capacity`, `forecast` and (only when `ratesAllowed`) `profitability`; there is no combined procedure, so each keeps its own gate. Tested in `packages/server/test/costing-xe.test.ts` and `packages/domain/src/costing.test.ts`.
+
 ## Analytics (charts, customer numbers, office reports)
 
 - Router `analytics` (`routers/analytics.ts`, spec
@@ -1235,7 +1435,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 ## Modules, shifts, thresholds, releases, backups, reason codes
 
 - **Modules (FP-PF-07, D14).** `company.modules` is the bought-module list; `[]` means every module
-  is on. Migration 0026 turned the old Godseye default `[customers, dies, bundles, dispatches]` into
+  is on, except the opt-in modules below. Migration 0026 turned the old Godseye default `[customers, dies, bundles, dispatches]` into
   `[]`. The gate is in `companyProcedure` (`packages/server/src/index.ts`) and covers mutations
   only: reads stay open (a packer picks a die inside pack with `dies` off) and the nav hides what is
   off. Register every new router in `ROUTER_MODULE` (`lib/moduleGate.ts`), for example press,
@@ -1244,6 +1444,15 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   kind goes in `APPROVAL_KIND_MODULE`; it is typed over every kind, so it will not compile until
   you add it. When a mutation writes another module's rows, also call `assertModule(ctx, module)`
   inside it. Godseye `platform.updatePlanAndModules` refuses unknown keys and writes the audit row.
+- **Opt-in modules (XE CONTRACTS).** `OPT_IN_MODULES` (`billing`, `einvoice`, `payroll`, `costing`) are on only when
+  named: `[]` still means every STANDARD module on, but no opt-in one. A list that names only opt-in keys
+  keeps every standard module on (`isModuleOn` in `@orrn/domain` is the one rule; web nav, settings and
+  Godseye all call it). Opt-in routers also gate their READS (`lib/billing/gate.ts`), since they carry money.
+  Clients get the EFFECTIVE list (`effectiveModules`: every module that is on, spelled out) from `auth.me` and
+  `company.getSettings`, so a stored `["billing"]` reaches an old phone as every floor module plus billing.
+  Only Godseye (`platform.companies`) and backups read the stored list. Client code checks modules with
+  `isModuleOn` / `anyModuleOn`, never its own "empty = all on" test (`apps/web/src/shell/modules-rule.test.ts`
+  greps web and native for it). Godseye refuses a save with no standard box ticked.
 - **Shifts and the production day (FP-PF-05).** Shifts live in `company.settings.shifts` (1 to 4
   of them, they cover 24 h with no gap or overlap, and ids stay the same on rename). Never compute
   "today" for the floor by calendar date. Use `productionDayWindowFor(db, companyId, at?)`
@@ -1325,7 +1534,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   close lands only if the request is unchanged since it was read; otherwise it is a CONFLICT and no
   audit row is written.
 - **Sign-in facts (T17 rulings, BACKLOG 6; passkeys and Google, plan 2026-11-18).** `auth.me.user.hasPassword` (the account has a credential), `hasPasskey`, `hasGoogle` and `twoFactorEnabled` are what the welcome steps and the sign-in guard read, all from `signInMethodsFor` (`packages/auth/src/sign-in-methods.ts`; `auth.signInMethods` lists them for Settings > Sign-in, passkeys without credential id or public key). A way in is a password, a passkey or Google: `needsPassword` asks for a password only when there is none of the three. Two-factor is opt-in for everyone, owners included (owner amendment 2026-11-18; it replaced Q2 A), unless the plant requires it: Settings > Security "Require secure sign-in" (`company.settings.requireStrongSignIn`, default off; `company.updateSettings({ requireStrongSignIn })` is the owner's alone, an admin is refused, audit `company.security.update` only when the value changes; `auth.me.company.requireStrongSignIn`). An impersonating platform admin acts as owner and may toggle it (ruling 2026-11-18: support may need to unlock a locked-out plant; the row carries `impersonatorId`). Under it every member must keep a strong method (passkey, authenticator app or Google, `hasStrongMethod` in `@orrn/server/lib/permissions`, shared by web and native); one without is sent to the mandatory "Secure your sign-in" welcome step (`secureSignIn`, `SecureSignInStep`) whenever they enter that plant (the tenant guard; the header plant switch re-checks with the new plant's `me`), other plants unaffected, never while impersonating. Better Auth's before-hook refuses a passkey delete, `/two-factor/disable` or `/unlink-account` that would leave no way in (`LAST_SIGN_IN_METHOD`) or leave a member of an active plant that requires secure sign-in with no strong method (`COMPANY_REQUIRES_STRONG_METHOD`; `auth.signInMethods.requiredByPlant` says when it applies). Tested in `auth-plant-policy.test.ts`. The rules hold AT the write (council round 2, GPT I1; it replaced the round 1 lock): `signInRemovalBody` (`packages/auth/src/sign-in-removal.ts`) does the removal itself in the before-hook as ONE conditional statement (passkey delete and unlink: a `DELETE` whose WHERE requires another way in and, in a strict plant, another strong method; 2FA off: the plugin's password check, then a conditional `UPDATE user` plus the `two_factor` delete in one batch, a new session carried over from the old one and the trust-device cookie cleared, as the plugin does) and answers with the endpoint's own body, so the plugin's write never runs. 0 rows changed means the rows moved: the refusal is worked out again from the rows as they are now (retried once, then `SIGN_IN_CHANGE_BUSY`, 409, `settings.signIn.busy`). A foreign or unknown passkey and other providers fall through to the plugin. Audit rows are as before (`sign-in-method-removal-race.test.ts`: pause one removal at its write, let a second land, resume the first, for no-way-in and strict-plant across passkey, Google and 2FA). **Enrolment (council round 2, N-C1).** In a plant that requires secure sign-in, a session that is not strong may not add a strong method when the account already has one (`enrolment-guard.ts`: `/two-factor/enable|verify-totp|get-totp-uri|generate-backup-codes`, `/passkey/generate-register-options|verify-registration`, `/link-social`, and a redirect Google link at the callback through `account.create.before`), refused FORBIDDEN `STRONG_SIGN_IN_NEEDED` ("Sign in with one of them, then add this", `auth.login.strongSignInNeededPlant` on the web); otherwise a phished password would turn itself into a strong session. The same rule holds for REMOVING a strong method (council round 3, M1): `signInRemovalBody` calls `assertEnrolmentAllowed` (with `removing: true`, the session method read from the live `session` row) before a passkey delete, a Google unlink or `/two-factor/disable`, so a weak session of a person who has a strong method, in a strict plant, gets the same `STRONG_SIGN_IN_NEEDED` (web `signInChangeErrorKey` and native `passkey-flow.ts` show `auth.login.strongSignInNeededPlant`); a password unlink, a strong session and a plant without the policy are unaffected (`auth-sign-in-methods.test.ts`). A person's FIRST strong method is still allowed from a password session (the "Secure your sign-in" step needs it). A redirect Google link keeps the session that started it and upgrades it to `google`, also when the account's email was unconfirmed (council round 2, Gemini). `auth.completeOnboarding` writes the plant keys only when the session is strong, the plant is not strict, or the person has no strong method yet; otherwise it only marks the step done (N-M1). **Enforcement (council round 1, A4; spec Amendment 2).** Every session records how it was made in `session.sign_in_method` (migration 0052, additive; `packages/auth/src/session-method.ts`): `passkey`, `google`, `totp` (the authenticator code or a backup code, and a trusted device after the code), `password`, `magicLink` or `other`; the path that made it decides, else the value Better Auth carried from the session it replaced. Adding a passkey or linking Google in a session upgrades it. In a plant with `requireStrongSignIn` on, `companyProcedure` refuses every tenant call from a session not made with a passkey, Google or the code (FORBIDDEN, `data.meta.reason` `STRONG_SIGN_IN_NEEDED` when the person has a strong method, `STRONG_METHOD_NEEDED` when not, `meta.plant` the plant's name); `auth.*` stays open so the person can add one, and impersonation is never refused. Web (`shared/lib/strong-sign-in.ts`) and native (`lib/session.ts`, `lib/sign-in-notice.ts`) sign out on `STRONG_SIGN_IN_NEEDED` and show "<Plant> needs a passkey, Google or your authenticator code" on the sign-in page (the phone, when it offers no passkey or Google button, says to sign in on the web with the passkey or Google and turn on the authenticator app there: `strongNoticeText`, `auth.login.strongSignInNeededPhone[Plant]`, council round 2 N-M2), and on `STRONG_METHOD_NEEDED` read `auth.me` again and go to "Secure your sign-in". An owner who turns the policy on from a password session is refused on the next tenant call like anyone else (`strong-sign-in-enforcement.test.ts`). `company.updateSettings` writes only the keys it was given with one `json_set` (`settingsPatchSql`), and the security audit row lands only when the value really changed (A3, `settings-patch-race.test.ts`). Accepting an invite claims it first in the same D1 batch (`accepted_at` set only while it is open and the token unchanged), so a revoke, resend or expiry that wins the race leaves no membership (A1, `invite-accept-race.test.ts`); a failed batch whose abort text is not recognised is checked against the row (`claimLost`), so a lost claim still answers as one, never a 500 (council round 2, N-M3). A passkey added or removed and a Google link write user-level audit rows (`auth.passkey.add|remove`, `auth.google.link`, `company_id` null, ids only). Tested in `packages/server/test/auth-sign-in-methods.test.ts`. The web sign-in page (`SignInForm` with `alternatives`, `features/auth/alt-sign-in.tsx`) shows the email + password form, then "or", then "Sign in with a passkey" (only when `passkeySupport().available`) and "Continue with Google" (only when `auth.methods.google`), all three the same size and style (owner ruling R5); the email field is `autocomplete="username webauthn"` and offers saved passkeys (conditional mediation, aborted on unmount). Google returns to `/login?via=google&next=`, which runs `useFinishSignIn`; a refusal returns to `/login?error=CODE` (Better Auth's `/api/auth/error` forwards there too), and `loginErrorKey` maps only the Google codes to their words, any other code to the generic one, never the URL text (`sign-in-methods.spec.ts`). `POST /dev/invite` and `POST /dev/magic-link` (`apps/server/src/index.ts`) hand an invite token or a magic link to front-door e2e that otherwise only leave the server by email; they sit behind the same gate as `/dev/seed` (404 unless the local-only `ORRN_LOCAL_PASSWORD` binding is set and the host is loopback). Links are logged only on a development stack.
-- **Today and its tiles (FP-PF-15, `lib/todayTiles.ts`).** `dashboard.today` sends the role's KPIs (four, on the production day) and role tiles: owner, admin and manager see every tile; office orders, dispatch, stock, approvals; supervisor press, pack, dispatch, approvals; operator pack, dispatch, stock; packer pack, stock; die_room the die room; press the press; storekeeper the store; foundry approvals; viewer and accountant none (a viewer gets the four KPIs only, `scope: "kpis"`). A tile of a module the plant switched off is left out. `ROLE_TILES` is pure, so the web reads the same list for its loading shape; add a tile to `TODAY_TILE_KEYS`, `ROLE_TILES` and `TILE_MODULE` together. "In stock" on Today is AVAILABLE bundles only (held and reserved are shown apart), and every figure and the trend chart come from the server (the chart buckets by production day, not by calendar day, and its stock sum is the KPI's, never summed on the client). Press tile strings are `today.press.*` (a Gujarati floor namespace), never `press.summary.*`.
+- **Today and its tiles (FP-PF-15, `lib/todayTiles.ts`).** `dashboard.today` sends the role's KPIs (four, on the production day) and role tiles: owner, admin and manager see every tile; office orders, dispatch, stock, approvals, enquiries (XE-PRICE, module `pricing`); supervisor press, pack, dispatch, approvals; operator pack, dispatch, stock; packer pack, stock; die_room the die room; press the press; storekeeper the store; foundry approvals; viewer and accountant none (a viewer gets the four KPIs only, `scope: "kpis"`). A tile of a module the plant switched off is left out. `ROLE_TILES` is pure, so the web reads the same list for its loading shape; add a tile to `TODAY_TILE_KEYS`, `ROLE_TILES` and `TILE_MODULE` together. "In stock" on Today is AVAILABLE bundles only (held and reserved are shown apart), and every figure and the trend chart come from the server (the chart buckets by production day, not by calendar day, and its stock sum is the KPI's, never summed on the client). Press tile strings are `today.press.*` (a Gujarati floor namespace), never `press.summary.*`.
 - **Reason-code masters (BACKLOG 40).** `reasonCodes.list` (any member, all kinds, retired included), `create`, `rename`, `setActive` (`masters.publish`, audit `reason_code.create|rename|retire|reactivate`). A code's key is made once from its English wording and never changes; `other` is fixed in every kind (cannot be renamed or retired, always last, always asks for a note). Two live codes of one kind never read the same (Q61): the router checks first for a clear message (case and spacing ignored), and the partial unique index `reason_code_live_label_unique` (company, kind, `lower(trim(label))` where active) is the guard in the statement itself, so two concurrent creates land once; reactivating a retired code into a live code's words is refused too. `ensureDefaultReasonCodes` inserts with `on conflict do nothing`, so a default whose words match a live custom code is skipped, not an error. Hindi and Gujarati wording is typed per code (`reason_code.label_hi/label_gu`); pickers (`press.reasons`) carry it and `features/press/reason-label.ts` picks typed wording, then the built-in translation of an unrenamed standard code, then the English label. Page: `/masters/reasons?kind=`. Kinds: downtime, qc_reject, void, reprint, reallocate, ageing_* (and `die_work` once the die work log lands).
 - **Password reset limit.** `/request-password-reset` is limited to 5 calls per 15 minutes per address (hash) and per IP (`auth_throttle`, `packages/auth/src/reset-throttle.ts`); the 429 body is the same for known and unknown addresses.
 - **Invite page: every state has a way in (plan 2026-11-18, Task 8; prod evidence: a magic-link account with no password hit "account exists" on create and "wrong password" on sign-in, with no third path).** `invite.status({ token })` (public, `auth_throttle` 30 per 10 minutes per IP, `cf-connecting-ip` via `clientIp`; a **mutation**, so the token rides in a POST body and never in a GET URL; the clients read it through `useQuery` with a `queryFn` that calls the mutation, once (`inviteStatusQueryOptions`: no refetch on focus, reconnect or staleness, as plant phones share one IP); the phone reads it again on focus only in the no-password view after the set-password link went, at most once per focus and never while a passkey or Google sheet is open, `createFocusRecheck`) answers exactly `{ live: false }` for an unknown, expired, revoked or used link, else `{ live: true, kind, account, google }`: `account` is `none` (no account for the invite email), `password` (a credential with a password, `signInMethodsFor().password`) or `noPassword` (an account without one, whatever else it has); `google` is `auth.methods.google`. It never returns the email, the company, the role or which methods the account has (an exact-keys test pins it). An invite already accepted by the signed-in account (Google sign-up accepts invites as it makes the account) stays live for that account so Join answers through the idempotent accept. It replaced the accept-as-probe. The web page (`invite.$token.tsx`, view choice `features/auth/invite-view.ts`) and the phone (`app/invite/[token].tsx`, `inviteScreen` in `features/invite/invite-flow.ts`) show: dead link; signed in, "Join with this account" (another email: the wrong-account view after the tap); `none`, create account plus Google when on (no passkey); `password`, sign in (passkey, Google, email + password) then join; `noPassword`, the account's possible ways in (passkey where the browser or phone can, Google where on; phone Google iOS only) and "Email me a link to set a password". That calls `invite.sendSetPasswordLink({ token, email })`: limited 5 per 15 minutes per IP and per link before anything is compared, it sends the reset email (in-process `requestPasswordReset`, `redirectTo` `<web>/reset-password?next=/invite/<token>`) only when the typed email is the live invite's own, answers `{ success: true }` either way and swallows the inner limit or send failure. The reset request runs after the answer through `ctx.waitUntil` (the Worker's `executionCtx`, on the tRPC context; awaited where there is none, as in tests), so a match answers as fast as a mismatch. Throttle keys: the IP is counted first and, once it is over, the link key is not counted (no row per made-up link); `invite:%` windows older than 30 minutes are swept on every call, refused ones too. `/forgot-password?next=` and `/reset-password?next=` carry a same-origin `next` (`resetRedirectUrl`, `parseResetSearch`, `safeNext`); a finished reset with an invite `next` offers "Back to your invite" (`afterResetLink`). A finished reset proves the mailbox (`onPasswordReset` sets `emailVerified`), so a later Google link keeps the new password. Google from the invite page comes back through `/login?via=google&next=/invite/<token>`, and `destinationAfterSignIn` always honours an `/invite/<token>` next whatever the home. The page never accepts on load, so a chat app's link preview is harmless (`invite-onboarding.spec.ts`). A sign-in on the phone's invite screen whose accept then fails is still made known the usual way (`afterSignIn`), and the failure is carried to the signed-in view (another account: "Sign out and use another account"; `acceptAfterSignInWith`). The phone's invite sign-in step offers the same neutral `invite.sendSetPasswordLink` under a wrong email or password (`offersSetPasswordLink`). The sign-in form offers "Email me a link to set a password" under a wrong email or password (Better Auth 1.6.9 answers an account without a password as `INVALID_EMAIL_OR_PASSWORD` and only logs "Credential account not found"; `CREDENTIAL_ACCOUNT_NOT_FOUND` maps to `auth.errors.noPasswordYet` in case it ever arrives), with the neutral Forgot password answer. Tested in `packages/server/test/invite-onboarding.test.ts`.
@@ -1338,7 +1547,180 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - **Release notes (FP-PF-14).** `release.notes` (any member) returns the last eight published native builds with their notes, newest first (the update gate's own text); edge builds are left out. Settings > About shows them under "What changed".
 - **Audit.** `writeAudit` records the acting user, `impersonatorId` when impersonating, and the subject. Known gap (BACKLOG 55): floor writes do not yet record a `deviceId` / app version.
 
+## orrn buddy: Hermes over MCP (design 2026-11-18, branch feat/hermes-buddy)
+
+- **Who.** `buddy.use` is owner only. It sits in `OWNER_ONLY_ACTIONS` (not `PLANT_ACTIONS`: plant-roles.test wants a
+  non-owner holder for every plant action); `BUDDY_ROLES = ["owner"]`. Impersonation resolves to owner, so the buddy
+  router, `buddyAccess` and `/buddy/chat` refuse it by name. On a stage the buddy is on only when all four `HERMES_*`
+  are set and the plant slug is in `BUDDY_COMPANIES`; `auth.me.buddy` is the single flag the web reads.
+- **One allow/deny constant.** `packages/server/src/lib/buddy/decisions.ts` `BUDDY_DECISIONS` decides every router
+  (allow, deny, or `ingest` per procedure), the denied paths with reasons, input guards (`unless`, e.g. `format: "csv"`)
+  and `pending` paths of unmerged lanes (pinned by exact name). Lookups use own keys and fail closed. Every procedure
+  is pinned with its kind and decision in `packages/server/test/buddy-procedures.snapshot.tsv`: a new procedure fails
+  `buddy-registry.test.ts` until it has a reviewed line (regenerate with `BUDDY_SNAPSHOT_WRITE=1 bun test
+  test/buddy-registry.test.ts` and read the diff). Never callable, not even as drafts: the import tick, Approve, merge,
+  discard, uploads, row decisions, `ingest.rows.answerDoubts`, `approval.decide`, `dieInstance.closeOwnerOverride`,
+  `die.share.create` (its link is derived from the request key, which is the draft id). A mutation in an allowed router
+  is denied until it is named in `BUDDY_DECISIONS.changes`, so the snapshot writer can never stamp it as allowed. The
+  snapshot's 4th column marks each path irreversible or reversible.
+- **MCP (`POST /mcp`).** `lib/buddy/mcp.ts`, JSON-RPC 2.0, tools `orrn_search`, `orrn_describe`, `orrn_call`,
+  `orrn_review_link`, `orrn_import_questions` (open questions only, paged by bytes with a cursor), `orrn_import_answers`
+  (at most 30 a draft), `orrn_import_dry_run`. Bearer is a grant token (`orrnb_…`, only its
+  SHA-256 is stored); `contextFromGrant` builds a ctx with `via: "buddy"` and the grant's sign-in method, so
+  `assertStrongSignIn` judges the grant like the session that made it. A request with an `Origin` header is 403.
+  Queries run through `createCaller`; a mutation never runs from MCP: it becomes a `buddy_draft` (`needs_confirm`)
+  that records `x-hermes-platform`. Input keys the procedure does not take make no draft; a bare row array is stored
+  as `{ rows }`. Results never hold a secret: `stripSecrets` (`envelope.ts`) hides tokens, share links and signed URLs
+  in stored results and in everything Hermes is told. A draft the card cannot show in full (over 40 fields, a value over 2,000
+  characters, over 200 items) is refused. The MCP files may not import ledger, doc number, approval, stock, print or
+  router code (grep test in `buddy-mcp.test.ts`).
+- **Drafts run at most once.** The person confirms in orrn (`buddy.drafts.confirm({ draftId, via })`, a browser
+  session, never the MCP token). Confirm and Reject are one atomic claim, and audit rows land only when the UPDATE
+  matched. A stale claim is never run again: it settles `failed` ("check the screen"). The draft id is always the
+  `clientRequestId` where the target takes one. Ingest targets get the candidate's current `expectSeq` at Confirm, but
+  only if the candidate has not moved past `buddy_draft.basis_seq` (the seq when drafted plus this person's earlier
+  pending drafts on it); otherwise it settles `failed` (`STALE_DRAFT_FAILURE`). The dry run outcome is read from the
+  candidate's own state when the browser reports (`result_json.dryRun`). A draft of a revoked or expired grant is
+  refused. Claims go stale after 2 minutes (15 for `ingest.vision.readPage`, 5 for answers drafts). Drafts live 24 h.
+  The card shows the stored input in full, with ids as names (`lib/buddy/draftNames.ts`); an irreversible draft with
+  an id that has no name, or with bidi controls (U+202A-202E, U+2066-2069), cannot be confirmed (`CONFIRM_BLOCKED`).
+- **Grants.** 30 days, renewable in Settings > Buddy. Mint and renew need a sign-in within 10 minutes plus the secure
+  sign-in check (`FRESH_SIGN_IN_NEEDED`). Revoked on password reset, any password change (self-service or forced), sign out
+  everywhere, Google linked to an unverified account, removal from the plant, any role change, the plant suspended or delisted from `BUDDY_COMPANIES`, the plant dropping
+  secure sign-in (grants it refused), the person removing a passkey, the authenticator or Google, and the
+  `set-staff-password` ops script (`@orrn/auth/buddy-revoke`); nothing revives an old grant. Chat, MCP and Confirm need
+  a live, unexpired grant. Remaking a session without a sign-in (authenticator on or off) keeps the old `createdAt`
+  (`stampSession`), so the 10-minute check needs a real sign-in. Revoking expires the grant's pending drafts.
+- **Limits.** Reserved before the call, in one conditional insert, per person and plant (a new grant does not reset
+  them): 60 tool calls a minute, 20 drafts an hour (the draft insert itself), 30 chat turns an hour (`tool: "chat"`
+  rows in `buddy_call`, no chat text stored). Results over 32 KB (bytes) are cut.
+- **Chat (`POST /buddy/chat`).** Only `application/json` from an allowed `Origin`; `buddyProcedure` mutations check
+  `Origin` too. `lib/buddy/chat.ts` proxies one turn to the person's own Hermes profile,
+  `HERMES_BASE_URL/p/<profile>/v1/responses` (env `BUDDY_HERMES_PROFILE`, default `orrn-buddy`, never the default
+  profile; https only outside the dev stage), with `conversation: "orrn:<company>:<user>:<id>"` and the context block
+  as `instructions`. Notes on decided drafts come from the server (`noted_at`), never from the browser. Its SSE becomes
+  orrn's `text | tool | draft | done | error` events; any non-2xx or non-SSE answer is `offline`. Tests use the fake
+  Hermes (`lib/buddy/fakeHermes.ts`); never call a real Hermes from tests. e2e uses the `buddy-owner` dev account only.
+- **Tables** `buddy_link`, `buddy_grant`, `buddy_call`, `buddy_draft` (migration 0054) are left out of plant backups.
+
+## Plant masters, tool room and documents (XE ADM)
+
+- The Masters area is the single home for the plant's shared lists (XE "common services" #85). The router `masters` (`routers/plantMasters.ts`) has these parts:
+  - `lists`: `plant_master` rows of kind `department`, `designation`, `packing_mode` and `die_category`. A die category may carry `expected_life_g`. Names are unique per kind among live rows. Retire a row with `active: false`; never delete it.
+  - `bank`: `plant_bank_account`. One live default per plant, enforced by a partial unique index. Readers are `masters.publish`, `order.price`, `export.accounts` and `invoice.link`. The audit logs only the last 4 digits of an account number.
+  - `insurance`: the settings key `transitInsurance`.
+  - `numberFormats` and `approvalRules`, described below.
+  - `people.assign`: `membership.department_id` and `designation_id`, under `users.manage`.
+  - `packing.setForLine` and `packing.setForDispatch`.
+- Permission prefixes are `masters.*`, `docs.manage`, `approvalRule.manage` and `refFormat.manage`. The last two are admin and owner only. Rows of kind `die_category` and the router `toolRoom` ride the `dies` module. There is no new module key.
+- **Printed papers read the plant from `lib/plantPrint.ts`, never the tables directly.**
+  - `getPlantBankForPrint(db: OrrnDb, companyId: string): Promise<{ bankName, branch, accountName, accountNo, ifsc } | null>` returns the live default account. It returns null when no default is set.
+  - `plantPlExtras` gives the packing list its mode of packing and its transit insurance, and both go into the PL snapshot header. The mode is the dispatch's own if it has one; otherwise it is the distinct modes of its order lines. The insurance appears only when `printOnPl` is set and the PL date falls inside the policy dates.
+- **Number formats (#77).** `settings.docFormats[docType] = { prefix, fy, pad }` changes only the text of a number. The counter stays one per (company, doc type, period), so a new format never repeats or resets a number, and the financial-year restart is unchanged.
+  - Formattable types are `FORMATTABLE_DOC_TYPES` in `packages/domain/src/admin.ts`. Bundle and cast numbers are not formattable.
+  - A prefix may hold letters and `/ - _ .` only, with no digits. `pl`, `cert` and `ageing` must show the year (`DOC_TYPES_NEEDING_FY`).
+  - With no format set, `formatNumber` prints exactly what it printed before, and `plSeries` still applies.
+- **Approver rules (#78).** `settings.approvalRules[kind] = { roles, above?: { value, roles } }`. The server always adds the owner back. A missing rule means `APPROVER_ROLES`, which a test pins.
+  - Every decision check goes through `lib/approverRules.ts`: `mayDecide` for a request and `kindsRoleMayDecide` for early refusals and the Today count. Never call `canApprove` for a decision.
+  - A threshold reads the request's own figure (`APPROVAL_MEASURES`): `dispatch_overdraw` uses the worst line over ordered, in basis points; `dispatch_off_band` uses the band difference in g per 12 ft.
+  - `approval.list` returns `canDecide` for each row. The Approvals nav and the Today role tiles are still static.
+- **Tool room (#57 to #62).**
+  - `tooling_item` holds non-die tooling, with its status set by `TOOLING_STATUSES`. `tool_inspection` holds receive inspections. `die_copy_extra` holds a copy's cost and its latest inspection; it is a side table, so `die_instance` carries no money.
+  - A copy whose latest inspection is `fail` is refused by `dieIssue.issue`, both in `canIssueDie` and inside the INSERT guard.
+  - Cost and cost per kg (`dieCostPerKgPaise`) are visible only to `masters.publish` and `analytics.view`.
+  - Minimum stock lives in `settings.toolingMinStock`. Shortfalls appear on `dashboard.today.toolingShort`.
+- **Documents (#80).** `plant_document` is the register (`routers/plantDocs.ts`, router `docs`). Its files reuse the die upload ticket with `sectionId "_docs"`, and its R2 keys are `{companyId}/dies/_docs/{fileId}`. The die file purge keeps any key a document references.
+- The buddy registry denies `masters`, `toolRoom` and `docs` until they have been reviewed. The tests are `xe-adm-masters`, `xe-adm-formats-approvals` and `xe-adm-toolroom-docs` in `packages/server/test`, plus `packages/domain/src/admin.test.ts`.
+
+# 12b. Billing (XE-BILL)
+
+## Tax invoice, GST, payments, e-invoice (modules `billing`, `einvoice`, both opt-in)
+
+- Routers `billing` and `einvoice` (`packages/server/src/routers/`), logic in `lib/billing/*`, GST math in
+  `@orrn/domain` (`gst.ts`, `gstInvoice.ts`, `einvoice.ts`, `receivables.ts`), migration 0059. Every procedure,
+  reads included, checks the module (`billingProcedure` / `einvoiceProcedure`). Actions: `gst.settings`,
+  `invoice.read`, `invoice.issue`, `invoice.cancel`, `payment.record`; exports reuse `export.accounts`.
+- **Single sources.** The plant's GSTIN and legal name stay in `company.settings.letterhead`; state, pincode,
+  place, signatory, terms, e-invoice start date and Tally ledger names in `billing_settings`. A customer's GSTIN
+  stays `customer.tax_id`; category, state, pincode, ship-to and place of supply in `customer_gst`. A loader
+  (`lib/billing/facts.ts`) returns the facts AND the list of what is missing; a draft is refused with
+  "Billing details missing: ..." until it is empty.
+- **Invoice = frozen packing lists of one customer.** One line per PL group: kg = the group's frozen weight,
+  rate = the order line's `rate_paise` (else a rate typed on the draft, audited). `invoice_source` reserves the
+  dispatches (partial unique index on live rows), so a list and its combined parent are never both billed.
+  Issue rebuilds from the current PL revisions and refuses a superseded or combined one.
+- **Numbers.** `INV/26-27/n` and `CN/26-27/n` (doc types `invoice`, `credit_note`, per FY). They are taken INSIDE
+  the issuing batch (`lib/billing/numbering.ts`: series upsert + UPDATE with a subselect + an abort unless it
+  landed), so a refused issue leaves no gap; never use `nextDocNumber` for them. A cancelled document keeps its
+  number. Payments use `PAY-n` from `nextDocNumber` (gaps allowed). Raw `db.run` cannot go in a D1 batch here:
+  use query builders (`billingAbortUnless` is an INSERT ... SELECT of a NULL id).
+- **GST math (pinned by `packages/domain/src/gst.test.ts`).** Line taxable = half-up(grams x paise/kg / 1000);
+  each tax head is rounded once on the invoice total and split to lines progressively; CGST and SGST each half
+  the rate; round-off to the rupee. Place of supply defaults to the bill-to state; export is 96.
+- **Cancel** is approval `invoice_cancel` (owner, admin, manager; never the requester). Refused when a credit
+  note or a live payment is against it, an e-way bill is active, or the IRN is older than 24 h (then issue a
+  credit note; the invoice page says so, `cancel.irnWindowClosed`). Safe order (review S1): with no IRN and no
+  call of unknown outcome (`irn_unknown_since` null) the applier cancels at once; otherwise the invoice goes to
+  `cancel_pending` and keeps its packing lists and dispatch number. `settleCancel` (`lib/billing/einvoiceFlow.ts`;
+  run right after the decision, by `einvoice.cancelIrn` and by the cron) cancels the IRN at the IRP, or, with
+  no IRN known, waits `IRN_CALL_SETTLE_MS` after the newest call's own stamp (`irn_call_at`) and looks the
+  document up (only 2283 within 2 days of `irn_unknown_since` means "none"; a found IRN is kept, then
+  cancelled). `irn_unknown_since` is the oldest call whose outcome is unknown: an all-digit NIC refusal clears it
+  only when that call was the one unknown call, so a lost answer is never erased by a later refusal (fix round 2).
+  Past the 2-day lookup window the office records what the IRP portal shows (`einvoice.recordPortalCheck`, audit
+  `invoice.irn.portal_check`): "none" clears the marker, "found X" keeps the IRN and makes the document issued
+  (credit note). With no answer it gives up 24 h after the approval. Before any 24 h revert, and on an
+  "already cancelled" answer, it looks the IRN up: cancelled at the IRP finishes the cancel (also over a revert
+  that landed meanwhile). The 2283, 2-day, 9999 and "CNL" IRP facts are marked unverified in code. A cron row
+  that throws is pushed back one retry step. Only then does the invoice become `cancelled`, and
+  `releaseCancelledStatements` frees the sources and clears the number from the dispatch and from EVERY packing
+  list of those dispatches (a revision made after issue too). Past 24 h it goes back to `issued` (or
+  `irn_pending`) with "issue a credit note instead". `cancel_pending` still counts as live for receivables, the
+  statement, Tally and the register; payments, credit notes and e-way bills are refused on it. A credit note in
+  `cancel_pending` still counts as credit everywhere (draft, issue guard, outstanding, invoice cancel).
+- **Dispatch link.** Issue writes the number to `dispatch.invoice_number/date` and the current PL header (the
+  portal shows them). `dispatch.update` refuses a typed number on a dispatch with a live orrn invoice; every
+  other dispatch keeps the Tally link (`invoice.link`). A dispatch that already carries a number (invoiced in
+  Tally before billing was switched on) is not billable: `billable` leaves it out, the draft refuses it, and
+  issue's batch guard refuses it, so issue never overwrites a Tally number (review S3).
+- **Credit notes and the IRN.** A credit note needs an IRN by ITS own date against the plant's e-invoice start,
+  even when the invoice it reduces is older and had none. Receivables count credit notes that are `issued` or
+  `irn_pending`; an invoice credited below zero is money on account, never an ageing bucket.
+- **E-invoice.** The Worker never calls a government API: it calls `apps/gst-relay` (Bun + Hono, Indian
+  static IP, not deployed by CI) with an HMAC-signed request (`gstRelayAuth.ts`, 5 minute window, nonces).
+  Authority is the plant, never the GSTIN (review S2): each call carries `x-orrn-tenant` = the invoice's
+  company id and is signed with that tenant's key (`relayTenantKey(GST_RELAY_SECRET, companyId)`). The relay's
+  credentials file binds each tenant to its key and GSTINs and refuses a GSTIN bound to another tenant (403);
+  the letterhead GSTIN in the body only picks among the tenant's bound ones. `IrpAdapter` methods take
+  `{ companyId, gstin }`.
+  Bindings `GST_RELAY_URL` + `GST_RELAY_SECRET` (both or neither; in turbo `globalPassThroughEnv`). Unset =
+  "not set up": an invoice that needs an IRN stays `irn_pending` ("Draft, IRN pending") and is never final.
+  IRN states `pending -> auto_retry -> generated | failed` (`lib/billing/einvoiceFlow.ts`); a 2150 duplicate is
+  recovered by document and the signed JWT; SignedInvoice/QR/AckNo/AckDt are written once. Every generate call
+  stamps `irn_call_at` with its own time (the cron passes run time + elapsed) under a status guard just before it
+  leaves. "Try again" on a failed IRN (`einvoice.generate`, review S7) first makes sure no IRN exists
+  (`irn_unknown_since` null, or 2283 by document; a found one is kept), then
+  re-reads the plant and party GST facts into the snapshot with the same number, date, lines and totals (audit
+  `invoice.irn.refresh`); a fix that changes the supply type or place of supply is refused (cancel and reissue). Cron `*/5 * * * *` (`scheduled()` branches on
+  `controller.cron`): due IRNs only for plants with both modules named (filtered in SQL), at most 5 per plant and
+  25 per run, oldest `irn_next_try_at` first (review S4); then every `cancel_pending` row, also with no relay
+  (failed lookups and cancels back off by `irn_next_try_at`). Tests use `fakeIrpAdapter` via
+  `setIrpAdapterForTests`. The offline e-way bill JSON (`billing.export.ewbJson`) needs no relay and takes only
+  `issued` invoices, never one still waiting for its IRN (review S5). india-compliance is GPL: re-implement,
+  never copy.
+
 # 13. Customer portal
+
+## Complaints, office registers and the owner's morning page (XE parity lane REG)
+
+- **Complaint register** (`routers/complaint.ts`, `lib/complaints.ts`, table `complaint`, migration 0056). Module key `complaints` (`ROUTER_MODULE` and `assertModule` on every read; the portal side calls `assertModule` too). Actions `complaint.open` (office, supervisor, manager, admin, packer) and `complaint.manage` (office, supervisor, manager, admin). Numbers come from the doc series `complaint` (prefix `CMP`, per financial year). Status moves are `COMPLAINT_MOVES` in `packages/domain/src/reg.ts`: open to investigating, replied or closed; investigating to replied or closed; replied back to investigating or closed; closed is final. Every write takes `serverSeq` and answers CONFLICT on a stale save (`guardedWrite`: UPDATE with the seq in WHERE, `auditInsertGuarded`, then a SELECT through `atomicBatchLast`).
+- The trace (bundle, section, copy, cast, runs, ageing batch, order, completed dispatch with PL number) is read once at open and frozen in `trace_json`. The party never gets it: `partyView` is the only shape `portal.complaints.*` returns. A party can raise one only on a bundle of its own completed dispatch, else `portalNotFound()`. The three party procedures are in `PARTY_PROCEDURE` (`portal-plant.ts`).
+- The buddy reads complaints; their writes are denied by name in `BUDDY_DECISIONS.paths`.
+- **Registers and views** live in `lib/regReports.ts`, mounted on `reports.*`: `rejections`, `recuts`, `wip`, `planActual`, `unpacked`, `materials`, `billetNeed`, `morning`. Pure rules (`wipStages`, `planGap`, `reconcileMaterial`, `billetNeed`, `recutLossG`, the morning lines) are in `packages/domain/src/reg.ts`. Ranges are checked by `assertRange` (to not before from, at most 366 days). Web pages are `features/reports/reg-*.tsx`; CSV is built on the client and walks every page.
+- Material reconciliation: in and out are document postings (pack, dispatch, purchase, melt, press, pack rejects); the gap holds corrections (opening balances, cast tails, bundle void and restore, unnetted moves). Every `LedgerVoucherType` must have a row in `VOUCHER_ROLE`, typed so a new voucher type fails the type check.
+- `recut_reason` on `bundle` is kept only when the bundle is shorter than its trolley line (`bundle.createReceipt` row field `recutReason`).
+- `portal.orders.get` lines carry `progress` (kg per stage and the headline stage) from `lineWip`; no plan or run ids reach the party.
+- **Owner page and morning mail**: `reports.morning` and `/owner` need `mis.view` (admin; the owner holds every action). `settings.morningSummary {enabled, hour}` (off by default, 07:00 plant time) is saved through `company.updateSettings`. The worker has a second cron, `5 * * * *`; `scheduled` in `apps/server/src/index.ts` branches on `controller.cron` and calls `runMorningSummaries` (`lib/morningSummary.ts`). It claims the plant-local day with an audit row whose id is `morning-summary:<company>:<date>` (action `mis.morning.sent`) before sending, so a plant gets at most one mail a day; one plant failing never stops the others. Tests inject the sender; never call `sendEmail` from a test. The two cron strings in `alchemy.run.ts` and `HOURLY_CRON` in `index.ts` must match.
 
 ## Customer portal (FP-PF-01..04, W3)
 
@@ -1444,7 +1826,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 
 - Other agents and the owner share the machine. Run e2e with `E2E_WORKERS=2`, never two heavy gates (server tests, build, e2e) at once in one worktree. Retain the first failure; a later isolated pass does not establish that it was only load. Wait for observable readiness, never hide a failure behind API retries, automatic reloads or a swallowed warmup. Never kill a process you did not start: port 3001 is the owner's.
 - Filter e2e with Playwright directly, after sourcing the worktree's ports: `cd apps/web && bunx playwright test --project=e2e tests/e2e/<spec>.spec.ts`. `bun run --cwd apps/web test:e2e -- <spec>` does NOT filter (bun passes the argument oddly) and runs the whole suite.
-- The full e2e suite (53 grouped spec files; `ingest-shots`, run by hand with `SHOTS=1`, and the three label specs `label-photo-import`, `label-studio` and `printing-labels` are in no group, and the script warns about them) runs in three groups A, B and C, one after another on one port pair: `bun run e2e:group A|B|C` (`apps/web/scripts/e2e-group.sh`, membership and historical durations in `apps/web/tests/e2e/GROUPS.md`). The script defaults to two workers and zero retries; diagnostic retries still fail the gate when a test is flaky. Add new specs to both places.
+- The full e2e suite (55 grouped spec files; `ingest-shots`, run by hand with `SHOTS=1`, and the three label specs `label-photo-import`, `label-studio` and `printing-labels` are in no group, and the script warns about them) runs in three groups A, B and C, one after another on one port pair: `bun run e2e:group A|B|C` (`apps/web/scripts/e2e-group.sh`, membership and historical durations in `apps/web/tests/e2e/GROUPS.md`). The script defaults to two workers and zero retries; diagnostic retries still fail the gate when a test is flaky. Add new specs to both places.
 - One bun process running many Miniflare D1 files can cascade a poisoned stub into later files. Use `bun run test:server:files` (one process and log per file, `JOBS=1`, `RETRY=0` by default, optional name filters and slowest-file summary). `RETRY=1` is diagnostic: both attempts stay in the log and FLAKY still exits non-zero; with parallel jobs the retry is not guaranteed to run alone. Timeout increases require measured work, not blanket load allowances.
 - **Disk hygiene (rule 14).** Before finishing in a worktree delete `apps/server/.wrangler/logs`, `apps/web/test-results`, `apps/web/playwright-report` and `apps/web/dist` (wrangler logs alone reached 11 GB in the FP build and took the disk down once). A merger also retires a merged lane's worktree (`git worktree remove --force` once the branch is an ancestor of the integration branch and the tree is clean) and prunes `~/Library/Preferences/.wrangler/logs` files older than an hour. Never delete anything under the owner's `orrn/` checkout or another lane's uncommitted work.
 - **Never delete shared temp dirs (rule 15).** Do not sweep `/var/folders/*/T`, `/tmp` outside your own `/tmp/<lane>` paths or `~/Library/Caches`: live Miniflare and workerd processes of other lanes hold handles there and silently start failing. If the disk is short, clean your own worktree and report; the orchestrator owns anything shared. (FINAL-FIXES-2 once removed 3,257 stale `miniflare-*` dirs older than an hour under the system temp folder during the disk-full incident; that is the thing this rule forbids.)
@@ -1519,4 +1901,4 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   that still finds such a key answers 503 to every request (`lib/masterKeyGate.ts`, `test/infra-master-key.test.ts`).
 - Never push, deploy or merge to `main`/`prod` from a task worktree. Promotion is `docs/DEPLOY_PROMOTION.md`: green `wt/FP` shas reach `main` (dev only) through the peer session the owner named (D33), and `prod` moves only on the owner's explicit go. What only the owner can do is listed in `docs/OWNER_HANDOVER.md`; what is still to build is `TODO.md`.
 - Migrations after the head are additive and strictly consecutive; a step that changes existing data is named in the PROMOTE message and in `docs/DEPLOY_PROMOTION.md` (today `0038` retires duplicate live reason codes, `0041` rebuilds `ageing_hardness` and `0046` ends every session once, for the host-only cookie of security review 2026-11-04).
-- Accounts stay outside ORRN (O1): no accounting, GST e-invoice / e-way bill, Tally export or invoicing inside the app. Prices on orders and dispatch value are optional operational data.
+- Accounts stay outside ORRN (O1): no accounting, GST e-invoice / e-way bill, Tally export or invoicing inside the app. Prices on orders and dispatch value are optional operational data. The XE-PRICE proforma is a print with an estimated GST line, not a tax invoice or a ledger document.

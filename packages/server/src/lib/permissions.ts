@@ -130,6 +130,54 @@ export const PLANT_ACTIONS = [
   // Item 16 (owner decision "Price-viewers tick, admin approves"): read only, the review of a model-read table, its
   // page image, the tick and the list of tables waiting for a check. A price column also takes order.price.
   "ingest.check",
+  // XE parity lane REG. Complaints (#18, #34): raise one against a bundle; investigate, reply and close it.
+  "complaint.open",
+  "complaint.manage",
+  // The owner's morning summary on screen and its mail settings (#81, #82): owner and plant admin.
+  "mis.view",
+  // XE parity lane ADM (wave 1): the document register, approver rules per kind, number formats.
+  "docs.manage", // add, edit, retire plant documents and their files (#80)
+  "approvalRule.manage", // who may approve each approval kind, and thresholds (#78)
+  "refFormat.manage", // number formats per doc type (#77)
+  // XE parity lane QA (migration 0055). `qc.enter` stays the press station's reject entry.
+  "qa.check", // record a quality check (incoming, first piece, in process, clearance, dimensions, mechanical, ultrasonic), place a lot at an inspection point, record a calibration
+  "qa.hold", // put a bundle on quality hold
+  "qa.release", // release a bundle from quality hold, with a note
+  "qa.masters", // temper master, quality plans, inspection points, alloy substitutes, instruments, quality settings
+  // XE-PRICE (lane PRICE): the price master, quotations, proforma and enquiries. `order.price` stays the
+  // gate for rates on order lines; these cover the master and the documents built on it.
+  "price.view", // read the price master, quotations, proformas and line breakdowns
+  "price.manage", // propose a master rate or customer term, ask for a line override, set pricing settings
+  "quote.manage", // make, send, cancel and convert quotations; make proformas
+  "enquiry.manage", // enquiries and their follow-ups
+  // XE-BILL (opt-in `billing` module): tax invoices, credit notes, payments received, GST settings.
+  "gst.settings", // plant GST state and HSN codes, customer GST details
+  "invoice.read", // invoices, credit notes, payments and outstanding, read only
+  "invoice.issue", // draft and issue invoices and credit notes, generate IRN and e-way bill
+  "invoice.cancel", // ask to cancel an issued invoice (approval invoice_cancel)
+  "payment.record", // record and void payments received
+  // XE store (rows 69 to 73): indents, store purchase orders and the store's value.
+  "indent.raise", // ask the store to buy items (a department's indent)
+  "indent.approve", // approve or reject an indent
+  "po.view", // read store purchase orders (rates included)
+  "po.manage", // make, change, issue, close and cancel store purchase orders
+  "store.value", // the store's value: average rates and the month-end stock value
+  "store.rate", // set valuation rates: a GRN rate other than the order's, a pending GRN rate, an item's opening rate
+  // XE parity lane MAINT (#63 to #68): plant maintenance. See the maintenance screens; set up assets, plans,
+  // reading limits and the labour rate (and see the cost); raise and work work orders and take readings.
+  "maint.view",
+  "maint.manage",
+  "maint.workorder",
+  // XE parity lane FOUNDRY (rows 41-47, 50).
+  "foundry.homog", // homogenizing batches: load logs, start, readings, take out
+  "foundry.homogRelease", // homogenizing verdict: release, release a held batch with a reason, void
+  "foundry.logs", // receive bought-in logs from a vendor, with the mill test certificate
+  "foundry.billets", // cut logs into billets, issue billets to a press floor
+  "foundry.reject", // log and billet reject registers
+  "foundry.plan", // casting plan: accept, edit, drop, open a cast from a line
+  // XE parity lane COST (module `costing`, opt-in). Rates and margins also take `order.price`.
+  "cost.view", // cost per kg, capacity, forecast, dies due, the outlook page
+  "cost.manage", // costing settings: stage rates, low-margin line, press hours, die fallbacks
 ] as const;
 
 export const PLATFORM_ACTION_KEYS = [
@@ -152,7 +200,20 @@ export const PLATFORM_ACTION_KEYS = [
   "platform.support.reply",
 ] as const;
 
-export const ACTIONS = [...LEGACY_ACTIONS, ...PLANT_ACTIONS, ...PLATFORM_ACTION_KEYS] as const;
+/**
+ * Plant actions held by the owner alone. They live apart from `PLANT_ACTIONS` because every action there
+ * has a holder besides the owner (`plant-roles.test.ts`). The owner holds every tenant action, so these
+ * need no row in `PLANT_ACTION_ROLES`.
+ *
+ * - `buddy.use`: the orrn buddy (Hermes in the floating chat, design 2026-11-18 §4.1, §13). v1 is web only,
+ *   owner only; `BUDDY_ROLES` is the one list the buddy checks.
+ */
+export const OWNER_ONLY_ACTIONS = ["buddy.use"] as const;
+
+/** Roles that may use the buddy (design §4.1). Opening it to other roles later is a change here (G5). */
+export const BUDDY_ROLES: readonly CompanyRole[] = ["owner"];
+
+export const ACTIONS = [...LEGACY_ACTIONS, ...PLANT_ACTIONS, ...OWNER_ONLY_ACTIONS, ...PLATFORM_ACTION_KEYS] as const;
 
 export type Action = (typeof ACTIONS)[number];
 type LegacyAction = (typeof LEGACY_ACTIONS)[number];
@@ -258,6 +319,60 @@ const PLANT_ACTION_ROLES: Record<PlantAction | "dispatch.complete", readonly Com
   "ingest.merge": ["admin"],
   // Item 16: the people who see prices tick a model-read table; the admin approves it.
   "ingest.check": ["admin", "office", "manager", "accountant"],
+  // XE parity lane REG. Anyone who handles bundles for the customer may raise a complaint; the office
+  // and the supervisors investigate, reply and close. The morning summary is the owner's and the admin's.
+  "complaint.open": ["office", "supervisor", "manager", "admin", "packer"],
+  "complaint.manage": ["office", "supervisor", "manager", "admin"],
+  "mis.view": ["admin"],
+  // XE ADM: documents are kept by the office and managers; approver rules and number formats are the
+  // plant admin's (as settings are).
+  "docs.manage": ["admin", "manager", "office"],
+  "approvalRule.manage": ["admin"],
+  "refFormat.manage": ["admin"],
+  // XE parity lane QA: the floor people who already judge quality record checks (press first piece, the
+  // foundry's incoming lots, the store's bought-in material); a supervisor or manager holds and releases.
+  "qa.check": ["press", "supervisor", "manager", "foundry", "storekeeper"],
+  "qa.hold": ["supervisor", "manager"],
+  "qa.release": ["supervisor", "manager"],
+  "qa.masters": ["manager", "admin"],
+  // XE-PRICE: the people who see order rates read the master; the office desk and the manager change it.
+  "price.view": ["admin", "office", "manager", "accountant"],
+  "price.manage": ["admin", "office", "manager"],
+  "quote.manage": ["office", "manager"],
+  "enquiry.manage": ["office", "manager"],
+  // XE-BILL: the billing desk (office), the accountant and the manager. GST settings (incl. the e-invoice start
+  // date) are the admin's and theirs too: the billing desk keeps them up to date (review N2: comment corrected).
+  "gst.settings": ["admin", "manager", "accountant", "office"],
+  "invoice.read": ["office", "manager", "accountant", "admin"],
+  "invoice.issue": ["office", "manager", "accountant"],
+  "invoice.cancel": ["office", "manager", "accountant"],
+  "payment.record": ["office", "accountant", "manager"],
+  // XE store: any department head may ask; a manager decides; the office buys; the storekeeper sees
+  // the orders it receives against; money reports go to the office, accounts and management.
+  "indent.raise": ["storekeeper", "supervisor", "foundry", "press", "die_room", "office", "manager", "admin"],
+  "indent.approve": ["manager", "admin"],
+  "po.view": ["storekeeper", "office", "manager", "admin", "accountant"],
+  "po.manage": ["office", "manager", "admin"],
+  "store.value": ["office", "manager", "admin", "accountant"],
+  // The rate is settled by the bill in the office, not at the gate: the storekeeper does not set it.
+  "store.rate": ["office", "manager", "admin", "accountant"],
+  // XE parity lane MAINT. Everyone who works near the machines (and the storekeeper who issues spares) sees
+  // maintenance; the supervisor and up set it up; the floor raises a breakdown and works the work order.
+  "maint.view": ["admin", "manager", "supervisor", "office", "storekeeper", "operator", "press", "foundry"],
+  "maint.manage": ["admin", "manager", "supervisor"],
+  "maint.workorder": ["admin", "manager", "supervisor", "operator", "press", "foundry"],
+  // XE FOUNDRY: the foundry floor and the supervisor run batches, cuts, issues and rejects; the verdict is a
+  // supervisor's or manager's; bought-in logs come in through the store; the casting plan is the planner's.
+  "foundry.homog": ["foundry", "supervisor"],
+  "foundry.homogRelease": ["supervisor", "manager"],
+  "foundry.logs": ["foundry", "supervisor", "storekeeper"],
+  "foundry.billets": ["foundry", "supervisor"],
+  "foundry.reject": ["foundry", "supervisor"],
+  "foundry.plan": ["supervisor", "office", "manager"],
+  // XE parity lane COST: the people who run the plant's numbers read cost; the accountant reads it too.
+  // Margins (rate minus cost) also need `order.price`, so admin sees cost but never a margin.
+  "cost.view": ["admin", "manager", "accountant"],
+  "cost.manage": ["admin", "manager"],
   "support.request": [
     "admin",
     "manager",
@@ -376,7 +491,28 @@ export const APPROVER_ROLES: Record<ApprovalKind, readonly CompanyRole[]> = {
   dispatch_off_band: ["owner", "admin", "manager"],
   // arch 52: a dispatch completed later at the time the truck left (line down). Never the requester.
   dispatch_late_entry: ["owner", "admin", "manager"],
+  // XE-PRICE: a master rate change or a line override below the computed rate. Never the requester.
+  price_change: ["owner", "admin", "manager"],
+  // XE-BILL: cancelling an issued tax invoice (its number stays used). Never the requester.
+  invoice_cancel: ["owner", "admin", "manager"],
 };
+
+/** Who may read scrap purchase figures (mirror of `purchaseReader` in routers/vendor.ts). */
+export const PURCHASE_READ_ACTIONS: readonly Action[] = ["purchase.receipt", "purchase.dcnote", "reports.read", "masters.publish"];
+
+/**
+ * Roles a plant's approver rule may name (XE ADM #78, review B1). Floor roles and the read-only viewer
+ * never decide a request; the owner is always an approver anyway.
+ */
+export const APPROVAL_CAPABLE_ROLES: readonly CompanyRole[] = ["owner", "admin", "manager", "supervisor", "foundry", "accountant", "office", "storekeeper", "die_room"];
+
+/** The roles a rule for this kind may name: approval-capable, and able to read what the kind decides. */
+export function approvalRuleRoles(kind: string): readonly CompanyRole[] {
+  if (kind === "dc_note") {
+    return APPROVAL_CAPABLE_ROLES.filter((role) => PURCHASE_READ_ACTIONS.some((a) => ROLE_ACTIONS[role].has(a)));
+  }
+  return APPROVAL_CAPABLE_ROLES;
+}
 
 export function canApprove(role: CompanyRole | null | undefined, kind: ApprovalKind): boolean {
   return Boolean(role && APPROVER_ROLES[kind].includes(role));

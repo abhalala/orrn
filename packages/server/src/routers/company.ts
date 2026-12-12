@@ -1,4 +1,4 @@
-import { and, count, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, count, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 
@@ -7,11 +7,14 @@ import { cast } from "@orrn/db/schema/foundry";
 import { pressRun } from "@orrn/db/schema/press";
 import { company, companyRoles, membership } from "@orrn/db/schema/tenant";
 import {
+  applyFoundrySettingsEdit,
+  HOMOG_TOLERANCE_BP_MAX,
   MAX_SHIFT_NAME,
   MAX_SHIFTS,
   MAX_STANDARD_TEXT,
   PACKING_LIST_SCOPES,
   SETTINGS_LOCALES,
+  effectiveModules,
   offeredUnitProblems,
   readFloorSettings,
   mergeUnitSettings,
@@ -22,7 +25,9 @@ import {
   validateThresholds,
   type Shift,
   type ThresholdError,
+  readMorningSummarySettings,
 } from "@orrn/domain";
+import { buddyRevokePlantStatements, buddyRevokeStatements } from "@orrn/auth/buddy-revoke";
 import { atomicBatch, atomicBatchLast, type OrrnDb } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { now } from "../lib/clock";
@@ -200,6 +205,13 @@ export const companyRouter = router({
         dieRoom: z.object({ newCopyOnTrial: z.boolean() }).optional(),
         /** W3-AG-S: ageing switches (manualLoad, split, requireForPack, requireAgeing, requireAgeingSince). */
         ageing: ageingSettingsInput.optional(),
+        /**
+         * XE FOUNDRY (#41): 6xxx logs are cut only after a released homogenizing batch (default off).
+         * Switching it on stamps the moment (fix round 2); `homogToleranceBp` is the press weighing gap.
+         */
+        foundry: z
+          .object({ requireHomogenizing: z.boolean().optional(), homogToleranceBp: z.number().int().min(0).max(HOMOG_TOLERANCE_BP_MAX).optional() })
+          .optional(),
         /** Days from the order date to a new order's expected date (FP-OP-01, Q8). */
         orderLeadDays: z.number().int().min(0).max(120).optional(),
         /** The packing list's optional kg-per-piece column (FP-PK-13): off by default. */
@@ -251,6 +263,13 @@ export const companyRouter = router({
          * but is refused); it has its own audit row, `company.security.update`.
          */
         requireStrongSignIn: z.boolean().optional(),
+        /**
+         * The owner's morning mail (XE parity REG #82): off by default; `hour` is the plant-time hour
+         * (0 to 23) it goes out. Partial: only the fields sent change.
+         */
+        morningSummary: z
+          .object({ enabled: z.boolean().optional(), hour: z.number().int().min(0).max(23).optional() })
+          .optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -341,7 +360,18 @@ export const companyRouter = router({
       if (input.dieRoom !== undefined) {
         patch.dieRoom = { ...((row.settings?.dieRoom ?? {}) as Record<string, unknown>), newCopyOnTrial: input.dieRoom.newCopyOnTrial };
       }
+      if (input.foundry !== undefined) {
+        const next = applyFoundrySettingsEdit(readFloorSettings(row.settings).foundry, input.foundry, now().getTime());
+        patch.foundry = { ...((row.settings?.foundry ?? {}) as Record<string, unknown>), ...next };
+      }
       if (input.orderLeadDays !== undefined) patch.orderLeadDays = input.orderLeadDays;
+      if (input.morningSummary !== undefined) {
+        const was = readMorningSummarySettings(row.settings?.morningSummary);
+        patch.morningSummary = {
+          enabled: input.morningSummary.enabled ?? was.enabled,
+          hour: input.morningSummary.hour ?? was.hour,
+        };
+      }
       if (input.ageing !== undefined) {
         const was = readFloorSettings(row.settings).ageing;
         const next = { ...was, ...Object.fromEntries(Object.entries(input.ageing).filter(([, v]) => v !== undefined)) };
@@ -400,7 +430,8 @@ export const companyRouter = router({
           const used = await ctx.db
             .select({ id: cast.id })
             .from(cast)
-            .where(and(eq(cast.companyId, ctx.companyId), eq(cast.year, year), eq(cast.month, month)))
+            // A bought-in cast (OL-n) is not a cast of the plant's book (XE FOUNDRY fix round 1).
+            .where(and(eq(cast.companyId, ctx.companyId), eq(cast.year, year), eq(cast.month, month), ne(cast.source, "bought_in")))
             .limit(1)
             .get();
           if (used) {
@@ -439,6 +470,17 @@ export const companyRouter = router({
                 meta: auditChange(patch, row.settings ?? {}),
               }),
             ]
+          : []),
+        // orrn buddy (delta round D-L4): dropping the rule ends the plant's grants whose sign-in method it refused, so a
+        // password grant does not start working. Before the policy write and under its own guard, so a save that changes
+        // nothing revokes nothing.
+        ...(securitySent && policyDiffers && strict === false
+          ? buddyRevokePlantStatements(
+              ctx.db,
+              { companyId: ctx.companyId, weakOnly: true, link: false, when: sql`exists (select 1 from ${company} where ${company.id} = ${ctx.companyId} and ${policyDiffers})` },
+              "secure_sign_in_off",
+              now(),
+            )
           : []),
         ...(securitySent && policyDiffers
           ? [
@@ -491,7 +533,10 @@ export const companyRouter = router({
       dcTolerancePct: typeof raw.dcTolerancePct === "number" ? raw.dcTolerancePct : null,
       orderToleranceBp: typeof raw.orderToleranceBp === "number" ? raw.orderToleranceBp : null,
       castSeriesStart: floor.castSeriesStart,
-      modules: Array.isArray(row.modules) ? row.modules : [],
+      /** The owner's morning mail (XE parity REG #82): off by default, 07:00 plant time. */
+      morningSummary: readMorningSummarySettings(raw.morningSummary),
+      /** The EFFECTIVE list (B1, `effectiveModules`), never the stored one. */
+      modules: effectiveModules(Array.isArray(row.modules) ? row.modules : []),
       productionDay: {
         day: day.productionDay,
         startMs: day.startMs,
@@ -541,6 +586,11 @@ export const companyRouter = router({
       }
 
       await atomicBatch(ctx.db, [
+        // orrn buddy (security M4): any role change ends the person's buddy grants in this plant; a later
+        // promotion back never revives one (buddy-revoke.ts).
+        ...(input.role === targetMembership.role
+          ? []
+          : buddyRevokeStatements(ctx.db, { userId: targetMembership.userId, companyId: ctx.companyId }, "role_changed", now())),
         ctx.db
           .update(membership)
           .set({ role: input.role })
@@ -590,6 +640,9 @@ export const companyRouter = router({
       }
 
       await atomicBatch(ctx.db, [
+        // orrn buddy (security M4): removal ends the person's buddy grants in this plant; a re-invite never
+        // revives one (buddy-revoke.ts).
+        ...buddyRevokeStatements(ctx.db, { userId: targetMembership.userId, companyId: ctx.companyId }, "membership_removed", now()),
         ctx.db
           .delete(membership)
           .where(

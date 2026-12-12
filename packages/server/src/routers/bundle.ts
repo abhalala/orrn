@@ -37,6 +37,7 @@ import { legacyBundleMap } from "@orrn/db/schema/legacy";
 import { sourceMeta } from "../lib/ingest/merge/provenance";
 import { atomicBatch, mapInChunks, pushChunkedInserts, type OrrnDb, type SqliteBatchItem } from "../lib/atomic";
 import { bundleBlockReason, holdingDispatchCodes } from "../lib/bundleHold";
+import { assertFirstPiece } from "../lib/qa";
 import { formatBundleSerial, formatGroupCode } from "../lib/bundleSerial";
 import { bundleBandTone, bundleBandTones } from "../lib/bundleBand";
 import { kgPer12ftMilli } from "../lib/bundleWeight";
@@ -86,6 +87,8 @@ const bundleRowSchema = z.object({
   scaleReadingG: z.number().int().positive().max(10_000_000).nullable().optional(),
   /** Required for a typed weight while the plant's edge node reports a scale (`weightNeedsReason`). */
   weightOverrideReason: z.string().trim().min(1).max(500).nullable().optional(),
+  /** XE parity REG #31: why a bundle was cut shorter than its trolley line. Kept only on a real recut. */
+  recutReason: z.string().trim().max(200).nullable().optional(),
 });
 
 const rejectRowSchema = z.object({
@@ -623,9 +626,13 @@ export const bundleRouter = router({
           .from(dieInstance)
           .where(and(eq(dieInstance.id, chosenCopyId), eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.sectionId, input.dieId)))
           .limit(1);
+        if (copy?.status === "pending") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is pending catalogue review; pack from the section without it or review it first` });
         if (copy?.status === "retired") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is retired` });
         if (copy?.status === "at_maker") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is at the die maker` });
       }
+
+      // XE QA (row 24): with the plant setting on, packing waits for the run's first piece to pass.
+      await assertFirstPiece(ctx.db, ctx.companyId, { sectionId: input.dieId, dieInstanceId: chosenCopyId, ageingRowId: input.ageingRowId ?? null });
 
       // FP-PK-10: an owned die makes only its owner's material; plant stock (no line) is blocked.
       const owner = await assertDieAllowed(ctx.db, ctx.companyId, {
@@ -730,6 +737,7 @@ export const bundleRouter = router({
         packedSalesOrderLineId: salesOrderLineId,
         partyNo: partyNos[idx]!,
         recut: Boolean(ageingRow && row.lengthMm < ageingRow.lengthMm),
+        recutReason: ageingRow && row.lengthMm < ageingRow.lengthMm ? row.recutReason || null : null,
         weightSource: weights[idx]!.weightSource,
         weightOverrideReason: weights[idx]!.weightOverrideReason,
         scaleReadingG: weights[idx]!.scaleReadingG,
@@ -1746,10 +1754,17 @@ export const bundleRouter = router({
         }
       }
 
-      // 4. Allocate a new legacy group for any die that doesn't have one yet.
-      //    Codes use a monotonic suffix derived from the company sequence so
-      //    they're unique-by-construction and order roughly by creation.
+      // A request creates several groups but consumes only one company sequence value. Start beyond
+      // every existing numeric suffix so the next import cannot overlap this request's range.
       let nextLegacySuffix = seq;
+      const allLegacyGroups = await ctx.db
+        .select({ code: bundleGroup.code })
+        .from(bundleGroup)
+        .where(and(eq(bundleGroup.companyId, ctx.companyId), like(bundleGroup.code, `${LEGACY_GROUP_PREFIX}-%`)));
+      for (const group of allLegacyGroups) {
+        const match = /^LEGACY-(\d+)$/.exec(group.code);
+        if (match) nextLegacySuffix = Math.max(nextLegacySuffix, Number(match[1]) + 1);
+      }
       const newGroups: Array<{
         id: string;
         code: string;

@@ -28,6 +28,7 @@ import { NitridingPanel } from "./card-nitriding";
 import { ReadingsPanel } from "./card-readings";
 import { RunsPanel } from "./card-runs";
 import { TierPanel } from "./card-tier";
+import { ToolRoomBlock } from "./card-toolroom";
 import { BandPositionChip, PercentChip, StatusChip } from "./drift-chips";
 import {
   bandTitle,
@@ -39,6 +40,7 @@ import {
 import { PrintCard, printCard } from "./print-card";
 import { ShareSheet } from "./share-sheet";
 import { TrialPanel } from "./trial-panel";
+import { PendingPanel } from "./pending-panel";
 import { WorkPanel } from "./card-work";
 import { ReadingPad } from "./reading-pad";
 import type { CardData } from "./types";
@@ -248,6 +250,7 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
         </div>
 
         <TrialPanel card={card} />
+        <PendingPanel card={card} />
 
         <Card className="min-w-0">
           <CardTitle>{t("dieRoom.card.cardTitle")}</CardTitle>
@@ -273,6 +276,8 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
             </dl>
           </details>
         </Card>
+
+        <ToolRoomBlock copyId={copyId} code={instance.code} />
 
         <Tabs items={tabItems} value={tab} onValueChange={(id) => onTab(id as CardTab)} label={t("dieRoom.card.title")}>
           {tab === "readings" ? <ReadingsPanel card={card} onAdd={() => setPadOpen(true)} /> : null}

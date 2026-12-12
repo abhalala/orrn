@@ -4,8 +4,8 @@
  * JS every first visit to `/` downloads (route budget). The pages import the same types from here.
  */
 
-export type DieCopyStatus = "in_use" | "available" | "at_nitriding" | "at_maker" | "on_trial" | "retired";
-export const DIE_COPY_STATUSES: readonly DieCopyStatus[] = ["available", "in_use", "at_nitriding", "at_maker", "on_trial", "retired"];
+export type DieCopyStatus = "in_use" | "available" | "at_nitriding" | "at_maker" | "on_trial" | "pending" | "retired";
+export const DIE_COPY_STATUSES: readonly DieCopyStatus[] = ["available", "in_use", "at_nitriding", "at_maker", "on_trial", "pending", "retired"];
 
 export type ScrapTab = "items" | "grades" | "streams";
 export const SCRAP_TABS: readonly ScrapTab[] = ["items", "grades", "streams"];

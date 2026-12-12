@@ -80,6 +80,8 @@ export const bundle = sqliteTable(
     /** kg per 12 ft piece × 1000 (i.e. grams per 12 ft), computed with `kgPer12ft` at pack time. */
     kgPer12ftMilli: integer("kg_per_12ft_milli"),
     numberStyle: text("number_style", { enum: bundleNumberStyles }),
+    /** Sold FCMS history: visible and scannable, but never operational stock or a synthetic dispatch. */
+    historical: integer("historical", { mode: "boolean" }).notNull().default(sql`0`),
     // FP-PK (Wave 1). App-enforced ids like `cast_id`: the ageing row it was packed from, and the
     // line it was packed for (never updated; the PL's "original SO"). `party_no` = the customer's
     // own bundle number (customer.bundle_number_policy), else the serial. Snapshots at pack time:
@@ -98,6 +100,8 @@ export const bundle = sqliteTable(
     // SQL defaults (not JS) on bulk-inserted rows: a JS default is bound as a parameter that
     // pushChunkedInserts does not count (D1's 100-parameter limit).
     recut: integer("recut", { mode: "boolean" }).notNull().default(sql`0`),
+    /** Why a recut bundle was cut shorter (XE parity #31, migration 0056); typed at pack, null on older rows. */
+    recutReason: text("recut_reason"),
     weightSource: text("weight_source", { enum: bundleWeightSources }),
     /** Required when typed while a scale node is configured (1-500). */
     weightOverrideReason: text("weight_override_reason"),

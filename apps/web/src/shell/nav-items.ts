@@ -1,10 +1,13 @@
+import { isModuleOn } from "@orrn/domain";
 import type { MessageKey } from "@orrn/i18n";
 import { canAny, type Action, type Me } from "@orrn/server/lib/permissions";
 import {
+  BadgeCheck,
   BookOpen,
   BookMarked,
   Boxes,
   Building2,
+  FileText,
   ClipboardCheck,
   ChartColumn,
   Cylinder,
@@ -17,9 +20,12 @@ import {
   ListChecks,
   PackagePlus,
   Printer,
+  Tags,
+  Calculator,
   Rocket,
   Scale,
   ScrollText,
+  ShoppingCart,
   Settings,
   DatabaseBackup,
   LifeBuoy,
@@ -28,10 +34,13 @@ import {
   Users,
   Warehouse,
   UploadCloud,
+  MessageSquareWarning,
+  Sunrise,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 
-export type NavModule = "customers" | "dies" | "bundles" | "dispatches" | "press" | "foundry" | "ageing";
+export type NavModule = "customers" | "dies" | "bundles" | "dispatches" | "press" | "foundry" | "ageing" | "complaints" | "qa" | "pricing" | "billing" | "store" | "maintenance" | "costing";
 
 export type NavItem = {
   key: string;
@@ -72,6 +81,11 @@ const PRESS_PEOPLE: readonly Action[] = ["press.run", "press.close", "reports.re
 /** The foundry: who enters casts and melts, closes them, and who reads reports (the cast pages are readable by any member). */
 const FOUNDRY_PEOPLE: readonly Action[] = ["cast.enter", "melt.enter", "cast.close", "reports.read"];
 
+/** Quality (XE parity lane QA): who checks, holds, releases, keeps its lists, or reads reports. */
+const QA_PEOPLE: readonly Action[] = ["qa.check", "qa.hold", "qa.release", "qa.masters", "reports.read"];
+/** Billing: who reads invoices, issues them, records payments or sets up GST. */
+const BILLING_PEOPLE: readonly Action[] = ["invoice.read", "invoice.issue", "payment.record", "gst.settings"];
+
 export const TENANT_MORE: readonly NavItem[] = [
   { key: "ingest", to: "/ingest", labelKey: "nav.ingest", icon: UploadCloud, requires: ["ingest.upload", "ingest.merge", "ingest.check"] },
   // FP-OP: customer POs and what is still to dispatch. The press plan (/orders/plan) is reached from here.
@@ -81,15 +95,38 @@ export const TENANT_MORE: readonly NavItem[] = [
   { key: "foundry", to: "/casts", labelKey: "nav.foundry", icon: Flame, requires: FOUNDRY_PEOPLE, module: "foundry" },
   // W3-AG-W: the ageing ovens and trolleys, between the press and pack. Floor roles hold ageing.view / ageing.enter.
   { key: "ageing", to: "/ageing", labelKey: "nav.ageing", icon: Thermometer, requires: ["ageing.view", "ageing.enter"], module: "ageing" },
+  // XE parity lane QA: what waits for a check, quality holds, registers and instruments.
+  { key: "qa", to: "/qa", labelKey: "nav.qa", icon: BadgeCheck, requires: QA_PEOPLE, module: "qa" },
   // W4-ANALYTICS: production, die life, stock age and the order book (reports.read).
   { key: "reports", to: "/reports", labelKey: "nav.reports", icon: ChartColumn, requires: ["reports.read"] },
+  // XE parity REG: the complaint register and the owner's morning page.
+  { key: "complaints", to: "/complaints", labelKey: "nav.complaints", icon: MessageSquareWarning, requires: ["complaint.open", "complaint.manage"], module: "complaints" },
+  { key: "owner", to: "/owner", labelKey: "nav.owner", icon: Sunrise, requires: ["mis.view"] },
+  // XE-BILL: tax invoices, payments, outstanding and the accounts exports. Opt-in module, hidden while it is off.
+  { key: "billing", to: "/billing", labelKey: "nav.billing", icon: FileText, requires: BILLING_PEOPLE, module: "billing" },
+  // XE parity lane MAINT: assets, preventive plans, work orders and readings.
+  { key: "maintenance", to: "/maintenance", labelKey: "nav.maintenance", icon: Wrench, requires: ["maint.view"], module: "maintenance" },
   { key: "purchase", to: "/purchase", labelKey: "nav.purchase", icon: Scale, requires: PURCHASE_READERS },
   { key: "approvals", to: "/approvals", labelKey: "nav.approvals", icon: ClipboardCheck, requires: APPROVAL_PEOPLE },
   { key: "dies", to: "/dies", labelKey: "nav.dies", icon: Cylinder, module: "dies" },
   { key: "customers", to: "/customers", labelKey: "nav.customers", icon: Users, module: "customers" },
+  // XE-PRICE: the price master, quotes and enquiries. People who read prices or run enquiries.
+  { key: "pricing", to: "/pricing", labelKey: "nav.pricing", icon: Tags, requires: ["price.view", "enquiry.manage"], module: "pricing" },
+  // XE parity lane COST: cost per kg, margins, press load, forecast, dies due. Opt-in module.
+  { key: "costing", to: "/costing", labelKey: "nav.costing", icon: Calculator, requires: ["cost.view"], module: "costing" },
   // PL-W6. Plant screens are gated by role, not by the legacy SaaS modules. PL-W10 owns the
   // role-aware nav table (storekeeper: Today · Purchase · Scan · Store · More) and moves this entry.
-  { key: "store", to: "/store", labelKey: "nav.store", icon: Boxes, requires: ["store.txn", "masters.publish"] },
+  { key: "store", to: "/store", labelKey: "nav.store", icon: Boxes, requires: ["store.txn", "masters.publish"], module: "store" },
+  // XE store (rows 69, 70, 73): indents, purchase orders and the store's value, for department heads, the office,
+  // the store and managers.
+  {
+    key: "storeBuying",
+    to: "/store/buy",
+    labelKey: "nav.storeBuying",
+    icon: ShoppingCart,
+    requires: ["indent.raise", "indent.approve", "po.view", "po.manage", "store.value"],
+    module: "store",
+  },
   { key: "printing", to: "/printing", labelKey: "nav.printing", icon: Printer, requires: ["spool.view_queue"] },
   // PL-W1: the plant's lists (vendors, scrap, locations, die copies). Gated by role; PL-W10 owns the
   // role-aware nav table and moves this into the sidebar's Masters group.
@@ -134,16 +171,22 @@ export const GODSEYE_MORE: readonly NavItem[] = [
   { key: "support", to: "/admin/support", labelKey: "nav.adminSupport", icon: LifeBuoy, requires: ["platform.company.manage"] },
 ];
 
+/** Is this company module on? The server's rule (`isModuleOn`): opt-in modules only when named. */
+export function moduleOn(me: Me | null | undefined, module: NavModule): boolean {
+  return isModuleOn(me?.company?.modules ?? [], module);
+}
+
 /**
  * Items this person may see: permission (`canAny`) and company modules. An
  * empty modules list means every module is on (companies created before
  * modules existed have none set).
  */
 export function visibleItems(items: readonly NavItem[], me: Me | null | undefined): NavItem[] {
-  const modules = (me?.company?.modules ?? []).map((m) => m.toLowerCase());
+  const modules = me?.company?.modules ?? [];
   return items.filter((item) => {
     if (item.requires && !canAny(me, item.requires)) return false;
-    if (item.module && modules.length > 0 && !modules.includes(item.module)) return false;
+    // The server's rule (`isModuleOn`): opt-in modules such as billing show only when named.
+    if (item.module && !isModuleOn(modules, item.module)) return false;
     return true;
   });
 }

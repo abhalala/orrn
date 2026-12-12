@@ -1,3 +1,4 @@
+import { isModuleOn } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { breakpoints, useMediaQuery } from "@orrn/ui/hooks/use-media-query";
 import { cn } from "@orrn/ui/lib/utils";
@@ -90,8 +91,7 @@ function ShellFrame({ variant, children }: AppShellProps) {
   const tabPrimary = godseye ? primary : visibleItems(TENANT_PRIMARY, me);
   const tabKeys = new Set(tabPrimary.map((item) => item.key));
   const phoneMore = godseye ? more : [...primary, ...more].filter((item) => !tabKeys.has(item.key));
-  const modules = (me?.company?.modules ?? []).map((m) => m.toLowerCase());
-  const scanOn = !godseye && scan.available && (modules.length === 0 || modules.includes("bundles"));
+  const scanOn = !godseye && scan.available && isModuleOn(me?.company?.modules, "bundles");
   const openScan = scanOn ? () => scan.open({ kind: "lookup" }) : undefined;
   const openArrange = !godseye && canArrangeMenu(me)
     ? () => {
@@ -133,6 +133,9 @@ function ShellFrame({ variant, children }: AppShellProps) {
         "min-h-[100dvh] bg-background text-foreground md:grid md:grid-cols-[auto_minmax(0,1fr)]",
         // Sticky bottom bars inside screens use `bottom: var(--shell-tabbar-offset)` to sit above the phone tab bar.
         "[--shell-tabbar-offset:calc(73px+env(safe-area-inset-bottom))] md:[--shell-tabbar-offset:0px]",
+        // The Buddy panel docked at the right (from 1024 px) sets `--orrn-buddy-inset` while it is open: the whole frame,
+        // its main column and every sticky bar in it, moves left of the panel. Unset, nothing changes.
+        "pr-[var(--orrn-buddy-inset,0px)]",
         godseye && "godseye",
       )}
     >

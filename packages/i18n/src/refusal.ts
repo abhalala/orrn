@@ -77,6 +77,7 @@ export const SERVER_REFUSALS: readonly RefusalEntry[] = [
   { id: "retiredNoReadings", re: new RegExp(`^${S} is retired; it takes no readings$`), vars: (m) => ({ code: m[1]! }) },
   { id: "retired", re: new RegExp(`^${S} is retired$`), vars: (m) => ({ code: m[1]! }) },
   { id: "sectionDeleted", re: new RegExp(`^${S}'s section is deleted; it cannot be issued$`), vars: (m) => ({ code: m[1]! }) },
+  { id: "copyFailedInspection", re: new RegExp(`^${S} failed its receive inspection; it cannot be issued until it passes$`), vars: (m) => ({ code: m[1]! }) },
   { id: "copyOnTrialIssue", re: new RegExp(`^${S} is on trial; it goes only to a die trial run until the trial passes or a manager releases it$`), vars: (m) => ({ code: m[1]! }) },
   { id: "onTrialRelease", re: new RegExp(`^${S} is on trial; it becomes available when a trial passes, or a manager releases it$`), vars: (m) => ({ code: m[1]! }) },
   {
@@ -190,6 +191,12 @@ export const SERVER_REFUSALS: readonly RefusalEntry[] = [
   { id: "alreadyDecided", re: /^This request was already decided$/ },
   { id: "ownRequest", re: /^Someone else has to approve your request$/ },
 
+  // --- prices (XE-PRICE, lib/pricing.ts) ---------------------------------------------------
+  { id: "frozenRate", re: /^This line's rate was fixed when the order was confirmed\. Ask for a rate change from the order's price sheet$/ },
+  { id: "frozenProduct", re: /^This line's price was fixed when the order was confirmed\. Add a new line for a different section, alloy or finish$/ },
+  { id: "addedLineUnpriced", re: /^This line can't be priced from the master today\. Set the base metal rate and the plant conversion first$/ },
+  { id: "unfrozenConfirmed", re: /^This line was confirmed without a price from the master\. Change its rate on the order$/ },
+
   // --- orders ----------------------------------------------------------------------------
   { id: "poRepeat", key: "orders.poRepeat", re: /^PO (.+) is already on (\S+) for this customer$/, vars: (m) => ({ po: m[1]!, code: m[2]! }) },
   { id: "poOther", re: /^PO (.+) is already on another order of this customer$/, vars: (m) => ({ po: m[1]! }) },
@@ -278,6 +285,19 @@ export const SERVER_REFUSALS: readonly RefusalEntry[] = [
   { id: "alreadyOnPlan", re: new RegExp(`^${S} line (\\d+) is already on this plan$`), vars: (m) => ({ order: m[1]!, n: m[2]! }) },
   { id: "planNeedsLine", re: /^A plan needs at least one order line; cancel the plan instead$/ },
   { id: "maxDies", re: /^At most (\d+) dies on a plan$/, vars: (m) => ({ max: m[1]! }) },
+
+  // --- Buddy (design 2026-11-18 §4.4, §13) --------------------------------------
+  { id: "buddyClosed", re: /^The buddy is not open for this plant\.?$/ },
+  { id: "buddyConfirming", re: /^This draft is being confirmed\.?$/ },
+  { id: "buddyNotAllowed", re: /^The buddy may not make this change\.?$/ },
+  // Fix round decision 6: a confirm that died part way is never run again.
+  { id: "buddyUnknownOutcome", re: /^orrn could not tell if this went through\. Check the screen before you try again\.?$/ },
+  { id: "buddyChangeFailed", re: /^The change failed\.?$/ },
+  { id: "buddyInputNotFit", re: /^The input does not fit\.?$/ },
+  // Delta round S3: the sheet moved on since the draft was made (`STALE_DRAFT_FAILURE`, drafts.ts).
+  { id: "buddyStale", re: /^The sheet changed after this was drafted\. Ask Buddy again\.?$/ },
+  // Delta round S4, D-L3: the server's backstop when Confirm is pressed on a blocked card (`CONFIRM_BLOCKED_TEXT`).
+  { id: "buddyConfirmBlocked", re: /^This change cannot be undone and the card cannot show it plainly, so it cannot be confirmed here\. Reject it, or make the change on its screen\.?$/ },
 ];
 
 function word(name: string, w: string | null): TranslateVars | null {

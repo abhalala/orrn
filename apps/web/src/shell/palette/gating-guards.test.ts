@@ -105,6 +105,8 @@ const MODULE_DIR: Readonly<Record<NavModule, string>> = {
   dispatches: "dispatch",
   customers: "customers",
   bundles: "stock",
+  complaints: "complaints",
+  maintenance: "maintenance",
 };
 
 const ROLES = Object.keys({

@@ -19,8 +19,11 @@ import { Route as PublicIndexRouteImport } from './routes/_public/index'
 import { Route as BSerialRouteImport } from './routes/b.$serial'
 import { Route as TenantTodayRouteImport } from './routes/_tenant/today'
 import { Route as TenantSettingsRouteImport } from './routes/_tenant/settings'
+import { Route as TenantQaRouteImport } from './routes/_tenant/qa'
 import { Route as TenantPrintingRouteImport } from './routes/_tenant/printing'
+import { Route as TenantOwnerRouteImport } from './routes/_tenant/owner'
 import { Route as TenantDashboardRouteImport } from './routes/_tenant/dashboard'
+import { Route as TenantCostingRouteImport } from './routes/_tenant/costing'
 import { Route as TenantAuditRouteImport } from './routes/_tenant/audit'
 import { Route as TenantApprovalsRouteImport } from './routes/_tenant/approvals'
 import { Route as PublicWaitlistRouteImport } from './routes/_public/waitlist'
@@ -44,19 +47,23 @@ import { Route as TenantSpoolIndexRouteImport } from './routes/_tenant/spool.ind
 import { Route as TenantReportsIndexRouteImport } from './routes/_tenant/reports.index'
 import { Route as TenantReceiptsIndexRouteImport } from './routes/_tenant/receipts.index'
 import { Route as TenantPurchaseIndexRouteImport } from './routes/_tenant/purchase.index'
+import { Route as TenantPricingIndexRouteImport } from './routes/_tenant/pricing.index'
 import { Route as TenantPreviewIndexRouteImport } from './routes/_tenant/preview.index'
 import { Route as TenantPressIndexRouteImport } from './routes/_tenant/press.index'
 import { Route as TenantPackIndexRouteImport } from './routes/_tenant/pack.index'
 import { Route as TenantOrdersIndexRouteImport } from './routes/_tenant/orders.index'
 import { Route as TenantMastersIndexRouteImport } from './routes/_tenant/masters.index'
+import { Route as TenantMaintenanceIndexRouteImport } from './routes/_tenant/maintenance.index'
 import { Route as TenantIngestIndexRouteImport } from './routes/_tenant/ingest.index'
 import { Route as TenantGuidesIndexRouteImport } from './routes/_tenant/guides.index'
 import { Route as TenantDispatchesIndexRouteImport } from './routes/_tenant/dispatches.index'
 import { Route as TenantDispatchIndexRouteImport } from './routes/_tenant/dispatch.index'
 import { Route as TenantDiesIndexRouteImport } from './routes/_tenant/dies.index'
 import { Route as TenantCustomersIndexRouteImport } from './routes/_tenant/customers.index'
+import { Route as TenantComplaintsIndexRouteImport } from './routes/_tenant/complaints.index'
 import { Route as TenantCastsIndexRouteImport } from './routes/_tenant/casts.index'
 import { Route as TenantBundlesIndexRouteImport } from './routes/_tenant/bundles.index'
+import { Route as TenantBillingIndexRouteImport } from './routes/_tenant/billing.index'
 import { Route as TenantAgeingIndexRouteImport } from './routes/_tenant/ageing.index'
 import { Route as PortalPortalIndexRouteImport } from './routes/_portal/portal.index'
 import { Route as PlatformAdminIndexRouteImport } from './routes/_platform/admin.index'
@@ -65,14 +72,21 @@ import { Route as TenantVendorsIdRouteImport } from './routes/_tenant/vendors.$i
 import { Route as TenantStoreReceiveRouteImport } from './routes/_tenant/store.receive'
 import { Route as TenantStoreIssueRouteImport } from './routes/_tenant/store.issue'
 import { Route as TenantStoreExchangeRouteImport } from './routes/_tenant/store.exchange'
+import { Route as TenantStoreBuyRouteImport } from './routes/_tenant/store.buy'
 import { Route as TenantStockYardsRouteImport } from './routes/_tenant/stock.yards'
 import { Route as TenantStockLengthsRouteImport } from './routes/_tenant/stock.lengths'
 import { Route as TenantStockBundlesRouteImport } from './routes/_tenant/stock.bundles'
 import { Route as TenantStockDieIdRouteImport } from './routes/_tenant/stock.$dieId'
 import { Route as TenantSettingsMembersRouteImport } from './routes/_tenant/settings.members'
+import { Route as TenantReportsWipRouteImport } from './routes/_tenant/reports.wip'
+import { Route as TenantReportsUnpackedRouteImport } from './routes/_tenant/reports.unpacked'
 import { Route as TenantReportsStockAgeRouteImport } from './routes/_tenant/reports.stock-age'
+import { Route as TenantReportsRejectionsRouteImport } from './routes/_tenant/reports.rejections'
+import { Route as TenantReportsRecutsRouteImport } from './routes/_tenant/reports.recuts'
 import { Route as TenantReportsProductionRouteImport } from './routes/_tenant/reports.production'
+import { Route as TenantReportsPlanActualRouteImport } from './routes/_tenant/reports.plan-actual'
 import { Route as TenantReportsOrdersRouteImport } from './routes/_tenant/reports.orders'
+import { Route as TenantReportsMaterialsRouteImport } from './routes/_tenant/reports.materials'
 import { Route as TenantReportsFoundryYieldRouteImport } from './routes/_tenant/reports.foundry-yield'
 import { Route as TenantReportsDieLifeRouteImport } from './routes/_tenant/reports.die-life'
 import { Route as TenantReportsAgeingRouteImport } from './routes/_tenant/reports.ageing'
@@ -80,6 +94,7 @@ import { Route as TenantReceiptsNewRouteImport } from './routes/_tenant/receipts
 import { Route as TenantReceiptsIdRouteImport } from './routes/_tenant/receipts.$id'
 import { Route as TenantPurchaseNewRouteImport } from './routes/_tenant/purchase.new'
 import { Route as TenantPurchaseIdRouteImport } from './routes/_tenant/purchase.$id'
+import { Route as TenantPricingEnquiriesRouteImport } from './routes/_tenant/pricing.enquiries'
 import { Route as TenantPreviewComingSoonRouteImport } from './routes/_tenant/preview.coming-soon'
 import { Route as TenantPressSummaryRouteImport } from './routes/_tenant/press.summary'
 import { Route as TenantPressReportRouteImport } from './routes/_tenant/press.report'
@@ -90,16 +105,27 @@ import { Route as TenantPackIdRouteImport } from './routes/_tenant/pack.$id'
 import { Route as TenantOrdersNewRouteImport } from './routes/_tenant/orders.new'
 import { Route as TenantOrdersIdRouteImport } from './routes/_tenant/orders.$id'
 import { Route as TenantMastersTrolleysRouteImport } from './routes/_tenant/masters.trolleys'
+import { Route as TenantMastersToolingRouteImport } from './routes/_tenant/masters.tooling'
 import { Route as TenantMastersScrapRouteImport } from './routes/_tenant/masters.scrap'
+import { Route as TenantMastersRulesRouteImport } from './routes/_tenant/masters.rules'
 import { Route as TenantMastersRecipesRouteImport } from './routes/_tenant/masters.recipes'
 import { Route as TenantMastersReasonsRouteImport } from './routes/_tenant/masters.reasons'
 import { Route as TenantMastersOvensRouteImport } from './routes/_tenant/masters.ovens'
 import { Route as TenantMastersLocationsRouteImport } from './routes/_tenant/masters.locations'
+import { Route as TenantMastersListsRouteImport } from './routes/_tenant/masters.lists'
 import { Route as TenantMastersFurnacesRouteImport } from './routes/_tenant/masters.furnaces'
+import { Route as TenantMastersDocumentsRouteImport } from './routes/_tenant/masters.documents'
 import { Route as TenantMastersDiesRouteImport } from './routes/_tenant/masters.dies'
+import { Route as TenantMastersBankRouteImport } from './routes/_tenant/masters.bank'
 import { Route as TenantMastersAlloysRouteImport } from './routes/_tenant/masters.alloys'
+import { Route as TenantMaintenanceReportRouteImport } from './routes/_tenant/maintenance.report'
 import { Route as TenantGuidesSlugRouteImport } from './routes/_tenant/guides.$slug'
 import { Route as TenantFoundryStockRouteImport } from './routes/_tenant/foundry.stock'
+import { Route as TenantFoundryRejectsRouteImport } from './routes/_tenant/foundry.rejects'
+import { Route as TenantFoundryPlanRouteImport } from './routes/_tenant/foundry.plan'
+import { Route as TenantFoundryLogsRouteImport } from './routes/_tenant/foundry.logs'
+import { Route as TenantFoundryChemistryRouteImport } from './routes/_tenant/foundry.chemistry'
+import { Route as TenantFoundryBilletsRouteImport } from './routes/_tenant/foundry.billets'
 import { Route as TenantDispatchesNewRouteImport } from './routes/_tenant/dispatches.new'
 import { Route as TenantDispatchesIdRouteImport } from './routes/_tenant/dispatches.$id'
 import { Route as TenantDispatchNewRouteImport } from './routes/_tenant/dispatch.new'
@@ -108,9 +134,15 @@ import { Route as TenantDiesMakersRouteImport } from './routes/_tenant/dies.make
 import { Route as TenantDiesIssuesRouteImport } from './routes/_tenant/dies.issues'
 import { Route as TenantDiesIdRouteImport } from './routes/_tenant/dies.$id'
 import { Route as TenantCustomersIdRouteImport } from './routes/_tenant/customers.$id'
+import { Route as TenantComplaintsIdRouteImport } from './routes/_tenant/complaints.$id'
 import { Route as TenantCastsNewRouteImport } from './routes/_tenant/casts.new'
 import { Route as TenantCastsInboxRouteImport } from './routes/_tenant/casts.inbox'
 import { Route as TenantBundlesIdRouteImport } from './routes/_tenant/bundles.$id'
+import { Route as TenantBillingSettingsRouteImport } from './routes/_tenant/billing.settings'
+import { Route as TenantBillingPaymentsRouteImport } from './routes/_tenant/billing.payments'
+import { Route as TenantBillingOutstandingRouteImport } from './routes/_tenant/billing.outstanding'
+import { Route as TenantBillingNewRouteImport } from './routes/_tenant/billing.new'
+import { Route as TenantBillingIdRouteImport } from './routes/_tenant/billing.$id'
 import { Route as TenantAgeingLoadRouteImport } from './routes/_tenant/ageing.load'
 import { Route as TenantAgeingHistoryRouteImport } from './routes/_tenant/ageing.history'
 import { Route as PublicInviteTokenRouteImport } from './routes/_public/invite.$token'
@@ -123,6 +155,7 @@ import { Route as PlatformAdminReleasesRouteImport } from './routes/_platform/ad
 import { Route as PlatformAdminBackupsRouteImport } from './routes/_platform/admin.backups'
 import { Route as TenantStoreItemsIndexRouteImport } from './routes/_tenant/store.items.index'
 import { Route as TenantStockCountIndexRouteImport } from './routes/_tenant/stock.count.index'
+import { Route as TenantPricingQuotesIndexRouteImport } from './routes/_tenant/pricing.quotes.index'
 import { Route as TenantPreviewPressIndexRouteImport } from './routes/_tenant/preview.press.index'
 import { Route as TenantPreviewPlatformIndexRouteImport } from './routes/_tenant/preview.platform.index'
 import { Route as TenantPreviewOrdersIndexRouteImport } from './routes/_tenant/preview.orders.index'
@@ -132,14 +165,21 @@ import { Route as TenantPreviewDieRoomIndexRouteImport } from './routes/_tenant/
 import { Route as TenantPreviewAgeingIndexRouteImport } from './routes/_tenant/preview.ageing.index'
 import { Route as TenantPressLinesIndexRouteImport } from './routes/_tenant/press.lines.index'
 import { Route as TenantOrdersPlanIndexRouteImport } from './routes/_tenant/orders.plan.index'
+import { Route as TenantMaintenanceWorkOrdersIndexRouteImport } from './routes/_tenant/maintenance.work-orders.index'
+import { Route as TenantMaintenanceAssetsIndexRouteImport } from './routes/_tenant/maintenance.assets.index'
+import { Route as TenantFoundryHomogIndexRouteImport } from './routes/_tenant/foundry.homog.index'
 import { Route as TenantCastsIdIndexRouteImport } from './routes/_tenant/casts.$id.index'
 import { Route as PortalPortalOrdersIndexRouteImport } from './routes/_portal/portal.orders.index'
 import { Route as PortalPortalDispatchesIndexRouteImport } from './routes/_portal/portal.dispatches.index'
+import { Route as PortalPortalComplaintsIndexRouteImport } from './routes/_portal/portal.complaints.index'
 import { Route as PlatformAdminSpoolIndexRouteImport } from './routes/_platform/admin.spool.index'
 import { Route as PlatformAdminCompaniesIndexRouteImport } from './routes/_platform/admin.companies.index'
+import { Route as TenantStorePoNewRouteImport } from './routes/_tenant/store.po.new'
 import { Route as TenantStoreItemsIdRouteImport } from './routes/_tenant/store.items.$id'
 import { Route as TenantStockCountIdRouteImport } from './routes/_tenant/stock.count.$id'
 import { Route as TenantPrintingTemplatesTemplateIdRouteImport } from './routes/_tenant/printing.templates.$templateId'
+import { Route as TenantPricingQuotesNewRouteImport } from './routes/_tenant/pricing.quotes.new'
+import { Route as TenantPricingQuotesIdRouteImport } from './routes/_tenant/pricing.quotes.$id'
 import { Route as TenantPreviewPressSummaryRouteImport } from './routes/_tenant/preview.press.summary'
 import { Route as TenantPreviewPressReportRouteImport } from './routes/_tenant/preview.press.report'
 import { Route as TenantPreviewPressConsoleRouteImport } from './routes/_tenant/preview.press.console'
@@ -162,18 +202,27 @@ import { Route as TenantPreviewAgeingPageRouteImport } from './routes/_tenant/pr
 import { Route as TenantPressRunsIdRouteImport } from './routes/_tenant/press.runs.$id'
 import { Route as TenantPressLinesIdRouteImport } from './routes/_tenant/press.lines.$id'
 import { Route as TenantPackIdLabelsRouteImport } from './routes/_tenant/pack_.$id_.labels'
+import { Route as TenantOrdersIdWorksOrderRouteImport } from './routes/_tenant/orders_.$id_.works-order'
 import { Route as TenantOrdersPlanIdRouteImport } from './routes/_tenant/orders.plan.$id'
+import { Route as TenantMaintenanceWorkOrdersIdRouteImport } from './routes/_tenant/maintenance.work-orders.$id'
+import { Route as TenantMaintenanceAssetsIdRouteImport } from './routes/_tenant/maintenance.assets.$id'
 import { Route as TenantIngestReviewCandidateIdRouteImport } from './routes/_tenant/ingest.review.$candidateId'
 import { Route as TenantIngestMergeRunIdRouteImport } from './routes/_tenant/ingest.merge.$runId'
 import { Route as TenantIngestFilesArtifactIdRouteImport } from './routes/_tenant/ingest.files.$artifactId'
+import { Route as TenantFoundryHomogIdRouteImport } from './routes/_tenant/foundry.homog.$id'
+import { Route as TenantCastsIdSheetRouteImport } from './routes/_tenant/casts.$id.sheet'
 import { Route as TenantCastsIdCertificateRouteImport } from './routes/_tenant/casts.$id.certificate'
 import { Route as TenantAgeingBatchIdRouteImport } from './routes/_tenant/ageing.batch.$id'
 import { Route as PortalPortalOrdersNewRouteImport } from './routes/_portal/portal.orders.new'
 import { Route as PortalPortalOrdersIdRouteImport } from './routes/_portal/portal.orders.$id'
 import { Route as PortalPortalDispatchesIdRouteImport } from './routes/_portal/portal.dispatches.$id'
+import { Route as PortalPortalComplaintsIdRouteImport } from './routes/_portal/portal.complaints.$id'
 import { Route as PortalPortalCertificateDispatchIdRouteImport } from './routes/_portal/portal.certificate.$dispatchId'
 import { Route as PlatformAdminCompaniesIdRouteImport } from './routes/_platform/admin.companies.$id'
+import { Route as TenantStorePoIdIndexRouteImport } from './routes/_tenant/store.po.$id.index'
 import { Route as TenantDiesCopiesCopyIdIndexRouteImport } from './routes/_tenant/dies.copies.$copyId.index'
+import { Route as TenantStorePoIdPrintRouteImport } from './routes/_tenant/store.po.$id.print'
+import { Route as TenantStorePoIdEditRouteImport } from './routes/_tenant/store.po.$id.edit'
 import { Route as TenantDiesIdBandsNewRouteImport } from './routes/_tenant/dies_.$id.bands.new'
 import { Route as TenantDiesCopiesCopyIdLiftRouteImport } from './routes/_tenant/dies.copies.$copyId.lift'
 import { Route as TenantCastsIdMeltMeltIdRouteImport } from './routes/_tenant/casts.$id.melt.$meltId'
@@ -223,14 +272,29 @@ const TenantSettingsRoute = TenantSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantQaRoute = TenantQaRouteImport.update({
+  id: '/qa',
+  path: '/qa',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantPrintingRoute = TenantPrintingRouteImport.update({
   id: '/printing',
   path: '/printing',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantOwnerRoute = TenantOwnerRouteImport.update({
+  id: '/owner',
+  path: '/owner',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantDashboardRoute = TenantDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantCostingRoute = TenantCostingRouteImport.update({
+  id: '/costing',
+  path: '/costing',
   getParentRoute: () => TenantRoute,
 } as any)
 const TenantAuditRoute = TenantAuditRouteImport.update({
@@ -348,6 +412,11 @@ const TenantPurchaseIndexRoute = TenantPurchaseIndexRouteImport.update({
   path: '/purchase/',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantPricingIndexRoute = TenantPricingIndexRouteImport.update({
+  id: '/pricing/',
+  path: '/pricing/',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantPreviewIndexRoute = TenantPreviewIndexRouteImport.update({
   id: '/preview/',
   path: '/preview/',
@@ -371,6 +440,11 @@ const TenantOrdersIndexRoute = TenantOrdersIndexRouteImport.update({
 const TenantMastersIndexRoute = TenantMastersIndexRouteImport.update({
   id: '/masters/',
   path: '/masters/',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantMaintenanceIndexRoute = TenantMaintenanceIndexRouteImport.update({
+  id: '/maintenance/',
+  path: '/maintenance/',
   getParentRoute: () => TenantRoute,
 } as any)
 const TenantIngestIndexRoute = TenantIngestIndexRouteImport.update({
@@ -403,6 +477,11 @@ const TenantCustomersIndexRoute = TenantCustomersIndexRouteImport.update({
   path: '/customers/',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantComplaintsIndexRoute = TenantComplaintsIndexRouteImport.update({
+  id: '/complaints/',
+  path: '/complaints/',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantCastsIndexRoute = TenantCastsIndexRouteImport.update({
   id: '/casts/',
   path: '/casts/',
@@ -411,6 +490,11 @@ const TenantCastsIndexRoute = TenantCastsIndexRouteImport.update({
 const TenantBundlesIndexRoute = TenantBundlesIndexRouteImport.update({
   id: '/bundles/',
   path: '/bundles/',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantBillingIndexRoute = TenantBillingIndexRouteImport.update({
+  id: '/billing/',
+  path: '/billing/',
   getParentRoute: () => TenantRoute,
 } as any)
 const TenantAgeingIndexRoute = TenantAgeingIndexRouteImport.update({
@@ -453,6 +537,11 @@ const TenantStoreExchangeRoute = TenantStoreExchangeRouteImport.update({
   path: '/store/exchange',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantStoreBuyRoute = TenantStoreBuyRouteImport.update({
+  id: '/store/buy',
+  path: '/store/buy',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantStockYardsRoute = TenantStockYardsRouteImport.update({
   id: '/stock/yards',
   path: '/stock/yards',
@@ -478,9 +567,29 @@ const TenantSettingsMembersRoute = TenantSettingsMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => TenantSettingsRoute,
 } as any)
+const TenantReportsWipRoute = TenantReportsWipRouteImport.update({
+  id: '/reports/wip',
+  path: '/reports/wip',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantReportsUnpackedRoute = TenantReportsUnpackedRouteImport.update({
+  id: '/reports/unpacked',
+  path: '/reports/unpacked',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantReportsStockAgeRoute = TenantReportsStockAgeRouteImport.update({
   id: '/reports/stock-age',
   path: '/reports/stock-age',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantReportsRejectionsRoute = TenantReportsRejectionsRouteImport.update({
+  id: '/reports/rejections',
+  path: '/reports/rejections',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantReportsRecutsRoute = TenantReportsRecutsRouteImport.update({
+  id: '/reports/recuts',
+  path: '/reports/recuts',
   getParentRoute: () => TenantRoute,
 } as any)
 const TenantReportsProductionRoute = TenantReportsProductionRouteImport.update({
@@ -488,9 +597,19 @@ const TenantReportsProductionRoute = TenantReportsProductionRouteImport.update({
   path: '/reports/production',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantReportsPlanActualRoute = TenantReportsPlanActualRouteImport.update({
+  id: '/reports/plan-actual',
+  path: '/reports/plan-actual',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantReportsOrdersRoute = TenantReportsOrdersRouteImport.update({
   id: '/reports/orders',
   path: '/reports/orders',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantReportsMaterialsRoute = TenantReportsMaterialsRouteImport.update({
+  id: '/reports/materials',
+  path: '/reports/materials',
   getParentRoute: () => TenantRoute,
 } as any)
 const TenantReportsFoundryYieldRoute =
@@ -527,6 +646,11 @@ const TenantPurchaseNewRoute = TenantPurchaseNewRouteImport.update({
 const TenantPurchaseIdRoute = TenantPurchaseIdRouteImport.update({
   id: '/purchase/$id',
   path: '/purchase/$id',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantPricingEnquiriesRoute = TenantPricingEnquiriesRouteImport.update({
+  id: '/pricing/enquiries',
+  path: '/pricing/enquiries',
   getParentRoute: () => TenantRoute,
 } as any)
 const TenantPreviewComingSoonRoute = TenantPreviewComingSoonRouteImport.update({
@@ -579,9 +703,19 @@ const TenantMastersTrolleysRoute = TenantMastersTrolleysRouteImport.update({
   path: '/masters/trolleys',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantMastersToolingRoute = TenantMastersToolingRouteImport.update({
+  id: '/masters/tooling',
+  path: '/masters/tooling',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantMastersScrapRoute = TenantMastersScrapRouteImport.update({
   id: '/masters/scrap',
   path: '/masters/scrap',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantMastersRulesRoute = TenantMastersRulesRouteImport.update({
+  id: '/masters/rules',
+  path: '/masters/rules',
   getParentRoute: () => TenantRoute,
 } as any)
 const TenantMastersRecipesRoute = TenantMastersRecipesRouteImport.update({
@@ -604,9 +738,19 @@ const TenantMastersLocationsRoute = TenantMastersLocationsRouteImport.update({
   path: '/masters/locations',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantMastersListsRoute = TenantMastersListsRouteImport.update({
+  id: '/masters/lists',
+  path: '/masters/lists',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantMastersFurnacesRoute = TenantMastersFurnacesRouteImport.update({
   id: '/masters/furnaces',
   path: '/masters/furnaces',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantMastersDocumentsRoute = TenantMastersDocumentsRouteImport.update({
+  id: '/masters/documents',
+  path: '/masters/documents',
   getParentRoute: () => TenantRoute,
 } as any)
 const TenantMastersDiesRoute = TenantMastersDiesRouteImport.update({
@@ -614,9 +758,19 @@ const TenantMastersDiesRoute = TenantMastersDiesRouteImport.update({
   path: '/masters/dies',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantMastersBankRoute = TenantMastersBankRouteImport.update({
+  id: '/masters/bank',
+  path: '/masters/bank',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantMastersAlloysRoute = TenantMastersAlloysRouteImport.update({
   id: '/masters/alloys',
   path: '/masters/alloys',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantMaintenanceReportRoute = TenantMaintenanceReportRouteImport.update({
+  id: '/maintenance/report',
+  path: '/maintenance/report',
   getParentRoute: () => TenantRoute,
 } as any)
 const TenantGuidesSlugRoute = TenantGuidesSlugRouteImport.update({
@@ -627,6 +781,31 @@ const TenantGuidesSlugRoute = TenantGuidesSlugRouteImport.update({
 const TenantFoundryStockRoute = TenantFoundryStockRouteImport.update({
   id: '/foundry/stock',
   path: '/foundry/stock',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantFoundryRejectsRoute = TenantFoundryRejectsRouteImport.update({
+  id: '/foundry/rejects',
+  path: '/foundry/rejects',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantFoundryPlanRoute = TenantFoundryPlanRouteImport.update({
+  id: '/foundry/plan',
+  path: '/foundry/plan',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantFoundryLogsRoute = TenantFoundryLogsRouteImport.update({
+  id: '/foundry/logs',
+  path: '/foundry/logs',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantFoundryChemistryRoute = TenantFoundryChemistryRouteImport.update({
+  id: '/foundry/chemistry',
+  path: '/foundry/chemistry',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantFoundryBilletsRoute = TenantFoundryBilletsRouteImport.update({
+  id: '/foundry/billets',
+  path: '/foundry/billets',
   getParentRoute: () => TenantRoute,
 } as any)
 const TenantDispatchesNewRoute = TenantDispatchesNewRouteImport.update({
@@ -669,6 +848,11 @@ const TenantCustomersIdRoute = TenantCustomersIdRouteImport.update({
   path: '/customers/$id',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantComplaintsIdRoute = TenantComplaintsIdRouteImport.update({
+  id: '/complaints/$id',
+  path: '/complaints/$id',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantCastsNewRoute = TenantCastsNewRouteImport.update({
   id: '/casts/new',
   path: '/casts/new',
@@ -682,6 +866,32 @@ const TenantCastsInboxRoute = TenantCastsInboxRouteImport.update({
 const TenantBundlesIdRoute = TenantBundlesIdRouteImport.update({
   id: '/bundles/$id',
   path: '/bundles/$id',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantBillingSettingsRoute = TenantBillingSettingsRouteImport.update({
+  id: '/billing/settings',
+  path: '/billing/settings',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantBillingPaymentsRoute = TenantBillingPaymentsRouteImport.update({
+  id: '/billing/payments',
+  path: '/billing/payments',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantBillingOutstandingRoute =
+  TenantBillingOutstandingRouteImport.update({
+    id: '/billing/outstanding',
+    path: '/billing/outstanding',
+    getParentRoute: () => TenantRoute,
+  } as any)
+const TenantBillingNewRoute = TenantBillingNewRouteImport.update({
+  id: '/billing/new',
+  path: '/billing/new',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantBillingIdRoute = TenantBillingIdRouteImport.update({
+  id: '/billing/$id',
+  path: '/billing/$id',
   getParentRoute: () => TenantRoute,
 } as any)
 const TenantAgeingLoadRoute = TenantAgeingLoadRouteImport.update({
@@ -744,6 +954,12 @@ const TenantStockCountIndexRoute = TenantStockCountIndexRouteImport.update({
   path: '/stock/count/',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantPricingQuotesIndexRoute =
+  TenantPricingQuotesIndexRouteImport.update({
+    id: '/pricing/quotes/',
+    path: '/pricing/quotes/',
+    getParentRoute: () => TenantRoute,
+  } as any)
 const TenantPreviewPressIndexRoute = TenantPreviewPressIndexRouteImport.update({
   id: '/preview/press/',
   path: '/preview/press/',
@@ -794,6 +1010,23 @@ const TenantOrdersPlanIndexRoute = TenantOrdersPlanIndexRouteImport.update({
   path: '/orders/plan/',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantMaintenanceWorkOrdersIndexRoute =
+  TenantMaintenanceWorkOrdersIndexRouteImport.update({
+    id: '/maintenance/work-orders/',
+    path: '/maintenance/work-orders/',
+    getParentRoute: () => TenantRoute,
+  } as any)
+const TenantMaintenanceAssetsIndexRoute =
+  TenantMaintenanceAssetsIndexRouteImport.update({
+    id: '/maintenance/assets/',
+    path: '/maintenance/assets/',
+    getParentRoute: () => TenantRoute,
+  } as any)
+const TenantFoundryHomogIndexRoute = TenantFoundryHomogIndexRouteImport.update({
+  id: '/foundry/homog/',
+  path: '/foundry/homog/',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantCastsIdIndexRoute = TenantCastsIdIndexRouteImport.update({
   id: '/casts/$id/',
   path: '/casts/$id/',
@@ -810,6 +1043,12 @@ const PortalPortalDispatchesIndexRoute =
     path: '/portal/dispatches/',
     getParentRoute: () => PortalRoute,
   } as any)
+const PortalPortalComplaintsIndexRoute =
+  PortalPortalComplaintsIndexRouteImport.update({
+    id: '/portal/complaints/',
+    path: '/portal/complaints/',
+    getParentRoute: () => PortalRoute,
+  } as any)
 const PlatformAdminSpoolIndexRoute = PlatformAdminSpoolIndexRouteImport.update({
   id: '/admin/spool/',
   path: '/admin/spool/',
@@ -821,6 +1060,11 @@ const PlatformAdminCompaniesIndexRoute =
     path: '/admin/companies/',
     getParentRoute: () => PlatformRoute,
   } as any)
+const TenantStorePoNewRoute = TenantStorePoNewRouteImport.update({
+  id: '/store/po/new',
+  path: '/store/po/new',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantStoreItemsIdRoute = TenantStoreItemsIdRouteImport.update({
   id: '/store/items/$id',
   path: '/store/items/$id',
@@ -837,6 +1081,16 @@ const TenantPrintingTemplatesTemplateIdRoute =
     path: '/templates/$templateId',
     getParentRoute: () => TenantPrintingRoute,
   } as any)
+const TenantPricingQuotesNewRoute = TenantPricingQuotesNewRouteImport.update({
+  id: '/pricing/quotes/new',
+  path: '/pricing/quotes/new',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantPricingQuotesIdRoute = TenantPricingQuotesIdRouteImport.update({
+  id: '/pricing/quotes/$id',
+  path: '/pricing/quotes/$id',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantPreviewPressSummaryRoute =
   TenantPreviewPressSummaryRouteImport.update({
     id: '/preview/press/summary',
@@ -960,11 +1214,29 @@ const TenantPackIdLabelsRoute = TenantPackIdLabelsRouteImport.update({
   path: '/pack/$id/labels',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantOrdersIdWorksOrderRoute =
+  TenantOrdersIdWorksOrderRouteImport.update({
+    id: '/orders_/$id_/works-order',
+    path: '/orders/$id/works-order',
+    getParentRoute: () => TenantRoute,
+  } as any)
 const TenantOrdersPlanIdRoute = TenantOrdersPlanIdRouteImport.update({
   id: '/orders/plan/$id',
   path: '/orders/plan/$id',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantMaintenanceWorkOrdersIdRoute =
+  TenantMaintenanceWorkOrdersIdRouteImport.update({
+    id: '/maintenance/work-orders/$id',
+    path: '/maintenance/work-orders/$id',
+    getParentRoute: () => TenantRoute,
+  } as any)
+const TenantMaintenanceAssetsIdRoute =
+  TenantMaintenanceAssetsIdRouteImport.update({
+    id: '/maintenance/assets/$id',
+    path: '/maintenance/assets/$id',
+    getParentRoute: () => TenantRoute,
+  } as any)
 const TenantIngestReviewCandidateIdRoute =
   TenantIngestReviewCandidateIdRouteImport.update({
     id: '/ingest/review/$candidateId',
@@ -982,6 +1254,16 @@ const TenantIngestFilesArtifactIdRoute =
     path: '/ingest/files/$artifactId',
     getParentRoute: () => TenantRoute,
   } as any)
+const TenantFoundryHomogIdRoute = TenantFoundryHomogIdRouteImport.update({
+  id: '/foundry/homog/$id',
+  path: '/foundry/homog/$id',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantCastsIdSheetRoute = TenantCastsIdSheetRouteImport.update({
+  id: '/casts/$id/sheet',
+  path: '/casts/$id/sheet',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantCastsIdCertificateRoute =
   TenantCastsIdCertificateRouteImport.update({
     id: '/casts/$id/certificate',
@@ -1009,6 +1291,12 @@ const PortalPortalDispatchesIdRoute =
     path: '/portal/dispatches/$id',
     getParentRoute: () => PortalRoute,
   } as any)
+const PortalPortalComplaintsIdRoute =
+  PortalPortalComplaintsIdRouteImport.update({
+    id: '/portal/complaints/$id',
+    path: '/portal/complaints/$id',
+    getParentRoute: () => PortalRoute,
+  } as any)
 const PortalPortalCertificateDispatchIdRoute =
   PortalPortalCertificateDispatchIdRouteImport.update({
     id: '/portal/certificate/$dispatchId',
@@ -1021,12 +1309,27 @@ const PlatformAdminCompaniesIdRoute =
     path: '/admin/companies/$id',
     getParentRoute: () => PlatformRoute,
   } as any)
+const TenantStorePoIdIndexRoute = TenantStorePoIdIndexRouteImport.update({
+  id: '/store/po/$id/',
+  path: '/store/po/$id/',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantDiesCopiesCopyIdIndexRoute =
   TenantDiesCopiesCopyIdIndexRouteImport.update({
     id: '/dies/copies/$copyId/',
     path: '/dies/copies/$copyId/',
     getParentRoute: () => TenantRoute,
   } as any)
+const TenantStorePoIdPrintRoute = TenantStorePoIdPrintRouteImport.update({
+  id: '/store/po/$id/print',
+  path: '/store/po/$id/print',
+  getParentRoute: () => TenantRoute,
+} as any)
+const TenantStorePoIdEditRoute = TenantStorePoIdEditRouteImport.update({
+  id: '/store/po/$id/edit',
+  path: '/store/po/$id/edit',
+  getParentRoute: () => TenantRoute,
+} as any)
 const TenantDiesIdBandsNewRoute = TenantDiesIdBandsNewRouteImport.update({
   id: '/dies_/$id/bands/new',
   path: '/dies/$id/bands/new',
@@ -1063,8 +1366,11 @@ export interface FileRoutesByFullPath {
   '/waitlist': typeof PublicWaitlistRoute
   '/approvals': typeof TenantApprovalsRoute
   '/audit': typeof TenantAuditRoute
+  '/costing': typeof TenantCostingRoute
   '/dashboard': typeof TenantDashboardRoute
+  '/owner': typeof TenantOwnerRoute
   '/printing': typeof TenantPrintingRouteWithChildren
+  '/qa': typeof TenantQaRoute
   '/settings': typeof TenantSettingsRouteWithChildren
   '/today': typeof TenantTodayRoute
   '/b/$serial': typeof BSerialRoute
@@ -1078,9 +1384,15 @@ export interface FileRoutesByFullPath {
   '/invite/$token': typeof PublicInviteTokenRoute
   '/ageing/history': typeof TenantAgeingHistoryRoute
   '/ageing/load': typeof TenantAgeingLoadRoute
+  '/billing/$id': typeof TenantBillingIdRoute
+  '/billing/new': typeof TenantBillingNewRoute
+  '/billing/outstanding': typeof TenantBillingOutstandingRoute
+  '/billing/payments': typeof TenantBillingPaymentsRoute
+  '/billing/settings': typeof TenantBillingSettingsRoute
   '/bundles/$id': typeof TenantBundlesIdRoute
   '/casts/inbox': typeof TenantCastsInboxRoute
   '/casts/new': typeof TenantCastsNewRoute
+  '/complaints/$id': typeof TenantComplaintsIdRoute
   '/customers/$id': typeof TenantCustomersIdRoute
   '/dies/$id': typeof TenantDiesIdRoute
   '/dies/issues': typeof TenantDiesIssuesRoute
@@ -1089,16 +1401,27 @@ export interface FileRoutesByFullPath {
   '/dispatch/new': typeof TenantDispatchNewRoute
   '/dispatches/$id': typeof TenantDispatchesIdRoute
   '/dispatches/new': typeof TenantDispatchesNewRoute
+  '/foundry/billets': typeof TenantFoundryBilletsRoute
+  '/foundry/chemistry': typeof TenantFoundryChemistryRoute
+  '/foundry/logs': typeof TenantFoundryLogsRoute
+  '/foundry/plan': typeof TenantFoundryPlanRoute
+  '/foundry/rejects': typeof TenantFoundryRejectsRoute
   '/foundry/stock': typeof TenantFoundryStockRoute
   '/guides/$slug': typeof TenantGuidesSlugRoute
+  '/maintenance/report': typeof TenantMaintenanceReportRoute
   '/masters/alloys': typeof TenantMastersAlloysRoute
+  '/masters/bank': typeof TenantMastersBankRoute
   '/masters/dies': typeof TenantMastersDiesRoute
+  '/masters/documents': typeof TenantMastersDocumentsRoute
   '/masters/furnaces': typeof TenantMastersFurnacesRoute
+  '/masters/lists': typeof TenantMastersListsRoute
   '/masters/locations': typeof TenantMastersLocationsRoute
   '/masters/ovens': typeof TenantMastersOvensRoute
   '/masters/reasons': typeof TenantMastersReasonsRoute
   '/masters/recipes': typeof TenantMastersRecipesRoute
+  '/masters/rules': typeof TenantMastersRulesRoute
   '/masters/scrap': typeof TenantMastersScrapRoute
+  '/masters/tooling': typeof TenantMastersToolingRoute
   '/masters/trolleys': typeof TenantMastersTrolleysRoute
   '/orders/$id': typeof TenantOrdersIdRoute
   '/orders/new': typeof TenantOrdersNewRoute
@@ -1109,6 +1432,7 @@ export interface FileRoutesByFullPath {
   '/press/report': typeof TenantPressReportRoute
   '/press/summary': typeof TenantPressSummaryRoute
   '/preview/coming-soon': typeof TenantPreviewComingSoonRoute
+  '/pricing/enquiries': typeof TenantPricingEnquiriesRoute
   '/purchase/$id': typeof TenantPurchaseIdRoute
   '/purchase/new': typeof TenantPurchaseNewRoute
   '/receipts/$id': typeof TenantReceiptsIdRoute
@@ -1116,14 +1440,21 @@ export interface FileRoutesByFullPath {
   '/reports/ageing': typeof TenantReportsAgeingRoute
   '/reports/die-life': typeof TenantReportsDieLifeRoute
   '/reports/foundry-yield': typeof TenantReportsFoundryYieldRoute
+  '/reports/materials': typeof TenantReportsMaterialsRoute
   '/reports/orders': typeof TenantReportsOrdersRoute
+  '/reports/plan-actual': typeof TenantReportsPlanActualRoute
   '/reports/production': typeof TenantReportsProductionRoute
+  '/reports/recuts': typeof TenantReportsRecutsRoute
+  '/reports/rejections': typeof TenantReportsRejectionsRoute
   '/reports/stock-age': typeof TenantReportsStockAgeRoute
+  '/reports/unpacked': typeof TenantReportsUnpackedRoute
+  '/reports/wip': typeof TenantReportsWipRoute
   '/settings/members': typeof TenantSettingsMembersRoute
   '/stock/$dieId': typeof TenantStockDieIdRoute
   '/stock/bundles': typeof TenantStockBundlesRoute
   '/stock/lengths': typeof TenantStockLengthsRoute
   '/stock/yards': typeof TenantStockYardsRoute
+  '/store/buy': typeof TenantStoreBuyRoute
   '/store/exchange': typeof TenantStoreExchangeRoute
   '/store/issue': typeof TenantStoreIssueRoute
   '/store/receive': typeof TenantStoreReceiveRoute
@@ -1132,19 +1463,23 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof PlatformAdminIndexRoute
   '/portal/': typeof PortalPortalIndexRoute
   '/ageing/': typeof TenantAgeingIndexRoute
+  '/billing/': typeof TenantBillingIndexRoute
   '/bundles/': typeof TenantBundlesIndexRoute
   '/casts/': typeof TenantCastsIndexRoute
+  '/complaints/': typeof TenantComplaintsIndexRoute
   '/customers/': typeof TenantCustomersIndexRoute
   '/dies/': typeof TenantDiesIndexRoute
   '/dispatch/': typeof TenantDispatchIndexRoute
   '/dispatches/': typeof TenantDispatchesIndexRoute
   '/guides/': typeof TenantGuidesIndexRoute
   '/ingest/': typeof TenantIngestIndexRoute
+  '/maintenance/': typeof TenantMaintenanceIndexRoute
   '/masters/': typeof TenantMastersIndexRoute
   '/orders/': typeof TenantOrdersIndexRoute
   '/pack/': typeof TenantPackIndexRoute
   '/press/': typeof TenantPressIndexRoute
   '/preview/': typeof TenantPreviewIndexRoute
+  '/pricing/': typeof TenantPricingIndexRoute
   '/purchase/': typeof TenantPurchaseIndexRoute
   '/receipts/': typeof TenantReceiptsIndexRoute
   '/reports/': typeof TenantReportsIndexRoute
@@ -1154,15 +1489,21 @@ export interface FileRoutesByFullPath {
   '/vendors/': typeof TenantVendorsIndexRoute
   '/admin/companies/$id': typeof PlatformAdminCompaniesIdRoute
   '/portal/certificate/$dispatchId': typeof PortalPortalCertificateDispatchIdRoute
+  '/portal/complaints/$id': typeof PortalPortalComplaintsIdRoute
   '/portal/dispatches/$id': typeof PortalPortalDispatchesIdRoute
   '/portal/orders/$id': typeof PortalPortalOrdersIdRoute
   '/portal/orders/new': typeof PortalPortalOrdersNewRoute
   '/ageing/batch/$id': typeof TenantAgeingBatchIdRoute
   '/casts/$id/certificate': typeof TenantCastsIdCertificateRoute
+  '/casts/$id/sheet': typeof TenantCastsIdSheetRoute
+  '/foundry/homog/$id': typeof TenantFoundryHomogIdRoute
   '/ingest/files/$artifactId': typeof TenantIngestFilesArtifactIdRoute
   '/ingest/merge/$runId': typeof TenantIngestMergeRunIdRoute
   '/ingest/review/$candidateId': typeof TenantIngestReviewCandidateIdRoute
+  '/maintenance/assets/$id': typeof TenantMaintenanceAssetsIdRoute
+  '/maintenance/work-orders/$id': typeof TenantMaintenanceWorkOrdersIdRoute
   '/orders/plan/$id': typeof TenantOrdersPlanIdRoute
+  '/orders/$id/works-order': typeof TenantOrdersIdWorksOrderRoute
   '/pack/$id/labels': typeof TenantPackIdLabelsRoute
   '/press/lines/$id': typeof TenantPressLinesIdRoute
   '/press/runs/$id': typeof TenantPressRunsIdRoute
@@ -1185,14 +1526,21 @@ export interface FileRoutesByFullPath {
   '/preview/press/console': typeof TenantPreviewPressConsoleRoute
   '/preview/press/report': typeof TenantPreviewPressReportRoute
   '/preview/press/summary': typeof TenantPreviewPressSummaryRoute
+  '/pricing/quotes/$id': typeof TenantPricingQuotesIdRoute
+  '/pricing/quotes/new': typeof TenantPricingQuotesNewRoute
   '/printing/templates/$templateId': typeof TenantPrintingTemplatesTemplateIdRoute
   '/stock/count/$id': typeof TenantStockCountIdRoute
   '/store/items/$id': typeof TenantStoreItemsIdRoute
+  '/store/po/new': typeof TenantStorePoNewRoute
   '/admin/companies/': typeof PlatformAdminCompaniesIndexRoute
   '/admin/spool/': typeof PlatformAdminSpoolIndexRoute
+  '/portal/complaints/': typeof PortalPortalComplaintsIndexRoute
   '/portal/dispatches/': typeof PortalPortalDispatchesIndexRoute
   '/portal/orders/': typeof PortalPortalOrdersIndexRoute
   '/casts/$id/': typeof TenantCastsIdIndexRoute
+  '/foundry/homog/': typeof TenantFoundryHomogIndexRoute
+  '/maintenance/assets/': typeof TenantMaintenanceAssetsIndexRoute
+  '/maintenance/work-orders/': typeof TenantMaintenanceWorkOrdersIndexRoute
   '/orders/plan/': typeof TenantOrdersPlanIndexRoute
   '/press/lines/': typeof TenantPressLinesIndexRoute
   '/preview/ageing/': typeof TenantPreviewAgeingIndexRoute
@@ -1202,12 +1550,16 @@ export interface FileRoutesByFullPath {
   '/preview/orders/': typeof TenantPreviewOrdersIndexRoute
   '/preview/platform/': typeof TenantPreviewPlatformIndexRoute
   '/preview/press/': typeof TenantPreviewPressIndexRoute
+  '/pricing/quotes/': typeof TenantPricingQuotesIndexRoute
   '/stock/count/': typeof TenantStockCountIndexRoute
   '/store/items/': typeof TenantStoreItemsIndexRoute
   '/casts/$id/melt/$meltId': typeof TenantCastsIdMeltMeltIdRoute
   '/dies/copies/$copyId/lift': typeof TenantDiesCopiesCopyIdLiftRoute
   '/dies/$id/bands/new': typeof TenantDiesIdBandsNewRoute
+  '/store/po/$id/edit': typeof TenantStorePoIdEditRoute
+  '/store/po/$id/print': typeof TenantStorePoIdPrintRoute
   '/dies/copies/$copyId/': typeof TenantDiesCopiesCopyIdIndexRoute
+  '/store/po/$id/': typeof TenantStorePoIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/__ui': typeof Char91__uiChar93Route
@@ -1228,8 +1580,11 @@ export interface FileRoutesByTo {
   '/waitlist': typeof PublicWaitlistRoute
   '/approvals': typeof TenantApprovalsRoute
   '/audit': typeof TenantAuditRoute
+  '/costing': typeof TenantCostingRoute
   '/dashboard': typeof TenantDashboardRoute
+  '/owner': typeof TenantOwnerRoute
   '/printing': typeof TenantPrintingRouteWithChildren
+  '/qa': typeof TenantQaRoute
   '/settings': typeof TenantSettingsRouteWithChildren
   '/today': typeof TenantTodayRoute
   '/b/$serial': typeof BSerialRoute
@@ -1243,9 +1598,15 @@ export interface FileRoutesByTo {
   '/invite/$token': typeof PublicInviteTokenRoute
   '/ageing/history': typeof TenantAgeingHistoryRoute
   '/ageing/load': typeof TenantAgeingLoadRoute
+  '/billing/$id': typeof TenantBillingIdRoute
+  '/billing/new': typeof TenantBillingNewRoute
+  '/billing/outstanding': typeof TenantBillingOutstandingRoute
+  '/billing/payments': typeof TenantBillingPaymentsRoute
+  '/billing/settings': typeof TenantBillingSettingsRoute
   '/bundles/$id': typeof TenantBundlesIdRoute
   '/casts/inbox': typeof TenantCastsInboxRoute
   '/casts/new': typeof TenantCastsNewRoute
+  '/complaints/$id': typeof TenantComplaintsIdRoute
   '/customers/$id': typeof TenantCustomersIdRoute
   '/dies/$id': typeof TenantDiesIdRoute
   '/dies/issues': typeof TenantDiesIssuesRoute
@@ -1254,16 +1615,27 @@ export interface FileRoutesByTo {
   '/dispatch/new': typeof TenantDispatchNewRoute
   '/dispatches/$id': typeof TenantDispatchesIdRoute
   '/dispatches/new': typeof TenantDispatchesNewRoute
+  '/foundry/billets': typeof TenantFoundryBilletsRoute
+  '/foundry/chemistry': typeof TenantFoundryChemistryRoute
+  '/foundry/logs': typeof TenantFoundryLogsRoute
+  '/foundry/plan': typeof TenantFoundryPlanRoute
+  '/foundry/rejects': typeof TenantFoundryRejectsRoute
   '/foundry/stock': typeof TenantFoundryStockRoute
   '/guides/$slug': typeof TenantGuidesSlugRoute
+  '/maintenance/report': typeof TenantMaintenanceReportRoute
   '/masters/alloys': typeof TenantMastersAlloysRoute
+  '/masters/bank': typeof TenantMastersBankRoute
   '/masters/dies': typeof TenantMastersDiesRoute
+  '/masters/documents': typeof TenantMastersDocumentsRoute
   '/masters/furnaces': typeof TenantMastersFurnacesRoute
+  '/masters/lists': typeof TenantMastersListsRoute
   '/masters/locations': typeof TenantMastersLocationsRoute
   '/masters/ovens': typeof TenantMastersOvensRoute
   '/masters/reasons': typeof TenantMastersReasonsRoute
   '/masters/recipes': typeof TenantMastersRecipesRoute
+  '/masters/rules': typeof TenantMastersRulesRoute
   '/masters/scrap': typeof TenantMastersScrapRoute
+  '/masters/tooling': typeof TenantMastersToolingRoute
   '/masters/trolleys': typeof TenantMastersTrolleysRoute
   '/orders/$id': typeof TenantOrdersIdRoute
   '/orders/new': typeof TenantOrdersNewRoute
@@ -1274,6 +1646,7 @@ export interface FileRoutesByTo {
   '/press/report': typeof TenantPressReportRoute
   '/press/summary': typeof TenantPressSummaryRoute
   '/preview/coming-soon': typeof TenantPreviewComingSoonRoute
+  '/pricing/enquiries': typeof TenantPricingEnquiriesRoute
   '/purchase/$id': typeof TenantPurchaseIdRoute
   '/purchase/new': typeof TenantPurchaseNewRoute
   '/receipts/$id': typeof TenantReceiptsIdRoute
@@ -1281,14 +1654,21 @@ export interface FileRoutesByTo {
   '/reports/ageing': typeof TenantReportsAgeingRoute
   '/reports/die-life': typeof TenantReportsDieLifeRoute
   '/reports/foundry-yield': typeof TenantReportsFoundryYieldRoute
+  '/reports/materials': typeof TenantReportsMaterialsRoute
   '/reports/orders': typeof TenantReportsOrdersRoute
+  '/reports/plan-actual': typeof TenantReportsPlanActualRoute
   '/reports/production': typeof TenantReportsProductionRoute
+  '/reports/recuts': typeof TenantReportsRecutsRoute
+  '/reports/rejections': typeof TenantReportsRejectionsRoute
   '/reports/stock-age': typeof TenantReportsStockAgeRoute
+  '/reports/unpacked': typeof TenantReportsUnpackedRoute
+  '/reports/wip': typeof TenantReportsWipRoute
   '/settings/members': typeof TenantSettingsMembersRoute
   '/stock/$dieId': typeof TenantStockDieIdRoute
   '/stock/bundles': typeof TenantStockBundlesRoute
   '/stock/lengths': typeof TenantStockLengthsRoute
   '/stock/yards': typeof TenantStockYardsRoute
+  '/store/buy': typeof TenantStoreBuyRoute
   '/store/exchange': typeof TenantStoreExchangeRoute
   '/store/issue': typeof TenantStoreIssueRoute
   '/store/receive': typeof TenantStoreReceiveRoute
@@ -1297,19 +1677,23 @@ export interface FileRoutesByTo {
   '/admin': typeof PlatformAdminIndexRoute
   '/portal': typeof PortalPortalIndexRoute
   '/ageing': typeof TenantAgeingIndexRoute
+  '/billing': typeof TenantBillingIndexRoute
   '/bundles': typeof TenantBundlesIndexRoute
   '/casts': typeof TenantCastsIndexRoute
+  '/complaints': typeof TenantComplaintsIndexRoute
   '/customers': typeof TenantCustomersIndexRoute
   '/dies': typeof TenantDiesIndexRoute
   '/dispatch': typeof TenantDispatchIndexRoute
   '/dispatches': typeof TenantDispatchesIndexRoute
   '/guides': typeof TenantGuidesIndexRoute
   '/ingest': typeof TenantIngestIndexRoute
+  '/maintenance': typeof TenantMaintenanceIndexRoute
   '/masters': typeof TenantMastersIndexRoute
   '/orders': typeof TenantOrdersIndexRoute
   '/pack': typeof TenantPackIndexRoute
   '/press': typeof TenantPressIndexRoute
   '/preview': typeof TenantPreviewIndexRoute
+  '/pricing': typeof TenantPricingIndexRoute
   '/purchase': typeof TenantPurchaseIndexRoute
   '/receipts': typeof TenantReceiptsIndexRoute
   '/reports': typeof TenantReportsIndexRoute
@@ -1319,15 +1703,21 @@ export interface FileRoutesByTo {
   '/vendors': typeof TenantVendorsIndexRoute
   '/admin/companies/$id': typeof PlatformAdminCompaniesIdRoute
   '/portal/certificate/$dispatchId': typeof PortalPortalCertificateDispatchIdRoute
+  '/portal/complaints/$id': typeof PortalPortalComplaintsIdRoute
   '/portal/dispatches/$id': typeof PortalPortalDispatchesIdRoute
   '/portal/orders/$id': typeof PortalPortalOrdersIdRoute
   '/portal/orders/new': typeof PortalPortalOrdersNewRoute
   '/ageing/batch/$id': typeof TenantAgeingBatchIdRoute
   '/casts/$id/certificate': typeof TenantCastsIdCertificateRoute
+  '/casts/$id/sheet': typeof TenantCastsIdSheetRoute
+  '/foundry/homog/$id': typeof TenantFoundryHomogIdRoute
   '/ingest/files/$artifactId': typeof TenantIngestFilesArtifactIdRoute
   '/ingest/merge/$runId': typeof TenantIngestMergeRunIdRoute
   '/ingest/review/$candidateId': typeof TenantIngestReviewCandidateIdRoute
+  '/maintenance/assets/$id': typeof TenantMaintenanceAssetsIdRoute
+  '/maintenance/work-orders/$id': typeof TenantMaintenanceWorkOrdersIdRoute
   '/orders/plan/$id': typeof TenantOrdersPlanIdRoute
+  '/orders/$id/works-order': typeof TenantOrdersIdWorksOrderRoute
   '/pack/$id/labels': typeof TenantPackIdLabelsRoute
   '/press/lines/$id': typeof TenantPressLinesIdRoute
   '/press/runs/$id': typeof TenantPressRunsIdRoute
@@ -1350,14 +1740,21 @@ export interface FileRoutesByTo {
   '/preview/press/console': typeof TenantPreviewPressConsoleRoute
   '/preview/press/report': typeof TenantPreviewPressReportRoute
   '/preview/press/summary': typeof TenantPreviewPressSummaryRoute
+  '/pricing/quotes/$id': typeof TenantPricingQuotesIdRoute
+  '/pricing/quotes/new': typeof TenantPricingQuotesNewRoute
   '/printing/templates/$templateId': typeof TenantPrintingTemplatesTemplateIdRoute
   '/stock/count/$id': typeof TenantStockCountIdRoute
   '/store/items/$id': typeof TenantStoreItemsIdRoute
+  '/store/po/new': typeof TenantStorePoNewRoute
   '/admin/companies': typeof PlatformAdminCompaniesIndexRoute
   '/admin/spool': typeof PlatformAdminSpoolIndexRoute
+  '/portal/complaints': typeof PortalPortalComplaintsIndexRoute
   '/portal/dispatches': typeof PortalPortalDispatchesIndexRoute
   '/portal/orders': typeof PortalPortalOrdersIndexRoute
   '/casts/$id': typeof TenantCastsIdIndexRoute
+  '/foundry/homog': typeof TenantFoundryHomogIndexRoute
+  '/maintenance/assets': typeof TenantMaintenanceAssetsIndexRoute
+  '/maintenance/work-orders': typeof TenantMaintenanceWorkOrdersIndexRoute
   '/orders/plan': typeof TenantOrdersPlanIndexRoute
   '/press/lines': typeof TenantPressLinesIndexRoute
   '/preview/ageing': typeof TenantPreviewAgeingIndexRoute
@@ -1367,12 +1764,16 @@ export interface FileRoutesByTo {
   '/preview/orders': typeof TenantPreviewOrdersIndexRoute
   '/preview/platform': typeof TenantPreviewPlatformIndexRoute
   '/preview/press': typeof TenantPreviewPressIndexRoute
+  '/pricing/quotes': typeof TenantPricingQuotesIndexRoute
   '/stock/count': typeof TenantStockCountIndexRoute
   '/store/items': typeof TenantStoreItemsIndexRoute
   '/casts/$id/melt/$meltId': typeof TenantCastsIdMeltMeltIdRoute
   '/dies/copies/$copyId/lift': typeof TenantDiesCopiesCopyIdLiftRoute
   '/dies/$id/bands/new': typeof TenantDiesIdBandsNewRoute
+  '/store/po/$id/edit': typeof TenantStorePoIdEditRoute
+  '/store/po/$id/print': typeof TenantStorePoIdPrintRoute
   '/dies/copies/$copyId': typeof TenantDiesCopiesCopyIdIndexRoute
+  '/store/po/$id': typeof TenantStorePoIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -1398,8 +1799,11 @@ export interface FileRoutesById {
   '/_public/waitlist': typeof PublicWaitlistRoute
   '/_tenant/approvals': typeof TenantApprovalsRoute
   '/_tenant/audit': typeof TenantAuditRoute
+  '/_tenant/costing': typeof TenantCostingRoute
   '/_tenant/dashboard': typeof TenantDashboardRoute
+  '/_tenant/owner': typeof TenantOwnerRoute
   '/_tenant/printing': typeof TenantPrintingRouteWithChildren
+  '/_tenant/qa': typeof TenantQaRoute
   '/_tenant/settings': typeof TenantSettingsRouteWithChildren
   '/_tenant/today': typeof TenantTodayRoute
   '/b/$serial': typeof BSerialRoute
@@ -1414,9 +1818,15 @@ export interface FileRoutesById {
   '/_public/invite/$token': typeof PublicInviteTokenRoute
   '/_tenant/ageing/history': typeof TenantAgeingHistoryRoute
   '/_tenant/ageing/load': typeof TenantAgeingLoadRoute
+  '/_tenant/billing/$id': typeof TenantBillingIdRoute
+  '/_tenant/billing/new': typeof TenantBillingNewRoute
+  '/_tenant/billing/outstanding': typeof TenantBillingOutstandingRoute
+  '/_tenant/billing/payments': typeof TenantBillingPaymentsRoute
+  '/_tenant/billing/settings': typeof TenantBillingSettingsRoute
   '/_tenant/bundles/$id': typeof TenantBundlesIdRoute
   '/_tenant/casts/inbox': typeof TenantCastsInboxRoute
   '/_tenant/casts/new': typeof TenantCastsNewRoute
+  '/_tenant/complaints/$id': typeof TenantComplaintsIdRoute
   '/_tenant/customers/$id': typeof TenantCustomersIdRoute
   '/_tenant/dies/$id': typeof TenantDiesIdRoute
   '/_tenant/dies/issues': typeof TenantDiesIssuesRoute
@@ -1425,16 +1835,27 @@ export interface FileRoutesById {
   '/_tenant/dispatch/new': typeof TenantDispatchNewRoute
   '/_tenant/dispatches/$id': typeof TenantDispatchesIdRoute
   '/_tenant/dispatches/new': typeof TenantDispatchesNewRoute
+  '/_tenant/foundry/billets': typeof TenantFoundryBilletsRoute
+  '/_tenant/foundry/chemistry': typeof TenantFoundryChemistryRoute
+  '/_tenant/foundry/logs': typeof TenantFoundryLogsRoute
+  '/_tenant/foundry/plan': typeof TenantFoundryPlanRoute
+  '/_tenant/foundry/rejects': typeof TenantFoundryRejectsRoute
   '/_tenant/foundry/stock': typeof TenantFoundryStockRoute
   '/_tenant/guides/$slug': typeof TenantGuidesSlugRoute
+  '/_tenant/maintenance/report': typeof TenantMaintenanceReportRoute
   '/_tenant/masters/alloys': typeof TenantMastersAlloysRoute
+  '/_tenant/masters/bank': typeof TenantMastersBankRoute
   '/_tenant/masters/dies': typeof TenantMastersDiesRoute
+  '/_tenant/masters/documents': typeof TenantMastersDocumentsRoute
   '/_tenant/masters/furnaces': typeof TenantMastersFurnacesRoute
+  '/_tenant/masters/lists': typeof TenantMastersListsRoute
   '/_tenant/masters/locations': typeof TenantMastersLocationsRoute
   '/_tenant/masters/ovens': typeof TenantMastersOvensRoute
   '/_tenant/masters/reasons': typeof TenantMastersReasonsRoute
   '/_tenant/masters/recipes': typeof TenantMastersRecipesRoute
+  '/_tenant/masters/rules': typeof TenantMastersRulesRoute
   '/_tenant/masters/scrap': typeof TenantMastersScrapRoute
+  '/_tenant/masters/tooling': typeof TenantMastersToolingRoute
   '/_tenant/masters/trolleys': typeof TenantMastersTrolleysRoute
   '/_tenant/orders/$id': typeof TenantOrdersIdRoute
   '/_tenant/orders/new': typeof TenantOrdersNewRoute
@@ -1445,6 +1866,7 @@ export interface FileRoutesById {
   '/_tenant/press/report': typeof TenantPressReportRoute
   '/_tenant/press/summary': typeof TenantPressSummaryRoute
   '/_tenant/preview/coming-soon': typeof TenantPreviewComingSoonRoute
+  '/_tenant/pricing/enquiries': typeof TenantPricingEnquiriesRoute
   '/_tenant/purchase/$id': typeof TenantPurchaseIdRoute
   '/_tenant/purchase/new': typeof TenantPurchaseNewRoute
   '/_tenant/receipts/$id': typeof TenantReceiptsIdRoute
@@ -1452,14 +1874,21 @@ export interface FileRoutesById {
   '/_tenant/reports/ageing': typeof TenantReportsAgeingRoute
   '/_tenant/reports/die-life': typeof TenantReportsDieLifeRoute
   '/_tenant/reports/foundry-yield': typeof TenantReportsFoundryYieldRoute
+  '/_tenant/reports/materials': typeof TenantReportsMaterialsRoute
   '/_tenant/reports/orders': typeof TenantReportsOrdersRoute
+  '/_tenant/reports/plan-actual': typeof TenantReportsPlanActualRoute
   '/_tenant/reports/production': typeof TenantReportsProductionRoute
+  '/_tenant/reports/recuts': typeof TenantReportsRecutsRoute
+  '/_tenant/reports/rejections': typeof TenantReportsRejectionsRoute
   '/_tenant/reports/stock-age': typeof TenantReportsStockAgeRoute
+  '/_tenant/reports/unpacked': typeof TenantReportsUnpackedRoute
+  '/_tenant/reports/wip': typeof TenantReportsWipRoute
   '/_tenant/settings/members': typeof TenantSettingsMembersRoute
   '/_tenant/stock/$dieId': typeof TenantStockDieIdRoute
   '/_tenant/stock/bundles': typeof TenantStockBundlesRoute
   '/_tenant/stock/lengths': typeof TenantStockLengthsRoute
   '/_tenant/stock/yards': typeof TenantStockYardsRoute
+  '/_tenant/store/buy': typeof TenantStoreBuyRoute
   '/_tenant/store/exchange': typeof TenantStoreExchangeRoute
   '/_tenant/store/issue': typeof TenantStoreIssueRoute
   '/_tenant/store/receive': typeof TenantStoreReceiveRoute
@@ -1468,19 +1897,23 @@ export interface FileRoutesById {
   '/_platform/admin/': typeof PlatformAdminIndexRoute
   '/_portal/portal/': typeof PortalPortalIndexRoute
   '/_tenant/ageing/': typeof TenantAgeingIndexRoute
+  '/_tenant/billing/': typeof TenantBillingIndexRoute
   '/_tenant/bundles/': typeof TenantBundlesIndexRoute
   '/_tenant/casts/': typeof TenantCastsIndexRoute
+  '/_tenant/complaints/': typeof TenantComplaintsIndexRoute
   '/_tenant/customers/': typeof TenantCustomersIndexRoute
   '/_tenant/dies/': typeof TenantDiesIndexRoute
   '/_tenant/dispatch/': typeof TenantDispatchIndexRoute
   '/_tenant/dispatches/': typeof TenantDispatchesIndexRoute
   '/_tenant/guides/': typeof TenantGuidesIndexRoute
   '/_tenant/ingest/': typeof TenantIngestIndexRoute
+  '/_tenant/maintenance/': typeof TenantMaintenanceIndexRoute
   '/_tenant/masters/': typeof TenantMastersIndexRoute
   '/_tenant/orders/': typeof TenantOrdersIndexRoute
   '/_tenant/pack/': typeof TenantPackIndexRoute
   '/_tenant/press/': typeof TenantPressIndexRoute
   '/_tenant/preview/': typeof TenantPreviewIndexRoute
+  '/_tenant/pricing/': typeof TenantPricingIndexRoute
   '/_tenant/purchase/': typeof TenantPurchaseIndexRoute
   '/_tenant/receipts/': typeof TenantReceiptsIndexRoute
   '/_tenant/reports/': typeof TenantReportsIndexRoute
@@ -1490,15 +1923,21 @@ export interface FileRoutesById {
   '/_tenant/vendors/': typeof TenantVendorsIndexRoute
   '/_platform/admin/companies/$id': typeof PlatformAdminCompaniesIdRoute
   '/_portal/portal/certificate/$dispatchId': typeof PortalPortalCertificateDispatchIdRoute
+  '/_portal/portal/complaints/$id': typeof PortalPortalComplaintsIdRoute
   '/_portal/portal/dispatches/$id': typeof PortalPortalDispatchesIdRoute
   '/_portal/portal/orders/$id': typeof PortalPortalOrdersIdRoute
   '/_portal/portal/orders/new': typeof PortalPortalOrdersNewRoute
   '/_tenant/ageing/batch/$id': typeof TenantAgeingBatchIdRoute
   '/_tenant/casts/$id/certificate': typeof TenantCastsIdCertificateRoute
+  '/_tenant/casts/$id/sheet': typeof TenantCastsIdSheetRoute
+  '/_tenant/foundry/homog/$id': typeof TenantFoundryHomogIdRoute
   '/_tenant/ingest/files/$artifactId': typeof TenantIngestFilesArtifactIdRoute
   '/_tenant/ingest/merge/$runId': typeof TenantIngestMergeRunIdRoute
   '/_tenant/ingest/review/$candidateId': typeof TenantIngestReviewCandidateIdRoute
+  '/_tenant/maintenance/assets/$id': typeof TenantMaintenanceAssetsIdRoute
+  '/_tenant/maintenance/work-orders/$id': typeof TenantMaintenanceWorkOrdersIdRoute
   '/_tenant/orders/plan/$id': typeof TenantOrdersPlanIdRoute
+  '/_tenant/orders_/$id_/works-order': typeof TenantOrdersIdWorksOrderRoute
   '/_tenant/pack_/$id_/labels': typeof TenantPackIdLabelsRoute
   '/_tenant/press/lines/$id': typeof TenantPressLinesIdRoute
   '/_tenant/press/runs/$id': typeof TenantPressRunsIdRoute
@@ -1521,14 +1960,21 @@ export interface FileRoutesById {
   '/_tenant/preview/press/console': typeof TenantPreviewPressConsoleRoute
   '/_tenant/preview/press/report': typeof TenantPreviewPressReportRoute
   '/_tenant/preview/press/summary': typeof TenantPreviewPressSummaryRoute
+  '/_tenant/pricing/quotes/$id': typeof TenantPricingQuotesIdRoute
+  '/_tenant/pricing/quotes/new': typeof TenantPricingQuotesNewRoute
   '/_tenant/printing/templates/$templateId': typeof TenantPrintingTemplatesTemplateIdRoute
   '/_tenant/stock/count/$id': typeof TenantStockCountIdRoute
   '/_tenant/store/items/$id': typeof TenantStoreItemsIdRoute
+  '/_tenant/store/po/new': typeof TenantStorePoNewRoute
   '/_platform/admin/companies/': typeof PlatformAdminCompaniesIndexRoute
   '/_platform/admin/spool/': typeof PlatformAdminSpoolIndexRoute
+  '/_portal/portal/complaints/': typeof PortalPortalComplaintsIndexRoute
   '/_portal/portal/dispatches/': typeof PortalPortalDispatchesIndexRoute
   '/_portal/portal/orders/': typeof PortalPortalOrdersIndexRoute
   '/_tenant/casts/$id/': typeof TenantCastsIdIndexRoute
+  '/_tenant/foundry/homog/': typeof TenantFoundryHomogIndexRoute
+  '/_tenant/maintenance/assets/': typeof TenantMaintenanceAssetsIndexRoute
+  '/_tenant/maintenance/work-orders/': typeof TenantMaintenanceWorkOrdersIndexRoute
   '/_tenant/orders/plan/': typeof TenantOrdersPlanIndexRoute
   '/_tenant/press/lines/': typeof TenantPressLinesIndexRoute
   '/_tenant/preview/ageing/': typeof TenantPreviewAgeingIndexRoute
@@ -1538,12 +1984,16 @@ export interface FileRoutesById {
   '/_tenant/preview/orders/': typeof TenantPreviewOrdersIndexRoute
   '/_tenant/preview/platform/': typeof TenantPreviewPlatformIndexRoute
   '/_tenant/preview/press/': typeof TenantPreviewPressIndexRoute
+  '/_tenant/pricing/quotes/': typeof TenantPricingQuotesIndexRoute
   '/_tenant/stock/count/': typeof TenantStockCountIndexRoute
   '/_tenant/store/items/': typeof TenantStoreItemsIndexRoute
   '/_tenant/casts/$id/melt/$meltId': typeof TenantCastsIdMeltMeltIdRoute
   '/_tenant/dies/copies/$copyId/lift': typeof TenantDiesCopiesCopyIdLiftRoute
   '/_tenant/dies_/$id/bands/new': typeof TenantDiesIdBandsNewRoute
+  '/_tenant/store/po/$id/edit': typeof TenantStorePoIdEditRoute
+  '/_tenant/store/po/$id/print': typeof TenantStorePoIdPrintRoute
   '/_tenant/dies/copies/$copyId/': typeof TenantDiesCopiesCopyIdIndexRoute
+  '/_tenant/store/po/$id/': typeof TenantStorePoIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1566,8 +2016,11 @@ export interface FileRouteTypes {
     | '/waitlist'
     | '/approvals'
     | '/audit'
+    | '/costing'
     | '/dashboard'
+    | '/owner'
     | '/printing'
+    | '/qa'
     | '/settings'
     | '/today'
     | '/b/$serial'
@@ -1581,9 +2034,15 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/ageing/history'
     | '/ageing/load'
+    | '/billing/$id'
+    | '/billing/new'
+    | '/billing/outstanding'
+    | '/billing/payments'
+    | '/billing/settings'
     | '/bundles/$id'
     | '/casts/inbox'
     | '/casts/new'
+    | '/complaints/$id'
     | '/customers/$id'
     | '/dies/$id'
     | '/dies/issues'
@@ -1592,16 +2051,27 @@ export interface FileRouteTypes {
     | '/dispatch/new'
     | '/dispatches/$id'
     | '/dispatches/new'
+    | '/foundry/billets'
+    | '/foundry/chemistry'
+    | '/foundry/logs'
+    | '/foundry/plan'
+    | '/foundry/rejects'
     | '/foundry/stock'
     | '/guides/$slug'
+    | '/maintenance/report'
     | '/masters/alloys'
+    | '/masters/bank'
     | '/masters/dies'
+    | '/masters/documents'
     | '/masters/furnaces'
+    | '/masters/lists'
     | '/masters/locations'
     | '/masters/ovens'
     | '/masters/reasons'
     | '/masters/recipes'
+    | '/masters/rules'
     | '/masters/scrap'
+    | '/masters/tooling'
     | '/masters/trolleys'
     | '/orders/$id'
     | '/orders/new'
@@ -1612,6 +2082,7 @@ export interface FileRouteTypes {
     | '/press/report'
     | '/press/summary'
     | '/preview/coming-soon'
+    | '/pricing/enquiries'
     | '/purchase/$id'
     | '/purchase/new'
     | '/receipts/$id'
@@ -1619,14 +2090,21 @@ export interface FileRouteTypes {
     | '/reports/ageing'
     | '/reports/die-life'
     | '/reports/foundry-yield'
+    | '/reports/materials'
     | '/reports/orders'
+    | '/reports/plan-actual'
     | '/reports/production'
+    | '/reports/recuts'
+    | '/reports/rejections'
     | '/reports/stock-age'
+    | '/reports/unpacked'
+    | '/reports/wip'
     | '/settings/members'
     | '/stock/$dieId'
     | '/stock/bundles'
     | '/stock/lengths'
     | '/stock/yards'
+    | '/store/buy'
     | '/store/exchange'
     | '/store/issue'
     | '/store/receive'
@@ -1635,19 +2113,23 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/portal/'
     | '/ageing/'
+    | '/billing/'
     | '/bundles/'
     | '/casts/'
+    | '/complaints/'
     | '/customers/'
     | '/dies/'
     | '/dispatch/'
     | '/dispatches/'
     | '/guides/'
     | '/ingest/'
+    | '/maintenance/'
     | '/masters/'
     | '/orders/'
     | '/pack/'
     | '/press/'
     | '/preview/'
+    | '/pricing/'
     | '/purchase/'
     | '/receipts/'
     | '/reports/'
@@ -1657,15 +2139,21 @@ export interface FileRouteTypes {
     | '/vendors/'
     | '/admin/companies/$id'
     | '/portal/certificate/$dispatchId'
+    | '/portal/complaints/$id'
     | '/portal/dispatches/$id'
     | '/portal/orders/$id'
     | '/portal/orders/new'
     | '/ageing/batch/$id'
     | '/casts/$id/certificate'
+    | '/casts/$id/sheet'
+    | '/foundry/homog/$id'
     | '/ingest/files/$artifactId'
     | '/ingest/merge/$runId'
     | '/ingest/review/$candidateId'
+    | '/maintenance/assets/$id'
+    | '/maintenance/work-orders/$id'
     | '/orders/plan/$id'
+    | '/orders/$id/works-order'
     | '/pack/$id/labels'
     | '/press/lines/$id'
     | '/press/runs/$id'
@@ -1688,14 +2176,21 @@ export interface FileRouteTypes {
     | '/preview/press/console'
     | '/preview/press/report'
     | '/preview/press/summary'
+    | '/pricing/quotes/$id'
+    | '/pricing/quotes/new'
     | '/printing/templates/$templateId'
     | '/stock/count/$id'
     | '/store/items/$id'
+    | '/store/po/new'
     | '/admin/companies/'
     | '/admin/spool/'
+    | '/portal/complaints/'
     | '/portal/dispatches/'
     | '/portal/orders/'
     | '/casts/$id/'
+    | '/foundry/homog/'
+    | '/maintenance/assets/'
+    | '/maintenance/work-orders/'
     | '/orders/plan/'
     | '/press/lines/'
     | '/preview/ageing/'
@@ -1705,12 +2200,16 @@ export interface FileRouteTypes {
     | '/preview/orders/'
     | '/preview/platform/'
     | '/preview/press/'
+    | '/pricing/quotes/'
     | '/stock/count/'
     | '/store/items/'
     | '/casts/$id/melt/$meltId'
     | '/dies/copies/$copyId/lift'
     | '/dies/$id/bands/new'
+    | '/store/po/$id/edit'
+    | '/store/po/$id/print'
     | '/dies/copies/$copyId/'
+    | '/store/po/$id/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/__ui'
@@ -1731,8 +2230,11 @@ export interface FileRouteTypes {
     | '/waitlist'
     | '/approvals'
     | '/audit'
+    | '/costing'
     | '/dashboard'
+    | '/owner'
     | '/printing'
+    | '/qa'
     | '/settings'
     | '/today'
     | '/b/$serial'
@@ -1746,9 +2248,15 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/ageing/history'
     | '/ageing/load'
+    | '/billing/$id'
+    | '/billing/new'
+    | '/billing/outstanding'
+    | '/billing/payments'
+    | '/billing/settings'
     | '/bundles/$id'
     | '/casts/inbox'
     | '/casts/new'
+    | '/complaints/$id'
     | '/customers/$id'
     | '/dies/$id'
     | '/dies/issues'
@@ -1757,16 +2265,27 @@ export interface FileRouteTypes {
     | '/dispatch/new'
     | '/dispatches/$id'
     | '/dispatches/new'
+    | '/foundry/billets'
+    | '/foundry/chemistry'
+    | '/foundry/logs'
+    | '/foundry/plan'
+    | '/foundry/rejects'
     | '/foundry/stock'
     | '/guides/$slug'
+    | '/maintenance/report'
     | '/masters/alloys'
+    | '/masters/bank'
     | '/masters/dies'
+    | '/masters/documents'
     | '/masters/furnaces'
+    | '/masters/lists'
     | '/masters/locations'
     | '/masters/ovens'
     | '/masters/reasons'
     | '/masters/recipes'
+    | '/masters/rules'
     | '/masters/scrap'
+    | '/masters/tooling'
     | '/masters/trolleys'
     | '/orders/$id'
     | '/orders/new'
@@ -1777,6 +2296,7 @@ export interface FileRouteTypes {
     | '/press/report'
     | '/press/summary'
     | '/preview/coming-soon'
+    | '/pricing/enquiries'
     | '/purchase/$id'
     | '/purchase/new'
     | '/receipts/$id'
@@ -1784,14 +2304,21 @@ export interface FileRouteTypes {
     | '/reports/ageing'
     | '/reports/die-life'
     | '/reports/foundry-yield'
+    | '/reports/materials'
     | '/reports/orders'
+    | '/reports/plan-actual'
     | '/reports/production'
+    | '/reports/recuts'
+    | '/reports/rejections'
     | '/reports/stock-age'
+    | '/reports/unpacked'
+    | '/reports/wip'
     | '/settings/members'
     | '/stock/$dieId'
     | '/stock/bundles'
     | '/stock/lengths'
     | '/stock/yards'
+    | '/store/buy'
     | '/store/exchange'
     | '/store/issue'
     | '/store/receive'
@@ -1800,19 +2327,23 @@ export interface FileRouteTypes {
     | '/admin'
     | '/portal'
     | '/ageing'
+    | '/billing'
     | '/bundles'
     | '/casts'
+    | '/complaints'
     | '/customers'
     | '/dies'
     | '/dispatch'
     | '/dispatches'
     | '/guides'
     | '/ingest'
+    | '/maintenance'
     | '/masters'
     | '/orders'
     | '/pack'
     | '/press'
     | '/preview'
+    | '/pricing'
     | '/purchase'
     | '/receipts'
     | '/reports'
@@ -1822,15 +2353,21 @@ export interface FileRouteTypes {
     | '/vendors'
     | '/admin/companies/$id'
     | '/portal/certificate/$dispatchId'
+    | '/portal/complaints/$id'
     | '/portal/dispatches/$id'
     | '/portal/orders/$id'
     | '/portal/orders/new'
     | '/ageing/batch/$id'
     | '/casts/$id/certificate'
+    | '/casts/$id/sheet'
+    | '/foundry/homog/$id'
     | '/ingest/files/$artifactId'
     | '/ingest/merge/$runId'
     | '/ingest/review/$candidateId'
+    | '/maintenance/assets/$id'
+    | '/maintenance/work-orders/$id'
     | '/orders/plan/$id'
+    | '/orders/$id/works-order'
     | '/pack/$id/labels'
     | '/press/lines/$id'
     | '/press/runs/$id'
@@ -1853,14 +2390,21 @@ export interface FileRouteTypes {
     | '/preview/press/console'
     | '/preview/press/report'
     | '/preview/press/summary'
+    | '/pricing/quotes/$id'
+    | '/pricing/quotes/new'
     | '/printing/templates/$templateId'
     | '/stock/count/$id'
     | '/store/items/$id'
+    | '/store/po/new'
     | '/admin/companies'
     | '/admin/spool'
+    | '/portal/complaints'
     | '/portal/dispatches'
     | '/portal/orders'
     | '/casts/$id'
+    | '/foundry/homog'
+    | '/maintenance/assets'
+    | '/maintenance/work-orders'
     | '/orders/plan'
     | '/press/lines'
     | '/preview/ageing'
@@ -1870,12 +2414,16 @@ export interface FileRouteTypes {
     | '/preview/orders'
     | '/preview/platform'
     | '/preview/press'
+    | '/pricing/quotes'
     | '/stock/count'
     | '/store/items'
     | '/casts/$id/melt/$meltId'
     | '/dies/copies/$copyId/lift'
     | '/dies/$id/bands/new'
+    | '/store/po/$id/edit'
+    | '/store/po/$id/print'
     | '/dies/copies/$copyId'
+    | '/store/po/$id'
   id:
     | '__root__'
     | '/__ui'
@@ -1900,8 +2448,11 @@ export interface FileRouteTypes {
     | '/_public/waitlist'
     | '/_tenant/approvals'
     | '/_tenant/audit'
+    | '/_tenant/costing'
     | '/_tenant/dashboard'
+    | '/_tenant/owner'
     | '/_tenant/printing'
+    | '/_tenant/qa'
     | '/_tenant/settings'
     | '/_tenant/today'
     | '/b/$serial'
@@ -1916,9 +2467,15 @@ export interface FileRouteTypes {
     | '/_public/invite/$token'
     | '/_tenant/ageing/history'
     | '/_tenant/ageing/load'
+    | '/_tenant/billing/$id'
+    | '/_tenant/billing/new'
+    | '/_tenant/billing/outstanding'
+    | '/_tenant/billing/payments'
+    | '/_tenant/billing/settings'
     | '/_tenant/bundles/$id'
     | '/_tenant/casts/inbox'
     | '/_tenant/casts/new'
+    | '/_tenant/complaints/$id'
     | '/_tenant/customers/$id'
     | '/_tenant/dies/$id'
     | '/_tenant/dies/issues'
@@ -1927,16 +2484,27 @@ export interface FileRouteTypes {
     | '/_tenant/dispatch/new'
     | '/_tenant/dispatches/$id'
     | '/_tenant/dispatches/new'
+    | '/_tenant/foundry/billets'
+    | '/_tenant/foundry/chemistry'
+    | '/_tenant/foundry/logs'
+    | '/_tenant/foundry/plan'
+    | '/_tenant/foundry/rejects'
     | '/_tenant/foundry/stock'
     | '/_tenant/guides/$slug'
+    | '/_tenant/maintenance/report'
     | '/_tenant/masters/alloys'
+    | '/_tenant/masters/bank'
     | '/_tenant/masters/dies'
+    | '/_tenant/masters/documents'
     | '/_tenant/masters/furnaces'
+    | '/_tenant/masters/lists'
     | '/_tenant/masters/locations'
     | '/_tenant/masters/ovens'
     | '/_tenant/masters/reasons'
     | '/_tenant/masters/recipes'
+    | '/_tenant/masters/rules'
     | '/_tenant/masters/scrap'
+    | '/_tenant/masters/tooling'
     | '/_tenant/masters/trolleys'
     | '/_tenant/orders/$id'
     | '/_tenant/orders/new'
@@ -1947,6 +2515,7 @@ export interface FileRouteTypes {
     | '/_tenant/press/report'
     | '/_tenant/press/summary'
     | '/_tenant/preview/coming-soon'
+    | '/_tenant/pricing/enquiries'
     | '/_tenant/purchase/$id'
     | '/_tenant/purchase/new'
     | '/_tenant/receipts/$id'
@@ -1954,14 +2523,21 @@ export interface FileRouteTypes {
     | '/_tenant/reports/ageing'
     | '/_tenant/reports/die-life'
     | '/_tenant/reports/foundry-yield'
+    | '/_tenant/reports/materials'
     | '/_tenant/reports/orders'
+    | '/_tenant/reports/plan-actual'
     | '/_tenant/reports/production'
+    | '/_tenant/reports/recuts'
+    | '/_tenant/reports/rejections'
     | '/_tenant/reports/stock-age'
+    | '/_tenant/reports/unpacked'
+    | '/_tenant/reports/wip'
     | '/_tenant/settings/members'
     | '/_tenant/stock/$dieId'
     | '/_tenant/stock/bundles'
     | '/_tenant/stock/lengths'
     | '/_tenant/stock/yards'
+    | '/_tenant/store/buy'
     | '/_tenant/store/exchange'
     | '/_tenant/store/issue'
     | '/_tenant/store/receive'
@@ -1970,19 +2546,23 @@ export interface FileRouteTypes {
     | '/_platform/admin/'
     | '/_portal/portal/'
     | '/_tenant/ageing/'
+    | '/_tenant/billing/'
     | '/_tenant/bundles/'
     | '/_tenant/casts/'
+    | '/_tenant/complaints/'
     | '/_tenant/customers/'
     | '/_tenant/dies/'
     | '/_tenant/dispatch/'
     | '/_tenant/dispatches/'
     | '/_tenant/guides/'
     | '/_tenant/ingest/'
+    | '/_tenant/maintenance/'
     | '/_tenant/masters/'
     | '/_tenant/orders/'
     | '/_tenant/pack/'
     | '/_tenant/press/'
     | '/_tenant/preview/'
+    | '/_tenant/pricing/'
     | '/_tenant/purchase/'
     | '/_tenant/receipts/'
     | '/_tenant/reports/'
@@ -1992,15 +2572,21 @@ export interface FileRouteTypes {
     | '/_tenant/vendors/'
     | '/_platform/admin/companies/$id'
     | '/_portal/portal/certificate/$dispatchId'
+    | '/_portal/portal/complaints/$id'
     | '/_portal/portal/dispatches/$id'
     | '/_portal/portal/orders/$id'
     | '/_portal/portal/orders/new'
     | '/_tenant/ageing/batch/$id'
     | '/_tenant/casts/$id/certificate'
+    | '/_tenant/casts/$id/sheet'
+    | '/_tenant/foundry/homog/$id'
     | '/_tenant/ingest/files/$artifactId'
     | '/_tenant/ingest/merge/$runId'
     | '/_tenant/ingest/review/$candidateId'
+    | '/_tenant/maintenance/assets/$id'
+    | '/_tenant/maintenance/work-orders/$id'
     | '/_tenant/orders/plan/$id'
+    | '/_tenant/orders_/$id_/works-order'
     | '/_tenant/pack_/$id_/labels'
     | '/_tenant/press/lines/$id'
     | '/_tenant/press/runs/$id'
@@ -2023,14 +2609,21 @@ export interface FileRouteTypes {
     | '/_tenant/preview/press/console'
     | '/_tenant/preview/press/report'
     | '/_tenant/preview/press/summary'
+    | '/_tenant/pricing/quotes/$id'
+    | '/_tenant/pricing/quotes/new'
     | '/_tenant/printing/templates/$templateId'
     | '/_tenant/stock/count/$id'
     | '/_tenant/store/items/$id'
+    | '/_tenant/store/po/new'
     | '/_platform/admin/companies/'
     | '/_platform/admin/spool/'
+    | '/_portal/portal/complaints/'
     | '/_portal/portal/dispatches/'
     | '/_portal/portal/orders/'
     | '/_tenant/casts/$id/'
+    | '/_tenant/foundry/homog/'
+    | '/_tenant/maintenance/assets/'
+    | '/_tenant/maintenance/work-orders/'
     | '/_tenant/orders/plan/'
     | '/_tenant/press/lines/'
     | '/_tenant/preview/ageing/'
@@ -2040,12 +2633,16 @@ export interface FileRouteTypes {
     | '/_tenant/preview/orders/'
     | '/_tenant/preview/platform/'
     | '/_tenant/preview/press/'
+    | '/_tenant/pricing/quotes/'
     | '/_tenant/stock/count/'
     | '/_tenant/store/items/'
     | '/_tenant/casts/$id/melt/$meltId'
     | '/_tenant/dies/copies/$copyId/lift'
     | '/_tenant/dies_/$id/bands/new'
+    | '/_tenant/store/po/$id/edit'
+    | '/_tenant/store/po/$id/print'
     | '/_tenant/dies/copies/$copyId/'
+    | '/_tenant/store/po/$id/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -2131,6 +2728,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantSettingsRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/qa': {
+      id: '/_tenant/qa'
+      path: '/qa'
+      fullPath: '/qa'
+      preLoaderRoute: typeof TenantQaRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/printing': {
       id: '/_tenant/printing'
       path: '/printing'
@@ -2138,11 +2742,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantPrintingRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/owner': {
+      id: '/_tenant/owner'
+      path: '/owner'
+      fullPath: '/owner'
+      preLoaderRoute: typeof TenantOwnerRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/dashboard': {
       id: '/_tenant/dashboard'
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof TenantDashboardRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/costing': {
+      id: '/_tenant/costing'
+      path: '/costing'
+      fullPath: '/costing'
+      preLoaderRoute: typeof TenantCostingRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/audit': {
@@ -2306,6 +2924,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantPurchaseIndexRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/pricing/': {
+      id: '/_tenant/pricing/'
+      path: '/pricing'
+      fullPath: '/pricing/'
+      preLoaderRoute: typeof TenantPricingIndexRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/preview/': {
       id: '/_tenant/preview/'
       path: '/preview'
@@ -2339,6 +2964,13 @@ declare module '@tanstack/react-router' {
       path: '/masters'
       fullPath: '/masters/'
       preLoaderRoute: typeof TenantMastersIndexRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/maintenance/': {
+      id: '/_tenant/maintenance/'
+      path: '/maintenance'
+      fullPath: '/maintenance/'
+      preLoaderRoute: typeof TenantMaintenanceIndexRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/ingest/': {
@@ -2383,6 +3015,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantCustomersIndexRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/complaints/': {
+      id: '/_tenant/complaints/'
+      path: '/complaints'
+      fullPath: '/complaints/'
+      preLoaderRoute: typeof TenantComplaintsIndexRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/casts/': {
       id: '/_tenant/casts/'
       path: '/casts'
@@ -2395,6 +3034,13 @@ declare module '@tanstack/react-router' {
       path: '/bundles'
       fullPath: '/bundles/'
       preLoaderRoute: typeof TenantBundlesIndexRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/billing/': {
+      id: '/_tenant/billing/'
+      path: '/billing'
+      fullPath: '/billing/'
+      preLoaderRoute: typeof TenantBillingIndexRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/ageing/': {
@@ -2453,6 +3099,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantStoreExchangeRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/store/buy': {
+      id: '/_tenant/store/buy'
+      path: '/store/buy'
+      fullPath: '/store/buy'
+      preLoaderRoute: typeof TenantStoreBuyRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/stock/yards': {
       id: '/_tenant/stock/yards'
       path: '/stock/yards'
@@ -2488,11 +3141,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantSettingsMembersRouteImport
       parentRoute: typeof TenantSettingsRoute
     }
+    '/_tenant/reports/wip': {
+      id: '/_tenant/reports/wip'
+      path: '/reports/wip'
+      fullPath: '/reports/wip'
+      preLoaderRoute: typeof TenantReportsWipRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/reports/unpacked': {
+      id: '/_tenant/reports/unpacked'
+      path: '/reports/unpacked'
+      fullPath: '/reports/unpacked'
+      preLoaderRoute: typeof TenantReportsUnpackedRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/reports/stock-age': {
       id: '/_tenant/reports/stock-age'
       path: '/reports/stock-age'
       fullPath: '/reports/stock-age'
       preLoaderRoute: typeof TenantReportsStockAgeRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/reports/rejections': {
+      id: '/_tenant/reports/rejections'
+      path: '/reports/rejections'
+      fullPath: '/reports/rejections'
+      preLoaderRoute: typeof TenantReportsRejectionsRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/reports/recuts': {
+      id: '/_tenant/reports/recuts'
+      path: '/reports/recuts'
+      fullPath: '/reports/recuts'
+      preLoaderRoute: typeof TenantReportsRecutsRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/reports/production': {
@@ -2502,11 +3183,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantReportsProductionRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/reports/plan-actual': {
+      id: '/_tenant/reports/plan-actual'
+      path: '/reports/plan-actual'
+      fullPath: '/reports/plan-actual'
+      preLoaderRoute: typeof TenantReportsPlanActualRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/reports/orders': {
       id: '/_tenant/reports/orders'
       path: '/reports/orders'
       fullPath: '/reports/orders'
       preLoaderRoute: typeof TenantReportsOrdersRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/reports/materials': {
+      id: '/_tenant/reports/materials'
+      path: '/reports/materials'
+      fullPath: '/reports/materials'
+      preLoaderRoute: typeof TenantReportsMaterialsRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/reports/foundry-yield': {
@@ -2556,6 +3251,13 @@ declare module '@tanstack/react-router' {
       path: '/purchase/$id'
       fullPath: '/purchase/$id'
       preLoaderRoute: typeof TenantPurchaseIdRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/pricing/enquiries': {
+      id: '/_tenant/pricing/enquiries'
+      path: '/pricing/enquiries'
+      fullPath: '/pricing/enquiries'
+      preLoaderRoute: typeof TenantPricingEnquiriesRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/preview/coming-soon': {
@@ -2628,11 +3330,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantMastersTrolleysRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/masters/tooling': {
+      id: '/_tenant/masters/tooling'
+      path: '/masters/tooling'
+      fullPath: '/masters/tooling'
+      preLoaderRoute: typeof TenantMastersToolingRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/masters/scrap': {
       id: '/_tenant/masters/scrap'
       path: '/masters/scrap'
       fullPath: '/masters/scrap'
       preLoaderRoute: typeof TenantMastersScrapRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/masters/rules': {
+      id: '/_tenant/masters/rules'
+      path: '/masters/rules'
+      fullPath: '/masters/rules'
+      preLoaderRoute: typeof TenantMastersRulesRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/masters/recipes': {
@@ -2663,11 +3379,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantMastersLocationsRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/masters/lists': {
+      id: '/_tenant/masters/lists'
+      path: '/masters/lists'
+      fullPath: '/masters/lists'
+      preLoaderRoute: typeof TenantMastersListsRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/masters/furnaces': {
       id: '/_tenant/masters/furnaces'
       path: '/masters/furnaces'
       fullPath: '/masters/furnaces'
       preLoaderRoute: typeof TenantMastersFurnacesRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/masters/documents': {
+      id: '/_tenant/masters/documents'
+      path: '/masters/documents'
+      fullPath: '/masters/documents'
+      preLoaderRoute: typeof TenantMastersDocumentsRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/masters/dies': {
@@ -2677,11 +3407,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantMastersDiesRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/masters/bank': {
+      id: '/_tenant/masters/bank'
+      path: '/masters/bank'
+      fullPath: '/masters/bank'
+      preLoaderRoute: typeof TenantMastersBankRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/masters/alloys': {
       id: '/_tenant/masters/alloys'
       path: '/masters/alloys'
       fullPath: '/masters/alloys'
       preLoaderRoute: typeof TenantMastersAlloysRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/maintenance/report': {
+      id: '/_tenant/maintenance/report'
+      path: '/maintenance/report'
+      fullPath: '/maintenance/report'
+      preLoaderRoute: typeof TenantMaintenanceReportRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/guides/$slug': {
@@ -2696,6 +3440,41 @@ declare module '@tanstack/react-router' {
       path: '/foundry/stock'
       fullPath: '/foundry/stock'
       preLoaderRoute: typeof TenantFoundryStockRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/foundry/rejects': {
+      id: '/_tenant/foundry/rejects'
+      path: '/foundry/rejects'
+      fullPath: '/foundry/rejects'
+      preLoaderRoute: typeof TenantFoundryRejectsRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/foundry/plan': {
+      id: '/_tenant/foundry/plan'
+      path: '/foundry/plan'
+      fullPath: '/foundry/plan'
+      preLoaderRoute: typeof TenantFoundryPlanRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/foundry/logs': {
+      id: '/_tenant/foundry/logs'
+      path: '/foundry/logs'
+      fullPath: '/foundry/logs'
+      preLoaderRoute: typeof TenantFoundryLogsRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/foundry/chemistry': {
+      id: '/_tenant/foundry/chemistry'
+      path: '/foundry/chemistry'
+      fullPath: '/foundry/chemistry'
+      preLoaderRoute: typeof TenantFoundryChemistryRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/foundry/billets': {
+      id: '/_tenant/foundry/billets'
+      path: '/foundry/billets'
+      fullPath: '/foundry/billets'
+      preLoaderRoute: typeof TenantFoundryBilletsRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/dispatches/new': {
@@ -2754,6 +3533,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantCustomersIdRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/complaints/$id': {
+      id: '/_tenant/complaints/$id'
+      path: '/complaints/$id'
+      fullPath: '/complaints/$id'
+      preLoaderRoute: typeof TenantComplaintsIdRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/casts/new': {
       id: '/_tenant/casts/new'
       path: '/casts/new'
@@ -2773,6 +3559,41 @@ declare module '@tanstack/react-router' {
       path: '/bundles/$id'
       fullPath: '/bundles/$id'
       preLoaderRoute: typeof TenantBundlesIdRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/billing/settings': {
+      id: '/_tenant/billing/settings'
+      path: '/billing/settings'
+      fullPath: '/billing/settings'
+      preLoaderRoute: typeof TenantBillingSettingsRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/billing/payments': {
+      id: '/_tenant/billing/payments'
+      path: '/billing/payments'
+      fullPath: '/billing/payments'
+      preLoaderRoute: typeof TenantBillingPaymentsRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/billing/outstanding': {
+      id: '/_tenant/billing/outstanding'
+      path: '/billing/outstanding'
+      fullPath: '/billing/outstanding'
+      preLoaderRoute: typeof TenantBillingOutstandingRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/billing/new': {
+      id: '/_tenant/billing/new'
+      path: '/billing/new'
+      fullPath: '/billing/new'
+      preLoaderRoute: typeof TenantBillingNewRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/billing/$id': {
+      id: '/_tenant/billing/$id'
+      path: '/billing/$id'
+      fullPath: '/billing/$id'
+      preLoaderRoute: typeof TenantBillingIdRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/ageing/load': {
@@ -2859,6 +3680,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantStockCountIndexRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/pricing/quotes/': {
+      id: '/_tenant/pricing/quotes/'
+      path: '/pricing/quotes'
+      fullPath: '/pricing/quotes/'
+      preLoaderRoute: typeof TenantPricingQuotesIndexRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/preview/press/': {
       id: '/_tenant/preview/press/'
       path: '/preview/press'
@@ -2922,6 +3750,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantOrdersPlanIndexRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/maintenance/work-orders/': {
+      id: '/_tenant/maintenance/work-orders/'
+      path: '/maintenance/work-orders'
+      fullPath: '/maintenance/work-orders/'
+      preLoaderRoute: typeof TenantMaintenanceWorkOrdersIndexRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/maintenance/assets/': {
+      id: '/_tenant/maintenance/assets/'
+      path: '/maintenance/assets'
+      fullPath: '/maintenance/assets/'
+      preLoaderRoute: typeof TenantMaintenanceAssetsIndexRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/foundry/homog/': {
+      id: '/_tenant/foundry/homog/'
+      path: '/foundry/homog'
+      fullPath: '/foundry/homog/'
+      preLoaderRoute: typeof TenantFoundryHomogIndexRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/casts/$id/': {
       id: '/_tenant/casts/$id/'
       path: '/casts/$id'
@@ -2943,6 +3792,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortalPortalDispatchesIndexRouteImport
       parentRoute: typeof PortalRoute
     }
+    '/_portal/portal/complaints/': {
+      id: '/_portal/portal/complaints/'
+      path: '/portal/complaints'
+      fullPath: '/portal/complaints/'
+      preLoaderRoute: typeof PortalPortalComplaintsIndexRouteImport
+      parentRoute: typeof PortalRoute
+    }
     '/_platform/admin/spool/': {
       id: '/_platform/admin/spool/'
       path: '/admin/spool'
@@ -2956,6 +3812,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/companies/'
       preLoaderRoute: typeof PlatformAdminCompaniesIndexRouteImport
       parentRoute: typeof PlatformRoute
+    }
+    '/_tenant/store/po/new': {
+      id: '/_tenant/store/po/new'
+      path: '/store/po/new'
+      fullPath: '/store/po/new'
+      preLoaderRoute: typeof TenantStorePoNewRouteImport
+      parentRoute: typeof TenantRoute
     }
     '/_tenant/store/items/$id': {
       id: '/_tenant/store/items/$id'
@@ -2977,6 +3840,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/printing/templates/$templateId'
       preLoaderRoute: typeof TenantPrintingTemplatesTemplateIdRouteImport
       parentRoute: typeof TenantPrintingRoute
+    }
+    '/_tenant/pricing/quotes/new': {
+      id: '/_tenant/pricing/quotes/new'
+      path: '/pricing/quotes/new'
+      fullPath: '/pricing/quotes/new'
+      preLoaderRoute: typeof TenantPricingQuotesNewRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/pricing/quotes/$id': {
+      id: '/_tenant/pricing/quotes/$id'
+      path: '/pricing/quotes/$id'
+      fullPath: '/pricing/quotes/$id'
+      preLoaderRoute: typeof TenantPricingQuotesIdRouteImport
+      parentRoute: typeof TenantRoute
     }
     '/_tenant/preview/press/summary': {
       id: '/_tenant/preview/press/summary'
@@ -3132,11 +4009,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantPackIdLabelsRouteImport
       parentRoute: typeof TenantRoute
     }
+    '/_tenant/orders_/$id_/works-order': {
+      id: '/_tenant/orders_/$id_/works-order'
+      path: '/orders/$id/works-order'
+      fullPath: '/orders/$id/works-order'
+      preLoaderRoute: typeof TenantOrdersIdWorksOrderRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/orders/plan/$id': {
       id: '/_tenant/orders/plan/$id'
       path: '/orders/plan/$id'
       fullPath: '/orders/plan/$id'
       preLoaderRoute: typeof TenantOrdersPlanIdRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/maintenance/work-orders/$id': {
+      id: '/_tenant/maintenance/work-orders/$id'
+      path: '/maintenance/work-orders/$id'
+      fullPath: '/maintenance/work-orders/$id'
+      preLoaderRoute: typeof TenantMaintenanceWorkOrdersIdRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/maintenance/assets/$id': {
+      id: '/_tenant/maintenance/assets/$id'
+      path: '/maintenance/assets/$id'
+      fullPath: '/maintenance/assets/$id'
+      preLoaderRoute: typeof TenantMaintenanceAssetsIdRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/ingest/review/$candidateId': {
@@ -3158,6 +4056,20 @@ declare module '@tanstack/react-router' {
       path: '/ingest/files/$artifactId'
       fullPath: '/ingest/files/$artifactId'
       preLoaderRoute: typeof TenantIngestFilesArtifactIdRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/foundry/homog/$id': {
+      id: '/_tenant/foundry/homog/$id'
+      path: '/foundry/homog/$id'
+      fullPath: '/foundry/homog/$id'
+      preLoaderRoute: typeof TenantFoundryHomogIdRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/casts/$id/sheet': {
+      id: '/_tenant/casts/$id/sheet'
+      path: '/casts/$id/sheet'
+      fullPath: '/casts/$id/sheet'
+      preLoaderRoute: typeof TenantCastsIdSheetRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/casts/$id/certificate': {
@@ -3195,6 +4107,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PortalPortalDispatchesIdRouteImport
       parentRoute: typeof PortalRoute
     }
+    '/_portal/portal/complaints/$id': {
+      id: '/_portal/portal/complaints/$id'
+      path: '/portal/complaints/$id'
+      fullPath: '/portal/complaints/$id'
+      preLoaderRoute: typeof PortalPortalComplaintsIdRouteImport
+      parentRoute: typeof PortalRoute
+    }
     '/_portal/portal/certificate/$dispatchId': {
       id: '/_portal/portal/certificate/$dispatchId'
       path: '/portal/certificate/$dispatchId'
@@ -3209,11 +4128,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlatformAdminCompaniesIdRouteImport
       parentRoute: typeof PlatformRoute
     }
+    '/_tenant/store/po/$id/': {
+      id: '/_tenant/store/po/$id/'
+      path: '/store/po/$id'
+      fullPath: '/store/po/$id/'
+      preLoaderRoute: typeof TenantStorePoIdIndexRouteImport
+      parentRoute: typeof TenantRoute
+    }
     '/_tenant/dies/copies/$copyId/': {
       id: '/_tenant/dies/copies/$copyId/'
       path: '/dies/copies/$copyId'
       fullPath: '/dies/copies/$copyId/'
       preLoaderRoute: typeof TenantDiesCopiesCopyIdIndexRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/store/po/$id/print': {
+      id: '/_tenant/store/po/$id/print'
+      path: '/store/po/$id/print'
+      fullPath: '/store/po/$id/print'
+      preLoaderRoute: typeof TenantStorePoIdPrintRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/_tenant/store/po/$id/edit': {
+      id: '/_tenant/store/po/$id/edit'
+      path: '/store/po/$id/edit'
+      fullPath: '/store/po/$id/edit'
+      preLoaderRoute: typeof TenantStorePoIdEditRouteImport
       parentRoute: typeof TenantRoute
     }
     '/_tenant/dies_/$id/bands/new': {
@@ -3295,9 +4235,11 @@ interface PortalRouteChildren {
   PortalPortalDiesRoute: typeof PortalPortalDiesRoute
   PortalPortalIndexRoute: typeof PortalPortalIndexRoute
   PortalPortalCertificateDispatchIdRoute: typeof PortalPortalCertificateDispatchIdRoute
+  PortalPortalComplaintsIdRoute: typeof PortalPortalComplaintsIdRoute
   PortalPortalDispatchesIdRoute: typeof PortalPortalDispatchesIdRoute
   PortalPortalOrdersIdRoute: typeof PortalPortalOrdersIdRoute
   PortalPortalOrdersNewRoute: typeof PortalPortalOrdersNewRoute
+  PortalPortalComplaintsIndexRoute: typeof PortalPortalComplaintsIndexRoute
   PortalPortalDispatchesIndexRoute: typeof PortalPortalDispatchesIndexRoute
   PortalPortalOrdersIndexRoute: typeof PortalPortalOrdersIndexRoute
 }
@@ -3307,9 +4249,11 @@ const PortalRouteChildren: PortalRouteChildren = {
   PortalPortalIndexRoute: PortalPortalIndexRoute,
   PortalPortalCertificateDispatchIdRoute:
     PortalPortalCertificateDispatchIdRoute,
+  PortalPortalComplaintsIdRoute: PortalPortalComplaintsIdRoute,
   PortalPortalDispatchesIdRoute: PortalPortalDispatchesIdRoute,
   PortalPortalOrdersIdRoute: PortalPortalOrdersIdRoute,
   PortalPortalOrdersNewRoute: PortalPortalOrdersNewRoute,
+  PortalPortalComplaintsIndexRoute: PortalPortalComplaintsIndexRoute,
   PortalPortalDispatchesIndexRoute: PortalPortalDispatchesIndexRoute,
   PortalPortalOrdersIndexRoute: PortalPortalOrdersIndexRoute,
 }
@@ -3374,15 +4318,24 @@ const TenantSettingsRouteWithChildren = TenantSettingsRoute._addFileChildren(
 interface TenantRouteChildren {
   TenantApprovalsRoute: typeof TenantApprovalsRoute
   TenantAuditRoute: typeof TenantAuditRoute
+  TenantCostingRoute: typeof TenantCostingRoute
   TenantDashboardRoute: typeof TenantDashboardRoute
+  TenantOwnerRoute: typeof TenantOwnerRoute
   TenantPrintingRoute: typeof TenantPrintingRouteWithChildren
+  TenantQaRoute: typeof TenantQaRoute
   TenantSettingsRoute: typeof TenantSettingsRouteWithChildren
   TenantTodayRoute: typeof TenantTodayRoute
   TenantAgeingHistoryRoute: typeof TenantAgeingHistoryRoute
   TenantAgeingLoadRoute: typeof TenantAgeingLoadRoute
+  TenantBillingIdRoute: typeof TenantBillingIdRoute
+  TenantBillingNewRoute: typeof TenantBillingNewRoute
+  TenantBillingOutstandingRoute: typeof TenantBillingOutstandingRoute
+  TenantBillingPaymentsRoute: typeof TenantBillingPaymentsRoute
+  TenantBillingSettingsRoute: typeof TenantBillingSettingsRoute
   TenantBundlesIdRoute: typeof TenantBundlesIdRoute
   TenantCastsInboxRoute: typeof TenantCastsInboxRoute
   TenantCastsNewRoute: typeof TenantCastsNewRoute
+  TenantComplaintsIdRoute: typeof TenantComplaintsIdRoute
   TenantCustomersIdRoute: typeof TenantCustomersIdRoute
   TenantDiesIdRoute: typeof TenantDiesIdRoute
   TenantDiesIssuesRoute: typeof TenantDiesIssuesRoute
@@ -3391,16 +4344,27 @@ interface TenantRouteChildren {
   TenantDispatchNewRoute: typeof TenantDispatchNewRoute
   TenantDispatchesIdRoute: typeof TenantDispatchesIdRoute
   TenantDispatchesNewRoute: typeof TenantDispatchesNewRoute
+  TenantFoundryBilletsRoute: typeof TenantFoundryBilletsRoute
+  TenantFoundryChemistryRoute: typeof TenantFoundryChemistryRoute
+  TenantFoundryLogsRoute: typeof TenantFoundryLogsRoute
+  TenantFoundryPlanRoute: typeof TenantFoundryPlanRoute
+  TenantFoundryRejectsRoute: typeof TenantFoundryRejectsRoute
   TenantFoundryStockRoute: typeof TenantFoundryStockRoute
   TenantGuidesSlugRoute: typeof TenantGuidesSlugRoute
+  TenantMaintenanceReportRoute: typeof TenantMaintenanceReportRoute
   TenantMastersAlloysRoute: typeof TenantMastersAlloysRoute
+  TenantMastersBankRoute: typeof TenantMastersBankRoute
   TenantMastersDiesRoute: typeof TenantMastersDiesRoute
+  TenantMastersDocumentsRoute: typeof TenantMastersDocumentsRoute
   TenantMastersFurnacesRoute: typeof TenantMastersFurnacesRoute
+  TenantMastersListsRoute: typeof TenantMastersListsRoute
   TenantMastersLocationsRoute: typeof TenantMastersLocationsRoute
   TenantMastersOvensRoute: typeof TenantMastersOvensRoute
   TenantMastersReasonsRoute: typeof TenantMastersReasonsRoute
   TenantMastersRecipesRoute: typeof TenantMastersRecipesRoute
+  TenantMastersRulesRoute: typeof TenantMastersRulesRoute
   TenantMastersScrapRoute: typeof TenantMastersScrapRoute
+  TenantMastersToolingRoute: typeof TenantMastersToolingRoute
   TenantMastersTrolleysRoute: typeof TenantMastersTrolleysRoute
   TenantOrdersIdRoute: typeof TenantOrdersIdRoute
   TenantOrdersNewRoute: typeof TenantOrdersNewRoute
@@ -3411,6 +4375,7 @@ interface TenantRouteChildren {
   TenantPressReportRoute: typeof TenantPressReportRoute
   TenantPressSummaryRoute: typeof TenantPressSummaryRoute
   TenantPreviewComingSoonRoute: typeof TenantPreviewComingSoonRoute
+  TenantPricingEnquiriesRoute: typeof TenantPricingEnquiriesRoute
   TenantPurchaseIdRoute: typeof TenantPurchaseIdRoute
   TenantPurchaseNewRoute: typeof TenantPurchaseNewRoute
   TenantReceiptsIdRoute: typeof TenantReceiptsIdRoute
@@ -3418,31 +4383,42 @@ interface TenantRouteChildren {
   TenantReportsAgeingRoute: typeof TenantReportsAgeingRoute
   TenantReportsDieLifeRoute: typeof TenantReportsDieLifeRoute
   TenantReportsFoundryYieldRoute: typeof TenantReportsFoundryYieldRoute
+  TenantReportsMaterialsRoute: typeof TenantReportsMaterialsRoute
   TenantReportsOrdersRoute: typeof TenantReportsOrdersRoute
+  TenantReportsPlanActualRoute: typeof TenantReportsPlanActualRoute
   TenantReportsProductionRoute: typeof TenantReportsProductionRoute
+  TenantReportsRecutsRoute: typeof TenantReportsRecutsRoute
+  TenantReportsRejectionsRoute: typeof TenantReportsRejectionsRoute
   TenantReportsStockAgeRoute: typeof TenantReportsStockAgeRoute
+  TenantReportsUnpackedRoute: typeof TenantReportsUnpackedRoute
+  TenantReportsWipRoute: typeof TenantReportsWipRoute
   TenantStockDieIdRoute: typeof TenantStockDieIdRoute
   TenantStockBundlesRoute: typeof TenantStockBundlesRoute
   TenantStockLengthsRoute: typeof TenantStockLengthsRoute
   TenantStockYardsRoute: typeof TenantStockYardsRoute
+  TenantStoreBuyRoute: typeof TenantStoreBuyRoute
   TenantStoreExchangeRoute: typeof TenantStoreExchangeRoute
   TenantStoreIssueRoute: typeof TenantStoreIssueRoute
   TenantStoreReceiveRoute: typeof TenantStoreReceiveRoute
   TenantVendorsIdRoute: typeof TenantVendorsIdRoute
   TenantAgeingIndexRoute: typeof TenantAgeingIndexRoute
+  TenantBillingIndexRoute: typeof TenantBillingIndexRoute
   TenantBundlesIndexRoute: typeof TenantBundlesIndexRoute
   TenantCastsIndexRoute: typeof TenantCastsIndexRoute
+  TenantComplaintsIndexRoute: typeof TenantComplaintsIndexRoute
   TenantCustomersIndexRoute: typeof TenantCustomersIndexRoute
   TenantDiesIndexRoute: typeof TenantDiesIndexRoute
   TenantDispatchIndexRoute: typeof TenantDispatchIndexRoute
   TenantDispatchesIndexRoute: typeof TenantDispatchesIndexRoute
   TenantGuidesIndexRoute: typeof TenantGuidesIndexRoute
   TenantIngestIndexRoute: typeof TenantIngestIndexRoute
+  TenantMaintenanceIndexRoute: typeof TenantMaintenanceIndexRoute
   TenantMastersIndexRoute: typeof TenantMastersIndexRoute
   TenantOrdersIndexRoute: typeof TenantOrdersIndexRoute
   TenantPackIndexRoute: typeof TenantPackIndexRoute
   TenantPressIndexRoute: typeof TenantPressIndexRoute
   TenantPreviewIndexRoute: typeof TenantPreviewIndexRoute
+  TenantPricingIndexRoute: typeof TenantPricingIndexRoute
   TenantPurchaseIndexRoute: typeof TenantPurchaseIndexRoute
   TenantReceiptsIndexRoute: typeof TenantReceiptsIndexRoute
   TenantReportsIndexRoute: typeof TenantReportsIndexRoute
@@ -3452,10 +4428,15 @@ interface TenantRouteChildren {
   TenantVendorsIndexRoute: typeof TenantVendorsIndexRoute
   TenantAgeingBatchIdRoute: typeof TenantAgeingBatchIdRoute
   TenantCastsIdCertificateRoute: typeof TenantCastsIdCertificateRoute
+  TenantCastsIdSheetRoute: typeof TenantCastsIdSheetRoute
+  TenantFoundryHomogIdRoute: typeof TenantFoundryHomogIdRoute
   TenantIngestFilesArtifactIdRoute: typeof TenantIngestFilesArtifactIdRoute
   TenantIngestMergeRunIdRoute: typeof TenantIngestMergeRunIdRoute
   TenantIngestReviewCandidateIdRoute: typeof TenantIngestReviewCandidateIdRoute
+  TenantMaintenanceAssetsIdRoute: typeof TenantMaintenanceAssetsIdRoute
+  TenantMaintenanceWorkOrdersIdRoute: typeof TenantMaintenanceWorkOrdersIdRoute
   TenantOrdersPlanIdRoute: typeof TenantOrdersPlanIdRoute
+  TenantOrdersIdWorksOrderRoute: typeof TenantOrdersIdWorksOrderRoute
   TenantPackIdLabelsRoute: typeof TenantPackIdLabelsRoute
   TenantPressLinesIdRoute: typeof TenantPressLinesIdRoute
   TenantPressRunsIdRoute: typeof TenantPressRunsIdRoute
@@ -3478,9 +4459,15 @@ interface TenantRouteChildren {
   TenantPreviewPressConsoleRoute: typeof TenantPreviewPressConsoleRoute
   TenantPreviewPressReportRoute: typeof TenantPreviewPressReportRoute
   TenantPreviewPressSummaryRoute: typeof TenantPreviewPressSummaryRoute
+  TenantPricingQuotesIdRoute: typeof TenantPricingQuotesIdRoute
+  TenantPricingQuotesNewRoute: typeof TenantPricingQuotesNewRoute
   TenantStockCountIdRoute: typeof TenantStockCountIdRoute
   TenantStoreItemsIdRoute: typeof TenantStoreItemsIdRoute
+  TenantStorePoNewRoute: typeof TenantStorePoNewRoute
   TenantCastsIdIndexRoute: typeof TenantCastsIdIndexRoute
+  TenantFoundryHomogIndexRoute: typeof TenantFoundryHomogIndexRoute
+  TenantMaintenanceAssetsIndexRoute: typeof TenantMaintenanceAssetsIndexRoute
+  TenantMaintenanceWorkOrdersIndexRoute: typeof TenantMaintenanceWorkOrdersIndexRoute
   TenantOrdersPlanIndexRoute: typeof TenantOrdersPlanIndexRoute
   TenantPressLinesIndexRoute: typeof TenantPressLinesIndexRoute
   TenantPreviewAgeingIndexRoute: typeof TenantPreviewAgeingIndexRoute
@@ -3490,26 +4477,39 @@ interface TenantRouteChildren {
   TenantPreviewOrdersIndexRoute: typeof TenantPreviewOrdersIndexRoute
   TenantPreviewPlatformIndexRoute: typeof TenantPreviewPlatformIndexRoute
   TenantPreviewPressIndexRoute: typeof TenantPreviewPressIndexRoute
+  TenantPricingQuotesIndexRoute: typeof TenantPricingQuotesIndexRoute
   TenantStockCountIndexRoute: typeof TenantStockCountIndexRoute
   TenantStoreItemsIndexRoute: typeof TenantStoreItemsIndexRoute
   TenantCastsIdMeltMeltIdRoute: typeof TenantCastsIdMeltMeltIdRoute
   TenantDiesCopiesCopyIdLiftRoute: typeof TenantDiesCopiesCopyIdLiftRoute
   TenantDiesIdBandsNewRoute: typeof TenantDiesIdBandsNewRoute
+  TenantStorePoIdEditRoute: typeof TenantStorePoIdEditRoute
+  TenantStorePoIdPrintRoute: typeof TenantStorePoIdPrintRoute
   TenantDiesCopiesCopyIdIndexRoute: typeof TenantDiesCopiesCopyIdIndexRoute
+  TenantStorePoIdIndexRoute: typeof TenantStorePoIdIndexRoute
 }
 
 const TenantRouteChildren: TenantRouteChildren = {
   TenantApprovalsRoute: TenantApprovalsRoute,
   TenantAuditRoute: TenantAuditRoute,
+  TenantCostingRoute: TenantCostingRoute,
   TenantDashboardRoute: TenantDashboardRoute,
+  TenantOwnerRoute: TenantOwnerRoute,
   TenantPrintingRoute: TenantPrintingRouteWithChildren,
+  TenantQaRoute: TenantQaRoute,
   TenantSettingsRoute: TenantSettingsRouteWithChildren,
   TenantTodayRoute: TenantTodayRoute,
   TenantAgeingHistoryRoute: TenantAgeingHistoryRoute,
   TenantAgeingLoadRoute: TenantAgeingLoadRoute,
+  TenantBillingIdRoute: TenantBillingIdRoute,
+  TenantBillingNewRoute: TenantBillingNewRoute,
+  TenantBillingOutstandingRoute: TenantBillingOutstandingRoute,
+  TenantBillingPaymentsRoute: TenantBillingPaymentsRoute,
+  TenantBillingSettingsRoute: TenantBillingSettingsRoute,
   TenantBundlesIdRoute: TenantBundlesIdRoute,
   TenantCastsInboxRoute: TenantCastsInboxRoute,
   TenantCastsNewRoute: TenantCastsNewRoute,
+  TenantComplaintsIdRoute: TenantComplaintsIdRoute,
   TenantCustomersIdRoute: TenantCustomersIdRoute,
   TenantDiesIdRoute: TenantDiesIdRoute,
   TenantDiesIssuesRoute: TenantDiesIssuesRoute,
@@ -3518,16 +4518,27 @@ const TenantRouteChildren: TenantRouteChildren = {
   TenantDispatchNewRoute: TenantDispatchNewRoute,
   TenantDispatchesIdRoute: TenantDispatchesIdRoute,
   TenantDispatchesNewRoute: TenantDispatchesNewRoute,
+  TenantFoundryBilletsRoute: TenantFoundryBilletsRoute,
+  TenantFoundryChemistryRoute: TenantFoundryChemistryRoute,
+  TenantFoundryLogsRoute: TenantFoundryLogsRoute,
+  TenantFoundryPlanRoute: TenantFoundryPlanRoute,
+  TenantFoundryRejectsRoute: TenantFoundryRejectsRoute,
   TenantFoundryStockRoute: TenantFoundryStockRoute,
   TenantGuidesSlugRoute: TenantGuidesSlugRoute,
+  TenantMaintenanceReportRoute: TenantMaintenanceReportRoute,
   TenantMastersAlloysRoute: TenantMastersAlloysRoute,
+  TenantMastersBankRoute: TenantMastersBankRoute,
   TenantMastersDiesRoute: TenantMastersDiesRoute,
+  TenantMastersDocumentsRoute: TenantMastersDocumentsRoute,
   TenantMastersFurnacesRoute: TenantMastersFurnacesRoute,
+  TenantMastersListsRoute: TenantMastersListsRoute,
   TenantMastersLocationsRoute: TenantMastersLocationsRoute,
   TenantMastersOvensRoute: TenantMastersOvensRoute,
   TenantMastersReasonsRoute: TenantMastersReasonsRoute,
   TenantMastersRecipesRoute: TenantMastersRecipesRoute,
+  TenantMastersRulesRoute: TenantMastersRulesRoute,
   TenantMastersScrapRoute: TenantMastersScrapRoute,
+  TenantMastersToolingRoute: TenantMastersToolingRoute,
   TenantMastersTrolleysRoute: TenantMastersTrolleysRoute,
   TenantOrdersIdRoute: TenantOrdersIdRoute,
   TenantOrdersNewRoute: TenantOrdersNewRoute,
@@ -3538,6 +4549,7 @@ const TenantRouteChildren: TenantRouteChildren = {
   TenantPressReportRoute: TenantPressReportRoute,
   TenantPressSummaryRoute: TenantPressSummaryRoute,
   TenantPreviewComingSoonRoute: TenantPreviewComingSoonRoute,
+  TenantPricingEnquiriesRoute: TenantPricingEnquiriesRoute,
   TenantPurchaseIdRoute: TenantPurchaseIdRoute,
   TenantPurchaseNewRoute: TenantPurchaseNewRoute,
   TenantReceiptsIdRoute: TenantReceiptsIdRoute,
@@ -3545,31 +4557,42 @@ const TenantRouteChildren: TenantRouteChildren = {
   TenantReportsAgeingRoute: TenantReportsAgeingRoute,
   TenantReportsDieLifeRoute: TenantReportsDieLifeRoute,
   TenantReportsFoundryYieldRoute: TenantReportsFoundryYieldRoute,
+  TenantReportsMaterialsRoute: TenantReportsMaterialsRoute,
   TenantReportsOrdersRoute: TenantReportsOrdersRoute,
+  TenantReportsPlanActualRoute: TenantReportsPlanActualRoute,
   TenantReportsProductionRoute: TenantReportsProductionRoute,
+  TenantReportsRecutsRoute: TenantReportsRecutsRoute,
+  TenantReportsRejectionsRoute: TenantReportsRejectionsRoute,
   TenantReportsStockAgeRoute: TenantReportsStockAgeRoute,
+  TenantReportsUnpackedRoute: TenantReportsUnpackedRoute,
+  TenantReportsWipRoute: TenantReportsWipRoute,
   TenantStockDieIdRoute: TenantStockDieIdRoute,
   TenantStockBundlesRoute: TenantStockBundlesRoute,
   TenantStockLengthsRoute: TenantStockLengthsRoute,
   TenantStockYardsRoute: TenantStockYardsRoute,
+  TenantStoreBuyRoute: TenantStoreBuyRoute,
   TenantStoreExchangeRoute: TenantStoreExchangeRoute,
   TenantStoreIssueRoute: TenantStoreIssueRoute,
   TenantStoreReceiveRoute: TenantStoreReceiveRoute,
   TenantVendorsIdRoute: TenantVendorsIdRoute,
   TenantAgeingIndexRoute: TenantAgeingIndexRoute,
+  TenantBillingIndexRoute: TenantBillingIndexRoute,
   TenantBundlesIndexRoute: TenantBundlesIndexRoute,
   TenantCastsIndexRoute: TenantCastsIndexRoute,
+  TenantComplaintsIndexRoute: TenantComplaintsIndexRoute,
   TenantCustomersIndexRoute: TenantCustomersIndexRoute,
   TenantDiesIndexRoute: TenantDiesIndexRoute,
   TenantDispatchIndexRoute: TenantDispatchIndexRoute,
   TenantDispatchesIndexRoute: TenantDispatchesIndexRoute,
   TenantGuidesIndexRoute: TenantGuidesIndexRoute,
   TenantIngestIndexRoute: TenantIngestIndexRoute,
+  TenantMaintenanceIndexRoute: TenantMaintenanceIndexRoute,
   TenantMastersIndexRoute: TenantMastersIndexRoute,
   TenantOrdersIndexRoute: TenantOrdersIndexRoute,
   TenantPackIndexRoute: TenantPackIndexRoute,
   TenantPressIndexRoute: TenantPressIndexRoute,
   TenantPreviewIndexRoute: TenantPreviewIndexRoute,
+  TenantPricingIndexRoute: TenantPricingIndexRoute,
   TenantPurchaseIndexRoute: TenantPurchaseIndexRoute,
   TenantReceiptsIndexRoute: TenantReceiptsIndexRoute,
   TenantReportsIndexRoute: TenantReportsIndexRoute,
@@ -3579,10 +4602,15 @@ const TenantRouteChildren: TenantRouteChildren = {
   TenantVendorsIndexRoute: TenantVendorsIndexRoute,
   TenantAgeingBatchIdRoute: TenantAgeingBatchIdRoute,
   TenantCastsIdCertificateRoute: TenantCastsIdCertificateRoute,
+  TenantCastsIdSheetRoute: TenantCastsIdSheetRoute,
+  TenantFoundryHomogIdRoute: TenantFoundryHomogIdRoute,
   TenantIngestFilesArtifactIdRoute: TenantIngestFilesArtifactIdRoute,
   TenantIngestMergeRunIdRoute: TenantIngestMergeRunIdRoute,
   TenantIngestReviewCandidateIdRoute: TenantIngestReviewCandidateIdRoute,
+  TenantMaintenanceAssetsIdRoute: TenantMaintenanceAssetsIdRoute,
+  TenantMaintenanceWorkOrdersIdRoute: TenantMaintenanceWorkOrdersIdRoute,
   TenantOrdersPlanIdRoute: TenantOrdersPlanIdRoute,
+  TenantOrdersIdWorksOrderRoute: TenantOrdersIdWorksOrderRoute,
   TenantPackIdLabelsRoute: TenantPackIdLabelsRoute,
   TenantPressLinesIdRoute: TenantPressLinesIdRoute,
   TenantPressRunsIdRoute: TenantPressRunsIdRoute,
@@ -3605,9 +4633,15 @@ const TenantRouteChildren: TenantRouteChildren = {
   TenantPreviewPressConsoleRoute: TenantPreviewPressConsoleRoute,
   TenantPreviewPressReportRoute: TenantPreviewPressReportRoute,
   TenantPreviewPressSummaryRoute: TenantPreviewPressSummaryRoute,
+  TenantPricingQuotesIdRoute: TenantPricingQuotesIdRoute,
+  TenantPricingQuotesNewRoute: TenantPricingQuotesNewRoute,
   TenantStockCountIdRoute: TenantStockCountIdRoute,
   TenantStoreItemsIdRoute: TenantStoreItemsIdRoute,
+  TenantStorePoNewRoute: TenantStorePoNewRoute,
   TenantCastsIdIndexRoute: TenantCastsIdIndexRoute,
+  TenantFoundryHomogIndexRoute: TenantFoundryHomogIndexRoute,
+  TenantMaintenanceAssetsIndexRoute: TenantMaintenanceAssetsIndexRoute,
+  TenantMaintenanceWorkOrdersIndexRoute: TenantMaintenanceWorkOrdersIndexRoute,
   TenantOrdersPlanIndexRoute: TenantOrdersPlanIndexRoute,
   TenantPressLinesIndexRoute: TenantPressLinesIndexRoute,
   TenantPreviewAgeingIndexRoute: TenantPreviewAgeingIndexRoute,
@@ -3617,12 +4651,16 @@ const TenantRouteChildren: TenantRouteChildren = {
   TenantPreviewOrdersIndexRoute: TenantPreviewOrdersIndexRoute,
   TenantPreviewPlatformIndexRoute: TenantPreviewPlatformIndexRoute,
   TenantPreviewPressIndexRoute: TenantPreviewPressIndexRoute,
+  TenantPricingQuotesIndexRoute: TenantPricingQuotesIndexRoute,
   TenantStockCountIndexRoute: TenantStockCountIndexRoute,
   TenantStoreItemsIndexRoute: TenantStoreItemsIndexRoute,
   TenantCastsIdMeltMeltIdRoute: TenantCastsIdMeltMeltIdRoute,
   TenantDiesCopiesCopyIdLiftRoute: TenantDiesCopiesCopyIdLiftRoute,
   TenantDiesIdBandsNewRoute: TenantDiesIdBandsNewRoute,
+  TenantStorePoIdEditRoute: TenantStorePoIdEditRoute,
+  TenantStorePoIdPrintRoute: TenantStorePoIdPrintRoute,
   TenantDiesCopiesCopyIdIndexRoute: TenantDiesCopiesCopyIdIndexRoute,
+  TenantStorePoIdIndexRoute: TenantStorePoIdIndexRoute,
 }
 
 const TenantRouteWithChildren =

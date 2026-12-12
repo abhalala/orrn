@@ -1,4 +1,6 @@
-import { configureAuthHooks, createAuth } from "@orrn/auth";
+// The light subpath only: the full `@orrn/auth` (better-auth, passkey, expo) loads on the first
+// request in `createContext`, not at Worker startup (Cloudflare 10021 startup CPU cap).
+import { configureAuthHooks } from "@orrn/auth/auth-hooks";
 import { createDb } from "@orrn/db";
 import type { Context as HonoContext } from "hono";
 
@@ -30,6 +32,7 @@ export type CreateContextOptions = {
  */
 export async function createContext({ context }: CreateContextOptions) {
   const db = createDb();
+  const { createAuth } = await import("@orrn/auth");
   const session = await createAuth(context.env).api.getSession({
     headers: context.req.raw.headers,
   });
@@ -54,6 +57,13 @@ export async function createContext({ context }: CreateContextOptions) {
      * Optional in the type so contexts built elsewhere (tests, fixtures) need not name it.
      */
     ...({} as { ingestSource?: IngestSource }),
+    /**
+     * orrn buddy (design 2026-11-18, §4.3). `via: "buddy"` is set only on the context `/mcp` builds from a
+     * grant token (`lib/buddy/grantContext.ts`); `buddyGrantId` names that grant. `buddyDraftId` is set only
+     * on the context `buddy.drafts.confirm` passes to `createCaller`, so the real write's audit row carries
+     * `meta.buddyDraftId` (`lib/audit.ts`). Never read from a request. Optional, like `ingestSource`.
+     */
+    ...({} as { via?: "buddy"; buddyGrantId?: string; buddyDraftId?: string }),
   };
 }
 

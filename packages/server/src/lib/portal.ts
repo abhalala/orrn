@@ -135,14 +135,14 @@ export function sectionVisibleSql(companyId: string, customerId: string): SQL {
       where g.company_id = d.company_id and g.customer_id = ${customerId} and g.die_id = d.id and g.revoked_at is null))
     or exists (
       select 1 from die_instance ci
-      where ci.company_id = d.company_id and ci.section_id = d.id and ci.status <> 'retired'
+      where ci.company_id = d.company_id and ci.section_id = d.id and ci.status not in ('retired', 'pending')
         and ci.owner_customer_id = ${customerId})
   ))`;
 }
 
 /** Predicate on a copy `ci` of section `d`: its effective owner is the plant or this customer. */
 export function copyVisibleSql(customerId: string): SQL {
-  return sql`(ci.status <> 'retired' and (coalesce(ci.owner_customer_id, d.owner_customer_id) is null
+  return sql`(ci.status not in ('retired', 'pending') and (coalesce(ci.owner_customer_id, d.owner_customer_id) is null
     or coalesce(ci.owner_customer_id, d.owner_customer_id) = ${customerId}))`;
 }
 
@@ -210,7 +210,7 @@ export async function visibleSections(
       exists (select 1 from customer_portal_section g where g.company_id = d.company_id and g.customer_id = ${customerId}
         and g.die_id = d.id and g.revoked_at is null) as granted,
       (d.owner_customer_id = ${customerId} or exists (select 1 from die_instance ci where ci.company_id = d.company_id
-        and ci.section_id = d.id and ci.status <> 'retired' and ci.owner_customer_id = ${customerId})) as owned
+        and ci.section_id = d.id and ci.status not in ('retired', 'pending') and ci.owner_customer_id = ${customerId})) as owned
     from die d
     where ${sectionVisibleSql(companyId, customerId)}${only}
     order by d.series, d.section_code

@@ -23,6 +23,7 @@ import { sortPressQueue, type DieCopyStatus } from "@orrn/domain";
 import { approval } from "@orrn/db/schema/approval";
 import { auditLog } from "@orrn/db/schema/audit";
 import { die } from "@orrn/db/schema/catalog";
+import { dieCopyExtra } from "@orrn/db/schema/admin";
 import { dieInstance } from "@orrn/db/schema/dies";
 import { cast, returnStream } from "@orrn/db/schema/foundry";
 import { dieIssue, pressLine, pressPlan, pressPlanDie, pressPlanLine, pressRemark, pressRun } from "@orrn/db/schema/press";
@@ -37,6 +38,7 @@ import { atomicBatch, type OrrnDb, type SqliteBatchItem } from "./atomic";
 import { assertDieAllowed } from "./dieOwner";
 import { createId } from "./id";
 import { defaultReturnStreamStatements } from "./foundry";
+import { castAtSql } from "./foundryDepth";
 import { sqlUuid } from "./ledger";
 
 export const DISCARD_STREAM = "DISCARD";
@@ -209,6 +211,14 @@ export type CloseBilletCharge = {
    * to `inputG` when the store covered it; less (even below zero) when the close records a shortfall.
    */
   guardG: number;
+  /**
+   * XE FOUNDRY (#50, fix round 1): where this row comes off (a press floor, a rack, or the billet
+   * store); `billetStoreId` when absent. One cast may have two rows (rack, then store), the second's
+   * `guardG` already less the first's kg.
+   */
+  locationId?: string;
+  /** A rack row lands only while the rack still holds its kg (a concurrent issue or reject never drives it negative). */
+  placeGuard?: boolean;
 };
 
 export type CloseLedgerInput = {
@@ -260,7 +270,7 @@ export function closeLedgerStatements(
             line: sql<number>`${line}`.as("line"),
             itemKind: sql<string>`'billet'`.as("item_kind"),
             itemRef: sql<string>`${b.castId}`.as("item_ref"),
-            locationId: sql<string>`${i.billetStoreId}`.as("location_id"),
+            locationId: sql<string>`${b.locationId ?? i.billetStoreId}`.as("location_id"),
             qtyG: sql<number>`${-b.inputG}`.as("qty_g"),
             postedAt: sql<number>`${at}`.as("posted_at"),
             reversalOf: sql<string | null>`null`.as("reversal_of"),
@@ -269,7 +279,14 @@ export function closeLedgerStatements(
             createdAt: sql<number>`${at}`.as("created_at"),
           })
           .from(company)
-          .where(and(eq(company.id, i.companyId), runLanded(i.runId, i.seq, "logged"), sql`${billetUsableSql(i.companyId, b.castId)} >= ${b.guardG}`)),
+          .where(
+            and(
+              eq(company.id, i.companyId),
+              runLanded(i.runId, i.seq, "logged"),
+              sql`${billetUsableSql(i.companyId, b.castId)} >= ${b.guardG}`,
+              b.placeGuard && b.locationId ? sql`${castAtSql(i.companyId, b.castId, b.locationId)} >= ${b.inputG}` : undefined,
+            ),
+          ),
       ),
     );
   }
@@ -566,6 +583,13 @@ export async function assertLateEntryCopy(
   const ownIssue = Boolean(open && run && open.pressRunId === run.id);
   if (open && !ownIssue) throw new TRPCError({ code: "CONFLICT", message: `${copy.code} is already issued to ${open.lineCode}` });
   if (!ownIssue) {
+    // XE ADM #59 (review S1): a copy that failed its receive inspection is refused here as at issue.
+    const [extra] = await db
+      .select({ inspection: dieCopyExtra.inspection })
+      .from(dieCopyExtra)
+      .where(and(eq(dieCopyExtra.dieInstanceId, copy.id), eq(dieCopyExtra.companyId, companyId)))
+      .limit(1);
+    if (extra?.inspection === "fail") bad(`${copy.code} failed its receive inspection; it cannot be issued until it passes`);
     if (copy.status === "on_trial") {
       if (run?.purpose !== "die_trial") bad(`${copy.code} is on trial; it goes only to a die trial run until the trial passes or a manager releases it`);
     } else if (copy.status !== "available") {

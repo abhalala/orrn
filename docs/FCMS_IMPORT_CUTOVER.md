@@ -1,0 +1,354 @@
+# Four Cubes FCMS cutover
+
+This is the live-stock and sold-history migration from FCMS PostgreSQL to ORRN. It is not the everyday spreadsheet importer.
+The production code paths are `legacy.importDieCopies`, `legacy.importLive`, `legacy.importHistory`, and `legacy.reconcile`; the package tools are in
+`packages/server/scripts/fcms-cutover-{package,import}.ts`.
+
+## State after import
+
+- Every valid FCMS `Variant` becomes an ORRN section (`die`) and gets one new physical copy (`die_instance`) in `pending`.
+  The copy starts with no tier, measured trial weight, or cavity count. It is a review record, not a rack die. Pending copies
+  cannot be issued, put on trial, packed, sent to a maker, or used as an ownership copy. Imported bundles keep only their section
+  link. New ORRN bundles can still be packed from the section without selecting a pending copy.
+- Band provenance is explicit. Exact brochure matches use the printed kg/12ft (KG/10' pages are converted by 1.2) and page notes.
+  FCMS-declared bands come next, then bands inferred from bundle history. Unmatched sections get a clearly provisional
+  0.001–500 kg/12ft band. Duplicate brochure rows span their printed min/max; conflicting thicknesses stay in notes for review.
+- Live `STOCK` and `RETURNED` rows are `available`, retain their serial, CUID QR link, section, pieces, weight, length, PO and
+  source timestamps, and receive one positive `opening` ledger row. Locations 1–6 map to Y1–Y6; location 0 maps to unknown.
+- Sold rows are `dispatched` and `historical`. They retain their serial, CUID QR link, section and source timestamps. They have
+  no stock ledger rows, operational dispatch, packing list, customer, or sales order. Their sold reference remains in the raw
+  source package rather than being misidentified as an ORRN customer.
+- FCMS cast IDs remain in the raw source package. They are not ORRN cast UUIDs and are not written into `bundle.cast_id`.
+- The import moves the plant number series past every imported number. With plant numbering on, new packing gets the next
+  plant number and cannot reuse an old one. Old CUIDs still resolve after a live bundle is dispatched.
+- Unrelated modules do not need to be enabled. Standard locations are prepared because stock and dispatch need them; no foundry,
+  press, store, purchase, order, or invoicing history is fabricated.
+
+## Package contents
+
+- `source/fcms_db-*.dump`: the PostgreSQL custom-format dump, plus its `pg_restore --list` output.
+- `source/{variants,live,sold}.json`: raw rows exported from the restored dump, in a fixed order. They never come from a live query.
+- `source/catalogue.json` and `source/FOURCUBES MASTER BROCHURE.pdf`: the printed catalogue rows, with page evidence and the scan.
+- `imports/dies-0001.json`: the `die.processImport` input.
+- `imports/copies-0001.json`: one pending physical copy per section, with notes on where the band came from.
+- `imports/live-*.json` and `imports/history-*.json`: one request each. The chunk size is 2,000 rows unless the package was
+  built with `--chunk-size`. Request IDs come from the content and the chunk size.
+- `manifest.json`: source counts, ready counts and weights, review counts, `chunkSize`, and the ordered import steps.
+- `reconciliation.json`: the expected live and history count and grams for each location.
+- `exceptions.json`: every excluded row, its reason and the raw row. No row is dropped silently.
+- `checksums.sha256`: a checksum for every packaged file, including the dump and the source JSON.
+- `README.md`: the counts for this package and the import command.
+- `import-receipt.json`: written only by the import runner. It holds the target, the server origin, the chunk size, the
+  before-import baseline and each confirmed step. It is not in `checksums.sha256`.
+
+## Cutover on 2026-12-11
+
+### Decisions already made
+
+- The target tenant is `77ce3591-4960-4219-bfac-3749e8c1c25c`, slug `fourcubesllp-e03135c3`. Prod shows its name as "Demo".
+  The owner chose this tenant on 2026-12-11. An older note said never to import into the demo company. That note no longer
+  applies to this tenant.
+- All of `main` is promoted to prod. The schema change is `packages/db/src/migrations/0064_fcms_cutover_historical.sql`.
+- The print node moves to the target during the freeze.
+- The package is rebuilt from a fresh FCMS dump taken inside the freeze. Any older package and any rehearsal receipt are not used.
+
+`PROD_D1` below is the ID of the production D1 database. The repo's scripts name it. Confirm it before you use it:
+
+```bash
+export PROD_D1=c633f951-f2a1-4c4e-bdb0-12cb8efe8e22
+cf d1 get "$PROD_D1"
+```
+
+### Before the freeze
+
+Do these steps in order. None of them is timed.
+
+1. **Release.** Promote `main` to prod with the normal Deploy Production run (`docs/DEPLOY_PROMOTION.md`). Confirm that
+   `0064_fcms_cutover_historical.sql` is in prod's `d1_migrations`. The deploy run takes its own Time Travel bookmark. That
+   bookmark is from before the migration, so it is not the rollback point for the import.
+2. **Check that the target is empty.** Run this read-only query. Every count must be 0.
+
+   ```bash
+   cf d1 query "$PROD_D1" --sql "SELECT
+     (SELECT count(*) FROM bundle WHERE company_id = '77ce3591-4960-4219-bfac-3749e8c1c25c') AS bundles,
+     (SELECT count(*) FROM legacy_bundle_map WHERE company_id = '77ce3591-4960-4219-bfac-3749e8c1c25c') AS maps,
+     (SELECT count(*) FROM die_instance WHERE company_id = '77ce3591-4960-4219-bfac-3749e8c1c25c') AS die_copies"
+   ```
+
+   The runner has its own empty-target check. It refuses when `legacy.reconcile` reports any bundle (`bundleCount`), and it
+   refuses a server whose `legacy.reconcile` has no `bundleCount`. This query is the same check, run by hand, before you
+   rely on the runner.
+3. **Set plant numbering.** No page sets it, so call the API as the target's owner. Do this while the target has 0 bundles.
+   Do **not** `export` the cookie. `read` keeps it in a shell variable that no child program sees, and `unset` removes it
+   when you are done. An exported cookie would let a mistyped runner command import (see freeze step 6).
+
+   Run this line on its own. It waits without echoing: paste the owner session's `__Host-better-auth.session_token=…`
+   value and press Enter.
+
+   ```bash
+   read -rs OWNER_COOKIE
+   ```
+
+   Then run:
+
+   ```bash
+   curl -sS -X POST https://api.orrn.in/trpc/company.updateSettings \
+     -H "cookie: $OWNER_COOKIE" -H "x-orrn-company: 77ce3591-4960-4219-bfac-3749e8c1c25c" \
+     -H "content-type: application/json" --data '{"bundleNumbering":"plant"}'
+   curl -sS https://api.orrn.in/trpc/company.getSettings \
+     -H "cookie: $OWNER_COOKIE" -H "x-orrn-company: 77ce3591-4960-4219-bfac-3749e8c1c25c"
+   unset OWNER_COOKIE
+   ```
+
+   The second call must show `"bundleNumbering":"plant"`.
+   - Why now: the owner can switch only in a month with no bundles. Imported bundles keep their FCMS dates, and the dump
+     has rows from this month. After the import, only platform staff (impersonating) can switch.
+   - Without `plant`, new packing gets `BG-…` serials, not the next plant number.
+   - **From now until the import ends, nobody packs in the target.** A bundle packed now gets a plant number such as
+     `26L1`. FCMS already used those numbers, so the live import would stop on a duplicate serial.
+4. **Set up printing for the target** (follow the `orrn-spool-edge` skill). Printing is bound to one company per node. There
+   is no move operation. You add a second node for the target. Keep the Industries LLP node running for now.
+   1. Godseye staff issue a new enrolment code for the target's pending node (Godseye, Printing)
+      with `platform.edgeNodeIssueEnrollmentToken`. The target owner can use `edge.enroll` instead.
+   2. On the plant host, install a second `orrn-edge` identity in a **new** state directory. Enrol it with the code. Do not
+      touch the Industries node's `node.json`. This is a host change: the owner authorizes it.
+   3. Godseye staff set the new node's printer with `platform.edgeNodeSetPrinters`. Copy the TA220 entry of the Industries
+      node exactly: address, port, label size, gap, dpi and media.
+   4. In the target, create and publish a bundle label template (`spool.labels.createDraft`, then `publish`). Copy the
+      layout of Industries LLP's "Fourcubes bundle label" v3.
+   5. Create the target's printer profile. No API creates one. It is a guarded prod write that only the owner runs. Follow
+      the skill's "Cloud printer binding" rules: inspect the live schema first, write only the target's row, link the new
+      node and the new template, use printer `1`, and take `server_seq` from the target's sequence.
+   6. Test print from the target with `spool.testPrinter`. Then print a calibration label. Both must come out of the TA220.
+   - Until the freeze, two agents point at the same TA220. How the printer behaves when both send at once is not tested.
+     Do not print from Industries LLP while you test.
+   - `spool.testPrinter` does not use the profile or the template. They are proven after the import (post-cutover proof 2).
+5. **Customer.** Create at least one customer in the target, on the Customers page. The first dispatch needs one.
+6. **Tools on the Mac.** Check out the commit that was promoted to prod. Run `bun install --frozen-lockfile`. Check that
+   `pg_restore --version` says 17. Start a local throwaway PostgreSQL cluster:
+
+   ```bash
+   D=/private/tmp/claude-501/fc-pg
+   mkdir -p "$D" && chmod 700 "$D"
+   initdb -D "$D/data" -A trust -U postgres --encoding=UTF8 --locale=C > "$D/initdb.log"
+   pg_ctl -D "$D/data" -l "$D/server.log" -o "-c listen_addresses='' -c unix_socket_directories=$D -p 55432" -w start
+   export PGHOST="$D" PGPORT=55432 PGUSER=postgres
+   ```
+
+7. **Dry run.** Build and verify a package from the 2026-11-28 dump in a scratch folder, with the same script and preflight as
+   freeze steps 4 and 6. Use the name `DRY`, never `S`: the freeze uses `S`, and a recalled `rm -rf "$S"` must never be a
+   dry-run command. The scratch folder holds plant data.
+
+   ```bash
+   A=/Users/abhalala/Documents/business/fc/artifacts/fourcubes-cutover-2026-11-28-v2-fixed/source
+   DRY=$(mktemp -d /private/tmp/fcms-dry.XXXXXX)
+   ORRN_REPO=/path/to/checkout/of/the/promoted/commit \
+   /Users/abhalala/Documents/business/fc/.unslop-build/cutover/fcms-fresh-snapshot.sh \
+     "$A/fcms_db-2026-11-28.dump" "$A/catalogue.json" "$DRY/package" "$A/MANIFEST.txt" "$A/FOURCUBES MASTER BROCHURE.pdf"
+   cd /path/to/checkout/of/the/promoted/commit
+   bun packages/server/scripts/fcms-cutover-import.ts --package "$DRY/package" --url https://api.orrn.in/trpc \
+     --company 77ce3591-4960-4219-bfac-3749e8c1c25c --company-slug fourcubesllp-e03135c3 --allow-exceptions --check-only
+   rm -rf "$DRY"; unset DRY A
+   ```
+
+   The script must print a package ID and the manifest counts, and the preflight must print `verified`. The package ID must be
+   `dd10ee701e01553e`, the same as the 2026-11-28 package. If it differs, stop: the tools on the Mac differ from the
+   ones that were rehearsed.
+8. **Freeze shell.** Use one terminal for the whole freeze. It must have `PGHOST`, `PGPORT` and `PGUSER` from step 6,
+   `PROD_D1` and `FCMS_DATABASE_URL`. It must **not** have `ORRN_SESSION_COOKIE`: run `unset ORRN_SESSION_COOKIE` and
+   check that `env | grep -c ORRN_SESSION_COOKIE` prints 0. The cookie is given only on the import command (freeze step 8).
+
+### During the freeze
+
+T is the moment FCMS writes stop.
+
+1. **Stop writes.** Stop packing and label printing on FCMS. Stop packing in ORRN, in both Fourcubes companies. Keep the
+   FCMS database, the router and dispatch reads running.
+2. **Move printing.** Stop the Industries LLP edge agent process. Do not revoke it: restarting the process is the way back.
+   The target's node is now the only one printing.
+3. **Take the dump** from the Mac. Keep credentials in the environment. Keep every file outside the repo.
+
+   ```bash
+   DAY=$(date +%Y-%m-%d)
+   S=/Users/abhalala/Documents/business/fc/cutover-$DAY
+   DUMP="$S/fcms_db-$DAY.dump"
+   mkdir -p "$S" && chmod 700 "$S"
+   env -u PGHOST -u PGPORT -u PGUSER -u PGDATABASE pg_dump "$FCMS_DATABASE_URL" -Fc --no-owner --no-acl -f "$DUMP"
+   ```
+
+   `env -u` matters. This shell points `PGHOST`, `PGPORT` and `PGUSER` at the local throwaway cluster, and `pg_dump` fills
+   any part that the URL leaves out from them. A URL without a port would try port 55432 on the plant host. A URL
+   without a user would connect as `postgres`. `FCMS_DATABASE_URL` must still name the host, port, user and database.
+
+   If you dump inside the plant container instead, copy the file over and compare its sha256 on both ends.
+   `pg_restore --list` does not prove a dump is complete. The full restore in the next step does.
+4. **Build the package.** First write `$S/MANIFEST.txt` by hand: source host, UTC time and FCMS server version. Then run the
+   snapshot script. It restores the dump into a throwaway database with `pg_restore` 17 and `createdb --locale=C`, exports the
+   three JSON files, checks their counts against the restored tables, builds the package and drops the database.
+
+   ```bash
+   ORRN_REPO=/path/to/checkout/of/the/promoted/commit \
+   /Users/abhalala/Documents/business/fc/.unslop-build/cutover/fcms-fresh-snapshot.sh \
+     "$DUMP" \
+     /Users/abhalala/Documents/business/fc/artifacts/fourcubes-cutover-2026-11-28-v2-fixed/source/catalogue.json \
+     "$S/package" "$S/MANIFEST.txt" \
+     "/Users/abhalala/Documents/business/fc/artifacts/fourcubes-cutover-2026-11-28-v2-fixed/source/FOURCUBES MASTER BROCHURE.pdf"
+   ```
+
+   - Always set `ORRN_REPO`. The script's default points at an old worktree.
+   - `catalogue.json` is required. Without it the package has no brochure bands and a different package ID.
+   - PostgreSQL 14's `pg_restore` cannot read a dump made by `pg_dump` 17. Restore on the Mac with version 17.
+   - `--locale=C` keeps the export order, and so the package ID, the same on every machine.
+5. **Review.** Compare the manifest with the 2026-11-28 package. Expect only small growth in live and sold counts. Read every
+   row in `exceptions.json`. `serial_exists_in_live_or_history` means a sold row shares a serial with a live or earlier sold
+   row. The earlier row wins. The sold row stays only in `source/` and `exceptions.json`. Do not rename a serial to hide
+   it. A provisional band is imported, but it must be corrected in the first month.
+6. **Preflight.** This reads only the package. It needs no session and calls no server.
+
+   ```bash
+   cd /path/to/checkout/of/the/promoted/commit
+   bun packages/server/scripts/fcms-cutover-import.ts --package "$S/package" --url https://api.orrn.in/trpc \
+     --company 77ce3591-4960-4219-bfac-3749e8c1c25c --company-slug fourcubesllp-e03135c3 --allow-exceptions --check-only
+   ```
+
+   It must print `Package … verified (chunk size 2000)`.
+   - Type every option **after** the script path. Bun keeps an option typed before the path (`bun --check-only …`) for
+     itself, and the script never sees it. The runner refuses to start when Bun has any such option.
+   - The runner needs exactly one of `--check-only` or `--write`. Neither, or both, is a usage error. It refuses any
+     argument it does not know, so a typo in `--check-only` stops with a usage error. Only `--write` imports.
+7. **Rollback point.** Run the empty-target query from "Before the freeze" step 2 again. Every count must still be 0. Then
+   take a D1 Time Travel bookmark, after everything above and before the first write.
+
+   ```bash
+   date -u +%Y-%m-%dT%H:%M:%SZ
+   cf d1 time-travel get-bookmark "$PROD_D1"
+   ```
+
+   Write down the UTC time and the bookmark. With Wrangler, the same read is
+   `wrangler d1 time-travel info <database-name> --json`. A restore to this bookmark resets the **whole** database, every
+   tenant, to this moment. Do not use the platform restore drill here: it builds a scratch company and never restores in
+   place, and the daily R2 backup has no export of the target.
+8. **Import.** Use an owner session in the target. Give the cookie on this command only. Do not `export` it.
+
+   Run `read -rs OWNER_COOKIE` on its own line first. It waits without echoing: paste the owner session's
+   `__Host-better-auth.session_token=…` value and press Enter. Then run:
+
+   ```bash
+   ORRN_SESSION_COOKIE="$OWNER_COOKIE" bun packages/server/scripts/fcms-cutover-import.ts \
+     --package "$S/package" \
+     --url https://api.orrn.in/trpc \
+     --company 77ce3591-4960-4219-bfac-3749e8c1c25c \
+     --company-slug fourcubesllp-e03135c3 \
+     --allow-exceptions \
+     --write
+   ```
+
+   To resume, rerun the same `ORRN_SESSION_COOKIE="$OWNER_COOKIE" bun …` line. Run `unset OWNER_COOKIE` after the
+   post-cutover proof.
+
+   `--allow-exceptions` is needed only when `exceptions.json` is not empty, and only after you reviewed it. The run ends with
+   `Reconciled … for fourcubesllp-e03135c3`.
+9. **Prove it** (see "Post-cutover proof" below), then resume packing in ORRN. FCMS stays read-only.
+
+### What the runner checks
+
+- It refuses to start when Bun took an option typed before the script path, or when the command has neither or both of
+  `--check-only` and `--write`. Only `--write` signs in and imports.
+- It verifies every checksum and every chunk before it signs in.
+- It calls `auth.me` and stops unless the session's active company has both the given ID and the given slug. It reads no
+  tenant data and writes nothing before this check.
+- With no `import-receipt.json`, it reads `legacy.reconcile` as the baseline. If the target already has any bundle (also one
+  packed in ORRN, with no old QR link), imported live or history bundles, old QR links or pending FCMS die copies, it stops
+  before any write. The message says the target is not empty and gives the counts. A server whose `legacy.reconcile` has
+  no `bundleCount` is not promoted yet, and the runner stops there too.
+- With a receipt, it checks that the receipt has this package ID, this company, this server (the `--url` origin) and this
+  chunk size, then resumes. A receipt written by a rehearsal against a local server, or by a runner from before
+  2026-12-11 (no server recorded), is refused. Never rehearse inside the folder you will import.
+- It writes the receipt after each confirmed step. Each step replaces the file in one move.
+- The final gate compares the baseline with the end state for every location: live and history counts, grams, old QR links
+  and pending copies. It then writes `reconciledAt` into the receipt.
+- Packages built before 2026-12-11 carry `"companySlug": "fourcubes"` in `manifest.json`. The runner says it ignores it. Any
+  other value is refused.
+
+### Keep `import-receipt.json`
+
+- The receipt is the only record of the baseline. Do not move, edit or delete it.
+- To resume after a timeout, a lost response or a stopped run, rerun the **identical** command. Landed chunks come back as
+  replayed and write nothing.
+- If the receipt is lost after any chunk landed, the runner refuses: the target is not empty. Do not work around this. Check
+  `legacy.reconcile` against `reconciliation.json` by hand and decide with the owner.
+- A package built from a later dump has a new package ID and new request IDs. It is a new migration, not a top-up.
+
+### If a prod batch runs too long
+
+Each live or history chunk is one D1 batch. If a chunk fails on a time limit, the whole chunk rolls back. Earlier chunks stay.
+
+1. Rerun the identical command once. A slow moment may pass.
+2. If the same chunk fails again, stop. A smaller chunk size cannot resume this import. The runner refuses a package whose
+   chunk size differs from the receipt, and the server refuses rows whose old FCMS IDs already landed.
+3. Decide with the owner. Then restore the bookmark from step 7: `cf d1 time-travel restore "$PROD_D1" --bookmark <bookmark>`.
+   This resets every tenant. It returns an undo bookmark; write it down.
+4. Leave the old package folder and its receipt where they are. Do not use them again. Rebuild from the same `source/`
+   with a smaller chunk size, into a new folder:
+
+   ```bash
+   bun packages/server/scripts/fcms-cutover-package.ts --input "$S/package/source" --output "$S/package-1000" --chunk-size 1000
+   ```
+
+   The chunk size is a whole number from 100 to 2000. The package ID stays the same. The size becomes part of every request ID,
+   so the new chunks can never be mistaken for the old ones.
+5. The restore also removed sessions made after the bookmark. If the runner says the session is refused, sign in again and
+   `read -rs OWNER_COOKIE` the new cookie (do not export it). Check that the target is empty again ("Before the freeze" step 2). Run the preflight on the new
+   folder. Take a new bookmark. Run the import on the new folder.
+
+If you expect slow batches, pick the smaller size before the first write and use it for the whole import.
+
+## Post-cutover proof
+
+1. Scan one old CUID QR and type its printed plant serial. Both must open the same bundle.
+2. Print the label of one imported live bundle from the target. This proves the printer profile and template.
+3. Count one yard and compare it with Y1–Y6 and unknown-location stock. Move unknown stock only when its real yard is known.
+4. Dispatch one small imported live bundle. Imported stock has no sales order, so use the office **allow unassigned** add path
+   (it needs `order.manage`). Reserve and complete it. Its opening and dispatch ledger rows must net to zero. The old QR must
+   still resolve.
+5. Pack one new bundle from an imported section without a pending copy. It must get the next plant number after the imported
+   ones, and no old QR link. Dispatch it through the normal flow when ready.
+6. Check that sold history is not available stock and is not on any packing list.
+7. `legacy.reconcile` describes stock on hand only right after the import. A dispatched bundle keeps its yard in that view.
+8. Keep FCMS read-only for the parallel run. Turn modules on one at a time as their masters are adopted. Imported bundles stay
+   dispatchable without die copies, casts, orders, customers, purchases or invoices.
+9. After the parallel run, the owner decides whether to suspend Fourcubes Industries LLP or remove floor users from it. Old QRs
+   do not resolve there, and users who switch into it could pack into the wrong tenant.
+
+## First-month catalogue healing
+
+Daily operations do not wait for this cleanup. Old stock keeps its old QR path; new stock uses ORRN numbering and packing.
+
+1. Open the pending-copy queue. Start with sections used by current stock and new packing, not alphabetical completeness.
+2. Compare the section with the brochure page in its notes. Correct the band, thickness, dimensions, and other catalogue fields.
+   Provisional bands must be replaced. Duplicate brochure gauges remain listed until the physical variant is identified.
+3. On the physical copy, enter its measured kg/12ft and cavity count. Supplier and rack may remain empty until known.
+4. Propose its tier through the normal approval flow. Do not infer tier from the section number or brochure order.
+5. A manager calls `dieInstance.releasePending` with a review note. Release requires an active section, measured weight, cavity
+   count, approved tier, and pending status. Only then does the copy become available for production selection.
+6. Repeat in small batches until every section has a verified band and every real copy has its own reviewed card. Add extra real
+   copies when the physical count is known; the single FCMS-seeded copy is a starting record, not a claim about physical count.
+
+## Rollback and retention
+
+- **Before the import:** the FCMS dump and the Time Travel bookmark from freeze step 7 are the rollback points. Keep the dump
+  off the plant host, access-controlled and checksum-verified. The package holds plant data. Never commit or publish it.
+- **During the import:** keep `import-receipt.json`. Landed chunks are audited and replay safely. No runner path deletes or
+  rewrites bundles.
+- **After the import:** prefer a roll-forward fix. A Time Travel restore resets every tenant and discards all later work in
+  them, so it needs an explicit owner decision. Deleting only the imported rows is destructive. It must account for the
+  append-only ledger and later dispatches, and it is not automated.
+- **The cheaper way out, owner decision:** the target was empty before the import. If the import goes wrong, you can suspend
+  the target and import into a new tenant. Nothing is deleted and no other tenant changes. The new tenant needs its own print
+  node.
+- **Backups:** the daily R2 export does not cover the target today, and every Industries LLP export since 2026-11-20 is stuck
+  in `running`. After the import the target is as large as Industries LLP, so expect its export to fail the same way. A
+  `wrangler d1 export` blocks every other database request while it runs. It took about 13 s at today's size and grows with
+  the import.
+- FCMS remains the historical source of truth until its read-only retention ends. The raw dump keeps fields that have no ORRN
+  target, such as cast IDs and sold references.
