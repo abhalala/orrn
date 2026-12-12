@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import { user } from "./auth";
-import { company } from "./tenant";
+import { company, type CompanyRole } from "./tenant";
 
 const nowMs = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
 
@@ -40,6 +40,14 @@ export const mcpGrant = sqliteTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    /**
+     * The membership the grant was made for, and its role then (security review H1). A token works only while the
+     * person holds this same membership with this same role. A re-invite makes a new membership id, and a promotion
+     * changes the role, so neither brings an old token back. No foreign key: the grant row stays as history after the
+     * membership is deleted.
+     */
+    membershipId: text("membership_id").notNull(),
+    roleAtMint: text("role_at_mint").$type<CompanyRole>().notNull(),
     /** SHA-256 (hex) of the token. The token is shown once and never stored. */
     tokenHash: text("token_hash").notNull(),
     /** What the person called it ("Claude on my laptop"), or the OAuth client name. */
@@ -70,6 +78,10 @@ export const MCP_CALL_OUTCOMES = [
   /** A `needs_confirm` row whose second call has run (each confirm is used once). */
   "confirmed",
   "rate_limited",
+  /** The grant's daily result budget is spent (security review M3). */
+  "over_budget",
+  /** A tool name this grant does not have: denied, hidden from the role, or made up (security review M4). */
+  "unknown_tool",
   "error",
 ] as const;
 export type McpCallOutcome = (typeof MCP_CALL_OUTCOMES)[number];
@@ -81,17 +93,19 @@ export const mcpCall = sqliteTable(
     companyId: text("company_id")
       .notNull()
       .references(() => company.id, { onDelete: "cascade" }),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+    /** Kept when the person is deleted (security review M4): the call log outlives the login. */
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     grantId: text("grant_id").references(() => mcpGrant.id, { onDelete: "set null" }),
     /** The MCP tool name the client called. */
     tool: text("tool").notNull(),
     /** The tRPC path it resolved to, when it resolved to one. */
     path: text("path"),
     kind: text("kind", { enum: ["query", "mutation"] }),
-    /** SHA-256 of the input of a change that needs a confirm; the second call must send the same input. */
+    /** SHA-256 of the input of every change; for one that needs a confirm, the second call must send the same input. */
     inputHash: text("input_hash"),
+    /** Where the call came from (security review M4): `cf-connecting-ip` and the client's User-Agent, cut short. */
+    ip: text("ip"),
+    userAgent: text("user_agent"),
     outcome: text("outcome", { enum: MCP_CALL_OUTCOMES }).notNull(),
     ms: integer("ms").notNull().default(0),
     resultBytes: integer("result_bytes").notNull().default(0),

@@ -4,7 +4,7 @@
  * - a token for plant A never reads or changes plant B;
  * - a denied procedure is absent from tools/list in every mode and refused when called by name;
  * - a buddy token is not an owner MCP token, and buddy.* is unreachable;
- * - a change that needs a confirm runs only on the second call, once, with the same input;
+ * - a change runs only through orrn_confirm, once, with the same input;
  * - every call leaves an `mcp_call` row, and a change leaves an `mcp.call` audit row and `meta.mcp` on its own audit row.
  * Synthetic data only.
  */
@@ -150,7 +150,9 @@ describe("one plant per token", () => {
     expect(names).not.toContain("Plant B Party");
 
     expect((await call(token, "customer_get", { id: bCustomer.id })).status).toBe("not_found");
-    const upd = await call(token, "customer_update", { id: bCustomer.id, name: "Taken over" });
+    const asked = await call(token, "customer_update", { id: bCustomer.id, name: "Taken over" });
+    expect(asked.status).toBe("needs_confirm");
+    const upd = await call(token, "orrn_confirm", { confirmId: asked.data.confirmId, path: "customer.update", input: { id: bCustomer.id, name: "Taken over" } });
     expect(upd.status).toBe("not_found");
     const still = await env.db.select({ name: customer.name }).from(customer).where(eq(customer.id, bCustomer.id)).get();
     expect(still?.name).toBe("Plant B Party");
@@ -184,7 +186,9 @@ describe("denied procedures", () => {
     for (const path of DENIED) {
       const flat = await rpc(token, "tools/call", { name: path.replace(/\./g, "_"), arguments: {} }, "flat");
       expect(flat.error).toMatchObject({ code: -32602 });
-      expect((await call(token, "orrn_call", { path, input: {} }, "meta")).status).toBe("not_found");
+      expect((await call(token, "orrn_read", { path, input: {} }, "meta")).status).toBe("not_found");
+      expect((await call(token, "orrn_change", { path, input: {} }, "meta")).status).toBe("not_found");
+      expect((await call(token, "orrn_confirm", { path, input: {}, confirmId: "x" }, "meta")).status).toBe("not_found");
       expect((await call(token, "orrn_describe", { path }, "meta")).status).toBe("not_found");
     }
     const grouped = await rpc(token, "tools/call", { name: "orrn_buddy", arguments: { procedure: "grant.create" } }, "grouped");
@@ -201,7 +205,9 @@ describe("calls", () => {
   test("a read and a change run as the member; the change is audited with meta.mcp and an mcp.call row", async () => {
     const p = await plant();
     const { token, grantId } = await mint(p.companyId, p.users.admin.id);
-    const created = await call(token, "customer_create", { name: "MCP Party" });
+    const asked = await call(token, "customer_create", { name: "MCP Party" });
+    expect(asked.status).toBe("needs_confirm");
+    const created = await call(token, "orrn_confirm", { confirmId: asked.data.confirmId, path: "customer.create", input: { name: "MCP Party" } });
     expect(created.status).toBe("ok");
     const id = created.data.id as string;
     const row = await env.db.select({ companyId: customer.companyId }).from(customer).where(eq(customer.id, id)).get();
@@ -213,6 +219,7 @@ describe("calls", () => {
 
     const calls = await env.db.select().from(mcpCall).where(eq(mcpCall.grantId, grantId)).all();
     expect(calls.map((c) => [c.path, c.outcome])).toContainEqual(["customer.create", "ok"]);
+    expect(calls.map((c) => [c.path, c.outcome])).toContainEqual(["customer.create", "confirmed"]);
     const mcpAudit = await env.db.select().from(auditLog).where(and(eq(auditLog.action, "mcp.call"), eq(auditLog.companyId, p.companyId))).all();
     expect(mcpAudit.map((r) => (r.meta as { path: string }).path)).toContain("customer.create");
   });
@@ -226,25 +233,29 @@ describe("calls", () => {
     expect(r.message).toContain("module");
   });
 
-  test("an irreversible change runs only on the second call, once, with the same input", async () => {
+  test("an irreversible change runs only through orrn_confirm, once, with the same input and path", async () => {
     const p = await plant();
     const { token } = await mint(p.companyId, p.users.owner.id);
-    const made = await call(token, "customer_create", { name: "To delete" });
-    const id = made.data.id as string;
+    const owner = env.caller({ role: "owner", companyId: p.companyId });
+    const id = (await owner.customer.create({ name: "To delete" })).id;
     const first = await call(token, "customer_delete", { id });
     expect(first.status).toBe("needs_confirm");
+    expect(first.data.reason).toBe("irreversible");
     const confirmId = first.data.confirmId as string;
     const alive = await env.db.select({ deletedAt: customer.deletedAt }).from(customer).where(eq(customer.id, id)).get();
     expect(alive?.deletedAt).toBeNull();
 
-    const other = await call(token, "customer_create", { name: "Other" });
-    expect((await call(token, "customer_delete", { id: other.data.id, confirmId })).status).toBe("invalid");
+    // The confirm id cannot ride on the change tool itself.
+    expect((await call(token, "customer_delete", { id, confirmId })).status).toBe("invalid");
+    const otherId = (await owner.customer.create({ name: "Other" })).id;
+    expect((await call(token, "orrn_confirm", { confirmId, path: "customer.delete", input: { id: otherId } })).status).toBe("invalid");
+    expect((await call(token, "orrn_confirm", { confirmId, path: "customer.update", input: { id } })).status).toBe("invalid");
 
-    const second = await call(token, "customer_delete", { id, confirmId });
+    const second = await call(token, "orrn_confirm", { confirmId, path: "customer.delete", input: { id } });
     expect(second.status).toBe("ok");
     const gone = await env.db.select({ deletedAt: customer.deletedAt }).from(customer).where(eq(customer.id, id)).get();
     expect(gone?.deletedAt).not.toBeNull();
-    expect((await call(token, "customer_delete", { id, confirmId })).status).toBe("invalid");
+    expect((await call(token, "orrn_confirm", { confirmId, path: "customer.delete", input: { id } })).status).toBe("invalid");
   });
 
   test("an unknown input key is refused, not dropped", async () => {
@@ -266,7 +277,7 @@ describe("results", () => {
     const { proceduresFor } = await import("../src/lib/ownerMcp/catalogue");
     const reads = (await proceduresFor("owner")).filter((x) => x.kind === "query" && !(x.inputSchema.required as string[] | undefined)?.length);
     expect(reads.length).toBeGreaterThan(100);
-    const KEY = /wrapped|hash|token|secret|password|apikey/i;
+    const KEY = /wrapped|hash|token|secret|password|apikey|privatekey/i;
     const hits: string[] = [];
     let ok = 0;
     for (const r of reads) {

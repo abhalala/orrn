@@ -1611,17 +1611,24 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   the route sits behind the `/dev/seed` gate, and `/dev/mcp-token` mints a token for a seeded login. Spec and owner
   questions: `.unslop-build/orrn-mcp/` (outside the repo).
 - **Decisions.** `lib/ownerMcp/decisions.ts` `OWNER_MCP_DECISIONS`, separate from `BUDDY_DECISIONS`. Every top-level
-  router has a decision; an unknown router is denied (`test/owner-mcp.test.ts`). Inside an allowed router every
+  router has a decision; an unknown router is denied (`test/owner-mcp.test.ts`, `test/owner-mcp-security.test.ts`). Inside an allowed router every
   procedure is a tool, new ones too, unless a path decision denies it. A denied or role-hidden procedure is absent from
   tools/list in every mode and answers "Unknown tool" / `not_found`.
-- **Confirm.** `needsConfirm`: the buddy's irreversible verbs, every mutation the buddy denies (never reviewed), and
-  `OWNER_MCP_DECISIONS.confirm`. The first call answers `needs_confirm` with a `confirmId` (the `mcp_call` row id); the
-  second call with the same input claims it once, within 5 minutes.
-- **Grants and log.** `mcp_grant` (migration 0065): `orrnm_` tokens, SHA-256 only, 30 days, owner or admin only,
-  re-checked on every request. Kept apart from `buddy_grant` (`buddyAccess` counts every live buddy grant). `mcp_call`:
-  one row per call, 120 a minute per member and plant. A change also writes an `mcp.call` audit row, and the write's own
-  audit row carries `meta.mcp = { grantId, callId }` when the procedure passes its `ctx` to the audit helper. Both
-  tables are left out of plant backups.
+- **Confirm.** Every change needs a confirm unless it is on the reviewed `OWNER_MCP_DECISIONS.runsAtOnce` list (empty
+  for now; security review 2026-12-11, M1). The first call answers `needs_confirm` with a `confirmId` (the `mcp_call`
+  row id) and a summary with names. Only the `orrn_confirm` tool takes a confirm id; it claims it once, within 5
+  minutes, for the same path and input. Meta mode has separate `orrn_read` and `orrn_change` tools. Queries that write
+  (`writingReads`) count as changes.
+- **Grants and log.** `mcp_grant` (migration 0065): `orrnm_` tokens with a CRC-32 checksum, SHA-256 only, 30 days,
+  owner or admin only. A grant stores its `membership_id` and `role_at_mint`; a call that finds either changed, or the
+  plant suspended, revokes the grant. The events that end buddy grants end these too: `@orrn/auth/buddy-revoke` adds an
+  `mcp_grant` update for the reasons in `MCP_EVENT_REASONS` (not for one buddy key or `replaced`). Kept apart from
+  `buddy_grant` (`buddyAccess` counts every live buddy grant). `mcp_call`: one row per JSON-RPC request with an id
+  (tools/list and unknown tools too), with IP, user agent and the input hash of every change; 120 a minute per member
+  and plant; one `rate_limited` row a minute at most; 16 MB of results a day per grant. A change writes its `mcp.call`
+  audit row before it runs and sets the outcome after. Results go through `stripOwnerSecrets` (suffix match). The
+  allowed path list is pinned by `test/owner-mcp-procedures.snapshot.tsv` (`UPDATE_OWNER_MCP_SNAPSHOT=1` to rewrite it
+  after a review). Both tables are left out of plant backups.
 - **Buddy.** `buddyProcedure` and `buddyAccess` refuse any context with `via` set, so neither tool leg reaches `buddy.*`.
 
 ## Plant masters, tool room and documents (XE ADM)

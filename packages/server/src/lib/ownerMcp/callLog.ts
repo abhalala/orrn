@@ -1,10 +1,13 @@
 /**
  * The owner MCP call log, its rate limit and the confirm of a change (spike, SPEC §6, §7, §8).
  *
- * - One `mcp_call` row per tool call, refused ones too. No bodies; a change that needs a confirm stores the
- *   SHA-256 of its input.
- * - Rate limit: `OWNER_MCP_LIMIT.perMinute` calls a minute per member and plant, whatever grant. Reserved in one
- *   conditional INSERT, so parallel calls cannot pass the count (the buddy's pattern).
+ * - One `mcp_call` row per JSON-RPC request with an id: tools/list, initialize, ping and unknown tools too (security
+ *   review 2026-12-11, M4 and L1). No bodies; every change stores the SHA-256 of its input. The client's IP and
+ *   User-Agent are kept.
+ * - Rate limit: `OWNER_MCP_LIMIT.perMinute` requests a minute per member and plant, whatever grant. Reserved in one
+ *   conditional INSERT, so parallel calls cannot pass the count (the buddy's pattern). Requests over the limit leave
+ *   one `rate_limited` row a minute, not one each, so the table cannot be flooded.
+ * - Daily budget: `OWNER_MCP_LIMIT.bytesPerDay` of results per grant in any 24 hours (security review M3).
  * - Confirm: the first call of such a change ends `needs_confirm`; its row id is the confirm id. The second call
  *   claims that row in one conditional UPDATE (same grant, same path, same input, within 5 minutes, not used yet).
  */
@@ -17,19 +20,28 @@ import { createId } from "../id";
 
 type Db = ReturnType<typeof createDb>;
 
-export const OWNER_MCP_LIMIT = { perMinute: 120, windowMs: 60_000 } as const;
+export const OWNER_MCP_LIMIT = { perMinute: 120, windowMs: 60_000, bytesPerDay: 16 * 1024 * 1024, dayMs: 24 * 60 * 60_000 } as const;
 export const CONFIRM_WINDOW_MS = 5 * 60_000;
 
-export type CallWho = { companyId: string; userId: string; grantId: string; tool: string; path: string | null; kind: "query" | "mutation" | null };
+export type CallWho = {
+  companyId: string;
+  userId: string;
+  grantId: string;
+  tool: string;
+  path: string | null;
+  kind: "query" | "mutation" | null;
+  ip: string | null;
+  userAgent: string | null;
+};
 
 export async function reserveOwnerMcpCall(db: Db, who: CallWho): Promise<{ ok: true; id: string } | { ok: false }> {
   const id = createId();
   const atMs = now().getTime();
   const since = atMs - OWNER_MCP_LIMIT.windowMs;
   const rows = await db.all<{ id: string }>(sql`
-    insert into mcp_call (id, company_id, user_id, grant_id, tool, path, kind, outcome, ms, result_bytes, at)
+    insert into mcp_call (id, company_id, user_id, grant_id, tool, path, kind, ip, user_agent, outcome, ms, result_bytes, at)
     select ${id}, ${who.companyId}, ${who.userId}, ${who.grantId}, ${who.tool.slice(0, 80)}, ${who.path ? who.path.slice(0, 200) : null},
-      ${who.kind}, 'pending', 0, 0, ${atMs}
+      ${who.kind}, ${who.ip}, ${who.userAgent}, 'pending', 0, 0, ${atMs}
     where (
       select count(*) from mcp_call
       where company_id = ${who.companyId} and user_id = ${who.userId} and outcome <> 'rate_limited' and at > ${since}
@@ -38,18 +50,25 @@ export async function reserveOwnerMcpCall(db: Db, who: CallWho): Promise<{ ok: t
   return rows.length > 0 ? { ok: true, id } : { ok: false };
 }
 
-export async function logRefusedCall(db: Db, who: CallWho, outcome: McpCallOutcome): Promise<void> {
-  await db.insert(mcpCall).values({
-    id: createId(),
-    companyId: who.companyId,
-    userId: who.userId,
-    grantId: who.grantId,
-    tool: who.tool.slice(0, 80),
-    path: who.path,
-    kind: who.kind,
-    outcome,
-    at: now(),
-  });
+/** One `rate_limited` row per member, plant and minute: the later refusals in that minute write nothing. */
+export async function logRateLimited(db: Db, who: CallWho): Promise<void> {
+  const atMs = now().getTime();
+  const since = atMs - OWNER_MCP_LIMIT.windowMs;
+  await db.run(sql`
+    insert into mcp_call (id, company_id, user_id, grant_id, tool, path, kind, ip, user_agent, outcome, ms, result_bytes, at)
+    select ${createId()}, ${who.companyId}, ${who.userId}, ${who.grantId}, ${who.tool.slice(0, 80)}, ${who.path ? who.path.slice(0, 200) : null},
+      ${who.kind}, ${who.ip}, ${who.userAgent}, 'rate_limited', 0, 0, ${atMs}
+    where not exists (
+      select 1 from mcp_call
+      where company_id = ${who.companyId} and user_id = ${who.userId} and outcome = 'rate_limited' and at > ${since}
+    )`);
+}
+
+/** Result bytes this grant sent in the last 24 hours. */
+export async function bytesSentToday(db: Db, grantId: string): Promise<number> {
+  const since = now().getTime() - OWNER_MCP_LIMIT.dayMs;
+  const row = await db.get<{ total: number | null }>(sql`select sum(result_bytes) as total from mcp_call where grant_id = ${grantId} and at > ${since}`);
+  return Number(row?.total ?? 0);
 }
 
 export async function finishOwnerMcpCall(

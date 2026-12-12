@@ -8,10 +8,11 @@
  *
  * A denied path is not a tool: it is absent from tools/list in every mode and a call answers "Unknown tool".
  *
- * `confirm` marks the changes that run only on a second call with a confirm id (`needsConfirm`): the buddy's
- * irreversible verbs, every change the buddy never reviewed (it denies them), and the names below.
+ * Every change needs a second call through `orrn_confirm` (`needsConfirm`), unless it is on the reviewed
+ * `runsAtOnce` list (security review 2026-12-11, M1). A buddy "allow" only ever meant "may become a draft the owner
+ * confirms", so it says nothing about running at once. The list starts empty: a change joins it only after someone
+ * reads it end to end. `confirm` names the changes that can never join it (money, numbering, plant-wide settings).
  */
-import { decideBuddyPath } from "../buddy/decisions";
 import { irreversiblePath } from "../buddy/draftRefs";
 
 export type OwnerMcpDecision = { kind: "allow" } | { kind: "deny"; reason: string };
@@ -127,6 +128,26 @@ export const OWNER_MCP_DECISIONS = {
     "ingest.vision.bandTickets": deny("Upload tickets for page images."),
     "ingest.vision.nextBatch": deny("Hands out page image tickets."),
 
+    // Text that people outside the plant see (security review H3). Text a customer typed can steer the AI; its answer
+    // must not reach them or platform staff without a person writing it.
+    "complaints.reply": deny("The reply shows to the customer in the portal. A person writes it on the complaint screen."),
+    "support.request": deny("Writes to platform staff as the member. A person sends it from Help."),
+
+    // The plant's bank details print on every invoice (security review H5). A browser act after a fresh sign-in.
+    "masters.bank.create": deny("Bank accounts print on invoices. Change them on the screen."),
+    "masters.bank.update": deny("Bank accounts print on invoices. Change them on the screen."),
+    "masters.bank.setDefault": deny("Bank accounts print on invoices. Change them on the screen."),
+
+    // Who decides (security review M6, with owner question Q4).
+    "masters.approvalRules.set": deny("Changes who may approve (owner question Q4)."),
+
+    // Bulk files (security review M3, owner question Q8).
+    "reports.salesRegisterCsv": deny("A bulk export with every party's GSTIN (owner question Q8)."),
+    "foundry.spectro.file": deny("Returns a whole file as base64 (owner question Q8)."),
+
+    // One plant per token (security review L3): a public procedure that takes another plant's host.
+    "resolve.publicBundle": deny("Public bundle page; it takes any plant's host, so a token would reach other plants."),
+
     // Statutory acts at the GST portal (owner question Q5). Reads stay allowed.
     "einvoice.generate": deny("Files an IRN at the GST portal (owner question Q5)."),
     "einvoice.cancelIrn": deny("Cancels an IRN at the GST portal (owner question Q5)."),
@@ -137,27 +158,39 @@ export const OWNER_MCP_DECISIONS = {
     "billing.invoices.requestCancel": deny("Cancels a tax invoice (owner question Q5)."),
   } satisfies Record<string, OwnerMcpDecision>,
 
-  /** Changes that always need the second call, on top of the buddy's irreversible verbs. */
+  /** Changes that can never run at once, whatever `runsAtOnce` says: money, numbering, plant-wide settings. */
   confirm: [
     "billing.payments.record",
     "orders.reallocate",
     "stock.openingBalance",
     "foundry.casts.setSeriesStart",
     "masters.numberFormats.set",
-    "masters.approvalRules.set",
-    "masters.bank.create",
-    "masters.bank.update",
-    "masters.bank.setDefault",
     "billing.settings.save",
     "pricing.settings.update",
     "costing.settings.update",
   ] as readonly string[],
+
+  /**
+   * Changes reviewed as safe to run on the first call (security review M1). Empty until someone reads each one end to
+   * end: what it writes, who sees it, whether a retry duplicates it (owner question Q12).
+   */
+  runsAtOnce: [] as readonly string[],
+
+  /** Queries that write (security review M4): treated as changes, so they need a confirm and leave an audit row. */
+  writingReads: ["reasonCodes.list", "press.collector.runSummary"] as readonly string[],
 } as const;
 
 export type OwnerMcpRouterKey = keyof typeof OWNER_MCP_DECISIONS.routers;
 
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const CONFIRM = new Set<string>(OWNER_MCP_DECISIONS.confirm);
+const AT_ONCE = new Set<string>(OWNER_MCP_DECISIONS.runsAtOnce);
+const WRITING_READS = new Set<string>(OWNER_MCP_DECISIONS.writingReads);
+
+/** The kind the MCP treats a procedure as: a query that writes counts as a change. */
+export function effectiveKind(path: string, kind: "query" | "mutation"): "query" | "mutation" {
+  return WRITING_READS.has(path) ? "mutation" : kind;
+}
 
 /** The decision for one path: a path decision wins, else the router's; an unknown router is denied (fail closed). */
 export function decideOwnerMcpPath(path: string): OwnerMcpDecision {
@@ -169,18 +202,18 @@ export function decideOwnerMcpPath(path: string): OwnerMcpDecision {
   return routers[top]!;
 }
 
-export type ConfirmReason = "irreversible" | "unreviewed" | "listed";
+export type ConfirmReason = "irreversible" | "listed" | "not_reviewed";
 
 /**
  * Why a change needs the second call, or null when it runs at once. Reads never need one.
  * - irreversible: the buddy's verb list (`irreversiblePath`: cancel, close, delete, void, ...).
- * - unreviewed: the buddy denies it, so nobody has reviewed it as safe to run from an AI.
  * - listed: named in `OWNER_MCP_DECISIONS.confirm` (money, numbering, plant-wide settings).
+ * - not_reviewed: every other change not on `OWNER_MCP_DECISIONS.runsAtOnce`.
  */
 export function needsConfirm(path: string, kind: "query" | "mutation"): ConfirmReason | null {
-  if (kind !== "mutation") return null;
+  if (effectiveKind(path, kind) !== "mutation") return null;
   if (irreversiblePath(path)) return "irreversible";
   if (CONFIRM.has(path)) return "listed";
-  if (decideBuddyPath(path, kind).kind === "deny") return "unreviewed";
-  return null;
+  if (AT_ONCE.has(path)) return null;
+  return "not_reviewed";
 }

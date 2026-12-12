@@ -52,7 +52,8 @@ test("owner MCP catalogue measurements", async () => {
     confirm: {
       total: allowed.filter((p) => p.confirm).length,
       irreversible: allowed.filter((p) => p.confirm === "irreversible").length,
-      unreviewed: allowed.filter((p) => p.confirm === "unreviewed").length,
+      notReviewed: allowed.filter((p) => p.confirm === "not_reviewed").length,
+      atOnce: allowed.filter((p) => p.kind === "mutation" && !p.confirm).length,
       listed: allowed.filter((p) => p.confirm === "listed").length,
     },
     schemas: {
