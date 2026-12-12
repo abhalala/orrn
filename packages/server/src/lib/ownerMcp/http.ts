@@ -17,7 +17,7 @@ import { now } from "../clock";
 import { createId } from "../id";
 import { byteLength, errorEnvelope, okEnvelope, statusEnvelope, type Envelope } from "../buddy/envelope";
 import { unknownKeys, validateInput } from "../buddy/registry";
-import { cardTooBig, draftCard, REQUEST_KEYS } from "../buddy/draftView";
+import { cardTooBig, draftCard, REQUEST_KEYS, TOO_BIG_FOR_CARD } from "../buddy/draftView";
 import { resolveDraftNames } from "../buddy/draftNames";
 import {
   bytesSentToday,
@@ -321,6 +321,10 @@ async function runProcedure(
 
   if (confirmId && !proc.confirm) return { hash, envelope: statusEnvelope("invalid", "This change does not take a confirm. Call it with its own tool.") };
   if (proc.confirm && !confirmId) {
+    // No confirm id without a summary the person can read (security review H4): a change too big for one is made on
+    // its screen, like a buddy draft too big for its card.
+    const summary = await summaryOf(ctx, proc.path, rawInput);
+    if (!summary) return { hash, envelope: statusEnvelope("invalid", `${TOO_BIG_FOR_CARD} This change cannot be confirmed here.`) };
     return {
       hash,
       envelope: statusEnvelope(
@@ -332,7 +336,7 @@ async function runProcedure(
             path: proc.path,
             reason: proc.confirm,
             expiresInSeconds: 300,
-            summary: stripOwnerSecrets(await summaryOf(ctx, proc.path, rawInput)),
+            summary: stripOwnerSecrets(summary),
             next: CONFIRM_TOOL.name,
           },
         },

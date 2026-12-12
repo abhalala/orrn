@@ -83,7 +83,7 @@ export class OwnerMcpMintError extends Error {}
 
 /**
  * Mint a grant for a member. The product calls this from a browser-session procedure after a fresh sign-in
- * (SPEC §5.2); the spike calls it from `/dev/mcp-token` and from tests. Refuses a role outside
+ * (SPEC §5.5, `mintOwnerMcpGrantForSession`); the spike calls it from `/dev/mcp-token` and from tests. Refuses a role outside
  * `OWNER_MCP_ROLES` and a plant that is not active.
  */
 export async function mintOwnerMcpGrant(
@@ -188,7 +188,7 @@ export async function contextFromOwnerMcpGrant(db: Db, token: string | null | un
     .select({
       id: mcpGrant.id,
       companyId: mcpGrant.companyId,
-      userId: mcpGrant.userId,
+      userId: user.id,
       revokedAt: mcpGrant.revokedAt,
       expiresAt: mcpGrant.expiresAt,
       lastUsedAt: mcpGrant.lastUsedAt,

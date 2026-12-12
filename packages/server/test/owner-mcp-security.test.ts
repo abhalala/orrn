@@ -19,9 +19,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { account, auditLog, company, customer, mcpCall, mcpGrant, membership, user } from "@orrn/db/schema";
+import { account, auditLog, buddyGrant, company, customer, mcpCall, mcpGrant, membership, plantBankAccount, user } from "@orrn/db/schema";
 import { and, eq } from "drizzle-orm";
 
+import { buddyPlant, connect, setHermesEnv } from "./buddy-fixture";
 import { createTestEnv, type TestEnv } from "./harness";
 
 let env: TestEnv;
@@ -197,6 +198,23 @@ describe("H2: the sign-in events end owner MCP grants", () => {
     expect((await grantRow(strong.grantId))!.revokedAt).toBeNull();
   });
 
+  test("a database without mcp_grant (deployed before 0065) still ends the buddy grants", async () => {
+    const e2 = await createTestEnv();
+    setHermesEnv(true);
+    try {
+      const b = await buddyPlant(e2);
+      const { grantId } = await connect(b);
+      await e2.d1.prepare("drop table mcp_call").run();
+      await e2.d1.prepare("drop table mcp_grant").run();
+      const { revokeBuddyGrants } = await import("@orrn/auth/buddy-revoke");
+      await revokeBuddyGrants(e2.db as never, { userId: b.users.owner.id }, "password_reset");
+      expect(await e2.db.select().from(buddyGrant).where(eq(buddyGrant.id, grantId)).get()).toMatchObject({ revokedReason: "password_reset" });
+    } finally {
+      setHermesEnv(false);
+      await e2.dispose();
+    }
+  }, 60_000);
+
   test("buddy-only revokes leave MCP grants alone: one buddy key (owner, grantId) or a replaced key", async () => {
     const p = await env.seedCompany();
     const { grantId } = await mint(p.companyId, p.users.owner.id);
@@ -292,6 +310,16 @@ describe("H4: separate tools for read, change and confirm", () => {
     expect(JSON.stringify(first.data.summary)).toContain("Named Party");
   });
 
+  test("a change too big for a summary gets no confirm id", async () => {
+    const p = await env.seedCompany();
+    const { token } = await mint(p.companyId, p.users.owner.id);
+    const rows = Array.from({ length: 250 }, (_, i) => ({ name: `Bulk Party ${i}` }));
+    const r = await call(token, "orrn_change", { path: "customer.importCsv", input: { rows } });
+    expect(r.status).toBe("invalid");
+    expect(r.message).toContain("Too big");
+    expect(r.data?.confirmId).toBeUndefined();
+  });
+
   test("flat and grouped tools take no confirm id; orrn_confirm is the only way to confirm", async () => {
     const p = await env.seedCompany();
     const { token } = await mint(p.companyId, p.users.owner.id);
@@ -328,6 +356,18 @@ describe("M2: results and the path list", () => {
     expect(out.nested[0].name).toBe("Kept");
     expect(out.nextCursor).toBe("c1");
     expect(out.tokenCount).toBe(3);
+  });
+
+  test("masters.bank.list through the MCP shows only the last four digits of the account number", async () => {
+    const p = await env.seedCompany();
+    const { createId } = await import("../src/lib/id");
+    await env.db.insert(plantBankAccount).values({ id: createId(), companyId: p.companyId, bankName: "Test Bank", accountName: "Plant", accountNo: "501234567890123", ifsc: "TEST0001234", isDefault: true });
+    const { token } = await mint(p.companyId, p.users.owner.id);
+    const r = await call(token, "orrn_read", { path: "masters.bank.list", input: {} });
+    expect(r.status).toBe("ok");
+    const text = JSON.stringify(r);
+    expect(text).not.toContain("501234567890123");
+    expect(text).toContain("XXXX0123");
   });
 
   test("the allowed paths match the snapshot in this repo (a new path needs a reviewed line)", async () => {
@@ -385,7 +425,7 @@ describe("M4: the audit trail", () => {
     expect(rows.find((r) => r.path === "customer.create")?.inputHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  test("the call log outlives the person (user id set to null, the row stays)", async () => {
+  test("the call log and the grant outlive the person (user id set to null, the rows stay, the token is dead)", async () => {
     const p = await env.seedCompany();
     const uid = await env.seedUser("leaver");
     await env.addMembership(uid, p.companyId, "admin");
@@ -398,6 +438,9 @@ describe("M4: the audit trail", () => {
     const row = await env.db.select().from(mcpCall).where(eq(mcpCall.id, callId)).get();
     expect(row).toBeDefined();
     expect(row!.userId).toBeNull();
+    expect(row!.grantId).toBe(grantId);
+    expect(await grantRow(grantId)).toMatchObject({ userId: null });
+    expect(await works(token)).toBe(false);
   });
 });
 

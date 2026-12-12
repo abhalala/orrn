@@ -60,8 +60,8 @@ export type BuddyRevokeScope = {
  * The statements, in order: expire the live grants' pending drafts, revoke the grants, end the links. Put them in the
  * caller's own `atomicBatch` so the revoke goes with the event's write (a role change, a membership delete).
  */
-export function buddyRevokeStatements(db: Db, scope: BuddyRevokeScope, reason: BuddyGrantRevokeReason, at: Date) {
-  const mcp = scope.grantId ? null : mcpReason(reason);
+export function buddyRevokeStatements(db: Db, scope: BuddyRevokeScope, reason: BuddyGrantRevokeReason, at: Date, opts: { mcp?: boolean } = {}) {
+  const mcp = scope.grantId || opts.mcp === false ? null : mcpReason(reason);
   const live: SQL = and(
     eq(buddyGrant.userId, scope.userId),
     scope.companyId ? eq(buddyGrant.companyId, scope.companyId) : undefined,
@@ -174,9 +174,18 @@ export async function revokeBuddyGrants(db: Db, scope: BuddyRevokeScope, reason:
   try {
     await atomicBatch(db, buddyRevokeStatements(db, scope, reason, at) as never);
   } catch (error) {
-    if (error instanceof Error && /no such table/i.test(`${error.message} ${String((error as { cause?: unknown }).cause ?? "")}`)) return;
-    throw error;
+    if (!noSuchTable(error)) throw error;
+    // A database without `mcp_grant` (the app deployed before migration 0065) must still end the buddy grants.
+    try {
+      await atomicBatch(db, buddyRevokeStatements(db, scope, reason, at, { mcp: false }) as never);
+    } catch (again) {
+      if (!noSuchTable(again)) throw again;
+    }
   }
+}
+
+function noSuchTable(error: unknown): boolean {
+  return error instanceof Error && /no such table/i.test(`${error.message} ${String((error as { cause?: unknown }).cause ?? "")}`);
 }
 
 /** `buddyRevokePlantStatements` on its own, in one batch (the MCP leg, which may not batch writes itself). */

@@ -37,9 +37,11 @@ export const mcpGrant = sqliteTable(
     companyId: text("company_id")
       .notNull()
       .references(() => company.id, { onDelete: "cascade" }),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+    /**
+     * Set to null when the person is deleted (security review M4): the grant row stays as history, so the call log
+     * keeps its grant id. A grant with no user never works (the context joins the user).
+     */
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
     /**
      * The membership the grant was made for, and its role then (security review H1). A token works only while the
      * person holds this same membership with this same role. A re-invite makes a new membership id, and a promotion

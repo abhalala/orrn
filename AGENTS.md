@@ -1628,7 +1628,8 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   and plant; one `rate_limited` row a minute at most; 16 MB of results a day per grant. A change writes its `mcp.call`
   audit row before it runs and sets the outcome after. Results go through `stripOwnerSecrets` (suffix match). The
   allowed path list is pinned by `test/owner-mcp-procedures.snapshot.tsv` (`UPDATE_OWNER_MCP_SNAPSHOT=1` to rewrite it
-  after a review). Both tables are left out of plant backups.
+  after a review). Deleting a user keeps both tables' rows (`user_id` set to null). A change too big for a summary gets
+  no confirm id. Both tables are left out of plant backups.
 - **Buddy.** `buddyProcedure` and `buddyAccess` refuse any context with `via` set, so neither tool leg reaches `buddy.*`.
 
 ## Plant masters, tool room and documents (XE ADM)

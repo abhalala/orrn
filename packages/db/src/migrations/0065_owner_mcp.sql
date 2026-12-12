@@ -24,7 +24,7 @@ CREATE INDEX `mcp_call_grant_at_idx` ON `mcp_call` (`grant_id`,`at`);--> stateme
 CREATE TABLE `mcp_grant` (
 	`id` text PRIMARY KEY NOT NULL,
 	`company_id` text NOT NULL,
-	`user_id` text NOT NULL,
+	`user_id` text,
 	`membership_id` text NOT NULL,
 	`role_at_mint` text NOT NULL,
 	`token_hash` text NOT NULL,
@@ -37,7 +37,7 @@ CREATE TABLE `mcp_grant` (
 	`revoked_reason` text,
 	`last_used_at` integer,
 	FOREIGN KEY (`company_id`) REFERENCES `company`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE set null,
 	FOREIGN KEY (`created_by`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
