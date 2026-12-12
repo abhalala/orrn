@@ -63,7 +63,13 @@ export async function createContext({ context }: CreateContextOptions) {
      * on the context `buddy.drafts.confirm` passes to `createCaller`, so the real write's audit row carries
      * `meta.buddyDraftId` (`lib/audit.ts`). Never read from a request. Optional, like `ingestSource`.
      */
-    ...({} as { via?: "buddy"; buddyGrantId?: string; buddyDraftId?: string }),
+    ...({} as { via?: "buddy" | "mcp"; buddyGrantId?: string; buddyDraftId?: string }),
+    /**
+     * Owner MCP (spike, SPEC §5). `via: "mcp"` and `mcpGrantId` are set only on the context `/mcp/owner` builds
+     * from an `mcp_grant` token (`lib/ownerMcp/grant.ts`); `mcpCallId` names the `mcp_call` row of the call, so a
+     * write's audit row carries `meta.mcp` (`lib/audit.ts`). Never read from a request.
+     */
+    ...({} as { mcpGrantId?: string; mcpCallId?: string }),
   };
 }
 

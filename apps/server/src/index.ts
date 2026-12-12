@@ -131,6 +131,16 @@ if (env.NODE_ENV === "development") {
     return c.json(await clearDevInviteThrottle(createDb()));
   });
 
+  // Owner MCP spike: a grant token for a seeded owner or admin (dev-owner-mcp.ts). Same gate as /dev/seed.
+  app.post("/dev/mcp-token", async (c) => {
+    if (!canRunDevSeed(env, c.req.url)) return c.notFound();
+    const { devOwnerMcpInput, mintDevOwnerMcpToken } = await import("./dev-owner-mcp");
+    const input = devOwnerMcpInput.safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.json({ ok: false, message: input.error.message }, 400);
+    const result = await mintDevOwnerMcpToken(createDb(), input.data);
+    return c.json(result, result.status);
+  });
+
   app.post("/dev/magic-link", async (c) => {
     if (!canRunDevSeed(env, c.req.url)) return c.notFound();
     const { createDevMagicLink, devMagicLinkInput } = await import("./dev-front-door");
@@ -195,6 +205,13 @@ app.use("/trpc/*", async (c, next) => {
 app.on(["POST", "GET", "DELETE"], "/mcp", async (c) => {
   const { handleMcpRequest } = await import("@orrn/server/lib/buddy/mcp");
   return handleMcpRequest(c.req.raw, { db: createDb() });
+});
+// Owner MCP spike (SPEC .unslop-build/orrn-mcp): an owner's or plant admin's MCP client, acting as that member.
+// Local only while it is a spike: the /dev/seed gate (development, the local password, a loopback host).
+app.on(["POST", "GET", "DELETE"], "/mcp/owner", async (c) => {
+  if (!canRunDevSeed(env, c.req.url)) return c.notFound();
+  const { handleOwnerMcpRequest } = await import("@orrn/server/lib/ownerMcp/http");
+  return handleOwnerMcpRequest(c.req.raw, { db: createDb() });
 });
 // The chat leg: the bubble's turn, proxied to Hermes as SSE (lib/buddy/chat.ts). 403/404 with no body.
 app.post("/buddy/chat", async (c) => {

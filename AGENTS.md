@@ -1603,6 +1603,27 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   Hermes (`lib/buddy/fakeHermes.ts`); never call a real Hermes from tests. e2e uses the `buddy-owner` dev account only.
 - **Tables** `buddy_link`, `buddy_grant`, `buddy_call`, `buddy_draft` (migration 0054) are left out of plant backups.
 
+## Owner MCP (spike, branch feat/owner-mcp)
+
+- **What.** `POST /mcp/owner` (`lib/ownerMcp/http.ts`): an owner's or plant admin's MCP client acts as that member in one
+  plant. Reads and changes run through `appRouter.createCaller` with a hand-built context (`lib/ownerMcp/grant.ts`,
+  `via: "mcp"`), so every role action, module gate, secure sign-in check and tenant scope applies. Local only for now:
+  the route sits behind the `/dev/seed` gate, and `/dev/mcp-token` mints a token for a seeded login. Spec and owner
+  questions: `.unslop-build/orrn-mcp/` (outside the repo).
+- **Decisions.** `lib/ownerMcp/decisions.ts` `OWNER_MCP_DECISIONS`, separate from `BUDDY_DECISIONS`. Every top-level
+  router has a decision; an unknown router is denied (`test/owner-mcp.test.ts`). Inside an allowed router every
+  procedure is a tool, new ones too, unless a path decision denies it. A denied or role-hidden procedure is absent from
+  tools/list in every mode and answers "Unknown tool" / `not_found`.
+- **Confirm.** `needsConfirm`: the buddy's irreversible verbs, every mutation the buddy denies (never reviewed), and
+  `OWNER_MCP_DECISIONS.confirm`. The first call answers `needs_confirm` with a `confirmId` (the `mcp_call` row id); the
+  second call with the same input claims it once, within 5 minutes.
+- **Grants and log.** `mcp_grant` (migration 0065): `orrnm_` tokens, SHA-256 only, 30 days, owner or admin only,
+  re-checked on every request. Kept apart from `buddy_grant` (`buddyAccess` counts every live buddy grant). `mcp_call`:
+  one row per call, 120 a minute per member and plant. A change also writes an `mcp.call` audit row, and the write's own
+  audit row carries `meta.mcp = { grantId, callId }` when the procedure passes its `ctx` to the audit helper. Both
+  tables are left out of plant backups.
+- **Buddy.** `buddyProcedure` and `buddyAccess` refuse any context with `via` set, so neither tool leg reaches `buddy.*`.
+
 ## Plant masters, tool room and documents (XE ADM)
 
 - The Masters area is the single home for the plant's shared lists (XE "common services" #85). The router `masters` (`routers/plantMasters.ts`) has these parts:
