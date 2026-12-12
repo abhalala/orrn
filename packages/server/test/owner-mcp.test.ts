@@ -10,7 +10,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { auditLog, customer, mcpCall, mcpGrant, membership } from "@orrn/db/schema";
+import { auditLog, company, customer, mcpCall, mcpGrant, membership } from "@orrn/db/schema";
 import { and, eq } from "drizzle-orm";
 
 import { buddyPlant, connect } from "./buddy-fixture";
@@ -253,5 +253,38 @@ describe("calls", () => {
     const r = await call(token, "customer_create", { name: "X", companyId: "someone-else" });
     expect(r.status).toBe("invalid");
     expect(r.message).toContain("companyId");
+  });
+});
+
+describe("results", () => {
+  test("no read that needs no input returns a credential-like key or the wrapped spool key", async () => {
+    const p = await env.seedCompany({
+      modules: ["customers", "dies", "bundles", "dispatches", "orders", "foundry", "press", "ageing", "store", "purchase", "complaints", "qa", "pricing", "billing", "einvoice", "maintenance", "costing"],
+    });
+    await env.db.update(company).set({ spoolApiKeyWrapped: "WRAPPED-SECRET-VALUE" }).where(eq(company.id, p.companyId));
+    const { token } = await mint(p.companyId, p.users.owner.id);
+    const { proceduresFor } = await import("../src/lib/ownerMcp/catalogue");
+    const reads = (await proceduresFor("owner")).filter((x) => x.kind === "query" && !(x.inputSchema.required as string[] | undefined)?.length);
+    expect(reads.length).toBeGreaterThan(100);
+    const KEY = /wrapped|hash|token|secret|password|apikey/i;
+    const hits: string[] = [];
+    let ok = 0;
+    for (const r of reads) {
+      await env.db.delete(mcpCall).where(eq(mcpCall.companyId, p.companyId)); // stay under the rate limit
+      const out = await call(token, r.name, {});
+      if (out.status === "ok") ok += 1;
+      const walk = (v: unknown, at: string): void => {
+        if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}[${i}]`));
+        else if (v && typeof v === "object") {
+          for (const [k, x] of Object.entries(v)) {
+            if (KEY.test(k)) hits.push(`${r.path} ${at}.${k}`);
+            walk(x, `${at}.${k}`);
+          }
+        } else if (typeof v === "string" && v.includes("WRAPPED-SECRET")) hits.push(`${r.path} ${at}`);
+      };
+      walk(out.data, "");
+    }
+    expect(ok).toBeGreaterThan(100);
+    expect(hits).toEqual([]);
   });
 });

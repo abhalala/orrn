@@ -220,7 +220,9 @@ async function runProcedure(
 ): Promise<{ envelope: Envelope; hash?: string | null }> {
   const extra = unknownKeys(proc.entry, rawInput);
   if (extra.length > 0) return { envelope: statusEnvelope("invalid", `The procedure does not take: ${extra.slice(0, 10).join(", ")}.`) };
-  // Retry safety: a procedure that takes a request key gets the call id unless the client sent its own.
+  // A procedure that takes a request key gets the call id unless the client sent its own. The call id is new on
+  // every call, so this does NOT make a retried call safe: a client that retries customer.create without its own
+  // clientRequestId makes a second customer (SPEC §7).
   let input = rawInput;
   if (input && typeof input === "object" && !Array.isArray(input)) {
     const filled = { ...(input as Record<string, unknown>) };

@@ -33,8 +33,8 @@ export const OWNER_MCP_DECISIONS = {
     backup: deny("A whole-plant export in one call. Backups stay a person's act in Settings."),
     buddy: deny("The buddy's own grants and drafts. One AI client must not confirm another's drafts."),
     legacy: deny("FCMS cutover imports: run by an owner from the cutover runner."),
-    portal: deny("The customer portal's own API. Its procedures act as a party, never as a member."),
-    invite: deny("Inviting people makes new logins (owner question Q3)."),
+    portal: deny("The customer portal: party-side procedures act as a party, and the plant side (users.grant) makes party logins (owner question Q4)."),
+    invite: deny("Inviting people makes new logins (owner question Q4)."),
 
     company: allow,
     customer: allow,
@@ -43,7 +43,7 @@ export const OWNER_MCP_DECISIONS = {
     bundle: allow,
     dispatch: allow,
     packingList: allow,
-    scale: allow,
+    scale: deny("scale.reading calls the print node on the plant LAN, like spool."),
     dashboard: allow,
     approval: allow,
     resolve: allow,
@@ -79,21 +79,21 @@ export const OWNER_MCP_DECISIONS = {
   paths: {
     // People, roles, the plant and its sign-in policy.
     "company.switch": deny("The token names one plant; switching plants is the browser's."),
-    "company.updateSettings": deny("Company settings hold the secure sign-in policy (owner question Q3)."),
-    "company.membersUpdateRole": deny("Changes a member's role (owner question Q3)."),
-    "company.membersRemove": deny("Removes a member (owner question Q3)."),
-    "masters.people.assign": deny("Changes a member's department and designation (owner question Q3)."),
+    "company.updateSettings": deny("Company settings hold the secure sign-in policy (owner question Q4)."),
+    "company.membersUpdateRole": deny("Changes a member's role (owner question Q4)."),
+    "company.membersRemove": deny("Removes a member (owner question Q4)."),
+    "masters.people.assign": deny("Changes a member's department and designation (owner question Q4)."),
 
-    // Acts that record "a person looked and decided" (owner decision 2 for the buddy; owner question Q2 here).
-    "approval.decide": deny("Approving or refusing is a person's act on the approvals screen (owner question Q2)."),
-    "dieInstance.closeOwnerOverride": deny("The owner's override is a person's act on the die screen (owner question Q2)."),
-    "dieInstance.releasePending": deny("Releasing a pending FCMS die copy is a reviewed act on the die screen (owner question Q2)."),
-    "ingest.candidate.approve": deny("Approve stays a person's act on the review page (owner question Q2)."),
-    "ingest.rows.answerDoubts": deny("Records the person as having checked rows against the file (owner question Q2)."),
-    "ingest.vision.check": deny("Records \"I checked these rows against the page\" (owner question Q2)."),
-    "ingest.merge.start": deny("The final write of an import, after a person's approve (owner question Q2)."),
-    "ingest.merge.step": deny("The final write of an import, after a person's approve (owner question Q2)."),
-    "ingest.merge.stop": deny("The final write of an import (owner question Q2)."),
+    // Acts that record "a person looked and decided" (owner decision 2 for the buddy; owner question Q3 here).
+    "approval.decide": deny("Approving or refusing is a person's act on the approvals screen (owner question Q3)."),
+    "dieInstance.closeOwnerOverride": deny("The owner's override is a person's act on the die screen (owner question Q3)."),
+    "dieInstance.releasePending": deny("Releasing a pending FCMS die copy is a reviewed act on the die screen (owner question Q3)."),
+    "ingest.candidate.approve": deny("Approve stays a person's act on the review page (owner question Q3)."),
+    "ingest.rows.answerDoubts": deny("Records the person as having checked rows against the file (owner question Q3)."),
+    "ingest.vision.check": deny("Records \"I checked these rows against the page\" (owner question Q3)."),
+    "ingest.merge.start": deny("The final write of an import, after a person's approve (owner question Q3)."),
+    "ingest.merge.step": deny("The final write of an import, after a person's approve (owner question Q3)."),
+    "ingest.merge.stop": deny("The final write of an import (owner question Q3)."),
 
     // Signed links and public links: a link in a chat transcript works for anyone who reads it.
     "dieInstance.files.url": deny("Mints a signed file link."),
@@ -127,14 +127,14 @@ export const OWNER_MCP_DECISIONS = {
     "ingest.vision.bandTickets": deny("Upload tickets for page images."),
     "ingest.vision.nextBatch": deny("Hands out page image tickets."),
 
-    // Statutory acts at the GST portal (owner question Q4). Reads stay allowed.
-    "einvoice.generate": deny("Files an IRN at the GST portal (owner question Q4)."),
-    "einvoice.cancelIrn": deny("Cancels an IRN at the GST portal (owner question Q4)."),
-    "einvoice.ewbGenerate": deny("Files an e-way bill at the GST portal (owner question Q4)."),
-    "einvoice.ewbCancel": deny("Cancels an e-way bill at the GST portal (owner question Q4)."),
-    "einvoice.recordPortalCheck": deny("Records a person's check on the GST portal (owner question Q4)."),
-    "billing.invoices.issue": deny("Numbers a tax invoice; the number can never be reused (owner question Q4)."),
-    "billing.invoices.requestCancel": deny("Cancels a tax invoice (owner question Q4)."),
+    // Statutory acts at the GST portal (owner question Q5). Reads stay allowed.
+    "einvoice.generate": deny("Files an IRN at the GST portal (owner question Q5)."),
+    "einvoice.cancelIrn": deny("Cancels an IRN at the GST portal (owner question Q5)."),
+    "einvoice.ewbGenerate": deny("Files an e-way bill at the GST portal (owner question Q5)."),
+    "einvoice.ewbCancel": deny("Cancels an e-way bill at the GST portal (owner question Q5)."),
+    "einvoice.recordPortalCheck": deny("Records a person's check on the GST portal (owner question Q5)."),
+    "billing.invoices.issue": deny("Numbers a tax invoice; the number can never be reused (owner question Q5)."),
+    "billing.invoices.requestCancel": deny("Cancels a tax invoice (owner question Q5)."),
   } satisfies Record<string, OwnerMcpDecision>,
 
   /** Changes that always need the second call, on top of the buddy's irreversible verbs. */

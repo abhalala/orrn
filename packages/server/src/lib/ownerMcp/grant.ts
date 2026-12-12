@@ -25,7 +25,7 @@ type Db = ReturnType<typeof createDb>;
 export const OWNER_MCP_TOKEN_PREFIX = "orrnm_";
 /** The roles that may hold an owner MCP grant (SPEC §4.1). */
 export const OWNER_MCP_ROLES: readonly CompanyRole[] = ["owner", "admin"];
-/** A grant lives 30 days (SPEC §5.3, owner question Q5). */
+/** A grant lives 30 days (SPEC §5.4, owner question Q6). */
 export const OWNER_MCP_GRANT_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type OwnerMcpContext = Context & { via: "mcp"; mcpGrantId: string; mcpCallId?: string };
