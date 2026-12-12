@@ -10,6 +10,8 @@ const reconcileSchema = z.object({
   rows: z.array(z.object({ historical: z.boolean(), locationId: z.string().nullable(), count: z.number().int().nonnegative(), weightG: z.number().int().nonnegative() })),
   mapCount: z.number().int().nonnegative(),
   legacyDieCopyCount: z.number().int().nonnegative(),
+  // Every bundle in the company, mapped or not. Optional in a stored receipt; a first run requires it.
+  bundleCount: z.number().int().nonnegative().optional(),
 });
 const manifestSchema = z.object({
   schemaVersion: z.literal(2),
@@ -40,6 +42,9 @@ const DEFAULT_CHUNK_SIZE = 2000;
 const receiptSchema = z.object({
   packageId: z.string(),
   companyId: z.string(),
+  // The server the receipt's steps landed on (URL origin). Receipts written before 2026-12-11 have none
+  // and are refused: no import ever reached prod before then, so such a receipt is from a rehearsal.
+  origin: z.string().optional(),
   // Receipts written before the chunk-size option have none; their packages all used 2,000.
   chunkSize: z.number().int().positive().optional(),
   baseline: reconcileSchema,
@@ -100,10 +105,20 @@ async function readValidated<S extends z.ZodType>(path: string, schema: S): Prom
 
 // Strict parsing: an unknown flag, a stray word, `--flag=value`, a repeated flag or a missing value is a
 // usage error before anything is read or sent. A misspelled --check-only must never run an import.
+// Exactly one mode is required: --check-only (reads only the package) or --write (imports). Neither or
+// both is a usage error, so no command shape imports unless it says --write after the script path.
 const USAGE =
-  "Usage: bun fcms-cutover-import.ts --package DIR --url https://api.orrn.in/trpc --company COMPANY_ID --company-slug COMPANY_SLUG [--allow-exceptions] [--check-only]";
+  "Usage: bun fcms-cutover-import.ts --package DIR --url https://api.orrn.in/trpc --company COMPANY_ID --company-slug COMPANY_SLUG [--allow-exceptions] (--check-only | --write)";
+// Bun keeps every option typed before the script path for itself (process.execArgv) and ignores the ones
+// it does not know, so `bun --check-only fcms-cutover-import.ts …` would hide --check-only from this script.
+if (process.execArgv.length > 0) {
+  throw new Error(
+    `Refusing: ${process.execArgv.map((flag) => JSON.stringify(flag)).join(" ")} came before the script path, so Bun took it and this script never saw it. ` +
+      `Type every option after the script path. ${USAGE}`,
+  );
+}
 const VALUE_OPTIONS = new Set(["--package", "--url", "--company", "--company-slug"]);
-const SWITCHES = new Set(["--allow-exceptions", "--check-only"]);
+const SWITCHES = new Set(["--allow-exceptions", "--check-only", "--write"]);
 const parsed = new Map<string, string | true>();
 {
   const argv = process.argv.slice(2);
@@ -132,8 +147,20 @@ const companyId = option("--company");
 const companySlug = option("--company-slug");
 const allowExceptions = parsed.has("--allow-exceptions");
 const checkOnly = parsed.has("--check-only");
+const write = parsed.has("--write");
 if (!packageDir || !url || !companyId || !companySlug) {
   throw new Error(USAGE);
+}
+if (checkOnly === write) {
+  throw new Error(`Give exactly one of --check-only (verify the package, no server) or --write (import). ${USAGE}`);
+}
+let origin: string;
+try {
+  const parsedUrl = new URL(url);
+  if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") throw new Error(parsedUrl.protocol);
+  origin = parsedUrl.origin;
+} catch {
+  throw new Error(`--url ${JSON.stringify(url)} is not an http(s) URL. ${USAGE}`);
 }
 const cookie = checkOnly ? "check-only" : process.env.ORRN_SESSION_COOKIE;
 if (!cookie) throw new Error("Set ORRN_SESSION_COOKIE to the owner session cookie; it is never written to the package");
@@ -268,6 +295,13 @@ try {
   if (receipt.packageId !== manifest.packageId || receipt.companyId !== companyId) {
     throw new Error("import-receipt.json belongs to another package or company");
   }
+  // A rehearsal against a local server, run inside this folder, must never pass as a resume on prod.
+  if (receipt.origin !== origin) {
+    throw new Error(
+      `import-receipt.json belongs to another server (${receipt.origin ?? "not recorded"}), not ${origin}. ` +
+        "Resume only against the server that wrote it; a receipt from a rehearsal must not be in the package you import",
+    );
+  }
   // A package rebuilt at another chunk size has the same packageId but other request IDs. Its chunks
   // would cover rows that already landed under the receipt's IDs, so it can never resume this import.
   if ((receipt.chunkSize ?? DEFAULT_CHUNK_SIZE) !== chunkSize) {
@@ -278,20 +312,27 @@ try {
   }
 } catch (error) {
   if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
-  const baseline = await client.legacy.reconcile.query();
+  const response = await client.legacy.reconcile.query();
   // No receipt means a first run, so the target must hold nothing this import writes. This also stops a
   // rerun after the receipt was lost or deleted: its baseline would include the landed rows and the final
-  // gate could not see them. legacy.reconcile counts only bundles that have an old QR link.
+  // gate could not see them. `rows` and `mapCount` see only bundles with an old QR link; `bundleCount` sees
+  // every bundle, also ones packed in ORRN. A server without `bundleCount` cannot prove the target is empty.
+  const checked = reconcileSchema.required({ bundleCount: true }).safeParse(response);
+  if (!checked.success) {
+    throw new Error("Refusing: legacy.reconcile on this server returns no bundleCount, so an empty target cannot be proven. Promote the server first");
+  }
+  const baseline = checked.data;
   const live = baseline.rows.filter((row) => !row.historical).reduce((sum, row) => sum + row.count, 0);
   const history = baseline.rows.filter((row) => row.historical).reduce((sum, row) => sum + row.count, 0);
-  if (live > 0 || history > 0 || baseline.mapCount > 0 || baseline.legacyDieCopyCount > 0) {
+  if (baseline.bundleCount > 0 || live > 0 || history > 0 || baseline.mapCount > 0 || baseline.legacyDieCopyCount > 0) {
     throw new Error(
       `Refusing: target ${companySlug} (${companyId}) is not empty and this package has no import-receipt.json. ` +
-        `It already has ${live} live imported bundles, ${history} history imported bundles, ${baseline.mapCount} old QR links ` +
-        `and ${baseline.legacyDieCopyCount} pending FCMS die copies. Resume with the receipt that wrote them, or import into an empty tenant`,
+        `It already has ${baseline.bundleCount} bundles in all, ${live} live imported bundles, ${history} history imported bundles, ` +
+        `${baseline.mapCount} old QR links and ${baseline.legacyDieCopyCount} pending FCMS die copies. ` +
+        "Resume with the receipt that wrote them, or import into an empty tenant",
     );
   }
-  receipt = { packageId: manifest.packageId, companyId, chunkSize, baseline, completed: {} };
+  receipt = { packageId: manifest.packageId, companyId, origin, chunkSize, baseline, completed: {} };
   await saveReceipt(receipt);
 }
 

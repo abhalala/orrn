@@ -75,17 +75,21 @@ Do these steps in order. None of them is timed.
      (SELECT count(*) FROM die_instance WHERE company_id = '77ce3591-4960-4219-bfac-3749e8c1c25c') AS die_copies"
    ```
 
-   The runner has its own empty-target check, but it sees only bundles that have an old QR link. This query also sees
-   bundles packed in ORRN.
+   The runner has its own empty-target check. It refuses when `legacy.reconcile` reports any bundle (`bundleCount`), and it
+   refuses a server whose `legacy.reconcile` has no `bundleCount`. This query is the same check, run by hand, before you
+   rely on the runner.
 3. **Set plant numbering.** No page sets it, so call the API as the target's owner. Do this while the target has 0 bundles.
+   Do **not** `export` the cookie. `read` keeps it in a shell variable that no child program sees, and `unset` removes it
+   when you are done. An exported cookie would let a mistyped runner command import (see freeze step 6).
 
    ```bash
-   export ORRN_SESSION_COOKIE='__Host-better-auth.session_token=…'   # owner session
+   read -rs OWNER_COOKIE   # paste __Host-better-auth.session_token=… for an owner session, then press Enter
    curl -sS -X POST https://api.orrn.in/trpc/company.updateSettings \
-     -H "cookie: $ORRN_SESSION_COOKIE" -H "x-orrn-company: 77ce3591-4960-4219-bfac-3749e8c1c25c" \
+     -H "cookie: $OWNER_COOKIE" -H "x-orrn-company: 77ce3591-4960-4219-bfac-3749e8c1c25c" \
      -H "content-type: application/json" --data '{"bundleNumbering":"plant"}'
    curl -sS https://api.orrn.in/trpc/company.getSettings \
-     -H "cookie: $ORRN_SESSION_COOKIE" -H "x-orrn-company: 77ce3591-4960-4219-bfac-3749e8c1c25c"
+     -H "cookie: $OWNER_COOKIE" -H "x-orrn-company: 77ce3591-4960-4219-bfac-3749e8c1c25c"
+   unset OWNER_COOKIE
    ```
 
    The second call must show `"bundleNumbering":"plant"`.
@@ -123,10 +127,28 @@ Do these steps in order. None of them is timed.
    export PGHOST="$D" PGPORT=55432 PGUSER=postgres
    ```
 
-7. **Dry run.** Run freeze steps 4 and 6 below on the latest dump you have, into a scratch folder. They must print a package
-   ID, the manifest counts and `verified`. Delete that scratch package afterwards.
+7. **Dry run.** Build and verify a package from the 2026-11-28 dump in a scratch folder, with the same script and preflight as
+   freeze steps 4 and 6. Use the name `DRY`, never `S`: the freeze uses `S`, and a recalled `rm -rf "$S"` must never be a
+   dry-run command. The scratch folder holds plant data.
+
+   ```bash
+   A=/Users/abhalala/Documents/business/fc/artifacts/fourcubes-cutover-2026-11-28-v2-fixed/source
+   DRY=$(mktemp -d /private/tmp/fcms-dry.XXXXXX)
+   ORRN_REPO=/path/to/checkout/of/the/promoted/commit \
+   /Users/abhalala/Documents/business/fc/.unslop-build/cutover/fcms-fresh-snapshot.sh \
+     "$A/fcms_db-2026-11-28.dump" "$A/catalogue.json" "$DRY/package" "$A/MANIFEST.txt" "$A/FOURCUBES MASTER BROCHURE.pdf"
+   cd /path/to/checkout/of/the/promoted/commit
+   bun packages/server/scripts/fcms-cutover-import.ts --package "$DRY/package" --url https://api.orrn.in/trpc \
+     --company 77ce3591-4960-4219-bfac-3749e8c1c25c --company-slug fourcubesllp-e03135c3 --allow-exceptions --check-only
+   rm -rf "$DRY"; unset DRY A
+   ```
+
+   The script must print a package ID and the manifest counts, and the preflight must print `verified`. The package ID must be
+   `dd10ee701e01553e`, the same as the 2026-11-28 package. If it differs, stop: the tools on the Mac differ from the
+   ones that were rehearsed.
 8. **Freeze shell.** Use one terminal for the whole freeze. It must have `PGHOST`, `PGPORT` and `PGUSER` from step 6,
-   `PROD_D1`, `FCMS_DATABASE_URL` and, for the import, `ORRN_SESSION_COOKIE`.
+   `PROD_D1` and `FCMS_DATABASE_URL`. It must **not** have `ORRN_SESSION_COOKIE`: run `unset ORRN_SESSION_COOKIE` and
+   check that `env | grep -c ORRN_SESSION_COOKIE` prints 0. The cookie is given only on the import command (freeze step 8).
 
 ### During the freeze
 
@@ -143,8 +165,12 @@ T is the moment FCMS writes stop.
    S=/Users/abhalala/Documents/business/fc/cutover-$DAY
    DUMP="$S/fcms_db-$DAY.dump"
    mkdir -p "$S" && chmod 700 "$S"
-   pg_dump "$FCMS_DATABASE_URL" -Fc --no-owner --no-acl -f "$DUMP"
+   env -u PGHOST -u PGPORT -u PGUSER -u PGDATABASE pg_dump "$FCMS_DATABASE_URL" -Fc --no-owner --no-acl -f "$DUMP"
    ```
+
+   `env -u` matters. This shell points `PGHOST`, `PGPORT` and `PGUSER` at the local throwaway cluster, and `pg_dump` fills
+   any part that the URL leaves out from them. A URL without a port would try port 55432 on the plant host. A URL
+   without a user would connect as `postgres`. `FCMS_DATABASE_URL` must still name the host, port, user and database.
 
    If you dump inside the plant container instead, copy the file over and compare its sha256 on both ends.
    `pg_restore --list` does not prove a dump is complete. The full restore in the next step does.
@@ -177,8 +203,11 @@ T is the moment FCMS writes stop.
      --company 77ce3591-4960-4219-bfac-3749e8c1c25c --company-slug fourcubesllp-e03135c3 --allow-exceptions --check-only
    ```
 
-   It must print `Package … verified (chunk size 2000)`. The runner refuses any argument it does not know, so a typo in
-   `--check-only` stops with a usage error. It never runs an import.
+   It must print `Package … verified (chunk size 2000)`.
+   - Type every option **after** the script path. Bun keeps an option typed before the path (`bun --check-only …`) for
+     itself, and the script never sees it. The runner refuses to start when Bun has any such option.
+   - The runner needs exactly one of `--check-only` or `--write`. Neither, or both, is a usage error. It refuses any
+     argument it does not know, so a typo in `--check-only` stops with a usage error. Only `--write` imports.
 7. **Rollback point.** Run the empty-target query from "Before the freeze" step 2 again. Every count must still be 0. Then
    take a D1 Time Travel bookmark, after everything above and before the first write.
 
@@ -191,17 +220,21 @@ T is the moment FCMS writes stop.
    `wrangler d1 time-travel info <database-name> --json`. A restore to this bookmark resets the **whole** database, every
    tenant, to this moment. Do not use the platform restore drill here: it builds a scratch company and never restores in
    place, and the daily R2 backup has no export of the target.
-8. **Import.** Use an owner session in the target.
+8. **Import.** Use an owner session in the target. Give the cookie on this command only. Do not `export` it.
 
    ```bash
-   export ORRN_SESSION_COOKIE='__Host-better-auth.session_token=…'
-   bun packages/server/scripts/fcms-cutover-import.ts \
+   read -rs OWNER_COOKIE   # paste __Host-better-auth.session_token=… for an owner session, then press Enter
+   ORRN_SESSION_COOKIE="$OWNER_COOKIE" bun packages/server/scripts/fcms-cutover-import.ts \
      --package "$S/package" \
      --url https://api.orrn.in/trpc \
      --company 77ce3591-4960-4219-bfac-3749e8c1c25c \
      --company-slug fourcubesllp-e03135c3 \
-     --allow-exceptions
+     --allow-exceptions \
+     --write
    ```
+
+   To resume, rerun the same `ORRN_SESSION_COOKIE="$OWNER_COOKIE" bun …` line. Run `unset OWNER_COOKIE` after the
+   post-cutover proof.
 
    `--allow-exceptions` is needed only when `exceptions.json` is not empty, and only after you reviewed it. The run ends with
    `Reconciled … for fourcubesllp-e03135c3`.
@@ -209,13 +242,18 @@ T is the moment FCMS writes stop.
 
 ### What the runner checks
 
+- It refuses to start when Bun took an option typed before the script path, or when the command has neither or both of
+  `--check-only` and `--write`. Only `--write` signs in and imports.
 - It verifies every checksum and every chunk before it signs in.
 - It calls `auth.me` and stops unless the session's active company has both the given ID and the given slug. It reads no
   tenant data and writes nothing before this check.
-- With no `import-receipt.json`, it reads `legacy.reconcile` as the baseline. If the target already has imported live or
-  history bundles, old QR links or pending FCMS die copies, it stops before any write. The message says the target is not
-  empty and gives the counts. It does not see bundles without an old QR link. That is why "Before the freeze" step 2 exists.
-- With a receipt, it checks that the receipt has this package ID, this company and this chunk size, then resumes.
+- With no `import-receipt.json`, it reads `legacy.reconcile` as the baseline. If the target already has any bundle (also one
+  packed in ORRN, with no old QR link), imported live or history bundles, old QR links or pending FCMS die copies, it stops
+  before any write. The message says the target is not empty and gives the counts. A server whose `legacy.reconcile` has
+  no `bundleCount` is not promoted yet, and the runner stops there too.
+- With a receipt, it checks that the receipt has this package ID, this company, this server (the `--url` origin) and this
+  chunk size, then resumes. A receipt written by a rehearsal against a local server, or by a runner from before
+  2026-12-11 (no server recorded), is refused. Never rehearse inside the folder you will import.
 - It writes the receipt after each confirmed step. Each step replaces the file in one move.
 - The final gate compares the baseline with the end state for every location: live and history counts, grams, old QR links
   and pending copies. It then writes `reconciledAt` into the receipt.
@@ -250,7 +288,7 @@ Each live or history chunk is one D1 batch. If a chunk fails on a time limit, th
    The chunk size is a whole number from 100 to 2000. The package ID stays the same. The size becomes part of every request ID,
    so the new chunks can never be mistaken for the old ones.
 5. The restore also removed sessions made after the bookmark. If the runner says the session is refused, sign in again and
-   export the new cookie. Check that the target is empty again ("Before the freeze" step 2). Run the preflight on the new
+   `read -rs OWNER_COOKIE` the new cookie (do not export it). Check that the target is empty again ("Before the freeze" step 2). Run the preflight on the new
    folder. Take a new bookmark. Run the import on the new folder.
 
 If you expect slow batches, pick the smaller size before the first write and use it for the whole import.

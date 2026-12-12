@@ -370,13 +370,16 @@ export async function buildFcmsCutoverPackage(options: { input: string; output: 
     `The runner requires \`--allow-exceptions\` when this count is non-zero.\n\n` +
     `The runner verifies every checksum before any write, prepares the standard locations, imports sections and pending copies, live stock, ` +
     `then sold history. It writes \`import-receipt.json\` after each confirmed step and is safe to resume with the same command.\n\n` +
+    `Verify the package first with \`--check-only\` in place of \`--write\`; that reads only the package. Type every option after ` +
+    `the script path: the runner refuses Bun options before it, and a run needs exactly one of \`--check-only\` or \`--write\`.\n\n` +
     `\`\`\`bash\nORRN_SESSION_COOKIE='__Host-better-auth.session_token=…' \\\n` +
     `bun packages/server/scripts/fcms-cutover-import.ts \\\n` +
     `  --package /path/to/package --url https://api.orrn.in/trpc \\\n` +
-    `  --company COMPANY_ID --company-slug COMPANY_SLUG${exceptions.length ? " --allow-exceptions" : ""}\n\`\`\`\n\n` +
+    `  --company COMPANY_ID --company-slug COMPANY_SLUG${exceptions.length ? " --allow-exceptions" : ""} \\\n` +
+    `  --write\n\`\`\`\n\n` +
     `The package names no tenant. Give the target company's ID and slug; the runner refuses unless the session's active company ` +
     `matches both. Use an owner session in the tenant the owner chose for the Four Cubes plant (see docs/FCMS_IMPORT_CUTOVER.md). ` +
-    `With no receipt, the runner refuses a target that already holds imported bundles, old QR links or pending die copies. ` +
+    `With no receipt, the runner refuses a target that already holds any bundle, old QR link or pending die copy. ` +
     `Stop FCMS writes and ORRN packing during the final cutover; dispatch remains available after import.\n`;
   await writeFile(join(output, "README.md"), readme, { mode: 0o600 });
 

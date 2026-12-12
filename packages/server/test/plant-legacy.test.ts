@@ -181,12 +181,23 @@ describe("FCMS legacy cutover", () => {
     const reconciled = await p.owner.legacy.reconcile();
     const [liveRow] = await env.db.select().from(bundle).where(eq(bundle.id, live.ids[0]!));
     expect(reconciled.mapCount).toBe(2);
+    expect(reconciled.bundleCount).toBe(2);
     expect(reconciled.legacyDieCopyCount).toBe(1);
     expect(reconciled.rows).toHaveLength(2);
     expect(reconciled.rows).toEqual(expect.arrayContaining([
       { historical: false, locationId: liveRow!.locationId, count: 1, weightG: 52_400 },
       { historical: true, locationId: null, count: 1, weightG: 52_400 },
     ]));
+  });
+
+  test("reconcile counts every bundle in the company, also bundles that have no old QR link", async () => {
+    const p = await plant();
+    await env.seedBundles(p.companyId, p.dieId, 3);
+    const reconciled = await p.owner.legacy.reconcile();
+    // The runner's empty-target guard needs this: a tenant packed in ORRN has bundles but no maps.
+    expect(reconciled).toMatchObject({ rows: [], mapCount: 0, bundleCount: 3 });
+    const other = await env.seedCompany();
+    expect(await env.caller({ role: "owner", companyId: other.companyId }).legacy.reconcile()).toMatchObject({ bundleCount: 0 });
   });
 
   test("preflight rejects missing sections, serial/CUID conflicts and cross-mode duplicates without writes", async () => {

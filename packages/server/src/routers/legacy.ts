@@ -461,10 +461,17 @@ export const legacyRouter = router({
       .select({ count: sql<number>`count(*)` })
       .from(dieInstance)
       .where(and(eq(dieInstance.companyId, ctx.companyId), like(dieInstance.notes, `${LEGACY_COPY_NOTES}%`)));
+    // Every bundle in the company, also ones packed in ORRN with no old QR link. The cutover runner
+    // refuses a first import unless this is 0.
+    const [bundleTotal] = await ctx.db
+      .select({ count: sql<number>`count(*)` })
+      .from(bundle)
+      .where(eq(bundle.companyId, ctx.companyId));
     return {
       rows: rows.map((row) => ({ ...row, count: Number(row.count), weightG: Number(row.weightG) })),
       mapCount: rows.reduce((sum, row) => sum + Number(row.count), 0),
       legacyDieCopyCount: Number(copyCount?.count ?? 0),
+      bundleCount: Number(bundleTotal?.count ?? 0),
     };
   }),
   importDieCopies: actionProcedure("masters.publish")
