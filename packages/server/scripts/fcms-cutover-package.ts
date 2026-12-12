@@ -70,7 +70,7 @@ type Step = {
 /**
  * Rows per live/history request.
  * - MAX_CHUNK_SIZE (2,000) is the server cap. It is also the size every package had before --chunk-size existed,
- *   so a 2,000-row package keeps request IDs with no size token, byte-identical to those packages.
+ *   so a 2,000-row package keeps request IDs with no size token, the same IDs and import files those packages have.
  * - DEFAULT_CHUNK_SIZE (500) is what a new build gets when no size is given. On 2026-12-12 a 2,000-row history
  *   chunk held prod D1 for 4 to 8 s and tripped its limiter for every tenant (cutover doc 13). 500 rows measure
  *   about 3.2x shorter locally. The default changes only new builds: a manifest names its own size, and the

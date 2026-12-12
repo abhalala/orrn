@@ -31,9 +31,10 @@ The production code paths are `legacy.importDieCopies`, `legacy.importLive`, `le
 - `source/catalogue.json` and `source/FOURCUBES MASTER BROCHURE.pdf`: the printed catalogue rows, with page evidence and the scan.
 - `imports/dies-0001.json`: the `die.processImport` input.
 - `imports/copies-0001.json`: one pending physical copy per section, with notes on where the band came from.
-- `imports/live-*.json` and `imports/history-*.json`: one request each. A package built from 2026-12-12 on has 500 rows per
-  request unless it was built with `--chunk-size`. Packages built before then have 2,000. Request IDs come from the content
-  and the chunk size. See "Pacing and the 2026-12-12 overload" for why the default changed.
+- `imports/live-*.json` and `imports/history-*.json`: one request each. The builder's checkout decides the default size. A
+  checkout with the pacing change (branch `fix/cutover-pacing`) builds 500 rows per request. An older checkout builds
+  2,000, the size of the 2026-12-12 Demo package. `--chunk-size` overrides either. Request IDs come from the content and
+  the chunk size. See "Pacing and the 2026-12-12 overload" for why the default changed.
 - `manifest.json`: source counts, ready counts and weights, review counts, `chunkSize`, and the ordered import steps.
 - `reconciliation.json`: the expected live and history count and grams for each location.
 - `exceptions.json`: every excluded row, its reason and the raw row. No row is dropped silently.
@@ -212,8 +213,10 @@ T is the moment FCMS writes stop.
      --company 77ce3591-4960-4219-bfac-3749e8c1c25c --company-slug fourcubesllp-e03135c3 --allow-exceptions --check-only
    ```
 
-   It must print `Package … verified (chunk size 500)`. A package built before 2026-12-12 prints `chunk size 2000`. For a fresh
-   import into prod, use a package built at the default size (see "Pacing and the 2026-12-12 overload").
+   It must print `Package … verified (chunk size 500)`. `chunk size 2000` means the builder checkout (`ORRN_REPO`) does not
+   have the pacing change. Rebuilding from that same checkout gives 2,000 again. Before a fresh import into prod, rebuild
+   from the package's `source/` with a checkout that has the change. Or pass `--chunk-size 500` (see "Pacing and the
+   2026-12-12 overload").
    - Type every option **after** the script path. Bun keeps an option typed before the path (`bun --check-only …`) for
      itself, and the script never sees it. The runner refuses to start when Bun has any such option.
    - The runner needs exactly one of `--check-only` or `--write`. Neither, or both, is a usage error. It refuses any
@@ -354,7 +357,8 @@ Old receipts and packages stay valid:
   2,000.
 - A 2,000-row package keeps its original request IDs.
 - To resume a started 2,000-row import, use its own package. A package rebuilt from the same `source/` with
-  `--chunk-size 2000` is byte-identical and also works.
+  `--chunk-size 2000` also works. It has the same package ID, the same request IDs and the same import files, so it
+  passes the receipt check. Its README and `generatedAt` may differ.
 
 Watch the first few chunks of a prod run. If `Resending` lines appear often, stop the run with Ctrl-C. That is safe at any point. The receipt
 is saved after each confirmed step. A chunk in flight either landed, and the rerun gets `replayed`, or it rolled back. Then decide with the owner on a smaller size or a quieter

@@ -30,6 +30,8 @@ type Fault = { status: number; code?: string; message: string; plainText?: boole
 let faults: Record<string, Fault[]> = {};
 let costMs: Record<string, number> = {};
 let fakeNow = 0;
+// The input of every call, per procedure, in call order (a resend must carry the same clientRequestId).
+let inputs: Record<string, unknown[]> = {};
 let server: ReturnType<typeof Bun.serve>;
 let url = "";
 let origin = "";
@@ -52,9 +54,14 @@ beforeAll(async () => {
   server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch(request) {
+    async fetch(request) {
       const procedures = new URL(request.url).pathname.replace(/^\/trpc\//, "").split(",");
       calls.push(...procedures);
+      // httpBatchLink posts mutations as {"0": input, "1": input, …}.
+      const posted = request.method === "POST" ? ((await request.json()) as Record<string, unknown>) : {};
+      procedures.forEach((procedure, index) => {
+        inputs[procedure] = [...(inputs[procedure] ?? []), posted[String(index)]];
+      });
       for (const procedure of procedures) fakeNow += costMs[procedure] ?? 0;
       const fault = procedures.length === 1 ? faults[procedures[0]!]?.shift() : undefined;
       if (fault?.plainText) return new Response(fault.message, { status: fault.status, headers: { "content-type": "text/html" } });
@@ -377,7 +384,7 @@ describe("FCMS cutover runner empty-target guard", () => {
   });
 
   test("a receipt from before the chunk-size field counts as 2,000 rows and still resumes", async () => {
-    // Every package built before the option was a 2,000-row package; rebuilding one at 2,000 is byte-identical.
+    // Every package built before the option was a 2,000-row package; a rebuild at 2,000 has the same ID, request IDs and import files.
     const dir = join(root, "resume-old-receipt");
     await buildFcmsCutoverPackage({ input: join(root, "input"), output: dir, generatedAt: "2026-11-28T00:00:00.000Z", chunkSize: 2000 });
     const { packageId } = await manifestOf(dir);
@@ -485,6 +492,7 @@ describe("FCMS cutover runner pacing and retry", () => {
     faults = {};
     costMs = {};
     fakeNow = 0;
+    inputs = {};
     responses = {
       "legacy.reconcile": FINAL_RECONCILE,
       "stock.locations.list": { items: yards },
@@ -576,9 +584,37 @@ describe("FCMS cutover runner pacing and retry", () => {
     expect(result.out).not.toContain("raw-session-token-xyz");
     const receipt = await receiptOf(dir);
     const live = manifest.steps.find((step) => step.kind === "live")!.clientRequestId;
-    expect(Object.keys(receipt.completed).filter((id) => id === live)).toHaveLength(1);
-    expect(Object.keys(receipt.completed)).toHaveLength(manifest.steps.length + 1);
+    // Every attempt resent the same request: same clientRequestId, same rows.
+    const sent = inputs["legacy.importLive"] as { clientRequestId: string; rows: unknown[] }[];
+    expect(sent).toHaveLength(4);
+    expect(sent.map((input) => input.clientRequestId)).toEqual([live, live, live, live]);
+    expect(new Set(sent.map((input) => JSON.stringify(input))).size).toBe(1);
+    expect(receipt.completed[live]).toMatchObject({ kind: "live", count: 1, result: { replayed: false } });
+    expect(Object.keys(receipt.completed).sort()).toEqual(["locations", ...manifest.steps.map((step) => step.clientRequestId)].sort());
     expect(receipt.reconciledAt).toBeString();
+  });
+
+  test("a sections step whose write landed before its answer was lost is resent and confirmed as replayed", async () => {
+    const { dir, manifest } = await resumable("pace-dies-replayed");
+    faults = { "die.processImport": [{ status: 500, code: "INTERNAL_SERVER_ERROR", message: "network lost the answer" }] };
+    let validations = 0;
+    // The first validation finds the section new; after the lost write, the resend finds it already there.
+    const dies = manifest.steps.find((step) => step.kind === "dies")!.clientRequestId;
+    responses = {
+      ...responses,
+      get "die.validateImport"() {
+        validations += 1;
+        return validations === 1
+          ? { errors: [], validRows: [{ series: "Series A", sectionCode: "A" }], duplicates: [] }
+          : { errors: [], validRows: [], duplicates: [{ series: "Series A", sectionCode: "A" }] };
+      },
+    };
+    const result = await runInProcess(dir);
+    expect(result.error).toBeNull();
+    expect(result.calls.slice(3, 7)).toEqual(["die.validateImport", "die.processImport", "die.validateImport", "legacy.importDieCopies"]);
+    const receipt = await receiptOf(dir);
+    expect(receipt.completed[dies]).toMatchObject({ kind: "dies", result: { replayed: true, existing: 1 } });
+    expect(Object.keys(receipt.completed)).toHaveLength(manifest.steps.length + 1);
   });
 
   test("a 4xx refusal is never resent and the receipt keeps the steps before it", async () => {
