@@ -45,6 +45,7 @@ export const BUDDY_DECISIONS = {
     buddy: deny("The buddy's own grants and drafts: browser session only, so Hermes cannot confirm its own drafts (§4.4)."),
     billing: deny("Tax invoices, GST, payments: money and statutory numbers stay with people (XE-BILL)."),
     einvoice: deny("IRN and e-way bills at the GST portal (XE-BILL)."),
+    legacy: deny("FCMS cutover imports and their reconcile: run by an owner from the cutover runner, never through the buddy."),
     ingest: "per-procedure",
 
     company: allow,
@@ -106,6 +107,7 @@ export const BUDDY_DECISIONS = {
     // Owner decision 2 (2026-11-20): attestation acts stay a person's act on the screen, not even drafts.
     "approval.decide": deny("Approving or refusing a request is a person's act on the approvals screen (owner decision 2)."),
     "dieInstance.closeOwnerOverride": deny("The owner's override to close a die copy is a person's act on the die screen (owner decision 2)."),
+    "dieInstance.releasePending": deny("Releasing a pending FCMS die copy is a manager's reviewed act on the die screen (owner decision 2 by analogy)."),
 
     // The §10 scan: queries that write rows, call outside services, mint links or return bulk exports.
     "reasonCodes.list": deny("§10 scan: the read inserts the default reason codes on first use."),

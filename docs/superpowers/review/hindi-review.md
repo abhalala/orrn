@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12393 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12410 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -2768,7 +2768,7 @@ Counts: 12393 screen strings in 60 groups, 45 guides with 866 strings.
 | `reason.weightRange` | {column} reads as {weight}, too heavy to be right. Check the unit in the column name. | {column} {weight} पढ़ा गया, जो सही होने के लिए बहुत ज़्यादा है। कॉलम के नाम में यूनिट जांचें। |
 | `reason.alreadyImported` | This row was already imported from an earlier copy of this file. Its row number and values match, so orrn won't add it again. | यह लाइन (वही लाइन नंबर, वही वैल्यू) इस फ़ाइल की पहले की कॉपी से इम्पोर्ट हो चुकी है, इसलिए दोबारा नहीं जोड़ी गई। |
 
-### masters (255)
+### masters (256)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2998,6 +2998,7 @@ Counts: 12393 screen strings in 60 groups, 45 guides with 866 strings.
 | `dieCopies.status.at_nitriding` | At nitriding | नाइट्राइडिंग में |
 | `dieCopies.status.at_maker` | At die maker | Die मेकर के पास |
 | `dieCopies.status.on_trial` | On trial | ट्रायल पर |
+| `dieCopies.status.pending` | Pending review | समीक्षा बाकी |
 | `dieCopies.status.retired` | Retired | बंद |
 | `dieCopies.openSection` | Open section {code} | सेक्शन {code} खोलें |
 | `dieCopies.form.addTitle` | Add die copy | Die कॉपी जोड़ें |
@@ -3946,7 +3947,7 @@ Counts: 12393 screen strings in 60 groups, 45 guides with 866 strings.
 | `buddyConfirmBlocked` | This change cannot be undone and the card cannot show it plainly, so it cannot be confirmed here. Reject it, or make it on its own screen. | यह बदलाव वापस नहीं होता और कार्ड इसे साफ़ नहीं दिखा सकता, इसलिए यह यहां पक्का नहीं हो सकता। इसे नामंज़ूर करें, या इसकी अपनी स्क्रीन पर करें। |
 | `unknown` | orrn refused this. Check the details and try again. | orrn ने इसे मना किया। ब्योरा जांचकर फिर कोशिश करें। |
 
-### native (269)
+### native (270)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4121,6 +4122,7 @@ Counts: 12393 screen strings in 60 groups, 45 guides with 866 strings.
 | `dies.reason.at_nitriding` | At nitriding | नाइट्राइडिंग पर |
 | `dies.reason.at_maker` | At die maker | डाई मेकर के पास |
 | `dies.reason.on_trial` | On trial | ट्रायल पर |
+| `dies.reason.pending` | Pending review | समीक्षा बाकी |
 | `dies.reason.open_issue` | On a press | प्रेस पर |
 | `dies.reason.stale_reading` | No reading in 30 days | 30 दिन से रीडिंग नहीं |
 | `dies.reason.never_read` | No reading yet | अभी रीडिंग नहीं |
@@ -4658,7 +4660,7 @@ Please check, Lalubhai:
 | `emptyBody` | Nothing matches this filter. | इस फ़िल्टर में कुछ नहीं मिला। |
 | `error` | The requests didn't load. Check the connection and try again. | रिक्वेस्ट लोड नहीं हुईं। कनेक्शन देखें और फिर से कोशिश करें। |
 
-### dieRoom (495)
+### dieRoom (506)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4745,6 +4747,7 @@ Please check, Lalubhai:
 | `status.at_maker` | At die maker | Die मेकर के पास |
 | `status.retired` | Retired | बंद |
 | `status.on_trial` | On trial | ट्रायल पर |
+| `status.pending` | Pending review | समीक्षा बाकी |
 | `bands.title` | Bands | बैंड |
 | `bands.add` | Add band | बैंड जोड़ें |
 | `bands.wall` | Wall ({lengthUnit}) | दीवार ({lengthUnit}) |
@@ -4946,6 +4949,15 @@ Please check, Lalubhai:
 | `trial.reasonRequired` | Write why. A few words are enough. | वजह लिखें। कुछ शब्द काफ़ी हैं। |
 | `trial.releaseConfirm` | Release | छोड़ें |
 | `trial.releasedToast` | {code} is available | {code} उपलब्ध है |
+| `pending.title` | Pending catalogue review | कैटलॉग समीक्षा बाकी |
+| `pending.body` | This imported copy stays out of production. Add its measured weight and cavities, approve a tier, then release it after review. | इम्पोर्ट की गई कॉपी प्रोडक्शन से बाहर है। मापा हुआ वजन और कैविटी भरें, टियर मंज़ूर करें, फिर समीक्षा के बाद छोड़ें। |
+| `pending.release` | Review and release | समीक्षा करके छोड़ें |
+| `pending.releaseTitle` | Release {code} for production? | {code} को प्रोडक्शन के लिए छोड़ें? |
+| `pending.releaseBody` | The server checks the section, measured weight, cavities and tier before making this copy available. | सर्वर सेक्शन, मापा हुआ वजन, कैविटी और टियर जाँचेगा, तभी कॉपी उपलब्ध होगी। |
+| `pending.reviewNote` | What did you check? | आपने क्या जाँचा? |
+| `pending.reasonRequired` | Write what you checked. A few words are enough. | जो जाँचा वह लिखें। कुछ शब्द काफ़ी हैं। |
+| `pending.releaseConfirm` | Release for production | प्रोडक्शन के लिए छोड़ें |
+| `pending.releasedToast` | {code} is reviewed and available | {code} समीक्षा के बाद उपलब्ध है |
 | `bulk.menu` | Attach drawings by file name | फ़ाइल के नाम से ड्रॉइंग जोड़ें |
 | `bulk.title` | Attach drawings | ड्रॉइंग जोड़ें |
 | `bulk.intro` | Pick many files at once. The file name says where each one goes. | एक साथ कई फ़ाइलें चुनें। फ़ाइल का नाम बताता है कि वह कहां जाएगी। |
@@ -4987,6 +4999,7 @@ Please check, Lalubhai:
 | `board.noFilterMatch` | No die matches | कोई die नहीं मिला |
 | `board.noFilterMatchBody` | Clear the filters to see every die. | सभी die देखने के लिए फ़िल्टर हटाएं। |
 | `board.tiles.on_trial` | On trial | ट्रायल पर |
+| `board.tiles.pending` | Pending review | समीक्षा बाकी |
 | `board.tiles.available` | In rack | रैक में |
 | `board.tiles.in_use` | On press | प्रेस पर |
 | `board.tiles.at_nitriding` | At nitriding | नाइट्राइडिंग पर |
@@ -11548,7 +11561,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (480)
+### audit (484)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -11781,6 +11794,10 @@ Please check, Lalubhai:
 | `actions.die_file__add` | Die file added | डाई फ़ाइल जोड़ी |
 | `actions.die_file__remove` | Die file removed | डाई फ़ाइल हटाई |
 | `actions.die_instance__create` | Die copy added | डाई कॉपी जोड़ी |
+| `actions.die_review__release` | Pending die copy released | पेंडिंग डाई कॉपी जारी की |
+| `actions.legacy__importDieCopies` | FCMS die copies imported | FCMS डाई कॉपी इंपोर्ट कीं |
+| `actions.legacy__importLive` | FCMS stock imported | FCMS स्टॉक इंपोर्ट किया |
+| `actions.legacy__importHistory` | FCMS sold history imported | FCMS बिक्री इतिहास इंपोर्ट किया |
 | `actions.die_instance__update` | Die copy changed | डाई कॉपी बदली |
 | `actions.die_issue__cancel` | Die issue cancelled | डाई देना रद्द किया |
 | `actions.die_issue__issue` | Die issued to a press | डाई प्रेस को दी |

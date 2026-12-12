@@ -195,6 +195,7 @@ dieInstance.nitridingBack	mutation	allow	reversible
 dieInstance.nitridingOut	mutation	allow	reversible
 dieInstance.ownerCheck	query	allow	reversible
 dieInstance.proposeTier	mutation	allow	reversible
+dieInstance.releasePending	mutation	deny	reversible
 dieInstance.requestOwnerOverride	mutation	allow	reversible
 dieInstance.runs	query	allow	reversible
 dieInstance.suggestFirst	query	allow	reversible
@@ -369,6 +370,10 @@ invite.resend	mutation	deny	reversible
 invite.revoke	mutation	deny	irreversible
 invite.sendSetPasswordLink	mutation	deny	reversible
 invite.status	mutation	deny	reversible
+legacy.importDieCopies	mutation	deny	reversible
+legacy.importHistory	mutation	deny	reversible
+legacy.importLive	mutation	deny	reversible
+legacy.reconcile	query	deny	reversible
 maint.assets.addFromMasters	mutation	deny	reversible
 maint.assets.create	mutation	deny	reversible
 maint.assets.get	query	allow	reversible
