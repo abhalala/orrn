@@ -317,8 +317,8 @@ describe("FCMS cutover runner empty-target guard", () => {
     ["history bundles", { rows: [{ historical: true, locationId: null, count: 5, weightG: 1000 }], mapCount: 5, legacyDieCopyCount: 0, bundleCount: 5 }, "5 history"],
     ["legacy CUID maps", { rows: [], mapCount: 7, legacyDieCopyCount: 0, bundleCount: 0 }, "7 old QR"],
     ["pending die copies", { rows: [], mapCount: 0, legacyDieCopyCount: 2, bundleCount: 0 }, "2 pending"],
-    // 06 re-review D2: a tenant packed in ORRN (Industries LLP) has bundles and no old QR links.
-    ["bundles with no old QR link", { rows: [], mapCount: 0, legacyDieCopyCount: 0, bundleCount: 83_799 }, "83799 bundles"],
+    // 06 re-review D2: a tenant that packs in ORRN has bundles and no old QR links.
+    ["bundles with no old QR link", { rows: [], mapCount: 0, legacyDieCopyCount: 0, bundleCount: 9 }, "9 bundles"],
   ] as const) {
     test(`with no receipt, refuses a target that already has ${label} before any write`, async () => {
       const dir = await packageCopy(`nonempty-${label.replace(/ /g, "-")}`);

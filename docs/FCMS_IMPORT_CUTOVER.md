@@ -38,8 +38,8 @@ The production code paths are `legacy.importDieCopies`, `legacy.importLive`, `le
 - `exceptions.json`: every excluded row, its reason and the raw row. No row is dropped silently.
 - `checksums.sha256`: a checksum for every packaged file, including the dump and the source JSON.
 - `README.md`: the counts for this package and the import command.
-- `import-receipt.json`: written only by the import runner. It holds the target, the chunk size, the before-import baseline and
-  each confirmed step. It is not in `checksums.sha256`.
+- `import-receipt.json`: written only by the import runner. It holds the target, the server origin, the chunk size, the
+  before-import baseline and each confirmed step. It is not in `checksums.sha256`.
 
 ## Cutover on 2026-12-11
 
@@ -82,8 +82,16 @@ Do these steps in order. None of them is timed.
    Do **not** `export` the cookie. `read` keeps it in a shell variable that no child program sees, and `unset` removes it
    when you are done. An exported cookie would let a mistyped runner command import (see freeze step 6).
 
+   Run this line on its own. It waits without echoing: paste the owner session's `__Host-better-auth.session_token=…`
+   value and press Enter.
+
    ```bash
-   read -rs OWNER_COOKIE   # paste __Host-better-auth.session_token=… for an owner session, then press Enter
+   read -rs OWNER_COOKIE
+   ```
+
+   Then run:
+
+   ```bash
    curl -sS -X POST https://api.orrn.in/trpc/company.updateSettings \
      -H "cookie: $OWNER_COOKIE" -H "x-orrn-company: 77ce3591-4960-4219-bfac-3749e8c1c25c" \
      -H "content-type: application/json" --data '{"bundleNumbering":"plant"}'
@@ -222,8 +230,10 @@ T is the moment FCMS writes stop.
    place, and the daily R2 backup has no export of the target.
 8. **Import.** Use an owner session in the target. Give the cookie on this command only. Do not `export` it.
 
+   Run `read -rs OWNER_COOKIE` on its own line first. It waits without echoing: paste the owner session's
+   `__Host-better-auth.session_token=…` value and press Enter. Then run:
+
    ```bash
-   read -rs OWNER_COOKIE   # paste __Host-better-auth.session_token=… for an owner session, then press Enter
    ORRN_SESSION_COOKIE="$OWNER_COOKIE" bun packages/server/scripts/fcms-cutover-import.ts \
      --package "$S/package" \
      --url https://api.orrn.in/trpc \
