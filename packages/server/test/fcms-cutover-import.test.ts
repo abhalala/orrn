@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { cp, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,14 +11,18 @@ import { buildFcmsCutoverPackage } from "../scripts/fcms-cutover-package";
 // `auth.me`, before any read of the tenant's data and before any write.
 
 const RUNNER = join(import.meta.dir, "..", "scripts", "fcms-cutover-import.ts");
-const COMPANY_ID = "77ce3591-4960-4219-bfac-3749e8c1c25c";
-const COMPANY_SLUG = "fourcubesllp-e03135c3";
-const OTHER_ID = "f869924a-b5d0-4125-a3b1-9b4c9a8e26c3";
-const OTHER_SLUG = "fourcubes-industry-llp-4210094c";
+// Synthetic tenants: tests never carry real prod company IDs or slugs.
+const COMPANY_ID = "00000000-0000-4000-8000-00000000a001";
+const COMPANY_SLUG = "target-plant-a001";
+const OTHER_ID = "00000000-0000-4000-8000-00000000b002";
+const OTHER_SLUG = "other-plant-b002";
+const EMPTY_RECONCILE = { rows: [], mapCount: 0, legacyDieCopyCount: 0 };
 
 let root = "";
 let packageDir = "";
 let meCompany: { id: string; slug: string } | null = null;
+// Procedures the fake answers besides auth.me; any other procedure fails, so a run stops there.
+let responses: Record<string, unknown> = {};
 let calls: string[] = [];
 let server: ReturnType<typeof Bun.serve>;
 let url = "";
@@ -44,12 +48,15 @@ beforeAll(async () => {
     fetch(request) {
       const procedures = new URL(request.url).pathname.replace(/^\/trpc\//, "").split(",");
       calls.push(...procedures);
+      const answered = (procedure: string) => procedure === "auth.me" || procedure in responses;
       const body = procedures.map((procedure) =>
         procedure === "auth.me"
           ? { result: { data: { user: { id: "u1" }, company: meCompany } } }
-          : { error: { message: `fake server stops at ${procedure}`, code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } },
+          : answered(procedure)
+            ? { result: { data: responses[procedure] } }
+            : { error: { message: `fake server stops at ${procedure}`, code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } },
       );
-      const failed = procedures.some((procedure) => procedure !== "auth.me");
+      const failed = procedures.some((procedure) => !answered(procedure));
       return Response.json(body, { status: failed ? 500 : 200 });
     },
   });
@@ -62,8 +69,12 @@ afterAll(async () => {
 });
 
 async function runImport(args: string[], dir = packageDir) {
+  return runRaw(["--package", dir, "--url", url, "--allow-exceptions", ...args]);
+}
+
+async function runRaw(args: string[]) {
   calls = [];
-  const proc = Bun.spawn(["bun", RUNNER, "--package", dir, "--url", url, "--allow-exceptions", ...args], {
+  const proc = Bun.spawn(["bun", RUNNER, ...args], {
     env: { ...process.env, ORRN_SESSION_COOKIE: "fake-session=1" },
     stdout: "pipe",
     stderr: "pipe",
@@ -95,6 +106,10 @@ async function packageWithManifest(name: string, patch: Record<string, unknown>)
 }
 
 describe("FCMS cutover runner tenant guard", () => {
+  beforeEach(() => {
+    responses = {};
+  });
+
   test("the package names no tenant", async () => {
     const manifest = JSON.parse(await readFile(join(packageDir, "manifest.json"), "utf8"));
     expect(manifest).not.toHaveProperty("companySlug");
@@ -180,5 +195,149 @@ describe("FCMS cutover runner tenant guard", () => {
     const result = await runImport(["--company", COMPANY_ID, "--company-slug", COMPANY_SLUG], other);
     expect(result.code).not.toBe(0);
     expect(result.calls).toEqual([]);
+  });
+});
+
+/** A private copy of the package, so a receipt written by one test never leaks into another. */
+async function packageCopy(name: string, source = packageDir) {
+  const dir = join(root, name);
+  await cp(source, dir, { recursive: true });
+  return dir;
+}
+
+async function manifestOf(dir: string) {
+  return JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as { packageId: string };
+}
+
+describe("FCMS cutover runner arguments", () => {
+  beforeEach(() => {
+    meCompany = { id: COMPANY_ID, slug: COMPANY_SLUG };
+    responses = { "legacy.reconcile": EMPTY_RECONCILE };
+  });
+
+  const target = ["--company", COMPANY_ID, "--company-slug", COMPANY_SLUG];
+  for (const [label, extra] of [
+    ["a misspelled --check-only", ["--checkonly"]],
+    ["--dry-run", ["--dry-run"]],
+    ["a single-dash flag", ["-check-only"]],
+    ["--check-only=true", ["--check-only=true"]],
+    ["a stray positional", ["check-only"]],
+    ["a repeated --company", ["--company", OTHER_ID]],
+    ["a repeated --check-only", ["--check-only", "--check-only"]],
+  ] as const) {
+    test(`${label} is a usage error that calls no server and writes nothing`, async () => {
+      const dir = await packageCopy(`args-${label.replace(/[^a-z]+/gi, "-")}`);
+      const result = await runImport([...target, ...extra], dir);
+      expect(result.code).not.toBe(0);
+      expect(result.out).toContain("Usage");
+      expect(result.out).not.toContain("verified");
+      expect(result.calls).toEqual([]);
+      expect(await exists(join(dir, "import-receipt.json"))).toBe(false);
+    });
+  }
+
+  test("an option with no value at the end is a usage error", async () => {
+    const result = await runRaw(["--url", url, "--allow-exceptions", ...target, "--package"]);
+    expect(result.code).not.toBe(0);
+    expect(result.out).toContain("Usage");
+    expect(result.calls).toEqual([]);
+  });
+
+  test("arguments may come in any order", async () => {
+    const result = await runRaw(["--check-only", "--company-slug", COMPANY_SLUG, "--allow-exceptions", "--package", packageDir, "--company", COMPANY_ID, "--url", url]);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("verified");
+    expect(result.calls).toEqual([]);
+  });
+});
+
+describe("FCMS cutover runner empty-target guard", () => {
+  const target = ["--company", COMPANY_ID, "--company-slug", COMPANY_SLUG];
+  beforeEach(() => {
+    meCompany = { id: COMPANY_ID, slug: COMPANY_SLUG };
+  });
+
+  for (const [label, reconcile, named] of [
+    ["live bundles", { rows: [{ historical: false, locationId: "loc-1", count: 3, weightG: 9000 }], mapCount: 0, legacyDieCopyCount: 0 }, "3 live"],
+    ["history bundles", { rows: [{ historical: true, locationId: null, count: 5, weightG: 1000 }], mapCount: 0, legacyDieCopyCount: 0 }, "5 history"],
+    ["legacy CUID maps", { rows: [], mapCount: 7, legacyDieCopyCount: 0 }, "7 old QR"],
+    ["pending die copies", { rows: [], mapCount: 0, legacyDieCopyCount: 2 }, "2 pending"],
+  ] as const) {
+    test(`with no receipt, refuses a target that already has ${label} before any write`, async () => {
+      const dir = await packageCopy(`nonempty-${label.replace(/ /g, "-")}`);
+      responses = { "legacy.reconcile": reconcile, "stock.locations.list": { items: [] } };
+      const result = await runImport(target, dir);
+      expect(result.code).not.toBe(0);
+      expect(result.out).toContain("not empty");
+      expect(result.out).toContain(named);
+      expect(result.calls).toEqual(["auth.me", "legacy.reconcile"]);
+      expect(await exists(join(dir, "import-receipt.json"))).toBe(false);
+    });
+  }
+
+  test("an empty target passes and the new receipt records the chunk size", async () => {
+    const dir = await packageCopy("empty-target");
+    responses = { "legacy.reconcile": EMPTY_RECONCILE };
+    const result = await runImport(target, dir);
+    // The fake stops at the locations list, after the receipt is written.
+    expect(result.out).not.toContain("not empty");
+    expect(result.calls).toEqual(["auth.me", "legacy.reconcile", "stock.locations.list"]);
+    const receipt = JSON.parse(await readFile(join(dir, "import-receipt.json"), "utf8"));
+    expect(receipt).toMatchObject({ packageId: (await manifestOf(dir)).packageId, companyId: COMPANY_ID, chunkSize: 2000, baseline: EMPTY_RECONCILE });
+  });
+
+  test("a resume with this package's receipt continues on a target that is no longer empty", async () => {
+    const dir = await packageCopy("resume");
+    const { packageId } = await manifestOf(dir);
+    await writeFile(join(dir, "import-receipt.json"), JSON.stringify({ packageId, companyId: COMPANY_ID, chunkSize: 2000, baseline: EMPTY_RECONCILE, completed: {} }));
+    responses = { "legacy.reconcile": { rows: [{ historical: false, locationId: "loc-1", count: 1, weightG: 52_400 }], mapCount: 1, legacyDieCopyCount: 1 } };
+    const result = await runImport(target, dir);
+    expect(result.out).not.toContain("not empty");
+    expect(result.calls).toEqual(["auth.me", "stock.locations.list"]);
+  });
+
+  test("a receipt from before the chunk-size field counts as 2,000 rows and still resumes", async () => {
+    const dir = await packageCopy("resume-old-receipt");
+    const { packageId } = await manifestOf(dir);
+    await writeFile(join(dir, "import-receipt.json"), JSON.stringify({ packageId, companyId: COMPANY_ID, baseline: EMPTY_RECONCILE, completed: {} }));
+    const result = await runImport(target, dir);
+    expect(result.calls).toEqual(["auth.me", "stock.locations.list"]);
+  });
+
+  test("deleting the receipt after chunks landed is refused, never a silent pass", async () => {
+    const dir = await packageCopy("deleted-receipt");
+    responses = { "legacy.reconcile": { rows: [{ historical: true, locationId: null, count: 2000, weightG: 1 }], mapCount: 2000, legacyDieCopyCount: 1 } };
+    const result = await runImport(target, dir);
+    expect(result.code).not.toBe(0);
+    expect(result.out).toContain("not empty");
+    expect(result.calls).toEqual(["auth.me", "legacy.reconcile"]);
+    expect(await exists(join(dir, "import-receipt.json"))).toBe(false);
+  });
+});
+
+describe("FCMS cutover runner chunk size", () => {
+  const target = ["--company", COMPANY_ID, "--company-slug", COMPANY_SLUG];
+  beforeEach(() => {
+    meCompany = { id: COMPANY_ID, slug: COMPANY_SLUG };
+    responses = { "legacy.reconcile": EMPTY_RECONCILE };
+  });
+
+  test("refuses a re-chunked package whose receipt was written at another chunk size", async () => {
+    const dir = join(root, "rechunked");
+    await buildFcmsCutoverPackage({ input: join(root, "input"), output: dir, generatedAt: "2026-11-28T00:00:00.000Z", chunkSize: 1000 });
+    const { packageId } = await manifestOf(dir);
+    expect(packageId).toBe((await manifestOf(packageDir)).packageId);
+    const check = await runImport([...target, "--check-only"], dir);
+    expect(check.code).toBe(0);
+    for (const receipt of [
+      { packageId, companyId: COMPANY_ID, chunkSize: 2000, baseline: EMPTY_RECONCILE, completed: {} },
+      { packageId, companyId: COMPANY_ID, baseline: EMPTY_RECONCILE, completed: {} },
+    ]) {
+      await writeFile(join(dir, "import-receipt.json"), JSON.stringify(receipt));
+      const result = await runImport(target, dir);
+      expect(result.code).not.toBe(0);
+      expect(result.out).toContain("chunk size");
+      expect(result.calls).toEqual(["auth.me"]);
+    }
   });
 });

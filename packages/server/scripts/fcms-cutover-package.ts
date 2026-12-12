@@ -67,7 +67,9 @@ type Step = {
   count: number;
 };
 
-const CHUNK_SIZE = 2000;
+/** Rows per live/history request. 2,000 is the server cap; smaller sizes are a fallback for slow batches. */
+export const DEFAULT_CHUNK_SIZE = 2000;
+export const MIN_CHUNK_SIZE = 100;
 const CONVERTER_VERSION = 3;
 const sha256 = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 const json = (value: unknown) => JSON.stringify(value);
@@ -117,8 +119,12 @@ async function writeJson(path: string, value: unknown, pretty = false) {
   await writeFile(path, pretty ? `${JSON.stringify(value, null, 2)}\n` : `${json(value)}\n`, { mode: 0o600 });
 }
 
-export async function buildFcmsCutoverPackage(options: { input: string; output: string; generatedAt?: string }) {
+export async function buildFcmsCutoverPackage(options: { input: string; output: string; generatedAt?: string; chunkSize?: number }) {
   const { input, output } = options;
+  const chunkSize = options.chunkSize ?? DEFAULT_CHUNK_SIZE;
+  if (!Number.isInteger(chunkSize) || chunkSize < MIN_CHUNK_SIZE || chunkSize > DEFAULT_CHUNK_SIZE) {
+    throw new Error(`Invalid chunk size ${chunkSize}: use a whole number from ${MIN_CHUNK_SIZE} to ${DEFAULT_CHUNK_SIZE}`);
+  }
   if (input === output) throw new Error("Input and output directories must differ");
   const [variants, live, sold] = await Promise.all([
     readJson<FcmsVariant[]>(join(input, "variants.json")),
@@ -148,7 +154,11 @@ export async function buildFcmsCutoverPackage(options: { input: string; output: 
   for (const name of ["variants.json", "live.json", "sold.json"]) sourceHash.update(await readFile(join(input, name)));
   if (catalogue.length > 0) sourceHash.update(await readFile(join(input, "catalogue.json")));
   const packageId = sourceHash.digest("hex").slice(0, 16);
-  const requestId = (kind: string, index: number) => `fcms-${packageId}-${kind}-${String(index).padStart(4, "0")}`;
+  // The chunk size does not change packageId: it is a property of how rows are sent, not of the snapshot.
+  // A non-default size is part of every request ID, so a re-chunked package can never replay against
+  // (or collide with) request IDs of a package built at another size. The default keeps the original IDs.
+  const sizeToken = chunkSize === DEFAULT_CHUNK_SIZE ? "" : `c${chunkSize}-`;
+  const requestId = (kind: string, index: number) => `fcms-${packageId}-${sizeToken}${kind}-${String(index).padStart(4, "0")}`;
   const exceptions: Exception[] = [];
   const observations = new Map<string, { min: number; max: number }>();
   for (const row of [...live, ...sold]) addObservation(observations, row);
@@ -292,9 +302,9 @@ export async function buildFcmsCutoverPackage(options: { input: string; output: 
   });
   steps.push({ kind: "copies", file: "imports/copies-0001.json", clientRequestId: requestId("copies", 1), count: copyRows.length });
   const writeChunks = async (kind: "live" | "history", rows: Record<string, unknown>[]) => {
-    for (let offset = 0; offset < rows.length; offset += CHUNK_SIZE) {
-      const index = offset / CHUNK_SIZE + 1;
-      const chunk = rows.slice(offset, offset + CHUNK_SIZE);
+    for (let offset = 0; offset < rows.length; offset += chunkSize) {
+      const index = offset / chunkSize + 1;
+      const chunk = rows.slice(offset, offset + chunkSize);
       const file = `imports/${kind}-${String(index).padStart(4, "0")}.json`;
       const clientRequestId = requestId(kind, index);
       await writeJson(join(output, file), { clientRequestId, rows: chunk });
@@ -321,6 +331,7 @@ export async function buildFcmsCutoverPackage(options: { input: string; output: 
     schemaVersion: 2,
     converterVersion: CONVERTER_VERSION,
     packageId,
+    chunkSize,
     generatedAt: options.generatedAt ?? new Date().toISOString(),
     source: {
       system: "FCMS PostgreSQL",
@@ -364,7 +375,8 @@ export async function buildFcmsCutoverPackage(options: { input: string; output: 
     `  --package /path/to/package --url https://api.orrn.in/trpc \\\n` +
     `  --company COMPANY_ID --company-slug COMPANY_SLUG${exceptions.length ? " --allow-exceptions" : ""}\n\`\`\`\n\n` +
     `The package names no tenant. Give the target company's ID and slug; the runner refuses unless the session's active company ` +
-    `matches both. Use an owner session for the real Four Cubes plant. Do not run against the demo company. ` +
+    `matches both. Use an owner session in the tenant the owner chose for the Four Cubes plant (see docs/FCMS_IMPORT_CUTOVER.md). ` +
+    `With no receipt, the runner refuses a target that already holds imported bundles, old QR links or pending die copies. ` +
     `Stop FCMS writes and ORRN packing during the final cutover; dispatch remains available after import.\n`;
   await writeFile(join(output, "README.md"), readme, { mode: 0o600 });
 
@@ -385,14 +397,26 @@ export async function buildFcmsCutoverPackage(options: { input: string; output: 
 }
 
 if (import.meta.main) {
+  const usage = `Usage: bun fcms-cutover-package.ts --input DIR --output DIR [--chunk-size ${MIN_CHUNK_SIZE}..${DEFAULT_CHUNK_SIZE}, default ${DEFAULT_CHUNK_SIZE}]`;
   const args = process.argv.slice(2);
-  const value = (name: string) => {
-    const index = args.indexOf(name);
-    return index === -1 ? undefined : args[index + 1];
-  };
-  const input = value("--input");
-  const output = value("--output");
-  if (!input || !output) throw new Error("Usage: bun fcms-cutover-package.ts --input DIR --output DIR");
-  const manifest = await buildFcmsCutoverPackage({ input, output });
+  const values = new Map<string, string>();
+  for (let index = 0; index < args.length; index += 1) {
+    const name = args[index]!;
+    const value = args[index + 1];
+    if (!["--input", "--output", "--chunk-size"].includes(name)) throw new Error(`Unknown argument ${JSON.stringify(name)}. ${usage}`);
+    if (values.has(name)) throw new Error(`${name} is given twice. ${usage}`);
+    if (value === undefined || value === "" || value.startsWith("-")) throw new Error(`${name} needs a value. ${usage}`);
+    values.set(name, value);
+    index += 1;
+  }
+  const input = values.get("--input");
+  const output = values.get("--output");
+  const chunkText = values.get("--chunk-size") ?? String(DEFAULT_CHUNK_SIZE);
+  const chunkSize = /^\d+$/.test(chunkText) ? Number(chunkText) : Number.NaN;
+  if (!input || !output) throw new Error(usage);
+  if (!Number.isInteger(chunkSize) || chunkSize < MIN_CHUNK_SIZE || chunkSize > DEFAULT_CHUNK_SIZE) {
+    throw new Error(`Invalid --chunk-size ${JSON.stringify(chunkText)}. ${usage}`);
+  }
+  const manifest = await buildFcmsCutoverPackage({ input, output, chunkSize });
   console.log(`${basename(output)}: ${manifest.ready.dies} sections, ${manifest.ready.dieCopies} pending copies, ${manifest.ready.liveBundles} live, ${manifest.ready.historyBundles} history, ${manifest.review.exceptions} exceptions`);
 }

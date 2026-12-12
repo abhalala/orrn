@@ -18,6 +18,8 @@ const manifestSchema = z.object({
   // Packages built before that carry companySlug "fourcubes", which no tenant has. It is accepted
   // and ignored; any other value is refused, so a manifest can never claim to target a tenant.
   companySlug: z.literal("fourcubes").optional(),
+  // Rows per live/history request. Packages built before the option existed have none and used 2,000.
+  chunkSize: z.number().int().min(100).max(2000).optional(),
   ready: z.object({
     dies: z.number().int().nonnegative(),
     dieCopies: z.number().int().nonnegative(),
@@ -34,9 +36,12 @@ const manifestSchema = z.object({
     count: z.number().int().positive(),
   })),
 });
+const DEFAULT_CHUNK_SIZE = 2000;
 const receiptSchema = z.object({
   packageId: z.string(),
   companyId: z.string(),
+  // Receipts written before the chunk-size option have none; their packages all used 2,000.
+  chunkSize: z.number().int().positive().optional(),
   baseline: reconcileSchema,
   completed: z.record(z.string(), z.unknown()),
   reconciledAt: z.string().optional(),
@@ -93,28 +98,48 @@ async function readValidated<S extends z.ZodType>(path: string, schema: S): Prom
   return schema.parse(JSON.parse(await readFile(path, "utf8")));
 }
 
-const args = process.argv.slice(2);
+// Strict parsing: an unknown flag, a stray word, `--flag=value`, a repeated flag or a missing value is a
+// usage error before anything is read or sent. A misspelled --check-only must never run an import.
+const USAGE =
+  "Usage: bun fcms-cutover-import.ts --package DIR --url https://api.orrn.in/trpc --company COMPANY_ID --company-slug COMPANY_SLUG [--allow-exceptions] [--check-only]";
+const VALUE_OPTIONS = new Set(["--package", "--url", "--company", "--company-slug"]);
+const SWITCHES = new Set(["--allow-exceptions", "--check-only"]);
+const parsed = new Map<string, string | true>();
+{
+  const argv = process.argv.slice(2);
+  for (let index = 0; index < argv.length; index += 1) {
+    const name = argv[index]!;
+    if (!VALUE_OPTIONS.has(name) && !SWITCHES.has(name)) throw new Error(`Unknown argument ${JSON.stringify(name)}. ${USAGE}`);
+    if (parsed.has(name)) throw new Error(`${name} is given twice. ${USAGE}`);
+    if (SWITCHES.has(name)) {
+      parsed.set(name, true);
+      continue;
+    }
+    const value = argv[index + 1];
+    // A missing value must not swallow the next flag (`--company-slug --check-only`).
+    if (value === undefined || value === "" || value.startsWith("-")) throw new Error(`${name} needs a value. ${USAGE}`);
+    parsed.set(name, value);
+    index += 1;
+  }
+}
 const option = (name: string) => {
-  const index = args.indexOf(name);
-  const value = index === -1 ? undefined : args[index + 1];
-  // A missing value must not swallow the next flag (`--company-slug --check-only`).
-  return value === undefined || value === "" || value.startsWith("--") ? undefined : value;
+  const value = parsed.get(name);
+  return typeof value === "string" ? value : undefined;
 };
 const packageDir = option("--package");
 const url = option("--url")?.replace(/\/$/, "");
 const companyId = option("--company");
 const companySlug = option("--company-slug");
-const allowExceptions = args.includes("--allow-exceptions");
-const checkOnly = args.includes("--check-only");
+const allowExceptions = parsed.has("--allow-exceptions");
+const checkOnly = parsed.has("--check-only");
 if (!packageDir || !url || !companyId || !companySlug) {
-  throw new Error(
-    "Usage: bun fcms-cutover-import.ts --package DIR --url https://api.orrn.in/trpc --company COMPANY_ID --company-slug COMPANY_SLUG [--allow-exceptions] [--check-only]",
-  );
+  throw new Error(USAGE);
 }
 const cookie = checkOnly ? "check-only" : process.env.ORRN_SESSION_COOKIE;
 if (!cookie) throw new Error("Set ORRN_SESSION_COOKIE to the owner session cookie; it is never written to the package");
 
 const manifest = await readValidated(join(packageDir, "manifest.json"), manifestSchema);
+const chunkSize = manifest.chunkSize ?? DEFAULT_CHUNK_SIZE;
 if (manifest.companySlug !== undefined) {
   console.log(`manifest.json companySlug "${manifest.companySlug}" is from an older package and is ignored; the target is --company ${companyId} --company-slug ${companySlug}`);
 }
@@ -165,7 +190,9 @@ for (const step of manifest.steps) {
     continue;
   }
   const input = await readValidated(path, bundleInputSchema);
-  if (input.clientRequestId !== step.clientRequestId || input.rows.length !== step.count) throw new Error(`Invalid bundle chunk ${step.file}`);
+  if (input.clientRequestId !== step.clientRequestId || input.rows.length !== step.count || step.count > chunkSize) {
+    throw new Error(`Invalid bundle chunk ${step.file}`);
+  }
   for (const row of input.rows) {
     if (legacyIds.has(row.legacyId)) throw new Error(`Duplicate legacy id across package: ${row.legacyId}`);
     if (serials.has(row.serial)) throw new Error(`Duplicate serial across package: ${row.serial}`);
@@ -209,7 +236,7 @@ for (const reconciliationKey of new Set([...actualReconciliation.keys(), ...expe
 }
 
 if (checkOnly) {
-  console.log(`Package ${manifest.packageId} verified: ${stepTotals.dies} sections, ${stepTotals.copies} pending copies, ${stepTotals.live} live, ${stepTotals.history} history, ${exceptions.length} reviewed exceptions`);
+  console.log(`Package ${manifest.packageId} verified (chunk size ${chunkSize}): ${stepTotals.dies} sections, ${stepTotals.copies} pending copies, ${stepTotals.live} live, ${stepTotals.history} history, ${exceptions.length} reviewed exceptions`);
   process.exit(0);
 }
 
@@ -241,10 +268,30 @@ try {
   if (receipt.packageId !== manifest.packageId || receipt.companyId !== companyId) {
     throw new Error("import-receipt.json belongs to another package or company");
   }
+  // A package rebuilt at another chunk size has the same packageId but other request IDs. Its chunks
+  // would cover rows that already landed under the receipt's IDs, so it can never resume this import.
+  if ((receipt.chunkSize ?? DEFAULT_CHUNK_SIZE) !== chunkSize) {
+    throw new Error(
+      `import-receipt.json was written at chunk size ${receipt.chunkSize ?? DEFAULT_CHUNK_SIZE}, but this package uses chunk size ${chunkSize}. ` +
+        "Resume with the package that wrote the receipt; a re-chunked package cannot resume a started import",
+    );
+  }
 } catch (error) {
   if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
   const baseline = await client.legacy.reconcile.query();
-  receipt = { packageId: manifest.packageId, companyId, baseline, completed: {} };
+  // No receipt means a first run, so the target must hold nothing this import writes. This also stops a
+  // rerun after the receipt was lost or deleted: its baseline would include the landed rows and the final
+  // gate could not see them. legacy.reconcile counts only bundles that have an old QR link.
+  const live = baseline.rows.filter((row) => !row.historical).reduce((sum, row) => sum + row.count, 0);
+  const history = baseline.rows.filter((row) => row.historical).reduce((sum, row) => sum + row.count, 0);
+  if (live > 0 || history > 0 || baseline.mapCount > 0 || baseline.legacyDieCopyCount > 0) {
+    throw new Error(
+      `Refusing: target ${companySlug} (${companyId}) is not empty and this package has no import-receipt.json. ` +
+        `It already has ${live} live imported bundles, ${history} history imported bundles, ${baseline.mapCount} old QR links ` +
+        `and ${baseline.legacyDieCopyCount} pending FCMS die copies. Resume with the receipt that wrote them, or import into an empty tenant`,
+    );
+  }
+  receipt = { packageId: manifest.packageId, companyId, chunkSize, baseline, completed: {} };
   await saveReceipt(receipt);
 }
 
