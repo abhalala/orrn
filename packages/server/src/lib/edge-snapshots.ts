@@ -1,6 +1,7 @@
-import { and, asc, count, desc, eq, isNotNull, isNull, lte, notInArray, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lte, ne, notInArray, sum } from "drizzle-orm";
 
-import type { OrrnDb } from "@orrn/db";
+import { atomicBatch, chunk, type OrrnDb } from "@orrn/db";
+import type { BatchItem } from "drizzle-orm/batch";
 import { die } from "@orrn/db/schema/catalog";
 import { customer } from "@orrn/db/schema/customers";
 import { dieBand, dieFile, dieInstance } from "@orrn/db/schema/dies";
@@ -20,6 +21,8 @@ import {
   edgeSnapshotSections,
 } from "@orrn/edge-runtime";
 
+type SqliteBatchItem = BatchItem<"sqlite">;
+
 /**
  * A complete section is reused for this long before the next manifest rebuilds it. Rebuilding every
  * section inside one request outran the agent's 15 s manifest timeout on a large plant; ten minutes is
@@ -33,6 +36,11 @@ export const EDGE_SNAPSHOT_CACHE_TTL_MS = 10 * 60_000;
 export const EDGE_SNAPSHOT_MAX_CHUNK_BYTES = 64 * 1024;
 /** Older generations (beyond the newest two) are only kept long enough for an in-flight download. */
 export const EDGE_SNAPSHOT_MIN_RETENTION_MS = 60 * 60_000;
+/**
+ * Statements written per trip to D1 when a section is rebuilt. Every trip is a network round trip that the
+ * agent's 15 s manifest timeout pays for, so chunks are not inserted one by one; 8 x 64 KiB keeps a batch small.
+ */
+const EDGE_SNAPSHOT_WRITE_BATCH = 8;
 /** `-0` admits 1.0.0 pre-releases (pilot builds); under semver they sort below plain 1.0.0. */
 export const EDGE_SNAPSHOT_MIN_AGENT_VERSION = "1.0.0-0";
 
@@ -462,7 +470,8 @@ async function buildDiesSection(db: OrrnDb, companyId: string): Promise<BuiltSec
         rackNo: dieInstance.rackNo,
       })
       .from(dieInstance)
-      .where(eq(dieInstance.companyId, companyId))
+      // A die handed back to its party is not in the plant, and a node made before that status does not know it.
+      .where(and(eq(dieInstance.companyId, companyId), ne(dieInstance.status, "returned_to_party")))
       .orderBy(asc(dieInstance.seqNo)),
     db
       .select({
@@ -586,11 +595,13 @@ async function buildDiesSection(db: OrrnDb, companyId: string): Promise<BuiltSec
 
 async function buildPrintStatusSection(db: OrrnDb, companyId: string): Promise<BuiltSectionData> {
   // Explicit projection omitting variables and spoolJobId
-  const [logs, profiles, bundles] = await db.batch([
+  const [logs, profiles] = await db.batch([
     db
       .select({
         id: printLog.id,
         bundleId: printLog.bundleId,
+        // Joined, not looked up in a map of every bundle: years of dispatched bundles would be read to name a few labels.
+        bundleSerial: bundle.serial,
         templateId: printLog.templateId,
         profileId: printLog.profileId,
         deploymentId: printLog.deploymentId,
@@ -605,6 +616,7 @@ async function buildPrintStatusSection(db: OrrnDb, companyId: string): Promise<B
         updatedAt: printLog.updatedAt,
       })
       .from(printLog)
+      .leftJoin(bundle, and(eq(bundle.id, printLog.bundleId), eq(bundle.companyId, companyId)))
       .where(eq(printLog.companyId, companyId))
       .orderBy(desc(printLog.createdAt))
       .limit(500),
@@ -616,28 +628,19 @@ async function buildPrintStatusSection(db: OrrnDb, companyId: string): Promise<B
       })
       .from(printerProfile)
       .where(eq(printerProfile.companyId, companyId)),
-    db
-      .select({
-        id: bundle.id,
-        serial: bundle.serial,
-      })
-      .from(bundle)
-      .where(eq(bundle.companyId, companyId)),
   ]);
 
   const profileMap = new Map(profiles.map((p) => [p.id, p]));
-  const bundleSerialMap = new Map(bundles.map((b) => [b.id, b.serial]));
 
   const records: EdgeSnapshotRecordItem[] = logs.map((l) => {
     const prof = profileMap.get(l.profileId);
-    const serial = l.bundleId ? (bundleSerialMap.get(l.bundleId) ?? null) : null;
     return {
       entityId: l.id,
       sortKey: `${l.createdAt ? l.createdAt.toISOString() : ""}:${l.id}`,
       dto: {
         id: l.id,
         bundleId: l.bundleId ?? null,
-        bundleSerial: serial,
+        bundleSerial: l.bundleSerial ?? null,
         profileId: l.profileId,
         profileName: prof?.name ?? null,
         deploymentId: l.deploymentId ?? prof?.deploymentId ?? null,
@@ -768,43 +771,76 @@ function chunkSectionRecords(
   return chunks;
 }
 
-async function pruneOldSnapshotsForSection(
-  db: OrrnDb,
-  companyId: string,
-  section: EdgeSnapshotSection,
-  nowMs: number,
-  retainLatestCount = 2,
-): Promise<void> {
-  const completed = await db
-    .select({
-      id: edgeSnapshot.id,
-      generatedAt: edgeSnapshot.generatedAt,
-    })
+/**
+ * Drops a section's generations past the retention window, except the newest two complete ones. Also clears
+ * incomplete rows left behind by requests that were cut short. Put it after the statement that completes the new one.
+ */
+function pruneOldSnapshotsStatement(db: OrrnDb, companyId: string, section: EdgeSnapshotSection, nowMs: number): SqliteBatchItem {
+  const newestComplete = db
+    .select({ id: edgeSnapshot.id })
     .from(edgeSnapshot)
-    .where(
-      and(
-        eq(edgeSnapshot.companyId, companyId),
-        eq(edgeSnapshot.section, section),
-        eq(edgeSnapshot.complete, true),
-      ),
-    )
+    .where(and(eq(edgeSnapshot.companyId, companyId), eq(edgeSnapshot.section, section), eq(edgeSnapshot.complete, true)))
     .orderBy(desc(edgeSnapshot.generatedAt), desc(edgeSnapshot.id))
-    .all();
-
-  // Also runs with two or fewer complete generations: requests cut short leave incomplete rows behind.
-  const keepIds = completed.slice(0, retainLatestCount).map((r) => r.id);
-  const cutoff = new Date(nowMs - EDGE_SNAPSHOT_MIN_RETENTION_MS);
-
-  await db
+    .limit(2);
+  return db
     .delete(edgeSnapshot)
     .where(
       and(
         eq(edgeSnapshot.companyId, companyId),
         eq(edgeSnapshot.section, section),
-        keepIds.length > 0 ? notInArray(edgeSnapshot.id, keepIds) : undefined,
-        lte(edgeSnapshot.generatedAt, cutoff),
+        notInArray(edgeSnapshot.id, newestComplete),
+        lte(edgeSnapshot.generatedAt, new Date(nowMs - EDGE_SNAPSHOT_MIN_RETENTION_MS)),
       ),
     );
+}
+
+/** The sections whose latest complete snapshot is still fresh and whole, read in two trips for all five. */
+async function readFreshSections(
+  db: OrrnDb,
+  companyId: string,
+  nowMs: number,
+): Promise<Map<EdgeSnapshotSection, EdgeSnapshotSectionDescriptor>> {
+  const latestOf = (section: EdgeSnapshotSection) =>
+    db
+      .select()
+      .from(edgeSnapshot)
+      .where(and(eq(edgeSnapshot.companyId, companyId), eq(edgeSnapshot.section, section), eq(edgeSnapshot.complete, true)))
+      .orderBy(desc(edgeSnapshot.generatedAt), desc(edgeSnapshot.id))
+      .limit(1);
+  const [first, ...rest] = edgeSnapshotSections.map(latestOf);
+  const latest = (await db.batch([first!, ...rest])).flat();
+  const fresh = latest.filter((row) => nowMs - row.generatedAt.getTime() < EDGE_SNAPSHOT_CACHE_TTL_MS);
+  const out = new Map<EdgeSnapshotSection, EdgeSnapshotSectionDescriptor>();
+  if (fresh.length === 0) return out;
+
+  const chunks = await db
+    .select({
+      snapshotId: edgeSnapshotChunk.snapshotId,
+      sequence: edgeSnapshotChunk.sequence,
+      sha256: edgeSnapshotChunk.sha256,
+      recordCount: edgeSnapshotChunk.recordCount,
+      byteLength: edgeSnapshotChunk.byteLength,
+    })
+    .from(edgeSnapshotChunk)
+    // At most one id per section.
+    .where(inArray(edgeSnapshotChunk.snapshotId, fresh.map((row) => row.id)))
+    .orderBy(asc(edgeSnapshotChunk.sequence));
+  for (const row of fresh) {
+    const own = chunks.filter((c) => c.snapshotId === row.id).map(({ snapshotId: _, ...descriptor }) => descriptor);
+    if (own.length === 0 || own.length !== row.chunkCount) continue;
+    const section = row.section as EdgeSnapshotSection;
+    out.set(section, {
+      section,
+      snapshotId: row.id,
+      generatedAt: row.generatedAt.toISOString(),
+      contentSha256: row.contentSha256,
+      recordCount: row.recordCount,
+      chunkCount: row.chunkCount,
+      complete: true,
+      chunks: own,
+    });
+  }
+  return out;
 }
 
 /**
@@ -823,49 +859,15 @@ export async function buildOrGetCompanySnapshotManifest(
   const now = new Date(nowMs);
   const descriptors: EdgeSnapshotSectionDescriptor[] = [];
 
+  const fresh = input.forceRebuild
+    ? new Map<EdgeSnapshotSection, EdgeSnapshotSectionDescriptor>()
+    : await readFreshSections(db, input.companyId, nowMs);
+
   for (const section of edgeSnapshotSections) {
-    if (!input.forceRebuild) {
-      const latest = await db
-        .select()
-        .from(edgeSnapshot)
-        .where(
-          and(
-            eq(edgeSnapshot.companyId, input.companyId),
-            eq(edgeSnapshot.section, section),
-            eq(edgeSnapshot.complete, true),
-          ),
-        )
-        .orderBy(desc(edgeSnapshot.generatedAt), desc(edgeSnapshot.id))
-        .limit(1)
-        .get();
-
-      if (latest && nowMs - latest.generatedAt.getTime() < EDGE_SNAPSHOT_CACHE_TTL_MS) {
-        const chunks = await db
-          .select({
-            sequence: edgeSnapshotChunk.sequence,
-            sha256: edgeSnapshotChunk.sha256,
-            recordCount: edgeSnapshotChunk.recordCount,
-            byteLength: edgeSnapshotChunk.byteLength,
-          })
-          .from(edgeSnapshotChunk)
-          .where(eq(edgeSnapshotChunk.snapshotId, latest.id))
-          .orderBy(asc(edgeSnapshotChunk.sequence))
-          .all();
-
-        if (chunks.length === latest.chunkCount && chunks.length > 0) {
-          descriptors.push({
-            section,
-            snapshotId: latest.id,
-            generatedAt: latest.generatedAt.toISOString(),
-            contentSha256: latest.contentSha256,
-            recordCount: latest.recordCount,
-            chunkCount: latest.chunkCount,
-            complete: true,
-            chunks,
-          });
-          continue;
-        }
-      }
+    const cached = fresh.get(section);
+    if (cached) {
+      descriptors.push(cached);
+      continue;
     }
 
     const built = await buildSectionData(db, input.companyId, section);
@@ -898,46 +900,37 @@ export async function buildOrGetCompanySnapshotManifest(
     const contentSha256 = await sha256Hex(
       canonicalizeEdgeSnapshotDocument(encodedChunks.map(({ payload }) => edgeSnapshotUnsignedChunkDocument(payload))),
     );
-    await db.insert(edgeSnapshot).values({
-      id: snapshotId,
-      companyId: input.companyId,
-      section,
-      schemaVersion: 1,
-      contentSha256,
-      recordCount: built.records.length,
-      chunkCount: rawChunks.length,
-      complete: false,
-      generatedAt: now,
-    });
-
-    const chunkDescriptors: EdgeSnapshotSectionDescriptor["chunks"] = [];
-    for (const { payload, payloadJson, byteLength } of encodedChunks) {
-      await db.insert(edgeSnapshotChunk).values({
-        id: crypto.randomUUID(),
-        snapshotId,
+    // Header first, completed last: a request cut short between batches leaves an incomplete snapshot, never a served one.
+    const writes: SqliteBatchItem[] = [
+      db.insert(edgeSnapshot).values({
+        id: snapshotId,
         companyId: input.companyId,
         section,
-        sequence: payload.sequence,
-        sha256: payload.sha256,
-        recordCount: payload.recordCount,
-        byteLength,
-        payloadJson,
-        createdAt: now,
-      });
-      chunkDescriptors.push({
-        sequence: payload.sequence,
-        sha256: payload.sha256,
-        recordCount: payload.recordCount,
-        byteLength,
-      });
-    }
-
-    await db
-      .update(edgeSnapshot)
-      .set({ complete: true })
-      .where(eq(edgeSnapshot.id, snapshotId));
-
-    await pruneOldSnapshotsForSection(db, input.companyId, section, nowMs);
+        schemaVersion: 1,
+        contentSha256,
+        recordCount: built.records.length,
+        chunkCount: rawChunks.length,
+        complete: false,
+        generatedAt: now,
+      }),
+      ...encodedChunks.map(({ payload, payloadJson, byteLength }) =>
+        db.insert(edgeSnapshotChunk).values({
+          id: crypto.randomUUID(),
+          snapshotId,
+          companyId: input.companyId,
+          section,
+          sequence: payload.sequence,
+          sha256: payload.sha256,
+          recordCount: payload.recordCount,
+          byteLength,
+          payloadJson,
+          createdAt: now,
+        }),
+      ),
+      db.update(edgeSnapshot).set({ complete: true }).where(eq(edgeSnapshot.id, snapshotId)),
+      pruneOldSnapshotsStatement(db, input.companyId, section, nowMs),
+    ];
+    for (const part of chunk(writes, EDGE_SNAPSHOT_WRITE_BATCH)) await atomicBatch(db, part);
 
     descriptors.push({
       section,
@@ -947,7 +940,12 @@ export async function buildOrGetCompanySnapshotManifest(
       recordCount: built.records.length,
       chunkCount: rawChunks.length,
       complete: true,
-      chunks: chunkDescriptors,
+      chunks: encodedChunks.map(({ payload, byteLength }) => ({
+        sequence: payload.sequence,
+        sha256: payload.sha256,
+        recordCount: payload.recordCount,
+        byteLength,
+      })),
     });
   }
 
@@ -997,7 +995,7 @@ export async function getSnapshotChunkForNode(
     };
   }
 
-  const chunk = await db
+  const stored = await db
     .select()
     .from(edgeSnapshotChunk)
     .where(
@@ -1009,7 +1007,7 @@ export async function getSnapshotChunkForNode(
     )
     .get();
 
-  if (!chunk) {
+  if (!stored) {
     return {
       ok: false,
       status: 404,
@@ -1017,7 +1015,7 @@ export async function getSnapshotChunkForNode(
     };
   }
 
-  const parsed = JSON.parse(chunk.payloadJson) as EdgeSnapshotChunkPayload;
+  const parsed = JSON.parse(stored.payloadJson) as EdgeSnapshotChunkPayload;
   return {
     ok: true,
     status: 200,

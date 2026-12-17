@@ -3,6 +3,7 @@
  *
  * - `tooling.*` (#58): bolsters, backers, die rings, containers, liners, one row per piece, with size,
  *   place and status. Read by every member; written by the die room (`die.card`) or a manager.
+ *   A bolster opens onto the dies that use it (`tooling.dies`): the copies whose card names its mark.
  * - `inspections.*` (#59): a receive inspection, pass or fail with notes, for a die copy or a tooling
  *   piece that came from the maker. A failed copy cannot be issued (`dieIssue.issue` re-checks it in
  *   its own INSERT); a later pass clears it. A failed piece goes to `failed` until a pass.
@@ -19,6 +20,7 @@ import { z } from "zod";
 
 import { dieCopyExtra, plantMaster, toolInspection, toolingItem, toolingStatuses, toolingTypes } from "@orrn/db/schema/admin";
 import { die } from "@orrn/db/schema/catalog";
+import { customer } from "@orrn/db/schema/customers";
 import { dieInstance, dieMaker } from "@orrn/db/schema/dies";
 import { pressRun } from "@orrn/db/schema/press";
 import { company } from "@orrn/db/schema/tenant";
@@ -36,6 +38,7 @@ import { anyActionProcedure, companyProcedure, router } from "../index";
 import { atomicBatch, type OrrnDb } from "../lib/atomic";
 import { auditInsert } from "../lib/audit";
 import { now as clockNow } from "../lib/clock";
+import { customerOwnedSql } from "../lib/dieOwner";
 import { settingsPatchSql } from "../lib/companySettings";
 import { canAny, type Action, type CompanyRole } from "../lib/permissions";
 import { nextCompanySeq } from "../lib/sequence";
@@ -59,6 +62,18 @@ const notFound = (): never => {
 
 /** Who sees die cost (money): managers and the people who read the plant's numbers. */
 const DIE_COST_READERS: readonly Action[] = ["masters.publish", "analytics.view"];
+/** The copies whose bolster number is this piece's mark, typed in any case. The same rule as the index. */
+const onBolster = (code: string) => sql`lower(trim(${dieInstance.bolster})) = lower(trim(${code}))`;
+
+/** The same match as a count per row of `tooling_item`, the plant's own dies or the customers'. */
+const diesOnBolsterSql = (companyId: string, customers: boolean) =>
+  sql<number>`case when ${toolingItem.type} = 'bolster' then (
+    select count(*) from die_instance di join die d on d.id = di.section_id and d.company_id = di.company_id
+    where di.company_id = ${companyId} and di.bolster is not null
+      and lower(trim(di.bolster)) = lower(trim(${sql.identifier("tooling_item")}.${sql.identifier("code")}))
+      and ${customers ? customerOwnedSql("di", "d") : sql`not ${customerOwnedSql("di", "d")}`}
+  ) else 0 end`.mapWith(Number);
+
 const meOf = (role: CompanyRole) => ({ company: { role }, isPlatformAdmin: false, platformRole: null });
 const seesCost = (role: CompanyRole) => canAny(meOf(role), DIE_COST_READERS);
 
@@ -121,6 +136,9 @@ export const toolRoomRouter = router({
             makerName: toolingItem.makerName,
             receivedAt: toolingItem.receivedAt,
             notes: toolingItem.notes,
+            /** Bolsters only: how many of the plant's dies name this one on their card, and how many customers' dies. */
+            dieCount: diesOnBolsterSql(ctx.companyId, false),
+            customerDieCount: diesOnBolsterSql(ctx.companyId, true),
           })
           .from(toolingItem)
           .where(
@@ -132,6 +150,55 @@ export const toolRoomRouter = router({
           )
           .orderBy(asc(toolingItem.type), asc(toolingItem.code))
           .limit(1000);
+      }),
+
+    /**
+     * Every die that uses a bolster, by die number: the copies whose card names its mark. Retired and
+     * returned copies are listed too, with their status. Paged by `limit` / `offset`.
+     */
+    dies: companyProcedure
+      .input(z.object({ id, limit: z.number().int().min(1).max(200).default(100), offset: z.number().int().min(0).default(0) }))
+      .query(async ({ ctx, input }) => {
+        const [piece] = await ctx.db
+          .select({ id: toolingItem.id, type: toolingItem.type, code: toolingItem.code, size: toolingItem.size, location: toolingItem.location, status: toolingItem.status })
+          .from(toolingItem)
+          .where(and(eq(toolingItem.id, input.id), eq(toolingItem.companyId, ctx.companyId)))
+          .limit(1);
+        if (!piece) return notFound();
+        if (piece.type !== "bolster") return bad("Only a bolster has a list of dies");
+        const where = and(eq(dieInstance.companyId, ctx.companyId), sql`${dieInstance.bolster} is not null`, onBolster(piece.code));
+        const [items, [count]] = await Promise.all([
+          ctx.db
+            .select({
+              id: dieInstance.id,
+              code: dieInstance.code,
+              status: dieInstance.status,
+              sectionId: dieInstance.sectionId,
+              series: die.series,
+              sectionCode: die.sectionCode,
+              name: die.name,
+              dieSize: plantMaster.name,
+              ownerName: customer.name,
+              customerOwned: sql<boolean>`${customerOwnedSql("die_instance", "die")}`.mapWith(Boolean),
+            })
+            .from(dieInstance)
+            .innerJoin(die, and(eq(die.id, dieInstance.sectionId), eq(die.companyId, dieInstance.companyId)))
+            .leftJoin(plantMaster, and(eq(plantMaster.id, dieInstance.dieSizeId), eq(plantMaster.companyId, dieInstance.companyId)))
+            .leftJoin(customer, and(sql`${customer.id} = coalesce(${dieInstance.ownerCustomerId}, ${die.ownerCustomerId})`, eq(customer.companyId, dieInstance.companyId)))
+            .where(where)
+            .orderBy(asc(die.sectionCode), asc(die.series), asc(dieInstance.seqNo), asc(dieInstance.id))
+            .limit(input.limit)
+            .offset(input.offset),
+          ctx.db
+            .select({ n: sql<number>`count(*)`, customer: sql<number>`coalesce(sum(${customerOwnedSql("die_instance", "die")}), 0)` })
+            .from(dieInstance)
+            .innerJoin(die, and(eq(die.id, dieInstance.sectionId), eq(die.companyId, dieInstance.companyId)))
+            .where(where),
+        ]);
+        const total = Number(count?.n ?? 0);
+        const next = input.offset + items.length;
+        const customerOwned = Number(count?.customer ?? 0);
+        return { piece, items, total, companyCount: total - customerOwned, customerOwnedCount: customerOwned, nextOffset: next < total && items.length > 0 ? next : null };
       }),
 
     /**
@@ -361,7 +428,8 @@ export const toolRoomRouter = router({
 
     /**
      * Cost per kg by die maker: copies with a cost, their total cost, the good kg they made, and the
-     * cost per kg over them. Copies without a maker group as "no maker".
+     * cost per kg over them. Copies without a maker group as "no maker". These are the plant's own dies;
+     * `customerCopies` is how many customers' dies with a cost the maker made, left out of the money.
      */
     byMaker: companyProcedure.query(async ({ ctx }) => {
       if (!seesCost(ctx.role)) throw new TRPCError({ code: "FORBIDDEN", message: "You don't have permission to do that" });
@@ -375,12 +443,14 @@ export const toolRoomRouter = router({
         .select({
           makerId: dieInstance.dieMakerId,
           makerName: dieMaker.name,
-          copies: sql<number>`count(*)`,
-          costPaise: sql<number>`coalesce(sum(${dieCopyExtra.costPaise}), 0)`,
-          producedG: sql<number>`coalesce(sum(${made.g}), 0)`,
+          copies: sql<number>`coalesce(sum(not ${customerOwnedSql("die_instance", "die")}), 0)`,
+          customerCopies: sql<number>`coalesce(sum(${customerOwnedSql("die_instance", "die")}), 0)`,
+          costPaise: sql<number>`coalesce(sum(case when ${customerOwnedSql("die_instance", "die")} then 0 else ${dieCopyExtra.costPaise} end), 0)`,
+          producedG: sql<number>`coalesce(sum(case when ${customerOwnedSql("die_instance", "die")} then 0 else ${made.g} end), 0)`,
         })
         .from(dieCopyExtra)
         .innerJoin(dieInstance, and(eq(dieInstance.id, dieCopyExtra.dieInstanceId), eq(dieInstance.companyId, dieCopyExtra.companyId)))
+        .innerJoin(die, and(eq(die.id, dieInstance.sectionId), eq(die.companyId, dieInstance.companyId)))
         .leftJoin(dieMaker, and(eq(dieMaker.id, dieInstance.dieMakerId), eq(dieMaker.companyId, dieInstance.companyId)))
         .leftJoin(made, eq(made.copyId, dieInstance.id))
         .where(and(eq(dieCopyExtra.companyId, ctx.companyId), sql`${dieCopyExtra.costPaise} is not null`))
@@ -389,7 +459,7 @@ export const toolRoomRouter = router({
         .map((r) => {
           const costPaise = Number(r.costPaise);
           const g = Number(r.producedG);
-          return { makerId: r.makerId, makerName: r.makerName, copies: Number(r.copies), costPaise, producedG: g, costPerKgPaise: dieCostPerKgPaise(costPaise, g) };
+          return { makerId: r.makerId, makerName: r.makerName, copies: Number(r.copies), customerCopies: Number(r.customerCopies), costPaise, producedG: g, costPerKgPaise: dieCostPerKgPaise(costPaise, g) };
         })
         .sort((a, b) => (a.costPerKgPaise ?? Number.MAX_SAFE_INTEGER) - (b.costPerKgPaise ?? Number.MAX_SAFE_INTEGER));
     }),

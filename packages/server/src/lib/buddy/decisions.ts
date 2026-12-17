@@ -101,6 +101,8 @@ export const BUDDY_DECISIONS = {
     "company.switch": deny("Changes which plant the person works in; the grant names one plant."),
     "company.updateSettings": deny("Company settings, including the secure sign-in policy (§4.2)."),
     "company.membersUpdateRole": deny("Changes a member's role (§4.2)."),
+    "company.membersAddOperator": deny("Adds a member with a PIN (§4.2)."),
+    "company.membersSetPin": deny("Sets a sign-in secret (§4.2)."),
     "company.membersRemove": deny("Removes a member (§4.2)."),
     "foundry.casts.setSeriesStart": deny("Writes a company setting (the cast series start) (§4.2)."),
 
@@ -112,6 +114,8 @@ export const BUDDY_DECISIONS = {
     // The §10 scan: queries that write rows, call outside services, mint links or return bulk exports.
     "reasonCodes.list": deny("§10 scan: the read inserts the default reason codes on first use."),
     "press.reasons": deny("§10 scan: the read inserts the default reason codes on first use."),
+    "dieInstance.party.giveBack": deny("Handing a party's die back is a person's act on the die screen; not yet reviewed for the buddy."),
+    "dieInstance.party.cameBack": deny("Taking a party's die in again is a person's act on the die screen; not yet reviewed for the buddy."),
     "dieInstance.work.kinds": deny("§10 scan: the read inserts the default reason codes on first use."),
     "press.collector.runSummary": deny("§10 scan: the read rebuilds the run's collector summary rows."),
     "dieInstance.files.url": deny("§10 scan: mints a signed file link, which would leave orrn through the chat."),

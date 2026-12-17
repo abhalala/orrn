@@ -81,7 +81,7 @@ export function classifyRefusal(message: string): PressRefusal | null {
   return null;
 }
 
-type TrpcLike = { message?: unknown; data?: { code?: unknown; meta?: { gates?: unknown; ownerName?: unknown; billetsOnHandG?: unknown } } | null };
+type TrpcLike = { message?: unknown; data?: { code?: unknown; meta?: { gates?: unknown; ownerName?: unknown; ownerUnknown?: unknown; billetsOnHandG?: unknown } } | null };
 const asTrpc = (error: unknown): TrpcLike => (error && typeof error === "object" ? (error as TrpcLike) : {});
 
 /** The gate codes a refused `press.runs.close` carries (server `TRPCMetaError`), or null. */
@@ -126,6 +126,7 @@ export function pressErrorView(t: Translate, error: unknown, opts: PressErrorOpt
 
   const owner = e.data?.meta?.ownerName;
   if (code === "FORBIDDEN" && typeof owner === "string" && owner) return { text: t("scan.continuous.dieOwned", { name: owner }), detail: null };
+  if (code === "FORBIDDEN" && e.data?.meta?.ownerUnknown === true) return { text: t("scan.continuous.dieOwnedOther"), detail: null };
 
   const onHand = billetsOnHandOf(error);
   if (onHand !== null) return { text: t(E("billetsLeft"), { kg: kgText(onHand) }), detail: null };

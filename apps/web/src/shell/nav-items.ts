@@ -138,7 +138,7 @@ export const TENANT_MORE: readonly NavItem[] = [
     labelKey: "nav.settings",
     icon: Settings,
     // Ruling R24: people who can change company settings or the team.
-    requires: ["settings.update", "member.invite", "member.updateRole", "member.remove", "users.manage"],
+    requires: ["settings.update", "member.invite", "member.updateRole", "member.remove", "users.manage", "member.pin"],
   },
   // FP-PF-16: the plant's audit log; owner, admin and manager hold audit.read.
   { key: "audit", to: "/audit", labelKey: "nav.audit", icon: ScrollText, requires: ["audit.read"] },

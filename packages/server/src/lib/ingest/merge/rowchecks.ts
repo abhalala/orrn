@@ -10,9 +10,10 @@
  * - customer and vendor aliases (B13): an alias that is already the name of another customer or
  *   vendor, and an alias that belongs to another customer or vendor (never moved by an import).
  * - order groups (B1, B5): an order above 100 lines, one PO on two order dates.
- * - new die copies: a section that is archived, a new copy sent straight to nitriding.
+ * - new die copies: a section that is archived, a new copy sent straight to nitriding, a die number that
+ *   is missing, taken, or not the plant's to give.
  */
-import { DIE_COPY_HAND_STATUSES } from "@orrn/domain";
+import { DIE_COPY_HAND_STATUSES, dieCopyCode, normalizeDieCode, type DieNamingScheme } from "@orrn/domain";
 import { orderLineGrams } from "@orrn/ingest";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -23,6 +24,7 @@ import { ingestStagedRow } from "@orrn/db/schema/ingest";
 import { vendor, vendorAlias } from "@orrn/db/schema/purchase";
 
 import { chunk, IN_LIST_CHUNK, mapInChunks } from "../../atomic";
+import { nextDieNo } from "../../dieNaming";
 import { serverNameKey, type NameIndex } from "../resolvers";
 import type { IngestCtx } from "../types";
 import { companyNotIndexed, num, text, type Values } from "./shared";
@@ -123,6 +125,82 @@ export function newCopyCheck(sectionStatus: string | null | undefined, status: u
     return { code: "status_not_allowed", field: "status", message: "A new copy starts on the rack; send it to nitriding from its card" };
   }
   return null;
+}
+
+/** What the dry run knows of the plant's die numbers (`lib/dieNaming.ts`). Keys of `taken` are upper case. */
+export type DieNumbers = { naming: DieNamingScheme; taken: ReadonlyMap<string, unknown> };
+
+/**
+ * The number a new die of a sheet brings, checked as `dieInstance.create` checks it. A plant that types its
+ * numbers needs a free one on every row. Where orrn gives the numbers a row may leave it out, or name one
+ * of the section's own kind (`{section}-{n}`); whether it is the next one takes the whole sheet
+ * (`dieNumbersNotNext`).
+ */
+export function newDieNoCheck(dieNo: unknown, sectionCode: unknown, numbers: DieNumbers): RowCheck | null {
+  const field = "dieNo";
+  const typed = text(dieNo);
+  if (typed === null) return numbers.naming === "typed" ? { code: "blank_required", field, message: "Type a number for this die" } : null;
+  const code = normalizeDieCode(typed)?.toUpperCase();
+  if (!code) return { code: "die_no_invalid", field, message: `${typed} is not a die number orrn can use` };
+  if (numbers.taken.has(code)) return { code: "die_no_taken", field, message: `${typed} is already a section number or another die` };
+  if (numbers.naming === "typed") return null;
+  const own = `${(text(sectionCode) ?? "").toUpperCase()}-`;
+  if (code.startsWith(own) && /^[1-9][0-9]*$/.test(code.slice(own.length))) return null;
+  return { code: "die_no_by_orrn", field, message: "orrn numbers the dies of this plant" };
+}
+
+/** A die a sheet adds, for `dieNumbersNotNext`: its section (its id, or the row that adds it) and the numbers as typed. */
+export type NewDieRow = { id: string; section: string; sectionCode: string; dieNo: string | null };
+
+/**
+ * Where orrn gives the numbers: the rows that name a number which would not be the next of its section when
+ * the merge reaches them. The merge adds the rows in this order and stops at the first one refused, so each
+ * is checked against the dies orrn has (`last`: the highest number of each section) and the rows before it.
+ * A row with no number takes the next one; a row marked here adds nothing. Taken numbers are passed over as
+ * `nextDieNoSql` does.
+ */
+export async function dieNumbersNotNext(
+  rows: readonly NewDieRow[],
+  last: ReadonlyMap<string, number>,
+  takenOf: (codes: string[]) => Promise<ReadonlyMap<string, unknown>>,
+): Promise<Set<string>> {
+  const WINDOW = 90;
+  const key = (code: string, n: number) => dieCopyCode(code.trim().toUpperCase(), n);
+  const sections = new Map<string, { code: string; next: number; readTo: number }>();
+  const size = new Map<string, number>();
+  for (const r of rows) {
+    size.set(r.section, (size.get(r.section) ?? 0) + 1);
+    const next = nextDieNo(last.get(r.section));
+    if (!sections.has(r.section)) sections.set(r.section, { code: r.sectionCode, next, readTo: next });
+  }
+  const taken = new Set<string>();
+  const read = async (want: readonly [string, number][]) => {
+    const codes: string[] = [];
+    for (const [id, n] of want) {
+      const s = sections.get(id)!;
+      for (const end = s.readTo + n; s.readTo < end; s.readTo++) codes.push(key(s.code, s.readTo));
+    }
+    for (const k of (await takenOf(codes)).keys()) taken.add(k);
+  };
+  await read([...size]);
+  const out = new Set<string>();
+  for (const r of rows) {
+    const s = sections.get(r.section)!;
+    for (;;) {
+      if (s.next >= s.readTo) await read([[r.section, WINDOW]]);
+      if (!taken.has(key(s.code, s.next))) break;
+      s.next += 1;
+    }
+    const free = key(s.code, s.next);
+    if (r.dieNo?.trim() && normalizeDieCode(r.dieNo)?.toUpperCase() !== free) {
+      out.add(r.id);
+      continue;
+    }
+    // Two series can share a section number, so the number is gone for every section.
+    taken.add(free);
+    s.next += 1;
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------

@@ -187,7 +187,7 @@ export const dieMakerRouter = router({
         if (maker.status !== "active") throw new TRPCError({ code: "BAD_REQUEST", message: `${maker.name} is archived` });
         // A copy on trial that failed goes back to the maker too (FP-DR-17, event trialToMaker).
         if ((dieCopyNext(copy.status, "makerSend") ?? dieCopyNext(copy.status, "trialToMaker")) === null) {
-          const where: Record<string, string> = { in_use: "is issued to a press", at_nitriding: "is out at nitriding", at_maker: "is already at the die maker", retired: "is retired" };
+          const where: Record<string, string> = { in_use: "is issued to a press", at_nitriding: "is out at nitriding", at_maker: "is already at the die maker", retired: "is retired", returned_to_party: "was returned to its party" };
           throw new TRPCError({ code: "BAD_REQUEST", message: `${copy.code} ${where[copy.status] ?? `is ${copy.status}`}` });
         }
         const at = clockNow();

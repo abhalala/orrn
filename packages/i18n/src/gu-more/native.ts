@@ -175,6 +175,7 @@ export const guNative = {
         stale_reading: "30 દિવસથી રીડિંગ નથી",
         never_read: "હજી રીડિંગ નથી",
       },
+      statusUnknown: "આ સ્થિતિ જોવા ઍપ અપડેટ કરો",
       pad: {
         point: "દશાંશ ચિહ્ન",
       },

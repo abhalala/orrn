@@ -273,8 +273,10 @@ describe("board: filters, sort and tiles", () => {
   test("tiles: copies by status and sections without live copies", async () => {
     const x = await board();
     const counts = await x.owner.die.boardCounts();
-    expect(counts).toMatchObject({ sections: 3, sectionsWithoutCopies: 1 });
-    expect(counts.copies).toMatchObject({ on_trial: 2, available: 2, retired: 1, in_use: 0, at_maker: 0, at_nitriding: 0 });
+    // B200 is a customer's: it and its copy are counted beside the plant's own dies, never among them.
+    expect(counts).toMatchObject({ sections: 2, sectionsWithoutCopies: 1, customerOwned: { sections: 1, sectionsWithoutCopies: 0, live: 1 } });
+    expect(counts.copies).toMatchObject({ on_trial: 2, available: 1, retired: 1, in_use: 0, at_maker: 0, at_nitriding: 0 });
+    expect(counts.customerOwned.copies).toMatchObject({ available: 1, on_trial: 0 });
   });
 
   test("filters: copy status (On trial), kind, owner, copies none/some", async () => {

@@ -1,3 +1,5 @@
+import { DIE_COPY_STATUSES, isDieCopyGone } from "@orrn/domain";
+
 import { naturalCompare } from "@/lib/format";
 
 /**
@@ -6,7 +8,7 @@ import { naturalCompare } from "@/lib/format";
  * `dieInstance.list`; this file only decides which copies to show and in what
  * order. Pure, so the ranking is unit-tested.
  */
-export type CopyStatus = "available" | "in_use" | "at_nitriding" | "at_maker" | "on_trial" | "pending" | "retired";
+export type CopyStatus = "available" | "in_use" | "at_nitriding" | "at_maker" | "on_trial" | "pending" | "retired" | "returned_to_party";
 export type DriftTone = "none" | "under" | "green" | "amber" | "red";
 export type BandPosition = "in" | "above" | "below";
 
@@ -30,9 +32,9 @@ export type AttentionCopy = {
   latestReadAt?: number | null;
 };
 
-/** Why a copy is on the list; an empty list means it does not belong there. Retired copies never are. */
+/** Why a copy is on the list; an empty list means it does not belong there. Retired copies, copies back with their party and a status this build does not know never are. */
 export function attentionReasons(copy: AttentionCopy, nowMs: number): AttentionReason[] {
-  if (copy.status === "retired") return [];
+  if (isDieCopyGone(copy.status) || !(DIE_COPY_STATUSES as readonly string[]).includes(copy.status)) return [];
   const out: AttentionReason[] = [];
   if (copy.position === "above") out.push("above_band");
   if (copy.status === "at_nitriding") out.push("at_nitriding");

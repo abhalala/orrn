@@ -638,6 +638,7 @@ describe("drift", () => {
         status: "available" as const,
         tierRank: null,
         tierSince: null,
+        ownerUnknown: false,
         notes: null,
         createdBy: null,
       })),

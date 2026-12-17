@@ -12,6 +12,7 @@ import { z } from "zod";
 
 import { die } from "@orrn/db/schema/catalog";
 import { dieFile, dieFileKinds, dieInstance } from "@orrn/db/schema/dies";
+import { dieLabel } from "@orrn/domain";
 
 import { anyActionProcedure, companyProcedure, router } from "../index";
 import { atomicBatch, mapInChunks, type SqliteBatchItem } from "../lib/atomic";
@@ -60,7 +61,8 @@ export const dieFileRouter = router({
   /**
    * Bulk attach (FP-DR-19): read file names and say where each goes. `12170.pdf` is a file of the
    * section with section code `12170`; `12170-1.cdr` is a file of the copy `12170-1`. Nothing is
-   * written. A name that matches nothing (or two sections) comes back `unmatched`; an extension
+   * written. A name that matches nothing comes back `unmatched`; one that
+   * matches two (two sections, two dies, or a section and a die) comes back `ambiguous`; an extension
    * orrn does not keep comes back `unsupported`; a file already on that section or copy with the same
    * name comes back `alreadyThere`. A section's first PDF is marked `pressDrawing` when the section
    * has none (only one per section). The client then runs `beginUpload` / PUT / `commit` per file.
@@ -108,7 +110,9 @@ export const dieFileRouter = router({
       return wanted.map((w) => {
         if (!w.kind) return { name: w.name, status: "unsupported" as const, kind: null, sectionId: null, dieInstanceId: null, target: null, pressDrawing: false, alreadyThere: false };
         const copies = copiesByCode.get(w.key) ?? [];
-        if (copies.length > 1) return { name: w.name, status: "ambiguous" as const, kind: w.kind, sectionId: null, dieInstanceId: null, target: null, pressDrawing: false, alreadyThere: false };
+        const sections = sectionsByCode.get(w.key) ?? [];
+        // A section and a die can carry the same number: the person says which one the file is for.
+        if (copies.length > 1 || (copies.length > 0 && sections.length > 0)) return { name: w.name, status: "ambiguous" as const, kind: w.kind, sectionId: null, dieInstanceId: null, target: null, pressDrawing: false, alreadyThere: false };
         if (copies.length === 1) {
           const c = copies[0]!;
           return {
@@ -122,7 +126,6 @@ export const dieFileRouter = router({
             alreadyThere: have.has(`${c.sectionId}|${c.id}|${w.name.toLowerCase()}`),
           };
         }
-        const sections = sectionsByCode.get(w.key) ?? [];
         if (sections.length > 1) return { name: w.name, status: "ambiguous" as const, kind: w.kind, sectionId: null, dieInstanceId: null, target: null, pressDrawing: false, alreadyThere: false };
         if (sections.length === 0) return { name: w.name, status: "unmatched" as const, kind: w.kind, sectionId: null, dieInstanceId: null, target: null, pressDrawing: false, alreadyThere: false };
         const sec = sections[0]!;
@@ -135,7 +138,7 @@ export const dieFileRouter = router({
           kind: w.kind,
           sectionId: sec.id,
           dieInstanceId: null,
-          target: `${sec.series} ${sec.sectionCode}`,
+          target: dieLabel(sec.series, sec.sectionCode),
           pressDrawing: drawing,
           alreadyThere,
         };
