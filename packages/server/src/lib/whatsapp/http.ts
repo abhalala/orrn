@@ -4,7 +4,7 @@
  */
 import type { createDb } from "@orrn/db";
 
-import { handleOwnerMcpRequest } from "../ownerMcp/http";
+import { handleOwnerMcpRequest, me } from "../ownerMcp/http";
 import { contextFromOwnerMcpGrant } from "../ownerMcp/grant";
 import { normalPhone, whatsappBotKey } from "./config";
 import { endLink, normalCode, redeemLinkCode } from "./link";
@@ -47,7 +47,11 @@ export async function handleWhatsappLink(request: Request, deps: Deps): Promise<
   const phone = typeof body?.phone === "string" && /^\d+$/.test(body.phone) ? normalPhone(`+${body.phone}`) : null;
   if (!/^[2-9A-HJ-NP-Z]{8}$/.test(code) || !phone) return json({ ok: false }, 200);
   const r = await redeemLinkCode(deps.db, { code, phone });
-  return json(r.ok ? { ok: true, token: r.token, expiresAt: r.expiresAt.toISOString() } : { ok: false });
+  if (!r.ok) return json({ ok: false });
+  // Who it is comes with the token: a second call that failed would leave a link the bot does not know.
+  const auth = await contextFromOwnerMcpGrant(deps.db, r.token, "whatsapp");
+  if (!auth.ok) return json({ ok: false });
+  return json({ ok: true, token: r.token, expiresAt: r.expiresAt.toISOString(), me: await me(auth.ctx, auth.grant.role) });
 }
 
 export async function handleWhatsappUnlink(request: Request, deps: Deps): Promise<Response> {

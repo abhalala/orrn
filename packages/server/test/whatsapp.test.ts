@@ -165,6 +165,17 @@ describe("linking", () => {
     expect(await works(c)).toBe(true);
   });
 
+  test("a password reset, a role change and Unlink end a code that was not sent yet", async () => {
+    const { revokeBuddyGrants } = await import("@orrn/auth/buddy-revoke");
+    const phone = nextPhone();
+    let code = await codeFor("owner", phone);
+    await revokeBuddyGrants(env.db, { userId: plant.users.owner.id }, "password_reset");
+    expect((await redeem(code, phone)).ok).toBe(false);
+    code = await codeFor("owner", phone);
+    await as("owner").whatsapp.unlink();
+    expect((await redeem(code, phone)).ok).toBe(false);
+  });
+
   test("ten codes an hour", async () => {
     const phone = nextPhone();
     for (let i = 0; i < 10; i++) await codeFor("owner", phone);
@@ -307,7 +318,7 @@ describe("what a call may do", () => {
     const asked = await call(token, "orrn_change", change, { chat: "group" });
     expect(asked.status).toBe("needs_confirm");
     expect(asked.data.title).toBeTruthy();
-    expect(asked.data.summary.map((s: { value: string }) => s.value)).toContain("WA Party Total: 5");
+    expect(asked.data.summary.map((s: { value: string }) => s.value)).toContain("WA \u2217Party\u2217 Total: 5");
     expect((await call(token, "orrn_confirm", { confirmId: asked.data.confirmId, ...change, input: { name: "Else" } })).status).toBe("invalid");
     // Another linked person cannot use this confirm.
     const admin = await link("admin");
@@ -325,6 +336,27 @@ describe("what a call may do", () => {
     const row = await env.db.select().from(auditLog).where(and(eq(auditLog.companyId, plant.companyId), eq(auditLog.action, "whatsapp.read"))).get();
     expect(row).toMatchObject({ actorId: plant.users.packer.id });
     expect(row?.meta).toMatchObject({ path: "die.list", chat: "dm", outcome: "ok" });
+  });
+
+  test("order lines show names and units; a made-up id inside a line gets no confirm", async () => {
+    const { summaryForChat, draftsForNames } = await import("../src/lib/whatsapp/rules");
+    const { resolveDraftNames } = await import("../src/lib/buddy/draftNames");
+    const dieId = await env.seedDie(plant.companyId);
+    const customerId = (await as("owner").customer.create({ name: "Line Party" })).id;
+    const other = await env.seedDie((await env.seedCompany()).companyId);
+    const order = (sectionId: string) => ({ customerId, lines: [{ sectionId, cutLengthMm: 3660, kgG: 500_500 }], clientRequestId: "r" });
+    const summary = async (input: unknown) => summaryForChat("orders.create", input, await resolveDraftNames({ db: env.db, companyId: plant.companyId }, draftsForNames("orders.create", input)));
+    const rows = (await summary(order(dieId)))!;
+    expect(rows.map((r) => r.label)).toEqual(["Customer", "Lines 1"]);
+    expect(rows[0]!.value).toContain("Line Party");
+    expect(rows[1]!.value).toMatch(/Section .+ \(id .{6}\), Cut length 3660 mm, Weight 500\.5 kg/);
+    expect(await summary(order(crypto.randomUUID()))).toBeNull();
+    expect(await summary(order(other))).toBeNull();
+    expect(await summary({ lines: [{ unheardOfId: "x" }] })).toBeNull();
+    expect(await summary({ lines: [{ deep: [{ a: 1 }] }] })).toBeNull();
+    expect(await summary({ note: "a\u202eb" })).toBeNull();
+    const token = await link("owner");
+    expect((await call(token, "orrn_change", { path: "orders.create", input: { customerId, lines: [{ sectionId: crypto.randomUUID(), cutLengthMm: 3660, kgG: 500_000 }] } })).status).toBe("invalid");
   });
 
   test("a change that names an unknown id gets no confirm", async () => {

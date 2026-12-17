@@ -20,7 +20,7 @@
 import type { createDb } from "@orrn/db";
 import { atomicBatch } from "@orrn/db/atomic";
 import { buddyDraft, buddyGrant, buddyLink, type BuddyGrantRevokeReason } from "@orrn/db/schema/buddy";
-import { mcpGrant, type McpGrantRevokeReason } from "@orrn/db/schema/ownerMcp";
+import { mcpGrant, whatsappLinkCode, type McpGrantRevokeReason } from "@orrn/db/schema/ownerMcp";
 import { and, eq, inArray, isNull, notInArray, or, type SQL } from "drizzle-orm";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 
@@ -87,6 +87,11 @@ export function buddyRevokeStatements(db: Db, scope: BuddyRevokeScope, reason: B
             .update(mcpGrant)
             .set({ revokedAt: at, revokedReason: mcp })
             .where(and(eq(mcpGrant.userId, scope.userId), scope.companyId ? eq(mcpGrant.companyId, scope.companyId) : undefined, isNull(mcpGrant.revokedAt))),
+          // A WhatsApp code made before the event must not make a new link after it.
+          db
+            .update(whatsappLinkCode)
+            .set({ usedAt: at })
+            .where(and(eq(whatsappLinkCode.userId, scope.userId), scope.companyId ? eq(whatsappLinkCode.companyId, scope.companyId) : undefined, isNull(whatsappLinkCode.usedAt))),
         ]
       : []),
   ];
@@ -153,6 +158,7 @@ export function buddyRevokePlantStatements(db: Db, scope: BuddyPlantRevokeScope,
                 scope.when,
               ),
             ),
+          db.update(whatsappLinkCode).set({ usedAt: at }).where(and(eq(whatsappLinkCode.companyId, scope.companyId), isNull(whatsappLinkCode.usedAt), scope.when)),
         ]
       : []),
   ];

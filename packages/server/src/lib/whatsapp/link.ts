@@ -137,6 +137,11 @@ export async function redeemLinkCode(db: Db, input: { code: string; phone: strin
   return { ok: true, token, grantId, expiresAt };
 }
 
+/** A code not yet sent dies with the link, so nobody links again with it. */
+export async function endLinkCodes(db: Db, companyId: string, userId: string): Promise<void> {
+  await db.update(whatsappLinkCode).set({ usedAt: now() }).where(and(eq(whatsappLinkCode.companyId, companyId), eq(whatsappLinkCode.userId, userId), isNull(whatsappLinkCode.usedAt)));
+}
+
 /** Ends one link. `actor` is the person themself or a member with `users.manage`. */
 export async function endLink(ctx: { db: Db; companyId: string } & Pick<Context, "session">, grantId: string): Promise<boolean> {
   const at = now();
@@ -144,8 +149,9 @@ export async function endLink(ctx: { db: Db; companyId: string } & Pick<Context,
     .update(mcpGrant)
     .set({ revokedAt: at, revokedReason: "unlinked" })
     .where(and(eq(mcpGrant.id, grantId), eq(mcpGrant.companyId, ctx.companyId), eq(mcpGrant.channel, "whatsapp"), isNull(mcpGrant.revokedAt)))
-    .returning({ id: mcpGrant.id });
+    .returning({ userId: mcpGrant.userId });
   if (rows.length === 0) return false;
+  if (rows[0]!.userId) await endLinkCodes(ctx.db, ctx.companyId, rows[0]!.userId);
   await auditInsert(ctx as never, { action: "whatsapp.unlink", subjectType: "whatsapp_link", subjectId: grantId });
   return true;
 }

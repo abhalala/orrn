@@ -11,7 +11,7 @@ import { actionProcedure, companyProcedure, router } from "../index";
 import { now } from "../lib/clock";
 import { TRPCMetaError } from "../lib/errorMeta";
 import { normalPhone, whatsappBotNumber, whatsappOn } from "../lib/whatsapp/config";
-import { createLinkCode, endLink } from "../lib/whatsapp/link";
+import { createLinkCode, endLink, endLinkCodes } from "../lib/whatsapp/link";
 import { WHATSAPP_IDLE_MS } from "../lib/ownerMcp/grant";
 
 const FRESH_MS = 10 * 60 * 1000;
@@ -71,6 +71,7 @@ export const whatsappRouter = router({
     assertPerson(ctx);
     const mine = await ctx.db.select({ id: mcpGrant.id }).from(mcpGrant).where(and(linked(ctx.companyId), eq(mcpGrant.userId, ctx.session.user.id))).all();
     for (const g of mine) await endLink(ctx, g.id);
+    await endLinkCodes(ctx.db, ctx.companyId, ctx.session.user.id);
     return { ended: mine.length };
   }),
 

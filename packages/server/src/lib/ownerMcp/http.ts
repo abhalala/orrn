@@ -44,7 +44,7 @@ import {
 } from "./catalogue";
 import { contextFromOwnerMcpGrant, type OwnerMcpContext } from "./grant";
 import { stripOwnerSecrets } from "./secrets";
-import { openInGroup, summaryForChat } from "../whatsapp/rules";
+import { draftsForNames, openInGroup, summaryForChat } from "../whatsapp/rules";
 
 type Db = ReturnType<typeof createDb>;
 
@@ -310,9 +310,9 @@ function callPath(caller: unknown, path: string, input: unknown): Promise<unknow
 }
 
 /** WhatsApp: who the link stands for. The bot greets with it and lets only an owner or admin register a group. */
-async function me(ctx: OwnerMcpContext, role: CompanyRole) {
+export async function me(ctx: OwnerMcpContext, role: CompanyRole) {
   const plant = await ctx.db.select({ name: company.name }).from(company).where(eq(company.id, ctx.companyId!)).get();
-  return { name: ctx.session!.user.name, role, plant: plant?.name ?? "" };
+  return { name: ctx.session!.user.name, role, plant: plant?.name ?? "", companyId: ctx.companyId! };
 }
 
 /** WhatsApp: every path the role may use in one short list, so the model starts from real names. */
@@ -323,10 +323,10 @@ async function catalogueFor(role: CompanyRole) {
 /** The change as the person should see it before saying yes: field labels and values, ids shown with their names. */
 async function summaryOf(ctx: OwnerMcpContext, path: string, input: unknown, whatsapp: boolean): Promise<{ label: string; value: string }[] | null> {
   try {
+    if (whatsapp) return summaryForChat(path, input, await resolveDraftNames({ db: ctx.db, companyId: ctx.companyId! }, draftsForNames(path, input)));
     const names = await resolveDraftNames({ db: ctx.db, companyId: ctx.companyId! }, [{ path, inputJson: input }]);
     const card = draftCard(path, "procedure", input, names);
     if (cardTooBig(card, input)) return null;
-    if (whatsapp) return summaryForChat(card);
     return [...card.fields.map((f) => ({ label: f.label, value: f.value })), ...(card.items ?? [])];
   } catch {
     return null;
@@ -415,6 +415,8 @@ async function runProcedure(
   } catch (error) {
     const action = proc.entry.guard ? proc.entry.guard.actions.join(proc.entry.guard.mode === "all" ? " and " : " or ") : null;
     envelope = errorEnvelope(error, { action });
+    // A rule of orrn refused it, so nothing was written. Any other error leaves the outcome open, and the bot says so.
+    if (whatsapp && error instanceof TRPCError && (error.code === "CONFLICT" || error.code === "PRECONDITION_FAILED")) envelope = { ...envelope, refused: true } as Envelope;
   }
   if (auditId) {
     try {
