@@ -5,7 +5,7 @@
  * `packingListPdf` or `@orrn/documents/packing-list` directly. Pass the
  * snapshot already parsed by `parsePackingListSnapshot` (W17).
  */
-import type { PackingListSnapshot } from "@orrn/documents/packing-list/model";
+import type { PackingListSnapshot, PlPart } from "@orrn/documents/packing-list/model";
 
 export type { PackingListSnapshot };
 
@@ -13,6 +13,8 @@ export type ExportOptions = {
   timeZone?: string;
   /** FP-PK-13: the optional kg-per-piece column. */
   kgPerPiece?: boolean;
+  /** Packing list: the parts left off this copy. Default none. */
+  hide?: readonly PlPart[];
 };
 
 export async function downloadPackingListPdf(pl: PackingListSnapshot, code: string, opts: ExportOptions = {}) {
@@ -21,7 +23,7 @@ export async function downloadPackingListPdf(pl: PackingListSnapshot, code: stri
 }
 
 export async function downloadPackingListXlsx(pl: PackingListSnapshot, code: string, opts: ExportOptions = {}) {
-  const { buildPackingListXlsxBuffer, plFileName } = await import("@orrn/documents/packing-list");
+  const { buildPackingListXlsxBuffer, plCopyCode, plFileName } = await import("@orrn/documents/packing-list");
   const buffer = buildPackingListXlsxBuffer(pl, code, undefined, opts);
   const blob = new Blob([new Uint8Array(buffer)], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -29,7 +31,7 @@ export async function downloadPackingListXlsx(pl: PackingListSnapshot, code: str
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${plFileName(code)}.xlsx`;
+  a.download = `${plFileName(plCopyCode(code, opts.hide))}.xlsx`;
   document.body.appendChild(a);
   a.click();
   a.remove();
