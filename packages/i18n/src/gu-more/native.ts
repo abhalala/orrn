@@ -110,7 +110,7 @@ export const guNative = {
       pasteReady: "{count} serial ઉમેરવા તૈયાર",
       pasteChecking: "તપાસ ચાલે છે",
       pastePartial: "{count} serial મોકલાયા નથી. Dispatch જુઓ, પછી તેમને ફરી પેસ્ટ કરો.",
-      pasteAmbiguous: "{serials} એક કરતાં વધુ bundle સાથે મળે છે. પૂરો નંબર લખો.",
+      pasteAmbiguous: "{serials} એક કરતાં વધુ bundle સાથે મળે છે. દરેક લેબલ સ્કૅન કરો, અથવા પૂરો નંબર લખો.",
       pasteAgain: "વધુ પેસ્ટ કરો",
       doneMeta: "{customer}",
       noPackingList: "હજી packing list નથી.",

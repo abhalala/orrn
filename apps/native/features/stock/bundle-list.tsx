@@ -14,6 +14,7 @@ import { pageWindow } from "./bundle-search";
 import { sectionLabel } from "./sections";
 import { kg12Text, positionKey, positionTone, type ServerPosition } from "../pack/line-preview";
 import { partyNoLabel } from "../pack/party";
+import { bundleHref } from "../scan/scan-flow";
 
 /** One `bundle.listBundles` item (dates arrive as ISO strings). */
 export type BundleListItem = {
@@ -77,7 +78,7 @@ export function BundleRows({ rows, showSection = true }: { rows: readonly Bundle
             key={r.id}
             accessibilityRole="button"
             accessibilityLabel={[r.serial, status, r.stickerStale ? t("pack.stickerStale") : null, bandKey ? t(bandKey) : null, tier || null, ...facts, more].filter(Boolean).join(", ")}
-            onPress={() => router.push(`/b/${encodeURIComponent(r.serial)}`)}
+            onPress={() => router.push(bundleHref(r))}
             className="min-h-14 gap-1.5 rounded-card border border-hairline bg-surface px-4 py-3"
           >
             <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">

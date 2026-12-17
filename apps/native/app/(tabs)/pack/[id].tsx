@@ -91,7 +91,7 @@ export default function PackSessionScreen() {
                       </View>
                     }
                     accessibilityLabel={`${t("pack.detail.viewBundle", { serial: b.serial })}${party ? `, ${t("pack.partyNo")} ${party}` : ""}${b.stickerStale ? `, ${t("pack.stickerStale")}` : ""}${bandKey ? `, ${t(bandKey)}` : ""}${tier ? `, ${tier}` : ""}`}
-                    onPress={() => router.push({ pathname: "/b/[serial]", params: { serial: b.serial } } as never)}
+                    onPress={() => router.push({ pathname: "/b/[serial]", params: { serial: b.serial, id: b.id } } as never)}
                   />
                 );
               })}
