@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from "react";
 import { lengthUnitOf } from "./pack-ui";
 import {
   SHEET_GRID,
+  onlyLabels,
   isSheetSize,
   paginateLabels,
   standardLine,
@@ -98,7 +99,7 @@ export function LabelSheet({ groupId, only }: { groupId: string; only?: string }
   const [size, setSizeState] = useState<SheetSize>(readSize);
   const [skip, setSkip] = useState("0");
   const labels = useMemo(
-    () => ((sheet.data?.labels ?? []) as StickerLabel[]).filter((l) => (only ? l.serial === only : true)),
+    () => onlyLabels((sheet.data?.labels ?? []) as StickerLabel[], only),
     [sheet.data, only],
   );
   const qr = useQrImages(labels);

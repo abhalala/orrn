@@ -3,7 +3,8 @@
  * exactly one outcome, checked in this order:
  *
  *   1 not_found            no bundle has this code
- *   2 ambiguous            the code matches several bundles (month-only number, shared party no)
+ *   2 ambiguous            the code matches several bundles (month-only number, shared party no, or a live
+ *                          bundle and sold FCMS history with one number); `choices` lets the person pick
  *   3 void                 the bundle is void
  *   4 dispatched           the bundle already left (FCMS sold history, `historical`, always lands here,
  *                          whatever its status reads)
@@ -38,7 +39,7 @@ import { company } from "@orrn/db/schema/tenant";
 
 import { mapInChunks, type OrrnDb } from "./atomic";
 import { checkDieAllowed } from "./dieOwner";
-import { resolveCode } from "./codeResolver";
+import { bundleChoices, resolveCode, type BundleChoice } from "./codeResolver";
 import { heldForOrderBlock, heldForOrderReason, holdsOf, linkLineFor, type BundleHold } from "./orderHold";
 import { bundlesPendingReallocation } from "./reallocate";
 import { isScanRefusal, type ScanRefusal } from "./scanRefusal";
@@ -71,6 +72,7 @@ export function refusalOf(r: ScanResult): ScanRefusal | null {
     heldBy: r.heldBy,
     customerName: r.customerName,
     candidates: r.candidates,
+    ...(r.choices.length > 0 ? { choices: r.choices } : {}),
     ...(r.outcome === "held_for_order" || r.outcome === "outside_order" ? { orderNumber: r.orderNumber } : {}),
   };
 }
@@ -89,8 +91,10 @@ export type ScanResult = {
   customerName: string | null;
   /** `held_for_order`: the sales order it is held for; `outside_order`: the order this packing list is for. */
   orderNumber: string | null;
-  /** `ambiguous`: the bundle numbers it could be. */
+  /** `ambiguous`: a code for each bundle it could be (its number, or its address when the number is shared). */
   candidates: string[];
+  /** `ambiguous`: those bundles with what tells them apart. */
+  choices: BundleChoice[];
   /** Outcome 6 let through by the office (`allowUnassigned`), so the screen can still flag it. */
   note: "unassigned" | null;
 };
@@ -101,7 +105,7 @@ type Ctx = { db: OrrnDb; companyId: string };
 
 const MESSAGES: Record<ScanOutcome, (r: ScanResult) => string> = {
   not_found: () => "Not found",
-  ambiguous: (r) => `Several bundles have this number: ${r.candidates.join(", ")}`,
+  ambiguous: (r) => `Several bundles have this number: ${[...new Set(r.choices.map((c) => c.serial))].join(", ")}`,
   void: () => "Bundle is void",
   dispatched: () => "Bundle is already dispatched",
   held: (r) => (r.heldBy ? `Bundle is held by ${r.heldBy}` : "Bundle is held by another dispatch"),
@@ -126,6 +130,7 @@ function result(code: string, outcome: ScanOutcome, extra: Partial<ScanResult> =
     customerName: null,
     orderNumber: null,
     candidates: [],
+    choices: [],
     note: null,
     ...extra,
   };
@@ -136,8 +141,8 @@ function result(code: string, outcome: ScanOutcome, extra: Partial<ScanResult> =
 /**
  * Bundles by code (D15): exact serial AND party number in bulk for every code, so a monthly party
  * number that reads like a plant serial (`26J12`) is never silently taken for the other bundle.
- * Both naming different bundles = ambiguous. A code neither names goes to the resolver
- * (old month-only number, legacy uid).
+ * Both naming different bundles = ambiguous, and so is one serial on two bundles (a live one and sold
+ * FCMS history). A code neither names goes to the resolver (old month-only number, legacy uid, bundle id).
  */
 async function lookupCodes(ctx: Ctx, codes: readonly string[]) {
   const direct = await mapInChunks([...codes], async (part) => [
@@ -161,17 +166,17 @@ async function lookupCodes(ctx: Ctx, codes: readonly string[]) {
     }
   }
   const found = new Map<string, ScanBundle>();
-  const ambiguous = new Map<string, string[]>();
+  const ambiguous = new Map<string, BundleChoice[]>();
   for (const [code, m] of hits) {
     if (m.size === 1) found.set(code, [...m.values()][0]!);
-    else ambiguous.set(code, [...m.values()].map((b) => b.serial).sort());
+    else ambiguous.set(code, await bundleChoices(ctx.db, ctx.companyId, [...m.keys()]));
   }
   const misses = codes.filter((c) => !hits.has(c));
   const resolvedIds = new Map<string, string>();
   for (const code of misses) {
     const r = await resolveCode(ctx.db, ctx.companyId, code);
     if (r.kind === "bundle") resolvedIds.set(code, r.bundleId);
-    else if (r.kind === "ambiguous") ambiguous.set(code, r.candidates.map((c) => c.number));
+    else if (r.kind === "ambiguous") ambiguous.set(code, r.candidates);
   }
   if (resolvedIds.size > 0) {
     const rows = await mapInChunks([...new Set(resolvedIds.values())], (ids) =>
@@ -341,7 +346,7 @@ export async function classifyBundles(
   d: { id: string; customerId: string; salesOrderId?: string | null },
   codes: readonly string[],
   found: ReadonlyMap<string, ScanBundle>,
-  ambiguous: ReadonlyMap<string, string[]>,
+  ambiguous: ReadonlyMap<string, BundleChoice[]>,
   opts: ClassifyOpts,
 ): Promise<Classified> {
   // One outcome per bundle: a bundle scanned twice (serial and party no) repeats its first outcome.
@@ -446,7 +451,7 @@ export async function classifyBundles(
       continue;
     }
     if (!b) {
-      results.push(result(code, "ambiguous", { candidates: amb! }));
+      results.push(result(code, "ambiguous", { candidates: amb!.map((c) => c.number), choices: amb! }));
       continue;
     }
     const first = firstOutcome.get(b.id);
