@@ -306,7 +306,7 @@ export function moveRows(
 }
 
 /**
- * Void: reversal of the bundle's pack (or opening / restore) row, at wherever the bundle sits now.
+ * Void: reversal of the bundle's pack (or opening / restore / return) row, at wherever the bundle sits now.
  * Run AFTER the bundle UPDATE to `void` in the same batch; lands only if that UPDATE did.
  */
 export function voidRows(
@@ -322,7 +322,7 @@ export function voidRows(
           voucherId: input.voucherId,
           line: sql<number>`1`,
           sign: -1,
-          reversalOf: latestBundleRow(["pack", "opening", "restore"], true),
+          reversalOf: latestBundleRow(["pack", "opening", "restore", "dispatch_return"], true),
           reason: input.reason,
         }),
       )
@@ -405,7 +405,7 @@ export function correctionOutRow(
 }
 
 /**
- * Phantom void (approval `phantom_void`, PL-10): reversal of the pack / opening / restore row of
+ * Phantom void (approval `phantom_void`, PL-10): reversal of the pack / opening / restore / return row of
  * every bundle this decision voided, at wherever the bundle sits. Voucher = the bundle's count
  * line (line 1), so each reversal names the count that called it a phantom. Run AFTER the bundle
  * UPDATE to `void` (stamped with the decision's seq); lands only for bundles that UPDATE voided.
@@ -421,7 +421,7 @@ export function phantomVoidRows(ctx: PostingCtx, input: { approvalId: string }):
           voucherId: sql<string>`${line("id")}`,
           line: sql<number>`1`,
           sign: -1,
-          reversalOf: latestBundleRow(["pack", "opening", "restore"], true),
+          reversalOf: latestBundleRow(["pack", "opening", "restore", "dispatch_return"], true),
           reason: sql<string>`'Phantom at count ' || coalesce((
             select cs.number from count_session cs
             where cs.id = ${line("session_id")} and cs.company_id = ${line("company_id")}

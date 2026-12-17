@@ -455,6 +455,44 @@ describe("changing a bundle that left and came back", () => {
     await helpers.expectLedgerConsistent(p);
   }, SLOW);
 
+  const reversed = async (bundleId: string) => {
+    const rows = await env.db.select().from(stockLedger).where(eq(stockLedger.itemRef, bundleId));
+    const gone = rows.filter((r) => r.voucherType === "void");
+    expect(gone).toHaveLength(1);
+    return rows.find((r) => r.id === gone[0]!.reversalOf);
+  };
+
+  test("a void reverses the row that put the bundle in stock: its return when it came back, its pack row when it never left", async () => {
+    const { p, id, b } = await sent();
+    const { returnId } = await p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [b(0)], returnedOn: DAY, reason: "Bent in transit" });
+    const [serial] = await p.pack(p.dieA, [{ kg: 50 }]);
+    const [stayed] = await env.db.select().from(bundle).where(and(eq(bundle.companyId, p.companyId), eq(bundle.serial, serial!)));
+    for (const bundleId of [b(0), stayed!.id]) await p.owner.bundle.transitionStatus({ id: bundleId, toStatus: "void", reason: "Scrapped" });
+    expect(await reversed(b(0))).toMatchObject({ voucherType: "dispatch_return", voucherId: returnId, qtyG: kg(100) });
+    expect(await reversed(stayed!.id)).toMatchObject({ voucherType: "pack", qtyG: kg(50) });
+    await helpers.expectLedgerConsistent(p);
+  }, SLOW);
+
+  test("the same for bundles a stock count did not find", async () => {
+    const { p, id, b } = await sent();
+    const { returnId } = await p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [b(0)], returnedOn: DAY, reason: "Bent in transit" });
+    const serials = await p.pack(p.dieA, [{ kg: 50 }, { kg: 60 }]);
+    const [stayed] = await env.db.select().from(bundle).where(and(eq(bundle.companyId, p.companyId), eq(bundle.serial, serials[0]!)));
+    const counter = p.as("supervisor");
+    const count = await counter.count.start({ locationIds: [p.yard] });
+    await counter.count.scan({ sessionId: count.id, codes: [serials[1]!] });
+    const report = await counter.count.close({ sessionId: count.id });
+    expect(report.phantom.map((x) => x.bundleId).sort()).toEqual([b(0), stayed!.id].sort());
+    const asked = await counter.count.resolve({ sessionId: count.id, action: "void_phantom", bundleIds: [b(0), stayed!.id] });
+    if (asked.action !== "void_phantom") throw new Error("expected a void request");
+    await p.as("manager").approval.decide({ id: asked.approvalId, decision: "approved" });
+    expect((await row(b(0))).status).toBe("void");
+    expect(await reversed(b(0))).toMatchObject({ voucherType: "dispatch_return", voucherId: returnId, qtyG: kg(100) });
+    expect(await reversed(stayed!.id)).toMatchObject({ voucherType: "pack", qtyG: kg(50) });
+    expect((await p.owner.dispatch.getDispatch({ id })).returned).toMatchObject({ bundles: 1, weightG: kg(100) });
+    await helpers.expectLedgerConsistent(p);
+  }, SLOW);
+
   test("void it and pack it again works: the ledger balances and the old dispatch reads as before", async () => {
     const { p, o, lineId, id, b } = await sent();
     const s = { id, lineId, orderId: o.id };
