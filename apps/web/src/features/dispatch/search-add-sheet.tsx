@@ -34,6 +34,8 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  // A refusal the office can answer here. The button sits in the sheet: a toast's button lies under the open sheet.
+  const [ask, setAsk] = useState<{ serial: string; code: string } | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), 250);
@@ -49,6 +51,7 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
   // The row's `code` goes to the server: a sold bundle may have the same number. The number is only shown.
   const add = async ({ id, serial, code = serial }: { id: string; serial: string; code?: string }) => {
     setBusy(id);
+    setAsk(null);
     try {
       const report = (await sendOnce((clientRequestId) => trpcClient.dispatch.scan.mutate({ id: dispatchId, serials: [code], clientRequestId }))) as AddBundlesReport;
       const outcome = report.results?.[0] ? resultOutcome(report.results[0]) : addOutcome(report, normalizeSerial(serial));
@@ -60,13 +63,9 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
       } else if (outcome.kind === "rejected") {
         const why = renderScanMessage(t, outcome.message);
         setMessage(`${serial}: ${why}`);
-        toast.error(why, {
-          description: serial,
-          // The office may put a bundle that is not on any order on the load anyway (D12).
-          ...(outcome.code === "unassigned" && canAddAnyway
-            ? { action: { label: t("scan.continuous.addAnyway"), onClick: () => void addAnyway({ serial, code }) } }
-            : {}),
-        });
+        // The office may put a bundle that is not on any order on the load anyway (D12).
+        if (outcome.code === "unassigned" && canAddAnyway) setAsk({ serial, code });
+        else toast.error(why, { description: serial });
       } else {
         setMessage(`${serial}: ${t("scan.notFound")}`);
       }
@@ -80,16 +79,23 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
   const { data: me } = useMe();
   const canAddAnyway = can(me, "order.manage");
   const addAnyway = async ({ serial, code }: { serial: string; code: string }) => {
+    setBusy("ask");
     try {
       const r = (await sendOnce((clientRequestId) =>
         trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: [code], allowUnassigned: true, clientRequestId }),
       )) as AddBundlesReport;
-      if (r.added.length > 0) {
+      setAsk(null);
+      const outcome = r.results?.[0] ? resultOutcome(r.results[0]) : addOutcome(r, normalizeSerial(serial));
+      if (outcome.kind === "rejected") {
+        setMessage(`${serial}: ${renderScanMessage(t, outcome.message)}`);
+      } else if (r.added.length > 0) {
         setMessage(t("scan.continuous.addedNoOrder", { serial }));
         onAdded(r);
       }
     } catch (error) {
       toast.error(scanErrorText(t, error, "dispatch"));
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -101,6 +107,7 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
       setText("");
       setQuery("");
       setMessage("");
+      setAsk(null);
     }
   };
 
@@ -127,6 +134,11 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
         <p role="status" aria-live="polite" className="m-0 min-h-5 text-[14px] font-medium">
           {message}
         </p>
+        {ask ? (
+          <Button variant="secondary" className="w-full" loading={busy === "ask"} onClick={() => void addAnyway(ask)} data-testid="add-anyway">
+            {t("scan.continuous.addAnyway")}
+          </Button>
+        ) : null}
         {query.length < 2 ? (
           <p className="m-0 text-[14px] text-muted-foreground">{t("dispatch.build.searchStart")}</p>
         ) : results.isPending ? (
