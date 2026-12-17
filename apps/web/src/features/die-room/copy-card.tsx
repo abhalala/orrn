@@ -336,12 +336,7 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
 function BolsterFact({ typed, item, onOpen }: { typed: string | null; item: { id: string; code: string } | null; onOpen(b: { id: string; code: string }): void }) {
   const { t } = useT();
   if (!item) {
-    return (
-      <div className="min-w-0">
-        <Fact label={t("dieRoom.card.bolster")} value={typed} mono />
-        {typed ? <p className="m-0 text-[12px] leading-4 text-muted-foreground">{t("dieRoom.bolsterDies.notListed", { code: typed })}</p> : null}
-      </div>
-    );
+    return <Fact label={t("dieRoom.card.bolster")} value={typed} note={typed ? t("dieRoom.bolsterDies.notListed", { code: typed }) : undefined} mono />;
   }
   return (
     <div className="min-w-0">
@@ -362,13 +357,15 @@ function BolsterFact({ typed, item, onOpen }: { typed: string | null; item: { id
   );
 }
 
-function Fact({ label, value, mono }: { label: string; value: string | null | undefined; mono?: boolean }) {
+/** One pair of the list, always a direct child of its `dl`: a wrapper around it breaks the list for a screen reader. */
+function Fact({ label, value, note, mono }: { label: string; value: string | null | undefined; note?: string; mono?: boolean }) {
   return (
     <div className="min-w-0">
       <dt className="text-[12px] font-medium text-muted-foreground">{label}</dt>
       <dd className={mono ? "m-0 font-mono text-[14px] tabular-nums break-words" : "m-0 text-[14px] break-words tabular-nums"}>
         {value ? value : "—"}
       </dd>
+      {note ? <dd className="m-0 text-[12px] leading-4 text-muted-foreground">{note}</dd> : null}
     </div>
   );
 }
