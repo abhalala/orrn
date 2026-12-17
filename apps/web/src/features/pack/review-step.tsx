@@ -193,7 +193,7 @@ export const ReviewStep = forwardRef<HTMLDivElement, Props>(function ReviewStep(
                     <Measure value={sectionOrNull(fmt, r.k) ?? ""} unit={sectionUnit(fmt)} className="text-[14px]" />
                   ) : null}
                 </span>
-                <VerdictChip verdict={r.verdict} />
+                <VerdictChip verdict={r.verdict} className="max-md:flex-col max-md:items-end" />
               </li>
             ))}
           </ol>

@@ -447,19 +447,17 @@ test.describe("pack", () => {
     await expect(page.locator("[data-slot='session-totals']")).toBeVisible();
   });
 
-  test("Enter in Feet moves to Inches, so 11 ft 6 in is never stored as 11 ft", async ({ page }) => {
+  test("11.5 typed in Feet is kept as 11 ft 6 in, from the keyboard alone", async ({ page }) => {
     await open(page, "/pack/new");
     // Enter right after typing the code, inside the search debounce, still picks the single match.
     await tabTo(page, page.getByLabel("Search die code or section"));
     await page.keyboard.type(DIE);
     await page.keyboard.press("Enter");
     await expect(page.getByLabel("Feet", { exact: true })).toBeFocused();
-    await page.keyboard.type("11");
+    await page.keyboard.type("11.5");
     await page.keyboard.press("Enter");
-    await expect(page.getByLabel("Inches", { exact: true })).toBeFocused();
+    // No yard chosen yet: Enter goes to the question that is missing, not to the next step.
     await expect(page.getByRole("heading", { level: 2, name: "Source" })).toBeVisible();
-    await page.keyboard.type("6");
-    await page.keyboard.press("Tab");
     await expect(yardTile(page, "Y1")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 2, name: "Bundles" })).toBeVisible();
