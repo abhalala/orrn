@@ -88,6 +88,9 @@ async function signInWithCode(db: Db, environment: OtpEnv & { BETTER_AUTH_SECRET
 export function phoneSignIn(db: Db, environment: OtpEnv & { BETTER_AUTH_SECRET: string }) {
   return {
     id: "orrn-phone-sign-in",
+    // Better Auth's own limit on `/sign-in/*` is 3 in 10 seconds per IP: too few at a shift change behind one address.
+    // `phoneCallAllowed` still caps the address at 30 in 15 minutes.
+    rateLimit: [{ pathMatcher: (path: string) => path === PHONE_SIGN_IN_PATH, window: 10, max: 20 }],
     endpoints: {
       signInPhoneNumber: createAuthEndpoint(
         PHONE_SIGN_IN_PATH,
