@@ -53,10 +53,11 @@ const FT12_MM = 3658;
 const ORDER_KG_G = 8_000_000;
 const BAND = { minG: 11_500, maxG: 12_500 };
 /** The three bundles, in the order they are packed. */
+/** `k12` is the pack screen's figure on the stored 3658 mm; `listK12` the packing list's, on the 12 ft as typed (3657.6 mm, `typedFeetMm`). */
 const BUNDLES = [
-  { kg: "69.60", g: 69_600, range: "11.6", k12: "11.599" },
-  { kg: "69.50", g: 69_500, range: "11.5", k12: "11.582" },
-  { kg: "69.04", g: 69_040, range: "11.5", k12: "11.505" },
+  { kg: "69.60", g: 69_600, range: "11.6", k12: "11.599", listK12: "11.600" },
+  { kg: "69.50", g: 69_500, range: "11.5", k12: "11.582", listK12: "11.583" },
+  { kg: "69.04", g: 69_040, range: "11.5", k12: "11.505", listK12: "11.507" },
 ] as const;
 const PCS_PER_BUNDLE = 6;
 const PACKED_G = 69_600 + 69_500 + 69_040; // 208,140
@@ -455,7 +456,7 @@ for (const width of WIDTHS) {
       await page.getByRole("textbox", { name: "PO number" }).fill(po);
       await page.getByRole("combobox", { name: "Die", exact: true }).fill(fx.sectionCode);
       await page.getByRole("option", { name: new RegExp(escape(fx.sectionCode)) }).first().click();
-      await page.getByLabel("Die copy").selectOption({ label: "Tier 1 or better" });
+      await page.getByLabel("Die copy").selectOption({ label: "Die rank 1" });
       await page.getByRole("button", { name: "12 ft" }).click();
       await page.getByRole("textbox", { name: "kg", exact: true }).fill("8000");
       // The server's quote on the band start (no reading yet): 8,000 kg at 11.500 kg/12 ft = 696 pcs, 8,004 kg.
@@ -772,8 +773,11 @@ for (const width of WIDTHS) {
       await expect(trolleyLine).toBeAttached({ timeout: 15_000 });
       await trolleyLine.check({ force: true });
       await expect(page.locator("[data-slot='pack-source']")).toContainText("Trolley");
-      await page.getByLabel("Feet", { exact: true }).fill("12");
-      await page.getByLabel("Inches", { exact: true }).fill("0");
+      // The trolley line's cut length fills the mm box; 12 in Feet is the same length in all three boxes.
+      const boxes = page.getByRole("group", { name: "Cut length" });
+      await boxes.getByLabel("Feet").fill("12");
+      await expect(boxes.getByLabel("Inch")).toHaveValue("144");
+      await expect(boxes.getByLabel("mm")).toHaveValue(String(FT12_MM));
       const yard = page.locator("input[type='radio'][value$='-Y2']");
       await expect(yard).toBeAttached({ timeout: 15_000 });
       await yard.focus();
@@ -1005,7 +1009,7 @@ for (const width of WIDTHS) {
         const row = rows.filter({ hasText: b.serial });
         const tokens = (await row.innerText()).split(/[\t\n]+/).map((s) => s.trim());
         expect(tokens, `${b.serial} row`).toContain(want.range);
-        expect(tokens, `${b.serial} row`).toContain(want.k12);
+        expect(tokens, `${b.serial} row`).toContain(want.listK12);
         if (want.range === "11.5") expect(tokens).not.toContain("11.6");
         // The party's own number shows beside the serial.
         await expect(row).toContainText(b.partyNo!);

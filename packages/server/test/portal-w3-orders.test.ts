@@ -7,7 +7,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { auditLog, die, salesOrder, salesOrderLine } from "@orrn/db/schema";
+import { auditLog, die, dieInstance, dieWeightReading, salesOrder, salesOrderLine } from "@orrn/db/schema";
 import { orderGrams } from "@orrn/domain";
 import { and, eq } from "drizzle-orm";
 
@@ -121,6 +121,33 @@ describe("portal.orders.create", () => {
     expect((await errOf(party.api.portal.orders.create({ lines: [{ sectionId: p.dieA, cutLengthMm: 3_658 }] }))).code).toBe("BAD_REQUEST");
     expect(await env.db.select().from(salesOrder).where(eq(salesOrder.companyId, p.companyId))).toHaveLength(0);
   }, SLOW);
+
+  test("a die whose weight range nobody has stated: pieces ask for the kg, kg is booked, and no copy's weight shows", async () => {
+    const { p, party } = await setup();
+    await env.db.update(die).set({ rangeDeclared: false }).where(eq(die.id, p.dieA));
+    const copyId = crypto.randomUUID();
+    await env.db.insert(dieInstance).values({ id: copyId, companyId: p.companyId, sectionId: p.dieA, seqNo: 91, code: "HIDDEN-91" });
+    await env.db.insert(dieWeightReading).values({ id: crypto.randomUUID(), companyId: p.companyId, dieInstanceId: copyId, kgPer12ftMilli: 2_500, readAt: new Date() });
+    expect(await errOf(party.api.portal.orders.create({ lines: [{ sectionId: p.dieA, cutLengthMm: 3_658, pcs: 10 }] }))).toEqual({
+      code: "BAD_REQUEST",
+      message: expect.stringMatching(/^No known weight for .+; enter the kg$/) as never,
+    });
+    const made = await party.api.portal.orders.create({ lines: [{ sectionId: p.dieA, cutLengthMm: 3_658, kgG: 100_000 }] });
+    expect((await env.db.select().from(salesOrderLine).where(eq(salesOrderLine.salesOrderId, made.id)))[0]).toMatchObject({ kgG: 100_000, pcs: null, kgPer12ftMilli: null });
+
+    // Nor after the office works on the order: an edit, a quote, a weight refresh, a line it adds.
+    const office = env.caller({ role: "owner", companyId: p.companyId });
+    const linesOf = () => env.db.select().from(salesOrderLine).where(eq(salesOrderLine.salesOrderId, made.id)).orderBy(salesOrderLine.lineNo);
+    const [line] = await linesOf();
+    const typed = { sectionId: p.dieA, cutLengthMm: 3_658, qtyBasis: "kg" as const, kgG: 100_000, weightBasis: "copy_current" as const };
+    expect(await office.orders.quote({ ...typed, lineId: line!.id })).toMatchObject({ pcs: null, basisMilli: null });
+    const { order } = await office.orders.get({ id: made.id });
+    await office.orders.update({ id: made.id, serverSeq: order.serverSeq, poNumber: "P-77", lines: [{ ...typed, id: line!.id }, typed] } as never);
+    await office.orders.repriceWeight({ lineId: line!.id });
+    expect((await linesOf()).map((l) => [l.pcs, l.kgPer12ftMilli, l.copyMilli])).toEqual([[null, null, 2_500], [null, null, 2_500]]);
+    expect((await party.api.portal.orders.get({ id: made.id })).lines.map((l) => l.orderedPcs)).toEqual([null, null]);
+    expect(JSON.stringify(await party.api.portal.orders.get({ id: made.id }))).not.toContain("2500");
+  });
 
   test("orders module off: FORBIDDEN; replay with the same key returns the same order", async () => {
     const { p, party } = await setup();

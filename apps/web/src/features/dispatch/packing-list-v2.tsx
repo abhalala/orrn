@@ -1,4 +1,4 @@
-import { plKgPerPiece } from "@orrn/documents/packing-list/model";
+import { plKgPerPiece, type PlPart } from "@orrn/documents/packing-list/model";
 import { formatKg, gToKg } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { breakpoints, useMediaQuery } from "@orrn/ui/hooks/use-media-query";
@@ -35,53 +35,59 @@ export function PlV2Body({ view, code, kgPerPiece = false }: { view: PlView; cod
 function PlHeader({ view, code }: { view: PlView; code: string }) {
   const { t: tUi, locale } = useT();
   const t = paperT(tUi);
-  const facts: { key: string; label: string; value: string | null; mono?: boolean }[] = [
+  // `part`: the choice that takes this fact off the copy, label and all.
+  const facts: { key: string; label: string; value: string | null; mono?: boolean; part?: PlPart }[] = [
     { key: "plNo", label: t("packingList.plNo"), value: view.revision > 1 ? `${code} (${t("packingList.v2.revisionShort", { n: view.revision })})` : code, mono: true },
     { key: "date", label: t("packingList.date"), value: formatShipDate(view.date, { locale }) ?? t("packingList.notSet") },
-    { key: "dispatch", label: t("packingList.dispatch"), value: view.dispatchCodes, mono: true },
+    { key: "dispatch", label: t("packingList.dispatch"), value: view.dispatchCodes, mono: true, part: "ourNumbers" },
     { key: "shipDate", label: t("packingList.shipDate"), value: view.shipDate ?? t("packingList.notSet") },
-    { key: "vehicle", label: t("packingList.vehicle"), value: view.vehicleNo, mono: true },
-    { key: "driver", label: t("packingList.driver"), value: [view.driverName, view.driverPhone].filter(Boolean).join(" · ") || null },
-    { key: "transporter", label: t("packingList.transporter"), value: view.transporter },
+    { key: "vehicle", label: t("packingList.vehicle"), value: view.vehicleNo, mono: true, part: "transport" },
+    { key: "driver", label: t("packingList.driver"), value: [view.driverName, view.driverPhone].filter(Boolean).join(" · ") || null, part: "transport" },
+    { key: "transporter", label: t("packingList.transporter"), value: view.transporter, part: "transport" },
     { key: "packingMode", label: t("adm.pl.packingMode"), value: view.packingMode },
     {
       key: "insurance",
       label: t("adm.pl.insurance"),
       value: view.transitInsurance ? t("adm.pl.insuranceValue", { policy: view.transitInsurance.policyNo, insurer: view.transitInsurance.insurer }) : null,
       mono: false,
+      part: "insurance",
     },
     { key: "po", label: t("packingList.po"), value: view.poNumbers.length > 0 ? view.poNumbers.join(", ") : null, mono: true },
-    { key: "invoice", label: t("packingList.invoice"), value: view.invoiceNumber ? [view.invoiceNumber, view.invoiceDate ? formatShipDate(view.invoiceDate, { locale }) : null].filter(Boolean).join(" · ") : null, mono: true },
+    { key: "invoice", label: t("packingList.invoice"), value: view.invoiceNumber ? [view.invoiceNumber, view.invoiceDate ? formatShipDate(view.invoiceDate, { locale }) : null].filter(Boolean).join(" · ") : null, mono: true, part: "ourNumbers" },
   ];
   const company = view.company;
   return (
     <div data-slot="pl-header" className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-card p-4 sm:p-6">
-      <div className="flex min-w-0 flex-col gap-1">
-        {/* Branding off hides the logo and tagline. The legal name always prints. */}
-        {view.branding.show ? (
-          <div className="flex items-center gap-3" data-testid="pl-branding">
-            <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-card bg-foreground font-display text-[14px] font-bold text-background">
-              {company.name.slice(0, 2).toUpperCase()}
-            </span>
-            <div className="flex min-w-0 flex-col">
-              <p className="m-0 font-display text-[20px] leading-tight font-bold tracking-[-0.02em] break-words">{company.name}</p>
-              {view.branding.tagline ? <p className="m-0 text-[13px] text-muted-foreground">{view.branding.tagline}</p> : null}
+      {company ? (
+        <div className="flex min-w-0 flex-col gap-1">
+          {/* Branding off hides the logo and tagline. The legal name prints unless the copy leaves our details out. */}
+          {view.branding.show ? (
+            <div className="flex items-center gap-3" data-testid="pl-branding">
+              <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-card bg-foreground font-display text-[14px] font-bold text-background">
+                {company.name.slice(0, 2).toUpperCase()}
+              </span>
+              <div className="flex min-w-0 flex-col">
+                <p className="m-0 font-display text-[20px] leading-tight font-bold tracking-[-0.02em] break-words">{company.name}</p>
+                {view.branding.tagline ? <p className="m-0 text-[13px] text-muted-foreground">{view.branding.tagline}</p> : null}
+              </div>
             </div>
-          </div>
-        ) : null}
-        <p data-testid="pl-legal-name" className={cn("m-0 break-words", view.branding.show ? "text-[13px] text-muted-foreground" : "font-display text-[20px] leading-tight font-bold tracking-[-0.02em]")}>
-          {company.legalName ?? company.name}
-        </p>
-        {company.address || company.gstin ? (
-          <p className="m-0 text-[13px] leading-5 text-muted-foreground break-words">
-            {[company.address, company.gstin ? `${t("packingList.gstin")} ${company.gstin}` : null, company.phone].filter(Boolean).join(" · ")}
+          ) : null}
+          <p data-testid="pl-legal-name" className={cn("m-0 break-words", view.branding.show ? "text-[13px] text-muted-foreground" : "font-display text-[20px] leading-tight font-bold tracking-[-0.02em]")}>
+            {company.legalName ?? company.name}
           </p>
-        ) : null}
-        <p className="m-0 text-[14px] text-muted-foreground">{t("packingList.title")}</p>
-      </div>
+          {company.address || company.gstin ? (
+            <p className="m-0 text-[13px] leading-5 text-muted-foreground break-words">
+              {[company.address, company.gstin ? `${t("packingList.gstin")} ${company.gstin}` : null, company.phone].filter(Boolean).join(" · ")}
+            </p>
+          ) : null}
+          <p className="m-0 text-[14px] text-muted-foreground">{t("packingList.title")}</p>
+        </div>
+      ) : (
+        <p data-testid="pl-plain-title" className="m-0 font-display text-[20px] leading-tight font-bold tracking-[-0.02em]">{t("packingList.title")}</p>
+      )}
 
       <dl className="m-0 grid min-w-0 grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
-        {facts.map((f) => (
+        {facts.filter((f) => !f.part || !view.hidden.has(f.part)).map((f) => (
           <div key={f.key} data-fact={f.key} className="flex min-w-0 flex-col">
             <dt className="text-[13px] text-muted-foreground">{f.label}</dt>
             <dd className={cn("m-0 text-[15px] font-semibold break-words", f.mono && "font-mono")}>{f.value || <span className="font-normal text-muted-foreground">-</span>}</dd>
@@ -90,7 +96,7 @@ function PlHeader({ view, code }: { view: PlView; code: string }) {
       </dl>
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <Party label={t("packingList.billTo")} party={view.billTo} />
+        <Party label={t("packingList.billTo")} party={view.billTo} testId="pl-bill-to" />
         <Party label={t("packingList.shipTo")} party={view.shipTo} />
       </div>
 
@@ -105,13 +111,13 @@ function PlHeader({ view, code }: { view: PlView; code: string }) {
   );
 }
 
-function Party({ label, party }: { label: string; party: { name: string; gstin: string | null; address: string | null } }) {
+function Party({ label, party, testId }: { label: string; party: { name: string; gstin: string | null; address: string | null }; testId?: string }) {
   const { t: tUi } = useT();
   const t = paperT(tUi);
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <p className="m-0 text-[13px] text-muted-foreground">{label}</p>
-      <p className="m-0 font-display text-[18px] leading-snug font-bold tracking-[-0.015em] break-words">{party.name}</p>
+      <p data-testid={testId} className="m-0 font-display text-[18px] leading-snug font-bold tracking-[-0.015em] break-words">{party.name}</p>
       {party.address ? <p className="m-0 text-[14px] text-muted-foreground break-words">{party.address}</p> : null}
       {party.gstin ? (
         <p className="m-0 text-[14px] text-muted-foreground">

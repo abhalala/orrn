@@ -1,6 +1,6 @@
 import type { Translate } from "@orrn/i18n";
 
-import { serverRefusalLines } from "@/features/shared/server-refusal";
+import { mapSentence, serverRefusalLines } from "@/features/shared/server-refusal";
 
 import { blockerText } from "./view";
 
@@ -16,4 +16,10 @@ export function orderErrorLines(t: Translate, error: unknown): string[] {
 
 export function orderErrorText(t: Translate, error: unknown): string {
   return orderErrorLines(t, error).join(" ");
+}
+
+/** Why a line's other side can't be worked out: the server's own reason in the person's language, else the general line. */
+export function quoteProblem(t: Translate, message: string | null | undefined): string {
+  const hit = message ? mapSentence(message, t) : null;
+  return hit ? t(hit.key, hit.vars) : t("orders.form.quoteFailed");
 }

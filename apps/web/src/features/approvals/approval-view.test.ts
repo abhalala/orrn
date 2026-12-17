@@ -565,7 +565,7 @@ describe("M6 (final explore): a band lift names the bands", () => {
       row({ kind: "die_rerank", meta: { code: "14701-2", sectionId: "die-7", fromRank: 1, toRank: 2, isLift: true, fromBandId: null, toBandId: "band-h", toBandText: "6.200-6.600" } }),
       words,
     );
-    expect(createI18n("en").t(both.titleKey, both.vars)).toBe("Copy 14701-2, tier 1 to 2: main band to 6.200-6.600");
+    expect(createI18n("en").t(both.titleKey, both.vars)).toBe("Copy 14701-2, rank 1 to 2: main band to 6.200-6.600");
     const old = approvalSubject(row({ kind: "die_rerank", meta: { code: "14701-2", sectionId: "die-7", fromRank: 2, toRank: 2, isLift: true, fromBandId: "band-h", toBandId: null } }), words);
     expect(old.vars).toMatchObject({ from: "another band", to: "main band" });
     // A plain rank change keeps its wording.

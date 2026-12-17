@@ -586,6 +586,8 @@ export type Me = {
     hasGoogle?: boolean;
     /** Signed in with a username and PIN (docs/PIN_LOGIN.md). */
     pinSession?: boolean;
+    /** That PIN was temporary, and they have not chosen their own yet. */
+    mustChangePin?: boolean;
   };
   company: {
     id: string;

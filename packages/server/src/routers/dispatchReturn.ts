@@ -1,5 +1,5 @@
 /**
- * Bundles that come back after a completed dispatch (`dispatch.returns`, migration 0072).
+ * Bundles that come back after a completed dispatch (`dispatch.returns`, migration 0071).
  *
  * A return puts the named bundles back into available stock (+ kg on the ledger at the yard they are put
  * in) and marks their rows on the dispatch with the return's id. Every figure of dispatched weight (the

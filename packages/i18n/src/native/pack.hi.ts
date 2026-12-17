@@ -57,7 +57,7 @@ export const packHi = {
     copyLockedNote: "इस order line की माँगी हुई copy पर लॉक है।",
     scaleSilent: "Scale लगा है पर कुछ भेज नहीं रहा। वज़न टाइप करें और कारण बताएं।",
     scaleChip: "{state} {kg} kg",
-    liveChecking: "Band से जांच रहे हैं",
+    liveChecking: "वज़न रेंज से जांच रहे हैं",
     rejectsLine: "Reject: {count} पीस",
     typedBundles: "{count} टाइप किए",
     saved: "Pack हुआ",

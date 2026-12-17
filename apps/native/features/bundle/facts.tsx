@@ -1,4 +1,4 @@
-import { formatKg, gToKg } from "@orrn/domain";
+import { formatKg, gToKg, type WasTier } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
@@ -6,18 +6,22 @@ import { Text, View } from "react-native";
 
 import { Chip } from "@/components/ui/chip";
 import { PressableScale } from "@/components/ui/pressable-scale";
+import { TierFitText, type Fit } from "@/features/dies/tier-fit";
 import { bandText, driftChipTone, driftText, kg12Text, positionKey, positionTone, type ServerDriftTone, type ServerPosition } from "@/features/pack/line-preview";
 import { partyNoLabel } from "@/features/pack/party";
 import { useLengthUnit } from "@/utils/length";
 
 /** The server's band verdict for the bundle (`bundle.getBySerial().band`, D15). */
 export type BundleBandView = {
-  source: "copy" | "section" | null;
+  source: "copy" | "section" | "tier" | null;
   minG: number | null;
   maxG: number | null;
   position: ServerPosition;
   tone: ServerDriftTone;
   percentTenths: number | null;
+  /** Which of the section's tiers (weight ranges) the bundle falls in. */
+  fit: Fit;
+  wasTier?: WasTier | null;
 };
 
 type OrderRef = { orderNumber: string; lineNo: number; customerName: string };
@@ -103,11 +107,12 @@ export function BundleFacts({
             <Text className="font-mono-semibold text-base text-ink">{kg12}</Text>
             {bandKey ? <Chip tone={positionTone(serverBand!.position)} label={t(bandKey)} /> : null}
             {driftTone && drift ? <Chip tone={driftTone} label={t("pack.new.drift", { percent: drift })} /> : null}
+            {serverBand ? <TierFitText fit={serverBand.fit} was={serverBand.wasTier} detail /> : null}
           </View>
         ),
     },
     { key: "range", label: t("bundle.facts.weightRange"), value: extras?.range12ft != null ? formatKg(extras.range12ft, 1) : "-" },
-    ...(band ? [{ key: "band", label: serverBand?.source === "copy" ? t("bundle.facts.copyBand") : t("bundle.facts.dieBand"), value: band }] : []),
+    ...(band && serverBand?.source !== "tier" ? [{ key: "band", label: serverBand?.source === "copy" ? t("bundle.facts.copyBand") : t("bundle.facts.dieBand"), value: band }] : []),
     ...(party ? [{ key: "party", label: t("pack.partyNo"), value: party }] : []),
     ...(bundle.stickerStale ? [{ key: "sticker", label: t("pack.stickerStaleHint"), value: <Chip tone="amber" label={t("pack.stickerStale")} /> }] : []),
     { key: "section", label: t("bundle.facts.section"), value: section ? link(section, false, `/stock/${encodeURIComponent(bundle.dieId)}`) : "-" },

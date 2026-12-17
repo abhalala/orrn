@@ -7,6 +7,7 @@ import { ResponsiveList, type ResponsiveListColumn } from "@orrn/ui/components/r
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 
+import { TierFitText } from "@/features/die-room/tier-fit";
 import { positionKey, positionTone } from "@/features/pack/line-preview";
 import { sectionLabel } from "@/features/stock/sections";
 import { StockFilterBar } from "@/features/stock/stock-filter-bar";
@@ -68,6 +69,7 @@ function StockLengths() {
           <span className="inline-flex items-center justify-end gap-2">
             <span className="font-mono">{sectionOrNull(fmt, r.avgKgPer12ftMilli) ?? "-"}</span>
             {key ? <Chip tone={positionTone(r.band.position)} data-verdict={r.band.position}>{t(key)}</Chip> : null}
+            {r.band.fit.count > 0 ? <TierFitText fit={r.band.fit} /> : null}
           </span>
         );
       },

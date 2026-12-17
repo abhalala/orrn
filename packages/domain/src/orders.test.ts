@@ -91,6 +91,11 @@ describe("confirm checks (OP §6)", () => {
     ]);
     expect(confirmBlockers({ poNumber: "X", lines: [{ ...line, tierRank: null }], dieRequired: false })).toEqual([]);
   });
+  test("a kg line whose die has no known weight confirms without pieces; every other line needs them", () => {
+    expect(confirmBlockers({ poNumber: "X", lines: [{ ...line, pcs: null, piecesUnknown: true }], dieRequired: true })).toEqual([]);
+    expect(confirmBlockers({ poNumber: "X", lines: [{ ...line, pcs: null }], dieRequired: true })).toEqual(["line_1_pcs"]);
+    expect(confirmBlockers({ poNumber: "X", lines: [{ ...line, pcs: null, kgG: null, piecesUnknown: true }], dieRequired: true })).toEqual(["line_1_kg"]);
+  });
 });
 
 describe("plant stock vs unassigned (C8)", () => {

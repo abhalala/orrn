@@ -1,5 +1,7 @@
-import { driftPercentText, formatKg } from "@orrn/domain";
+import { driftPercentText, formatKg, type WasTier } from "@orrn/domain";
 import type { StatusTone } from "@orrn/domain";
+
+import type { Fit } from "@/features/dies/tier-fit";
 
 /**
  * Pack line verdicts from the server (`bundle.previewLine` / `previewLines`, D15). The screen shows
@@ -11,10 +13,14 @@ export type ServerDriftTone = "none" | "under" | "green" | "amber" | "red";
 
 export type LineVerdict = {
   kgPer12ftMilli: number | null;
-  band: { bandId: string | null; minG: number; maxG: number; source: "copy" | "section" } | null;
+  band: { bandId: string | null; minG: number; maxG: number; source: "copy" | "section" | "tier" } | null;
   position: ServerPosition;
   driftTone: ServerDriftTone;
   driftPercentTenths: number | null;
+  /** Which of the section's tiers (weight ranges) the weight falls in. */
+  fit: Fit;
+  /** The lighter tier this die was in before, or its own range's; null when nothing shows one. */
+  wasTier?: WasTier | null;
 };
 
 /** The word key for a position ("In range", "Below range", "Above range"); null = no band. */

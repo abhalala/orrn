@@ -1,5 +1,5 @@
 /**
- * Bundles back from a completed dispatch (`dispatch.returns`, migration 0072): stock and ledger, every
+ * Bundles back from a completed dispatch (`dispatch.returns`, migration 0071): stock and ledger, every
  * figure of dispatched weight, the packing list left as sent, undo, races, who may, and the plant wall.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";

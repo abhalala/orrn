@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "fbf3f380-4a78-4831-853a-04c5a2a68a5c",
-  "prevId": "7146ced0-8c4a-487c-9aa0-7390390fedaf",
+  "prevId": "73e207c1-e95e-40b7-a106-0f787246be2e",
   "tables": {
     "die_copy_extra": {
       "name": "die_copy_extra",
@@ -5991,6 +5991,21 @@
           "notNull": false,
           "autoincrement": false
         },
+        "wall_hundredth_mm": {
+          "name": "wall_hundredth_mm",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "range_declared": {
+          "name": "range_declared",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -8987,6 +9002,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "wall_hundredth_mm": {
+          "name": "wall_hundredth_mm",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "weight_min_g": {
@@ -33452,6 +33474,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "temporary": {
+          "name": "temporary",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         }
       },
       "indexes": {

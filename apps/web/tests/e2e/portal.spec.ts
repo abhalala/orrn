@@ -299,10 +299,10 @@ test.describe("book and confirm", () => {
     await expect(office.getByText("Booking", { exact: true })).toBeVisible();
     await expect(office.locator("[data-timeline='portal.order.create']")).toContainText("Booked by the party from the portal");
     // The office picks the die copy (the party never does), then confirms.
-    await expect(office.locator("[data-confirm-checklist]")).toContainText("pick a copy or a tier");
+    await expect(office.locator("[data-confirm-checklist]")).toContainText("pick a copy or a die rank");
     await office.getByRole("button", { name: "Edit lines" }).click();
     const editor = office.locator("[data-lines-editor]");
-    await editor.locator("[data-line='1']").getByLabel("Die copy").selectOption({ label: "Tier 1 or better" });
+    await editor.locator("[data-line='1']").getByLabel("Die copy").selectOption({ label: "Die rank 1" });
     await editor.getByRole("button", { name: "Save lines" }).click();
     await expect(office.locator("[data-lines-editor]")).toHaveCount(0);
     await office.getByRole("button", { name: "Confirm order" }).click();
