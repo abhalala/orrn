@@ -33,6 +33,7 @@ import { actionProcedure, companyProcedure, router } from "../index";
 import { atomicBatch, pushChunkedInserts } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { now as clockNow } from "../lib/clock";
+import { bundleBySerial } from "../lib/codeResolver";
 import { castCloseout } from "../lib/foundry";
 import { bad, loadCast, MELT_NOT_FOUND, type Ctx } from "../lib/foundryKit";
 import { companySettings, shiftAt } from "../lib/press";
@@ -214,10 +215,13 @@ export const foundryTraceProcedures = {
   traceBundle: companyProcedure
     .input(z.object({ bundleId: id.optional(), serial: z.string().trim().min(1).max(40).optional() }).refine((v) => v.bundleId || v.serial, { message: "Give the bundle" }))
     .query(async ({ ctx, input }) => {
+      // Only a bundle packed in orrn has a cast, so a number sold FCMS history also has means the live one.
+      const bundleId = input.bundleId ?? (await bundleBySerial(ctx.db, ctx.companyId, input.serial!, { live: true }))?.id;
+      if (!bundleId) throw new TRPCError({ code: "NOT_FOUND", message: "Bundle not found" });
       const [b] = await ctx.db
         .select({ id: bundle.id, serial: bundle.serial, status: bundle.status, weightG: bundle.weightG, castId: bundle.castId, dieInstanceId: bundle.dieInstanceId })
         .from(bundle)
-        .where(and(eq(bundle.companyId, ctx.companyId), input.bundleId ? eq(bundle.id, input.bundleId) : eq(bundle.serial, input.serial!)))
+        .where(and(eq(bundle.companyId, ctx.companyId), eq(bundle.id, bundleId)))
         .limit(1);
       if (!b) throw new TRPCError({ code: "NOT_FOUND", message: "Bundle not found" });
       if (!b.castId) return { bundle: b, chain: null };

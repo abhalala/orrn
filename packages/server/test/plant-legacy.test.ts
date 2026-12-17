@@ -155,7 +155,7 @@ describe("FCMS legacy cutover", () => {
       ["opening", result.ids[0]!, locations.find((row) => row.code === "Y2")!.id, 52_400],
       ["opening", result.ids[1]!, null, 25_000],
     ]);
-    expect(await p.owner.resolve.byCode({ code: oldId("1") })).toEqual({ kind: "bundle", bundleId: result.ids[0]!, number: "26I4086" });
+    expect(await p.owner.resolve.byCode({ code: oldId("1") })).toEqual({ kind: "bundle", bundleId: result.ids[0]!, number: "26I4086", serial: "26I4086" });
 
     const replay = await p.owner.legacy.importLive(input);
     expect(replay).toMatchObject({ replayed: true, bundleCount: 2, ids: result.ids });
@@ -186,7 +186,7 @@ describe("FCMS legacy cutover", () => {
     expect(dispatched!.status).toBe("dispatched");
     const after = await env.db.select().from(stockLedger).where(and(eq(stockLedger.companyId, p.companyId), eq(stockLedger.itemRef, result.ids[0]!)));
     expect(after.reduce((sum, row) => sum + row.qtyG, 0)).toBe(0);
-    expect(await p.owner.resolve.byCode({ code: oldId("1") })).toEqual({ kind: "bundle", bundleId: result.ids[0]!, number: "26I4086" });
+    expect(await p.owner.resolve.byCode({ code: oldId("1") })).toEqual({ kind: "bundle", bundleId: result.ids[0]!, number: "26I4086", serial: "26I4086" });
   });
 
   test("sold rows stay historical and dispatched with no stock ledger or synthetic dispatch", async () => {
@@ -207,7 +207,7 @@ describe("FCMS legacy cutover", () => {
       [null, "available", "legacy-import", null],
       ["available", "dispatched", "legacy-import", null],
     ]);
-    expect(await p.owner.resolve.byCode({ code: oldId("3") })).toEqual({ kind: "bundle", bundleId: old!.id, number: "25J540" });
+    expect(await p.owner.resolve.byCode({ code: oldId("3") })).toEqual({ kind: "bundle", bundleId: old!.id, number: "25J540", serial: "25J540" });
     const [series] = await env.db.select().from(docSeries).where(and(eq(docSeries.companyId, p.companyId), eq(docSeries.period, "2025-10")));
     expect(series!.value).toBe(540);
     expect((await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId))).map((row) => row.id).sort()).toEqual([...live.ids, ...history.ids].sort());
@@ -359,7 +359,7 @@ describe("FCMS legacy cutover", () => {
     await a.owner.legacy.importLive({ clientRequestId: "fcms-cutover-live-0006", rows: [sourceRow()] });
     const other = await b.owner.legacy.importLive({ clientRequestId: "fcms-cutover-live-0006", rows: [sourceRow({ locationCode: "Y1" })] });
     expect(other.replayed).toBe(false);
-    expect(await b.owner.resolve.byCode({ code: oldId("1") })).toEqual({ kind: "bundle", bundleId: other.ids[0]!, number: "26I4086" });
+    expect(await b.owner.resolve.byCode({ code: oldId("1") })).toEqual({ kind: "bundle", bundleId: other.ids[0]!, number: "26I4086", serial: "26I4086" });
     const maps = await env.db.select().from(legacyBundleMap).where(inArray(legacyBundleMap.companyId, [a.companyId, b.companyId]));
     expect(maps.length).toBe(2);
     expect(new Set(maps.map((row) => row.bundleId)).size).toBe(2);
