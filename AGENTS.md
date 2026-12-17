@@ -437,8 +437,8 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   run the scan's own owner rule (`ownedDieBlocks`) over the whole load, always: a name may have been filled in, or an
   exception closed, since the bundle was let on.
 - **No copy named** (`otherCopyOwners`, `lib/copyOwners.ts`): on the plant's own section a bundle with no die copy may have
-  come off any copy that is not `retired`, so a copy of another customer (named, or with no name yet; `pending` copies
-  too) refuses it for dispatch, hold and reallocate, unless every such copy has a live exception for that customer. Packing
+  come off any copy that is not `retired` or `returned_to_party`, so a copy of another customer (named, or with no name
+  yet; `pending` copies too) refuses it for dispatch, hold and reallocate, unless every such copy has a live exception for that customer. Packing
   is never stopped by this: `ownerCheck` (purpose `pack`) answers `unnamedCopyOwner` and the source step warns. Tests:
   `die-owner-dispatch.test.ts`.
 - A press run's close reaches the copy through `applyTrialVerdictOnReturn` (see Press); drift on a reading is never stored (above); die life (`life_g` against logged runs) is a report (see Analytics).

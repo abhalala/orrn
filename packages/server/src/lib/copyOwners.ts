@@ -1,15 +1,15 @@
 /** Whose copies does a section have? For material whose die copy nobody named (`checkDieAllowed`, `ownedDieBlocks`). */
 import { customer } from "@orrn/db/schema/customers";
 import { dieInstance } from "@orrn/db/schema/dies";
-import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 
 import { mapInChunks, type OrrnDb } from "./atomic";
 
 /**
  * Sections with a copy that belongs to a customer other than `customerId` (null = plant stock, so any customer):
  * section id → that owner, null while the name is still to fill in. For material with no copy named, which may have
- * come from any copy of its section, so every status but `retired` counts. A copy under a live
- * `die_owner_override` for `customerId` does not count.
+ * come from any copy of its section: one waiting for review (`pending`) counts too. A retired copy, one that went
+ * back to its party (packing asks about that one), and one under a live `die_owner_override` for `customerId` do not.
  */
 export async function otherCopyOwners(
   db: OrrnDb,
@@ -26,7 +26,7 @@ export async function otherCopyOwners(
         and(
           eq(dieInstance.companyId, companyId),
           inArray(dieInstance.sectionId, ids),
-          ne(dieInstance.status, "retired"),
+          notInArray(dieInstance.status, ["retired", "returned_to_party"]),
           or(
             and(isNull(dieInstance.ownerCustomerId), eq(dieInstance.ownerUnknown, true)),
             customerId === null ? isNotNull(dieInstance.ownerCustomerId) : ne(dieInstance.ownerCustomerId, customerId),

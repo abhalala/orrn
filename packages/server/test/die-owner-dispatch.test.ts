@@ -136,13 +136,15 @@ describe("no copy named, and a copy of the section is a customer's", () => {
     expect(await complete(p, id)).toMatchObject({ success: true });
   }, SLOW);
 
-  test("no warning and no refusal for the plant's own die, a retired copy, or a copy that was named", async () => {
+  test("no warning and no refusal for the plant's own die, a retired or returned copy, or a copy that was named", async () => {
     const { p, s, c, ask } = await waiting("named");
     const own = await p.copy(s, { milli: 12_000 });
     const named = await pack(p, s, { dieInstanceId: own });
     const id = await newDispatch(p, p.customerId);
     expect((await scan(p, id, named.serial)).added).toEqual([named.serial]);
     const b = await pack(p, s);
+    await setCopy(c, { status: "returned_to_party" });
+    expect((await p.as("packer").dieInstance.ownerCheck({ dieId: s, customerId: p.customerId, purpose: "dispatch" })).ok).toBe(true);
     await setCopy(c, { status: "retired" });
     expect((await ask(null)).unnamedCopyOwner).toBeUndefined();
     expect((await scan(p, id, b.serial)).added).toEqual([b.serial]);
