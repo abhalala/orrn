@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12564 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12575 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -469,14 +469,22 @@ Counts: 12564 screen strings in 60 groups, 45 guides with 866 strings.
 | `sessionExpired` | Your session ended. Sign in again. | आपका सेशन खत्म हो गया। फिर से साइन इन करें। |
 | `signOut` | Sign out | साइन आउट |
 
-### welcome (71)
+### welcome (79)
 
 | Key | English | हिंदी |
 |---|---|---|
 | `steps.password` | Password | पासवर्ड |
+| `steps.pin` | PIN | PIN |
 | `steps.secureSignIn` | Secure sign-in | सुरक्षित साइन-इन |
 | `steps.company` | Company details | कंपनी की जानकारी |
 | `steps.done` | Done | हो गया |
+| `pin.title` | Choose your own PIN | अपना PIN चुनें |
+| `pin.body` | The PIN you signed in with was temporary. Choose a new one, and don't tell anyone. | जिस PIN से आपने साइन इन किया, वह कुछ समय के लिए था। नया PIN चुनें और किसी को न बताएँ। |
+| `pin.again` | Type the new PIN again | नया PIN फिर से टाइप करें |
+| `pin.mismatch` | The two PINs don't match. Type it again. | दोनों PIN एक जैसे नहीं हैं। फिर से टाइप करें। |
+| `pin.same` | That's the temporary PIN. Choose a different one. | यह वही पुराना PIN है। दूसरा चुनें। |
+| `pin.replaced` | Your manager has set a new PIN. Sign out, then sign in with that one. | मैनेजर ने नया PIN रख दिया है। साइन आउट करें, फिर उसी से साइन इन करें। |
+| `pin.submit` | Save PIN | PIN सेव करें |
 | `password.title` | Set your password | अपना पासवर्ड बनाएं |
 | `password.body` | You'll use this with your email to sign in. | साइन इन करने के लिए आप ईमेल के साथ यही पासवर्ड डालेंगे। |
 | `password.forcedBody` | Your admin gave you a temporary password. Choose your own to continue. | आपके एडमिन ने आपको कुछ समय का पासवर्ड दिया था। आगे बढ़ने के लिए अपना पासवर्ड बनाएं। |
@@ -2318,7 +2326,7 @@ Counts: 12564 screen strings in 60 groups, 45 guides with 866 strings.
 | `collectors.backlog` | {count} waiting to send | {count} भेजने बाकी |
 | `collectors.error` | Last problem: {message} | आखिरी दिक्कत: {message} |
 
-### settings (376)
+### settings (378)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2476,6 +2484,8 @@ Counts: 12564 screen strings in 60 groups, 45 guides with 866 strings.
 | `team.pin.setTitle` | Set PIN for {name} | {name} का PIN रखें |
 | `team.pin.new` | New 6-digit PIN | नया 6 अंकों का PIN |
 | `team.pin.newHint` | Tell the person this PIN. It won't be shown again. | यह PIN उस व्यक्ति को बता दें। यह दोबारा नहीं दिखेगा। |
+| `team.pin.temporary` | Ask for a new PIN at the next sign-in | अगली बार साइन इन पर नया PIN माँगें |
+| `team.pin.temporaryHint` | They choose a PIN only they know before they can do anything else. | कुछ भी करने से पहले वे अपना PIN चुनेंगे, जो सिर्फ़ उन्हें पता होगा। |
 | `team.pin.only` | This person signs in with a PIN only. Invite them by email for this role. | यह व्यक्ति सिर्फ़ PIN से साइन इन करता है। इस रोल के लिए उन्हें ईमेल से बुलाएँ। |
 | `team.pin.usernameRule` | 3 to 32 letters, numbers, dots or dashes. Start with a letter. | 3 से 32 अंग्रेज़ी अक्षर, अंक, डॉट या डैश। पहला अक्षर अंग्रेज़ी का हो। |
 | `team.pin.nameNeeded` | Type a name. | नाम टाइप करें। |
@@ -11708,7 +11718,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (491)
+### audit (492)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -11875,6 +11885,7 @@ Please check, Lalubhai:
 | `actions.auth__passkey__remove` | Passkey removed | पासकी हटाई |
 | `actions.auth__password_force_change` | Password change asked for | पासवर्ड बदलने को कहा |
 | `actions.auth__password_set` | Password set | पासवर्ड सेट किया |
+| `actions.auth__pin__change` | Own PIN chosen | अपना PIN चुना |
 | `actions.auth__pin__locked` | PIN stopped after wrong tries | बार-बार गलत डालने पर PIN बंद हुआ |
 | `actions.auth__pin__plantLimited` | PINs paused after many wrong tries | बहुत से गलत PIN के बाद PIN साइन इन रुका |
 | `actions.member__addOperator` | Operator added | ऑपरेटर जोड़ा |

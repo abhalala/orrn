@@ -477,6 +477,13 @@
       "when": 1797496943847,
       "tag": "0068_die_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1797499902856,
+      "tag": "0069_pin_temporary",
+      "breakpoints": true
     }
   ]
 }

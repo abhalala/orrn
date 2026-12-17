@@ -178,6 +178,8 @@ export const userPin = sqliteTable("user_pin", {
   failures: integer("failures").notNull().default(0),
   wrongTotal: integer("wrong_total").notNull().default(0),
   setAt: integer("set_at", { mode: "timestamp_ms" }).notNull(),
+  /** Set by somebody else for the first sign-in only: a session made with it may do nothing but choose a new one. */
+  temporary: integer("temporary", { mode: "boolean" }).notNull().default(false),
 });
 
 export const userRelations = relations(user, ({ many }) => ({
