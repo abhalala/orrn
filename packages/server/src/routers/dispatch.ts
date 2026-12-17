@@ -1,6 +1,6 @@
 import { invoiceSource } from "@orrn/db/schema/billing";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, exists, inArray, isNull, like, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNotNull, isNull, like, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { approval } from "@orrn/db/schema/approval";
@@ -72,8 +72,10 @@ import {
 } from "../lib/orderHold";
 import { orderProgress, suggestBundlesFor, SUGGEST_MAX } from "../lib/dispatchOrder";
 import { companyFloor } from "../lib/orderLines";
+import { isSettingUp } from "../lib/dieOwner";
 import { dispatchShipDay } from "../lib/dispatchFigures";
 import {
+  guessedLines,
   noPendingOffBandSql,
   offBandRequestStatements,
   offBandRowOf,
@@ -91,6 +93,7 @@ import {
   classifyScan,
   refuseOutsideOrder,
   dispatchLoadG,
+  ownedDieBlocks,
   truckDispatchIds,
   refusalOf,
   ScanRefusalError,
@@ -302,6 +305,16 @@ function offBandWarnings(
   return out;
 }
 
+/** The picks an off-band weight is asked about: not a line whose weight is only a stand-in ("Setting up"). */
+async function measuredPicks(db: OrrnDb, companyId: string, picks: ReadonlyMap<string, LineBalance>): Promise<ReadonlyMap<string, LineBalance>> {
+  const guessed = await guessedLines(
+    db,
+    companyId,
+    [...picks.values()].map((l) => l.lineId),
+  );
+  return guessed.size === 0 ? picks : new Map([...picks].filter(([, l]) => !guessed.has(l.lineId)));
+}
+
 /** The off-band rows of bundles just added (`itemIdOf`: bundle id -> the item id the add inserts). */
 function offBandRowsOf(
   bundles: readonly { id: string; serial: string; weightG: number; quantity: number; lengthMm: number; kgPer12ftMilli: number | null }[],
@@ -461,10 +474,11 @@ async function refuseOffBand(ctx: OverdrawCtx, d: { id: string; code: string }, 
   if (ask.length > 0 || moot.length > 0) {
     const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
     const staleOf = (rows: readonly OffBandState[], figures: boolean) =>
-      rows.flatMap((s) => (s.stalePendingId && s.staleFigures === figures ? [s.stalePendingId] : []));
+      rows.flatMap((s) => (s.stalePendingId && !s.guess && s.staleFigures === figures ? [s.stalePendingId] : []));
+    const guessStale = moot.flatMap((s) => (s.guess && s.stalePendingId ? [s.stalePendingId] : []));
     const withdrawRows = [...ask, ...moot];
     await atomicBatch(ctx.db, [
-      ...offBandRequestStatements(ctx, d, ask, seq, staleOf(withdrawRows, false), staleOf(withdrawRows, true)),
+      ...offBandRequestStatements(ctx, d, ask, seq, staleOf(withdrawRows, false), staleOf(withdrawRows, true), guessStale),
       ...(ask.length > 0
         ? [
             auditInsert(ctx, {
@@ -972,7 +986,8 @@ async function relinkOpen(
   db: OrrnDb,
   companyId: string,
   d: { id: string; customerId: string; salesOrderId?: string | null },
-  opts: { ignoreMarkers?: boolean } = {},
+  /** `keepNoOrder` ("Setting up"): the marks of bundles on no order line stay, so no order takes them by itself. */
+  opts: { ignoreMarkers?: boolean; keepNoOrder?: boolean } = {},
 ): Promise<RelinkPlan> {
   const rows = await db
     .select({
@@ -990,7 +1005,7 @@ async function relinkOpen(
         eq(dispatchItem.companyId, companyId),
         eq(dispatchItem.dispatchId, d.id),
         isNull(dispatchItem.salesOrderLineId),
-        opts.ignoreMarkers ? undefined : isNull(dispatchItem.unlinkedBy),
+        opts.ignoreMarkers ? (opts.keepNoOrder ? or(isNull(dispatchItem.unlinkedBy), isNotNull(bundle.salesOrderLineId)) : undefined) : isNull(dispatchItem.unlinkedBy),
       ),
     )
     .orderBy(bundle.serial);
@@ -1032,6 +1047,25 @@ async function relinkOpen(
   return { statements, picks, serialOf };
 }
 
+/** Refuse a customer change that would send a customer's die to someone else (a die with no named owner is scanned again, and asked about). */
+async function assertOwnersAllow(db: OrrnDb, companyId: string, dispatchId: string, customerId: string, at: "customer" | "complete" = "customer") {
+  const rows = await db
+    .select({ id: bundle.id, serial: bundle.serial, dieId: bundle.dieId, dieInstanceId: bundle.dieInstanceId })
+    .from(dispatchItem)
+    .innerJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, companyId)))
+    .where(and(eq(dispatchItem.companyId, companyId), eq(dispatchItem.dispatchId, dispatchId)));
+  // At Complete the person was already asked about a die with no named owner; only a name filled in since counts.
+  const asked = new Set<string>();
+  const blocked = await ownedDieBlocks(db, companyId, customerId, rows, undefined, asked);
+  if (at === "complete") for (const id of asked) blocked.delete(id);
+  if (blocked.size === 0) return;
+  const serials = rows.filter((r) => blocked.has(r.id)).map((r) => r.serial);
+  throw new TRPCError({
+    code: "BAD_REQUEST",
+    message: `${serials.slice(0, 5).join(", ")}${serials.length > 5 ? ` and ${serials.length - 5} more` : ""}: the die belongs to another customer. Take them off before ${at === "complete" ? "this dispatch can complete" : "changing the customer"}.`,
+  });
+}
+
 /** One `dispatch.relink` audit row for the links that landed (none landed: no row). */
 async function auditRelink(
   ctx: Pick<Context, "db" | "companyId" | "session" | "impersonation"> & { companyId: string },
@@ -1053,6 +1087,8 @@ const scanInput = z.object({
   serials: z.array(z.string().min(1)).min(1).max(100),
   /** An approved `die_owner_override` the screen just got (purpose dispatch). */
   approvalId: z.string().min(1).max(64).optional(),
+  /** "Setting up": the person was asked about a die whose owner is not named yet (`confirmFor`) and said yes. */
+  confirmUnknownOwner: z.boolean().optional(),
   /**
    * BACKLOG 50: one key per call. Sent again after a lost reply, the add answers its first report with
    * `replayed: true`; the same key with other serials or another dispatch is a CONFLICT.
@@ -1092,6 +1128,18 @@ function addUnassignedAudits(ctx: ScanCtx, dispatchId: string, bundles: readonly
       { action: "dispatch.add_unassigned", subjectType: "dispatch", subjectId: dispatchId, meta: { bundleId: b.id, serial: b.serial } },
     ),
   );
+}
+
+/** One `dispatch.add_owner_unknown` audit row per bundle whose owner is not named yet: who sent it, and to whom. */
+function ownerUnknownAudits(ctx: ScanCtx, d: { id: string; customerId: string }, results: readonly ScanResult[]) {
+  return results
+    .filter((r) => r.outcome === "added" && r.ownerUnknown)
+    .map((r) =>
+      auditInsert(
+        { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation },
+        { action: "dispatch.add_owner_unknown", subjectType: "dispatch", subjectId: d.id, meta: { bundleId: r.bundleId, serial: r.serial, customerId: d.customerId } },
+      ),
+    );
 }
 
 /** Fill the PL-8 lists of a report from the per-code results. */
@@ -1171,7 +1219,7 @@ async function addByCodes(
   }
 
   // BACKLOG 50: the record of this call (the add's audit row, keyed by the request id).
-  const replayContent = { path: opts.path, id: input.id, serials, approvalId: input.approvalId ?? null, allowUnassigned };
+  const replayContent = { path: opts.path, id: input.id, serials, approvalId: input.approvalId ?? null, allowUnassigned, ...(input.confirmUnknownOwner ? { confirmUnknownOwner: true } : {}) };
   let replay: Replay | null = input.clientRequestId
     ? await openReplay(ctx.db, ctx.companyId, "dispatch.add", input.clientRequestId, replayContent)
     : null;
@@ -1194,6 +1242,8 @@ async function addByCodes(
     const classified = await classifyScan({ db: ctx.db, companyId: ctx.companyId }, d, serials, {
       approvalId: input.approvalId ?? null,
       allowUnassigned,
+      adding: true,
+      confirmUnknownOwner: input.confirmUnknownOwner,
     });
     const { results, holds } = classified;
     // Order line suggested per bundle (spec P13): packed-for line, else a line of the same die AND
@@ -1210,7 +1260,7 @@ async function addByCodes(
             preferLineIds: input.preferLineIds,
             onlyOrderId: classified.oneSo?.orderId ?? null,
             strict: true,
-            bundles: classified.toAdd.map((b) => ({ id: b.id, dieId: b.dieId, lengthMm: b.lengthMm, weightG: b.weightG, salesOrderLineId: linkLineFor(b, holds, d.customerId) })),
+            bundles: classified.toAdd.filter((b) => !classified.noOrder.has(b.id)).map((b) => ({ id: b.id, dieId: b.dieId, lengthMm: b.lengthMm, weightG: b.weightG, salesOrderLineId: linkLineFor(b, holds, d.customerId) })),
           });
     const toAdd = refuseOutsideOrder(classified, new Set(picks.keys()));
     // W3-AG-S: a bundle in the oven or held in ageing (or never aged, under requireAgeing) does not load.
@@ -1229,6 +1279,7 @@ async function addByCodes(
       report.capacity = dispatchCapacity(await dispatchLoadG(ctx.db, ctx.companyId, d.id), d.vehicleCapacityG);
       return report;
     }
+    const weighed = await measuredPicks(ctx.db, ctx.companyId, picks);
     const unassignedIds = new Set(results.filter((r) => r.outcome === "added" && r.note === "unassigned").map((r) => r.bundleId));
     const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
     // Write time (FP-OP-17): a hold for another customer landing after the read fails the add whole.
@@ -1246,11 +1297,13 @@ async function addByCodes(
         dispatchId: d.id,
         bundleId: b.id,
         salesOrderLineId: picks.get(b.id)?.lineId ?? null,
+        // Let on with no order ("Setting up"): marked, so no order is linked to it later by itself.
+        unlinkedBy: classified.noOrder.has(b.id) ? ctx.session.user.id : null,
       })),
     );
     if (picks.size > 0) statements.push(...dropStaleSuggestions(ctx.db, ctx.companyId, d.id, [...picks.keys()]));
     // Q36 decided: an off-band row goes on in a needs-approval state (one dispatch_off_band request each).
-    statements.push(...offBandRequestStatements(ctx, d, offBandRowsOf(toAdd, picks, itemIdOf), seq));
+    statements.push(...offBandRequestStatements(ctx, d, offBandRowsOf(toAdd, weighed, itemIdOf), seq));
 
     if (d.status === "reserved") {
       const addIds = toAdd.map((b) => b.id);
@@ -1303,12 +1356,13 @@ async function addByCodes(
               results,
               added: toAdd.map((b) => b.serial),
               linked: linkedReport(new Map(toAdd.map((b) => [b.id, b.serial])), picks),
-              warnings: offBandWarnings(toAdd, picks),
+              warnings: offBandWarnings(toAdd, weighed),
             }),
           },
         },
       ),
       ...addUnassignedAudits(ctx, d.id, toAdd.filter((b) => unassignedIds.has(b.id))),
+      ...ownerUnknownAudits(ctx, d, results),
       // Review m6: none went onto a trolley since the read (else re-read: refused by name).
       ...dispatchAgeingGuardStatements(ctx.db, ctx.companyId, toAdd.map((b) => b.id)),
       // XE QA (review B1): no quality hold landed since the read (else re-read: refused by name).
@@ -1318,7 +1372,7 @@ async function addByCodes(
     await atomicBatch(ctx.db, statements);
     report.added = toAdd.map((b) => b.serial);
     report.linked = await landedLinks(ctx.db, ctx.companyId, d.id, new Map(toAdd.map((b) => [b.id, b.serial])), picks);
-    report.warnings = offBandWarnings(toAdd, picks);
+    report.warnings = offBandWarnings(toAdd, weighed);
     report.overTolerance = await overToleranceAfterAdd(ctx, d, new Set(report.linked.map((l) => l.salesOrderLineId)), { ask: true });
     report.capacity = dispatchCapacity(await dispatchLoadG(ctx.db, ctx.companyId, d.id), d.vehicleCapacityG);
     return report;
@@ -1707,7 +1761,7 @@ export const dispatchRouter = router({
       const offStateOf = new Map(offStates.map((st) => [st.itemId, st]));
       const itemsWithApproval = items.map((it) => {
         const st = offStateOf.get(it.itemId);
-        return { ...it, offBandStatus: st ? st.status : null, offBandApprovalId: st?.approvalId ?? null };
+        return { ...it, offBandStatus: st && !st.guess ? st.status : null, offBandApprovalId: st?.approvalId ?? null };
       });
       // Review 9: the counts that hold the Dispatch button cover every item, as Complete does; past the
       // 500 rows read above they are read again from all of them.
@@ -2050,8 +2104,11 @@ export const dispatchRouter = router({
       // A corrected customer gets the scan's suggestion for every bundle already on the dispatch
       // (spec S-2): kg that leave for a customer with an open line for the section meet the order.
       const customerChange = Boolean(input.customerId && input.customerId !== existing.customerId);
+      // "Setting up" lets bundles on with no order, so their die's owner is checked for the new customer here.
+      const settingUp = customerChange && (await isSettingUp(ctx.db, ctx.companyId));
+      if (settingUp) await assertOwnersAllow(ctx.db, ctx.companyId, existing.id, input.customerId!);
       const relink = customerChange
-        ? await relinkOpen(ctx.db, ctx.companyId, { id: existing.id, customerId: input.customerId! }, { ignoreMarkers: true })
+        ? await relinkOpen(ctx.db, ctx.companyId, { id: existing.id, customerId: input.customerId! }, { ignoreMarkers: true, keepNoOrder: settingUp })
         : { statements: [], picks: new Map<string, LineBalance>(), serialOf: new Map<string, string>() };
 
       const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
@@ -2113,7 +2170,13 @@ export const dispatchRouter = router({
           ctx.db
             .update(dispatchItem)
             .set({ unlinkedBy: null })
-            .where(and(eq(dispatchItem.companyId, ctx.companyId), eq(dispatchItem.dispatchId, existing.id))),
+            .where(
+              and(
+                eq(dispatchItem.companyId, ctx.companyId),
+                eq(dispatchItem.dispatchId, existing.id),
+                settingUp ? sql`exists (select 1 from bundle mb where mb.id = ${sql.identifier("dispatch_item")}.${sql.identifier("bundle_id")} and mb.company_id = ${ctx.companyId} and mb.sales_order_line_id is not null)` : undefined,
+              ),
+            ),
           ...relink.statements,
         );
       }
@@ -2405,6 +2468,7 @@ export const dispatchRouter = router({
         bundleId: z.string(),
         approvalId: z.string().min(1).max(64).optional(),
         allowUnassigned: z.boolean().optional(),
+        confirmUnknownOwner: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -2457,7 +2521,7 @@ export const dispatchRouter = router({
           [b.serial],
           new Map([[b.serial, b]]),
           new Map(),
-          { approvalId: input.approvalId ?? null, allowUnassigned: input.allowUnassigned === true },
+          { approvalId: input.approvalId ?? null, allowUnassigned: input.allowUnassigned === true, adding: true, confirmUnknownOwner: input.confirmUnknownOwner },
         );
         const { results, holds } = classified;
         // FP-OP-17: held for this customer, it is linked to the held line (the line the office put it on).
@@ -2471,7 +2535,7 @@ export const dispatchRouter = router({
                 preferOrderId: d.salesOrderId,
                 onlyOrderId: classified.oneSo?.orderId ?? null,
                 strict: true,
-                bundles: [{ id: b.id, dieId: b.dieId, lengthMm: b.lengthMm, weightG: b.weightG, salesOrderLineId: linkLineFor(b, holds, d.customerId) }],
+                bundles: classified.noOrder.has(b.id) ? [] : [{ id: b.id, dieId: b.dieId, lengthMm: b.lengthMm, weightG: b.weightG, salesOrderLineId: linkLineFor(b, holds, d.customerId) }],
               });
         refuseOutsideOrder(classified, new Set(picks.keys()));
         const verdict = results[0]!;
@@ -2489,6 +2553,7 @@ export const dispatchRouter = router({
 
         const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
         const itemId = crypto.randomUUID();
+        const weighed = await measuredPicks(ctx.db, ctx.companyId, picks);
         const statements: SqliteBatchItem[] = [
           ctx.db.insert(dispatchItem).values({
             id: itemId,
@@ -2496,10 +2561,11 @@ export const dispatchRouter = router({
             dispatchId: d.id,
             bundleId: b.id,
             salesOrderLineId: picks.get(b.id)?.lineId ?? null,
+            unlinkedBy: classified.noOrder.has(b.id) ? ctx.session.user.id : null,
           }),
           ...(picks.size > 0 ? dropStaleSuggestions(ctx.db, ctx.companyId, d.id, [b.id]) : []),
           // Q36 decided: an off-band row goes on in a needs-approval state.
-          ...offBandRequestStatements(ctx, d, offBandRowsOf([b], picks, new Map([[b.id, itemId]])), seq),
+          ...offBandRequestStatements(ctx, d, offBandRowsOf([b], weighed, new Map([[b.id, itemId]])), seq),
           // Write time: a hold for another customer landing after the read fails the add whole.
           batchAbortUnless(ctx.db, "sales_order_line", sql`not ${heldForOtherCustomerSql(ctx.companyId, d.customerId, [b.id])}`),
         ];
@@ -2541,6 +2607,7 @@ export const dispatchRouter = router({
             },
           ),
           ...addUnassignedAudits(ctx, d.id, verdict.note === "unassigned" ? [b] : []),
+          ...ownerUnknownAudits(ctx, d, results),
           // Review m6: not put on a trolley since the read (else re-read: refused by name).
           ...dispatchAgeingGuardStatements(ctx.db, ctx.companyId, [b.id]),
           ...(await qaHoldGuardStatements(ctx.db, ctx.companyId, [b.id])),
@@ -2552,7 +2619,7 @@ export const dispatchRouter = router({
           added: [b.serial],
           alreadyInDispatch: [] as string[],
           linked: await landedLinks(ctx.db, ctx.companyId, d.id, new Map([[b.id, b.serial]]), picks),
-          ...(offBandWarnings([b], picks).length > 0 ? { warnings: offBandWarnings([b], picks) } : {}),
+          ...(offBandWarnings([b], weighed).length > 0 ? { warnings: offBandWarnings([b], weighed) } : {}),
           overTolerance: await overToleranceAfterAdd(ctx, d, new Set([...picks.values()].map((l) => l.lineId)), { ask: true }),
         };
       };
@@ -3037,6 +3104,9 @@ export const dispatchRouter = router({
         ]);
         await auditRelink(ctx, d.id, "complete", await relinkLanded(ctx.db, ctx.companyId, d.id, relink));
       }
+
+      // "Setting up": the owner's name may have been filled in after the bundle was let on.
+      if (await isSettingUp(ctx.db, ctx.companyId)) await assertOwnersAllow(ctx.db, ctx.companyId, d.id, d.customerId, "complete");
 
       // arch 52: a late entry's time is asked of a second person now (so it goes out with any other
       // request this Complete opens), and refused at the end until approved.

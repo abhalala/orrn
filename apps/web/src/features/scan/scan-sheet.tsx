@@ -342,6 +342,8 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
   const [capacity, setCapacity] = useState<CapacityReport | null>(null);
   // A bundle with no order line, refused: the office may add it anyway (D12).
   const [unassigned, setUnassigned] = useState<{ code: string; serial: string } | null>(null);
+  // A die whose owner is not named yet ("Setting up"): one tap sends it to this dispatch's customer.
+  const [ask, setAsk] = useState<{ code: string; serial: string; customer: string } | null>(null);
   const [speaking, setSpeaking] = useState(isSpeechOn);
   const seq = useRef(0);
   const countRef = useRef(0);
@@ -359,7 +361,7 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
     setRecent((list) => [{ id: ++seq.current, serial, kind, ...extra }, ...list].slice(0, RECENT_LIMIT));
 
   // `serial` is the printed number when `raw` is a picked bundle's own id (two bundles share the number).
-  const process = async (raw: string, opts: { allowUnassigned?: boolean; serial?: string } = {}) => {
+  const process = async (raw: string, opts: { allowUnassigned?: boolean; confirmUnknownOwner?: boolean; serial?: string } = {}) => {
     const id = ++seq.current;
     const parsed = parseScan(raw);
     // A label link or a bare serial is cleaned up; anything else (a party number such as 2026-27/12) goes
@@ -372,6 +374,8 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
     }
     setLine({ id, tone: "progress", message: t("scan.continuous.adding", { serial: opts.serial ?? code }) });
     setUnassigned(null);
+    setAsk(null);
+    const confirm = opts.confirmUnknownOwner ? { confirmUnknownOwner: true } : {};
     let addedReport: AddBundlesReport | null = null;
     try {
       // The floor scan never lifts "not on a sales order" (D12): only the office add path does, and
@@ -380,8 +384,8 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
       const dispatchId = modeRef.current.dispatchId;
       const report = (await sendOnce((clientRequestId) =>
         opts.allowUnassigned
-          ? trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: [code], allowUnassigned: true, clientRequestId })
-          : trpcClient.dispatch.scan.mutate({ id: dispatchId, serials: [code], clientRequestId }),
+          ? trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: [code], allowUnassigned: true, ...confirm, clientRequestId })
+          : trpcClient.dispatch.scan.mutate({ id: dispatchId, serials: [code], ...confirm, clientRequestId }),
       )) as AddBundlesReport;
       if (report.capacity) setCapacity(report.capacity);
       const result = report.results?.[0];
@@ -429,6 +433,7 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
           speak(said, locale);
           if (outcome.code === "ambiguous" && outcome.choices?.length) setCandidates(outcome.choices);
           if (outcome.code === "unassigned") setUnassigned({ code: result?.bundleId ?? outcome.serial, serial: outcome.serial });
+          if (outcome.confirmFor) setAsk({ code: result?.bundleId ?? outcome.serial, serial: outcome.serial, customer: outcome.confirmFor });
           break;
         }
         case "notFound": {
@@ -455,7 +460,7 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
     }
   };
 
-  const onScan = (raw: string, opts?: { allowUnassigned?: boolean; serial?: string }) => {
+  const onScan = (raw: string, opts?: { allowUnassigned?: boolean; confirmUnknownOwner?: boolean; serial?: string }) => {
     setCandidates(null);
     // One scan that throws must never stall the ones queued behind it.
     queue.current = queue.current
@@ -524,6 +529,12 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
                   <p className="m-0 text-[13px] leading-5 text-muted-foreground">{t("scan.continuous.addAnywayHint")}</p>
                 </div>
               </Can>
+            ) : null}
+
+            {ask ? (
+              <Button variant="secondary" size="lg" onClick={() => onScan(ask.code, { confirmUnknownOwner: true, serial: ask.serial })} data-testid="send-unknown-owner">
+                {t("scan.continuous.sendUnknownOwner", { customer: ask.customer })}
+              </Button>
             ) : null}
 
             {candidates ? (

@@ -83,6 +83,8 @@ export type DieOwnerInput = {
   customerId: string | null;
   /** Where the check runs; recorded on an override request and in the audit. */
   purpose: DieOwnerOverridePurpose;
+  /** Purpose `plan` for an order line (confirm, edit), not a press plan: "Setting up" may let it through. */
+  forOrder?: boolean;
   /** Restrict the live grant to this approval (e.g. the one the screen just got approved). */
   approvalId?: string | null;
 };
@@ -182,9 +184,18 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
 
   // "Setting up": read only when the strict gate refuses, so a plant without the switch does nothing more.
   let setupNotes: DieOwnerSetupNote[] | null = null;
-  if (!decision.ok && (input.purpose === "pack" || input.purpose === "dispatch") && (await isSettingUp(db, companyId))) {
+  const setupPurpose = input.purpose === "pack" || input.purpose === "dispatch" ? input.purpose : input.purpose === "plan" && input.forOrder ? "order" : null;
+  if (!decision.ok && setupPurpose && (await isSettingUp(db, companyId))) {
     const otherOwnerCopy = !copy && (await hasOtherOwnerCopy(db, companyId, sectionId, input.customerId ?? section.ownerCustomerId));
-    setupNotes = setupDieOwner({ ownerId: owned.ownerId, hasCopy: copy !== null, readyCopies: sectionCopyCount, otherOwnerCopy, customerId: input.customerId, purpose: input.purpose });
+    setupNotes = setupDieOwner({
+      ownerId: owned.ownerId,
+      ownerUnknown: owned.ownerUnknown,
+      hasCopy: copy !== null,
+      readyCopies: sectionCopyCount,
+      otherOwnerCopy,
+      customerId: input.customerId,
+      purpose: setupPurpose,
+    });
     if (setupNotes) decision = { ok: true, ownerCustomerId: owned.ownerId, viaGrant: false };
     // The copies of other owners may all be waiting for review: they can be named now, so ask for the copy.
     else if (otherOwnerCopy && decision.block === "no_copies") decision = { ...decision, block: "pick_copy" };

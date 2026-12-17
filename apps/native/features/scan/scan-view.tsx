@@ -100,6 +100,8 @@ export function ScanView() {
   const [capacity, setCapacity] = useState<CapacityReport | null>(null);
   // A bundle with no order line, refused: the office may add it anyway (D12). The floor scan never lifts it.
   const [unassigned, setUnassigned] = useState<string | null>(null);
+  // A die whose owner is not named yet ("Setting up"): one tap sends it to this dispatch's customer.
+  const [askOwner, setAskOwner] = useState<{ serial: string; customer: string } | null>(null);
   const [speaking, setSpeaking] = useState(isSpeechOn);
   const attempt = useRef<ReplayAttempt>(null);
 
@@ -223,10 +225,12 @@ export function ScanView() {
   );
 
   const addToDispatch = useCallback(
-    async (id: number, scanned: string, dispatchId: string, opts: { allowUnassigned?: boolean } = {}) => {
+    async (id: number, scanned: string, dispatchId: string, opts: { allowUnassigned?: boolean; confirmUnknownOwner?: boolean } = {}) => {
       let serial = scanned;
       setLine({ id, tone: "progress", message: t("scan.continuous.adding", { serial }) });
       setUnassigned(null);
+      setAskOwner(null);
+      const confirm = opts.confirmUnknownOwner ? { confirmUnknownOwner: true } : {};
       try {
         // Old month-only numbers and legacy ids: find the bundle's own number first.
         if (needsResolve(serial)) {
@@ -245,13 +249,13 @@ export function ScanView() {
           serial = hit.number;
         }
         // BACKLOG 50: one key per scanned code. A lost reply is sent once more with it and never adds twice.
-        const next = replayKey(attempt.current, { dispatchId, serial, allowUnassigned: !!opts.allowUnassigned }, randomId);
+        const next = replayKey(attempt.current, { dispatchId, serial, allowUnassigned: !!opts.allowUnassigned, ...confirm }, randomId);
         attempt.current = next.attempt;
         const report = (await sendOnce(
           (clientRequestId) =>
             opts.allowUnassigned
-              ? addOfficeRef.current.mutateAsync({ id: dispatchId, serials: [serial], allowUnassigned: true, clientRequestId })
-              : scanRef.current.mutateAsync({ id: dispatchId, serials: [serial], clientRequestId }),
+              ? addOfficeRef.current.mutateAsync({ id: dispatchId, serials: [serial], allowUnassigned: true, ...confirm, clientRequestId })
+              : scanRef.current.mutateAsync({ id: dispatchId, serials: [serial], ...confirm, clientRequestId }),
           next.id,
         )) as AddBundlesReport;
         attempt.current = null;
@@ -290,6 +294,8 @@ export function ScanView() {
               setCandidates({ typed: serial, list });
             }
             if (outcome.code === "unassigned") setUnassigned(outcome.serial);
+            // The code that was sent: a sold bundle may share the number.
+            if (outcome.confirmFor) setAskOwner({ serial, customer: outcome.confirmFor });
             break;
           case "notFound":
             remember(outcome.serial, "notFound");
@@ -439,6 +445,15 @@ export function ScanView() {
     queue.current = queue.current.then(() => addToDispatch(id, serial, current.dispatchId, { allowUnassigned: true })).catch(() => undefined);
   };
 
+  const sendUnknownOwner = () => {
+    const ask = askOwner;
+    const current = modeRef.current;
+    if (!ask || current.kind !== "dispatch") return;
+    setAskOwner(null);
+    const id = ++seq.current;
+    queue.current = queue.current.then(() => addToDispatch(id, ask.serial, current.dispatchId, { confirmUnknownOwner: true })).catch(() => undefined);
+  };
+
   const pick = (c: Candidate) => {
     const code = choiceCode(c, candidates?.typed ?? "");
     setCandidates(null);
@@ -506,6 +521,8 @@ export function ScanView() {
               <Text className="font-sans text-sm text-ink-muted">{t("scan.continuous.addAnywayHint")}</Text>
             </View>
           ) : null}
+
+          {askOwner ? <Button variant="secondary" size="lg" testID="send-unknown-owner" label={t("scan.continuous.sendUnknownOwner", { customer: askOwner.customer })} onPress={sendUnknownOwner} /> : null}
 
           {candidates ? (
             <CandidateList label={t("scan.ambiguous")} candidates={candidates.list} onPick={pick} />

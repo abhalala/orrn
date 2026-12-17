@@ -121,10 +121,11 @@ describe("tier change and lift (FP-DR-10)", () => {
 });
 
 describe("ownership while setting up", () => {
-  const base = { ownerId: "a", hasCopy: false, readyCopies: 0, otherOwnerCopy: false, customerId: "a", purpose: "pack" as const };
+  const base = { ownerId: "a" as string | null, ownerUnknown: false, hasCopy: false, readyCopies: 0, otherOwnerCopy: false, customerId: "a" as string | null, purpose: "pack" as "pack" | "dispatch" | "order" };
   test("the owner's die with no copy ready packs for the owner, or for no order yet", () => {
     expect(setupDieOwner(base)).toEqual(["no_copy"]);
-    expect(setupDieOwner({ ...base, customerId: null })).toEqual(["no_copy"]);
+    expect(setupDieOwner({ ...base, customerId: null })).toEqual(["no_copy", "no_order"]);
+    expect(setupDieOwner({ ...base, hasCopy: true, customerId: null })).toEqual(["no_order"]);
     expect(setupDieOwner({ ...base, customerId: null, purpose: "dispatch" })).toBeNull();
   });
   test("never for another customer, and a copy that can be named is named", () => {
@@ -133,6 +134,15 @@ describe("ownership while setting up", () => {
     expect(setupDieOwner({ ...base, readyCopies: 1 })).toBeNull();
     expect(setupDieOwner({ ...base, otherOwnerCopy: true })).toBeNull();
     expect(setupDieOwner({ ...base, readyCopies: 1, purpose: "dispatch" })).toEqual(["no_copy"]);
+    expect(setupDieOwner({ ...base, hasCopy: true, customerId: "b" })).toBeNull();
+  });
+  test("an owner not named yet goes through with a note, unless a copy of a named owner could be the one", () => {
+    const unknown = { ...base, ownerId: null, ownerUnknown: true, hasCopy: true };
+    for (const purpose of ["pack", "dispatch", "order"] as const) expect(setupDieOwner({ ...unknown, purpose })).toEqual(["owner_unknown"]);
+    expect(setupDieOwner({ ...unknown, customerId: null })).toEqual(["owner_unknown"]);
+    expect(setupDieOwner({ ...unknown, hasCopy: false })).toEqual(["no_copy", "owner_unknown"]);
+    expect(setupDieOwner({ ...unknown, hasCopy: false, otherOwnerCopy: true })).toBeNull();
+    expect(setupDieOwner({ ...unknown, ownerUnknown: false })).toBeNull();
   });
 });
 

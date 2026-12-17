@@ -298,7 +298,7 @@ export function decideDieOwner(input: {
 }
 
 /** What "Setting up" let the ownership gate pass without. `no_copy`: no die copy was named. */
-export type DieOwnerSetupNote = "no_copy";
+export type DieOwnerSetupNote = "no_copy" | "no_order" | "owner_unknown";
 
 /**
  * "Setting up" (`settings.settingUp`): may a die the strict gate refused go through for now, and what is
@@ -308,20 +308,29 @@ export type DieOwnerSetupNote = "no_copy";
 export function setupDieOwner(input: {
   /** The effective owner (`dieOwnership`), null when nobody is named. */
   ownerId: string | null;
+  /** A customer's die with the owner's name still to fill in. */
+  ownerUnknown: boolean;
   hasCopy: boolean;
   /** Copies of the section that can be named today (retired and pending ones left out). */
   readyCopies: number;
   /** Without a copy named: some copy of the section belongs to a known customer other than this one. */
   otherOwnerCopy: boolean;
   customerId: string | null;
-  purpose: "pack" | "dispatch";
+  /** `order`: an order line that pins the die. Press plans and die issue have no setup rule. */
+  purpose: "pack" | "dispatch" | "order";
 }): DieOwnerSetupNote[] | null {
-  const { ownerId, hasCopy, customerId, purpose } = input;
-  if (ownerId === null || hasCopy || input.otherOwnerCopy) return null;
-  if (customerId === null ? purpose !== "pack" : customerId !== ownerId) return null;
+  const { ownerId, ownerUnknown, hasCopy, customerId, purpose } = input;
+  if (ownerId === null && !ownerUnknown) return null;
+  // Only packing has no customer yet; the bundle keeps its die, so the dispatch still checks the owner.
+  if (customerId === null && purpose !== "pack") return null;
+  if (ownerId !== null && customerId !== null && customerId !== ownerId) return null;
   // At pack a copy that can be named is named; bundles already packed without one cannot name it any more.
-  if (purpose === "pack" && input.readyCopies > 0) return null;
-  return ["no_copy"];
+  if (!hasCopy && (input.otherOwnerCopy || (purpose === "pack" && input.readyCopies > 0))) return null;
+  const notes: DieOwnerSetupNote[] = [];
+  if (!hasCopy) notes.push("no_copy");
+  if (ownerId === null) notes.push("owner_unknown");
+  else if (customerId === null) notes.push("no_order");
+  return notes.length > 0 ? notes : null;
 }
 
 // ---------------------------------------------------------------------------

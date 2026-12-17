@@ -372,10 +372,10 @@ export default function DispatchDetailScreen() {
   };
 
   // The floor add (`dispatch.scan`), one request id per pasted chunk: a lost reply is sent once more with the same id.
-  const send = (serials: string[]): Promise<AddBundlesReport> => {
-    const next = replayKey(pasteAttempt.current, { id: d.id, serials }, randomId);
+  const send = (serials: string[], confirm: { confirmUnknownOwner?: true } = {}): Promise<AddBundlesReport> => {
+    const next = replayKey(pasteAttempt.current, { id: d.id, serials, ...confirm }, randomId);
     pasteAttempt.current = next.attempt;
-    return sendOnce((clientRequestId) => scanSerials.mutateAsync({ id: d.id, serials, clientRequestId }), next.id).then((report) => {
+    return sendOnce((clientRequestId) => scanSerials.mutateAsync({ id: d.id, serials, ...confirm, clientRequestId }), next.id).then((report) => {
       pasteAttempt.current = null;
       return report as AddBundlesReport;
     });

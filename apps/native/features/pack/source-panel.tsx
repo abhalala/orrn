@@ -148,6 +148,8 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
       ) : null}
 
       {gate.setupNotes.includes("no_copy") ? <SetupNote text={t("pack.source.setup.noCopy")} /> : null}
+      {gate.setupNotes.includes("no_order") ? <SetupNote text={t("pack.source.setup.noOrder", { name: gate.owner.data?.ownerName ?? "" })} /> : null}
+      {gate.setupNotes.includes("owner_unknown") ? <SetupNote text={t("pack.source.setup.ownerUnknown")} /> : null}
       {gate.copyPending ? <SetupNote text={t("pack.source.setup.pendingCopy")} /> : null}
 
       {owned ? (

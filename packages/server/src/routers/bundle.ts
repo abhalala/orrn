@@ -10,6 +10,7 @@ import {
   weightRange12ftFromMilli,
   SERIES_NEEDED_MESSAGE,
   type BundleNumberPolicy,
+  type FloorSettings,
 } from "@orrn/domain";
 import { user } from "@orrn/db/schema/auth";
 import { die } from "@orrn/db/schema/catalog";
@@ -215,7 +216,8 @@ async function receiptCast(
   db: OrrnDb,
   companyId: string,
   castId: string | undefined,
-  requireSetting: boolean | null,
+  floor: Pick<FloorSettings, "requireCastOnBundle" | "settingUp">,
+  setupSkipped: string[],
 ): Promise<string | null> {
   // A melt counts once it is locked (W2 0028: a draft melt has posted nothing and makes no billets).
   const liveMelt = (castFilter?: string) =>
@@ -242,8 +244,9 @@ async function receiptCast(
     if (!m) throw new TRPCError({ code: "BAD_REQUEST", message: `Cast ${row.number} has no melt yet; pick another cast` });
     return row.id;
   }
-  const required = castRequiredOnBundle({ requireCastOnBundle: requireSetting }, requireSetting === null ? (await liveMelt()).length > 0 : false);
-  if (required) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick the cast these bundles came from" });
+  const hasMelt = floor.requireCastOnBundle === null ? (await liveMelt()).length > 0 : false;
+  if (castRequiredOnBundle(floor, hasMelt)) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick the cast these bundles came from" });
+  if (hasMelt) setupSkipped.push("no_cast");
   return null;
 }
 
@@ -669,7 +672,7 @@ export const bundleRouter = router({
         );
         if (onTrolley) throw ageingRefusal("ageing_row_required");
       }
-      const castId = await receiptCast(ctx.db, ctx.companyId, input.castId, floor.requireCastOnBundle);
+      const castId = await receiptCast(ctx.db, ctx.companyId, input.castId, floor, setupSkipped);
 
       // FP-PK-02: a typed weight needs a reason while a scale is on the node.
       const scaleOn = await scaleConfigured(ctx.db, ctx.companyId);

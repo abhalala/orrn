@@ -54,10 +54,10 @@ export function AddToDispatchSheet({
   const canAddAnyway = can(me, "order.manage");
   // The floor scan path (D12): every refusal arrives with its code and the customer's or owner's name.
   const add = useMutation({
-    mutationFn: (input: { id: string; serials: string[]; allowUnassigned?: boolean }) =>
+    mutationFn: (input: { id: string; serials: string[]; allowUnassigned?: boolean; confirmUnknownOwner?: boolean }) =>
       (input.allowUnassigned
         ? trpcClient.dispatch.addBundlesBySerial.mutate(input)
-        : trpcClient.dispatch.scan.mutate({ id: input.id, serials: input.serials })) as Promise<AddBundlesReport>,
+        : trpcClient.dispatch.scan.mutate(input)) as Promise<AddBundlesReport>,
     onSettled: () => setPendingId(null),
   });
 
@@ -93,7 +93,18 @@ export function AddToDispatchSheet({
                         ),
                     },
                   }
-                : {}),
+                : outcome.confirmFor
+                  ? {
+                      action: {
+                        label: t("scan.continuous.sendUnknownOwner", { customer: outcome.confirmFor }),
+                        onClick: () =>
+                          add.mutate(
+                            { id: d.id, serials: [code], confirmUnknownOwner: true },
+                            { onSuccess: () => toast.success(t("bundle.addedToDispatch", { code: d.code }), { action: openAction }) },
+                          ),
+                      },
+                    }
+                  : {}),
             });
             onOpenChange(false);
           } else {

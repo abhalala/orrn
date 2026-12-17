@@ -42,6 +42,18 @@ export function splitAsked(report: AddBundlesReport): { report: AddBundlesReport
   };
 }
 
+/** The bundles whose die has no named owner yet ("Setting up") and the customer to ask about. */
+export function askOwnerRows(report: AddBundlesReport): { serials: string[]; customer: string } | null {
+  const rows = (report.refused ?? []).filter((r) => r.confirmFor);
+  return rows.length > 0 ? { serials: rows.map((r) => r.serial), customer: rows[0]!.confirmFor! } : null;
+}
+
+/** The report once those were sent: their question goes, what the server answered takes its place. */
+export function withAnswered(report: AddBundlesReport, sent: readonly string[], answer: AddBundlesReport): AddBundlesReport {
+  const not = (r: { serial: string }) => !sent.includes(r.serial);
+  return mergeReports({ ...report, unavailable: report.unavailable.filter(not), refused: (report.refused ?? []).filter(not) }, answer);
+}
+
 export type PasteOutcome = {
   report: AddBundlesReport;
   /** Index of the first serial that was never sent (a chunk failed), else null. */

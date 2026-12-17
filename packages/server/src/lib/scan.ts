@@ -38,7 +38,7 @@ import { bundleTransfer, salesOrder, salesOrderLine } from "@orrn/db/schema/sale
 import { company } from "@orrn/db/schema/tenant";
 
 import { mapInChunks, type OrrnDb } from "./atomic";
-import { checkDieAllowed, dieOwnedMessage } from "./dieOwner";
+import { checkDieAllowed, dieOwnedMessage, isSettingUp, type DieOwnerCheck } from "./dieOwner";
 import { bundleChoices, resolveCode, type BundleChoice } from "./codeResolver";
 import { heldForOrderBlock, heldForOrderReason, holdsOf, linkLineFor, type BundleHold } from "./orderHold";
 import { bundlesPendingReallocation } from "./reallocate";
@@ -74,6 +74,7 @@ export function refusalOf(r: ScanResult): ScanRefusal | null {
     candidates: r.candidates,
     ...(r.choices.length > 0 ? { choices: r.choices } : {}),
     ...(r.outcome === "held_for_order" || r.outcome === "outside_order" ? { orderNumber: r.orderNumber } : {}),
+    ...(r.confirmFor ? { confirmFor: r.confirmFor } : {}),
   };
 }
 
@@ -97,6 +98,13 @@ export type ScanResult = {
   choices: BundleChoice[];
   /** Outcome 6 let through by the office (`allowUnassigned`), so the screen can still flag it. */
   note: "unassigned" | null;
+  /**
+   * `owned_die` while setting up, the die's owner still to name: this dispatch's customer, to ask "Send it to
+   * {name}?". The add goes on when it is sent again with `confirmUnknownOwner`.
+   */
+  confirmFor?: string;
+  /** Added after that question: who said yes is in the audit (`dispatch.add_owner_unknown`). */
+  ownerUnknown?: true;
 };
 
 export type ScanBundle = typeof bundle.$inferSelect;
@@ -247,7 +255,10 @@ export async function ownedDieBlocks(
   customerId: string,
   bundles: readonly Pick<ScanBundle, "id" | "dieId" | "dieInstanceId">[],
   approvalId?: string | null,
+  /** Filled with the blocked bundles a person may still send after being asked ("Setting up", owner not named). */
+  confirmable?: Set<string>,
 ): Promise<Map<string, string | null>> {
+  const checks = new Map<string, Promise<DieOwnerCheck>>();
   const out = new Map<string, string | null>();
   if (bundles.length === 0) return out;
   const dieIds = [...new Set(bundles.map((b) => b.dieId))];
@@ -281,15 +292,15 @@ export async function ownedDieBlocks(
     const section = sections.get(b.dieId);
     const { customerOwned, ownerId: owner } = dieOwnership({ copyOwnerId: copy?.owner, copyOwnerUnknown: copy?.unknown, sectionOwnerId: section?.owner, sectionOwnerUnknown: section?.unknown });
     if (!customerOwned || owner === customerId) continue;
-    if (b.dieInstanceId && copies.has(b.dieInstanceId)) {
-      const check = await checkDieAllowed(db, companyId, {
-        dieId: b.dieId,
-        dieInstanceId: b.dieInstanceId,
-        customerId,
-        purpose: "dispatch",
-        approvalId: approvalId ?? null,
-      });
-      if (check.ok) continue;
+    const copyId = b.dieInstanceId && copies.has(b.dieInstanceId) ? b.dieInstanceId : null;
+    if (copyId || owner === null) {
+      const key = `${b.dieId}|${copyId ?? ""}`;
+      if (!checks.has(key)) {
+        checks.set(key, checkDieAllowed(db, companyId, { dieId: b.dieId, dieInstanceId: copyId, customerId, purpose: "dispatch", approvalId: approvalId ?? null }));
+      }
+      const check = await checks.get(key)!;
+      if (check.ok && !check.setupNotes?.includes("owner_unknown")) continue;
+      if (check.ok) confirmable?.add(b.id);
     }
     decided.set(b.id, owner);
     if (owner) owners.add(owner);
@@ -331,6 +342,8 @@ export type Classified = {
   holds: ReadonlyMap<string, BundleHold>;
   /** Q37 one_so: the order this packing list is limited to (null in every other mode). */
   oneSo: { orderId: string; number: string } | null;
+  /** Bundles let on with no order while setting up: never linked to an order line by themselves. */
+  noOrder: ReadonlySet<string>;
 };
 
 export type ClassifyOpts = {
@@ -340,6 +353,10 @@ export type ClassifyOpts = {
    * ONLY `unassigned`; the caller checks `order.manage`. Never set on the scan path.
    */
   allowUnassigned?: boolean;
+  /** The add paths: "Setting up" lets a bundle with no order line on. Suggestions leave it out. */
+  adding?: boolean;
+  /** The person was asked about a die whose owner is not named yet, and said yes. */
+  confirmUnknownOwner?: boolean;
 };
 
 /** The §E6 order for bundles already looked up (`dispatch.addBundle` passes its one bundle). */
@@ -385,7 +402,13 @@ export async function classifyBundles(
   // FCMS sold history (`historical`) left the plant before ORRN; it is refused whatever its status reads.
   const live = bundles.filter((b) => !b.historical && b.status !== "void" && b.status !== "dispatched");
   const { lineCustomer, latestTransfer } = await allocations(ctx, live);
-  const owned = await ownedDieBlocks(ctx.db, ctx.companyId, d.customerId, live, opts.approvalId);
+  const confirmable = new Set<string>();
+  const owned = await ownedDieBlocks(ctx.db, ctx.companyId, d.customerId, live, opts.approvalId, confirmable);
+  let confirmFor: string | undefined;
+  if (confirmable.size > 0) {
+    const [c] = await ctx.db.select({ name: customer.name }).from(customer).where(and(eq(customer.id, d.customerId), eq(customer.companyId, ctx.companyId))).limit(1);
+    confirmFor = c?.name;
+  }
   // FP-OP-17: holds of the live bundles (held for another customer's open line = refused; for this
   // customer = linked to the held line, so it counts as assigned).
   const holds = await holdsOf(
@@ -405,6 +428,10 @@ export async function classifyBundles(
     ctx,
     live.filter((b) => !b.salesOrderLineId).map((b) => b.id),
   );
+
+  // "One sales order per packing list" stays strict: a bundle on no order has no place there.
+  const noOrderOk = opts.adding === true && !oneSo && live.some((b) => !b.salesOrderLineId) && (await isSettingUp(ctx.db, ctx.companyId));
+  const noOrder = new Set<string>();
 
   const results: ScanResult[] = [];
   const toAdd: ScanBundle[] = [];
@@ -429,7 +456,8 @@ export async function classifyBundles(
     });
     if (allocation === "unassigned") {
       // Stock brought over from FCMS never had an order line, so the gun takes it (noted and audited).
-      if (!opts.allowUnassigned && !imported.has(b.id)) return result(code, "unassigned", base);
+      if (noOrderOk && !imported.has(b.id)) noOrder.add(b.id);
+      else if (!opts.allowUnassigned && !imported.has(b.id)) return result(code, "unassigned", base);
       note = "unassigned";
     }
     const lineOwner = b.salesOrderLineId ? lineCustomer.get(b.salesOrderLineId) : undefined;
@@ -441,9 +469,13 @@ export async function classifyBundles(
       const inside = link ? oneSo.lineIds.has(link) : oneSo.dieIds.has(b.dieId);
       if (!inside) return result(code, "outside_order", { ...base, orderNumber: oneSo.number });
     }
-    if (owned.has(b.id)) return result(code, "owned_die", { ...base, customerName: owned.get(b.id) ?? null });
+    const asked = confirmable.has(b.id) && opts.confirmUnknownOwner === true;
+    if (onThisDispatch.has(b.id) && confirmable.has(b.id)) return result(code, "already_on_dispatch", base);
+    if (owned.has(b.id) && !asked) {
+      return result(code, "owned_die", { ...base, customerName: owned.get(b.id) ?? null, ...(confirmable.has(b.id) && confirmFor ? { confirmFor } : {}) });
+    }
     if (onThisDispatch.has(b.id)) return result(code, "already_on_dispatch", base);
-    return result(code, "added", { ...base, note });
+    return result(code, "added", { ...base, note, ...(asked ? { ownerUnknown: true as const } : {}) });
   };
   for (const code of codes) {
     const amb = ambiguous.get(code);
@@ -469,7 +501,7 @@ export async function classifyBundles(
     results.push(r);
     if (r.outcome === "added") toAdd.push(b);
   }
-  return { results, toAdd, holds, oneSo: oneSo && d.salesOrderId ? { orderId: d.salesOrderId, number: oneSo.number } : null };
+  return { results, toAdd, holds, noOrder, oneSo: oneSo && d.salesOrderId ? { orderId: d.salesOrderId, number: oneSo.number } : null };
 }
 
 /**

@@ -735,7 +735,7 @@ export const salesOrderRouter = router({
               };
             })
           : existing.map(({ row }) => ({ ...row, sectionId: row.dieId, pinCheck: false }));
-        const blockers = confirmBlockers({ poNumber: nextPo, dieRequired: floor.floor.dieRequiredOnSalesOrder, lines: after });
+        const blockers = confirmBlockers({ poNumber: nextPo, dieRequired: floor.floor.dieRequiredOnSalesOrder && !floor.floor.settingUp, lines: after });
         if (blockers.length > 0) {
           throw new TRPCError({
             code: "BAD_REQUEST",
@@ -749,6 +749,7 @@ export const salesOrderRouter = router({
               dieInstanceId: l.dieInstanceId,
               customerId: nextCustomer,
               purpose: "plan",
+              forOrder: true,
             });
           }
         }

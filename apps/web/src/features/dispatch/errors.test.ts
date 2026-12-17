@@ -22,6 +22,12 @@ describe("dispatchErrorText", () => {
     expect(dispatchErrorText(t, err("INTERNAL_SERVER_ERROR"))).toBe("Something went wrong. Try again.");
   });
 
+  test("a die of another customer names the bundles to take off", () => {
+    const { t } = createI18n("en");
+    const error = { message: "26A1, 26A2 and 3 more: the die belongs to another customer. Take them off before this dispatch can complete.", data: { code: "BAD_REQUEST" } };
+    expect(dispatchErrorText(t, error)).toBe("26A1, 26A2 +3: the die belongs to another customer. Take them off this dispatch, then try again.");
+  });
+
   test("Q36: off-band rows refused at Complete say what to do; rejected rows first", () => {
     expect(
       dispatchErrorText(t, err("PRECONDITION_FAILED", "KJ-1 is more than 0.1 kg/12ft off the order line. A manager has to approve before this dispatch can complete.")),

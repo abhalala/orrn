@@ -443,7 +443,7 @@ export function applyFoundrySettingsEdit(
   return next;
 }
 
-/** `requireCastOnBundle` in effect: the plant's choice, else on once a melt has been locked. */
-export function castRequiredOnBundle(settings: Pick<FloorSettings, "requireCastOnBundle">, hasLockedMelt: boolean): boolean {
-  return settings.requireCastOnBundle ?? hasLockedMelt;
+/** `requireCastOnBundle` in effect: the plant's choice, else on once a melt has been locked (not while setting up). */
+export function castRequiredOnBundle(settings: Pick<FloorSettings, "requireCastOnBundle"> & { settingUp?: boolean }, hasLockedMelt: boolean): boolean {
+  return settings.requireCastOnBundle ?? (hasLockedMelt && !settings.settingUp);
 }

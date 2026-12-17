@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { askOwnerRows, withAnswered } from "../features/dispatch/paste";
 import { createDeduper, DEDUPE_WINDOW_MS } from "../features/scan/dedupe";
 import { addOutcome, rejectionMessage, scanErrorKey, unavailableMessage, type AddBundlesReport } from "../features/scan/outcome";
 import { lookupTarget, needsResolve, scanLogEntry } from "../features/scan/scan-flow";
@@ -91,6 +92,23 @@ describe("dispatch mode outcome per scanned serial", () => {
     expect(scanErrorKey({ data: { code: "BAD_REQUEST" } }, "dispatch")).toBe("scan.continuous.closed");
     expect(scanErrorKey({ data: { code: "NOT_FOUND" } }, "lookup")).toBe("errors.generic");
     expect(scanErrorKey(new Error("Network request failed"), "lookup")).toBe("errors.network");
+  });
+});
+
+describe("while setting up: a die whose owner has no name yet", () => {
+  const refused = [{ serial: "S1", code: "owned_die" as const, reason: "r", heldBy: null, customerName: null, candidates: [], confirmFor: "Anshu" }];
+  const asked = { added: ["S2"], alreadyInDispatch: [], notFound: [], unavailable: [{ serial: "S1", reason: "r", code: "owned_die" as const }], refused } as AddBundlesReport;
+
+  test("the refusal is a question with the customer it would go to", () => {
+    expect(addOutcome(asked, "S1")).toMatchObject({ kind: "rejected", code: "owned_die", confirmFor: "Anshu", message: { key: "scan.continuous.askUnknownOwner", vars: { customer: "Anshu" } } });
+  });
+
+  test("a pasted list sends those bundles with one tap, and the answer takes the question's place", () => {
+    expect(askOwnerRows(asked)).toEqual({ serials: ["S1"], customer: "Anshu" });
+    const next = withAnswered(asked, ["S1"], { added: ["S1"], alreadyInDispatch: [], notFound: [], unavailable: [] } as unknown as AddBundlesReport);
+    expect(next.added).toEqual(["S2", "S1"]);
+    expect(next.unavailable).toEqual([]);
+    expect(askOwnerRows(next)).toBeNull();
   });
 });
 

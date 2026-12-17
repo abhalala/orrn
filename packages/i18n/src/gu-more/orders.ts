@@ -189,6 +189,7 @@ export const guOrders = {
       submit: "{count} {count:bundle|bundle} હોલ્ડ કરો",
       tooMany: "એક વારમાં વધુમાં વધુ {max} bundle હોલ્ડ કરો.",
       heldDone: "{count} {count:bundle|bundle} હોલ્ડ કર્યા ({kg} {massUnit})",
+      ownerUnknown: "die ના માલિકનું નામ હજી ભર્યું નથી. બહાર મોકલતાં પહેલાં તમને પૂછવામાં આવશે.",
       alreadyList: "પહેલેથી હોલ્ડ: {serials}",
       lengthWarning: "{serial} ની લંબાઈ {length} છે; લાઇન {lineLength} ની છે. છતાં હોલ્ડ કર્યું.",
       chip: "હોલ્ડ: {count} {count:bundle|bundle} · {kg} {massUnit}",

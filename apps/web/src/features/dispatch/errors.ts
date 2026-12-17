@@ -39,13 +39,17 @@ export function dispatchErrorText(t: Translate, error: unknown): string {
       // Check N6: an order line was saved while Dispatch ran; nothing about the bundles changed.
       if (/^The order was edited while you pressed Dispatch/i.test(message)) return t("dispatch.errors.orderEdited");
       return t("dispatch.errors.conflict");
-    case "BAD_REQUEST":
+    case "BAD_REQUEST": {
+      // "Setting up": the die's owner is another customer (a customer change, or a name filled in since the add).
+      const owned = /^(.+): the die belongs to another customer\./.exec(message);
+      if (owned) return t("dispatch.errors.dieOwnedOther", { serials: owned[1]!.replace(/ and (\d+) more$/, " +$1") });
       // Arch 52: the late time and reason are checked on the sheet first; these are the server's own refusals.
       if (/in the future/i.test(message)) return t("dispatch.late.future");
       if (/at most 72 hours/i.test(message)) return t("dispatch.late.tooOld");
       if (/reason the packing list is entered late/i.test(message)) return t("dispatch.late.noReason");
       if (/needs the time the truck left/i.test(message)) return t("dispatch.late.noTime");
       return /empty/i.test(message) ? t("dispatch.errors.empty") : t("dispatch.errors.moved");
+    }
     case "PRECONDITION_FAILED":
       // Q36 decided: off-band rows refused at Complete (rejected rows named first, they need someone to act).
       if (/rejected for the order line/i.test(message)) return t("dispatch.errors.offBandRejected");

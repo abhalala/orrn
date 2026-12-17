@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12569 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12577 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -690,7 +690,7 @@ Counts: 12569 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (230)
+### pack (232)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -921,11 +921,13 @@ Counts: 12569 screen strings in 60 groups, 45 guides with 866 strings.
 | `source.noCopies` | This die belongs to a customer and has no copies yet. Ask the die room. | यह die किसी ग्राहक की है और इसकी अभी कोई कॉपी नहीं है। Die रूम से कहें। |
 | `source.setup.noCopy` | This die belongs to a customer and no copy of it is ready yet. You can pack without naming one while the plant is being set up. | यह die किसी ग्राहक की है और इसकी कोई कॉपी अभी तैयार नहीं है। प्लांट का सेटअप चलने तक आप कॉपी चुने बिना पैक कर सकते हैं। |
 | `source.setup.pendingCopy` | This die copy is not reviewed yet. You can pack on it while the plant is being set up. | इस die कॉपी की जांच अभी नहीं हुई है। प्लांट का सेटअप चलने तक आप इस पर पैक कर सकते हैं। |
+| `source.setup.noOrder` | This die belongs to {name}. Packed without an order, it can go only to {name}. | यह die {name} की है। बिना ऑर्डर के पैक होने पर यह सिर्फ {name} को जा सकता है। |
+| `source.setup.ownerUnknown` | This die belongs to a customer whose name isn't filled in. You can pack it while the plant is being set up. | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया। प्लांट का सेटअप चलने तक आप इसे पैक कर सकते हैं। |
 | `source.ownedHint` | It can only be packed for that customer's order. | इसे सिर्फ उसी ग्राहक के ऑर्डर के लिए पैक किया जा सकता है। |
 | `source.logoHint` | Off hides the logo on the label. The company name still prints. | बंद करने पर लेबल से लोगो हट जाता है। कंपनी का नाम फिर भी छपता है। |
 | `source.cannotContinue` | Fix the points above before you go on. | आगे जाने से पहले ऊपर की बातें ठीक करें। |
 
-### scan (65)
+### scan (67)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -984,6 +986,8 @@ Counts: 12569 screen strings in 60 groups, 45 guides with 866 strings.
 | `continuous.wrongCustomer` | Packed for {name} | {name} के लिए पैक हुआ |
 | `continuous.wrongCustomerOther` | Packed for another customer | किसी दूसरे ग्राहक के लिए पैक हुआ |
 | `continuous.dieOwnedOther` | This die belongs to a customer whose name is not filled in | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया |
+| `continuous.askUnknownOwner` | This die belongs to a customer whose name isn't filled in. Send it to {customer}? | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया। इसे {customer} को भेजें? |
+| `continuous.sendUnknownOwner` | Send to {customer} | {customer} को भेजें |
 | `continuous.ambiguous` | More than one bundle has this number: {numbers} | इस नंबर के कई bundle हैं: {numbers} |
 | `continuous.ambiguousPlain` | More than one bundle has this number. Scan its label. | इस नंबर के कई bundle हैं। उसका लेबल स्कैन करें। |
 | `continuous.addAnyway` | Add anyway (not on a sales order) | फिर भी जोड़ें (सेल्स ऑर्डर पर नहीं) |
@@ -1239,7 +1243,7 @@ Counts: 12569 screen strings in 60 groups, 45 guides with 866 strings.
 | `ambiguousBody` | More than one bundle has the number {code}. Pick the right one. | {code} नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें। |
 | `byActor` | by {name} | {name} ने |
 
-### dispatch (252)
+### dispatch (253)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1463,6 +1467,7 @@ Counts: 12569 screen strings in 60 groups, 45 guides with 866 strings.
 | `errors.moved` | This dispatch has moved on. Reload to see where it is now. | यह dispatch आगे बढ़ चुका है। ताज़ा स्थिति के लिए पेज रीलोड करें। |
 | `errors.offBand` | Some bundles are off the order weight. A manager has to approve them before this dispatch can go. | कुछ bundle ऑर्डर के वज़न से हटकर हैं। यह dispatch जाने से पहले मैनेजर को मंज़ूर करना होगा। |
 | `errors.offBandRejected` | A bundle was rejected for the order weight. Take it off this dispatch, then try again. | एक bundle ऑर्डर के वज़न के लिए नामंज़ूर हुआ। उसे इस dispatch से हटाएं, फिर दोबारा करें। |
+| `errors.dieOwnedOther` | {serials}: the die belongs to another customer. Take them off this dispatch, then try again. | {serials}: यह die किसी दूसरे ग्राहक की है। इन्हें इस dispatch से हटाएं, फिर दोबारा करें। |
 | `errors.overdraw` | This load is more than the order allows. A manager has to approve it first. Your note went with the request. | यह लोड ऑर्डर की छूट से ज़्यादा है। पहले मैनेजर को मंज़ूर करना होगा। आपका नोट मांग के साथ गया। |
 | `errors.lateEntry` | A manager has to approve the time the truck left. Press Dispatch again with the same time once it is approved. | गाड़ी निकलने का समय मैनेजर को मंज़ूर करना है। मंज़ूरी के बाद उसी समय के साथ Dispatch फिर दबाएं। |
 | `errors.orderEdited` | The order was edited while you pressed Dispatch. Press Dispatch again. | Dispatch दबाते समय ऑर्डर बदला गया। Dispatch फिर दबाएं। |
@@ -5311,7 +5316,7 @@ Please check, Lalubhai:
 | `makers.nameRequired` | Write the name. | नाम लिखें। |
 | `makers.added` | Die maker added | Die मेकर जुड़ गया |
 
-### orders (400)
+### orders (401)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -5462,6 +5467,7 @@ Please check, Lalubhai:
 | `hold.none` | No yard bundles of this die can be held for this line. | इस die का कोई यार्ड bundle इस लाइन के लिए होल्ड नहीं किया जा सकता। |
 | `hold.submit` | Hold {count} {count:bundle\|bundles} | {count} bundle होल्ड करें |
 | `hold.heldDone` | Held {count} {count:bundle\|bundles} ({kg} {massUnit}) | {count} bundle होल्ड किए ({kg} {massUnit}) |
+| `hold.ownerUnknown` | The die's owner has no name filled in yet. You will be asked before it goes out. | die के मालिक का नाम अभी भरा नहीं गया। बाहर भेजने से पहले आपसे पूछा जाएगा। |
 | `hold.alreadyList` | Already held: {serials} | पहले से होल्ड: {serials} |
 | `hold.lengthWarning` | {serial} is {length}; the line is {lineLength}. Held anyway. | {serial} की लंबाई {length} है; लाइन {lineLength} की है। फिर भी होल्ड किया। |
 | `hold.chip` | Held: {count} {count:bundle\|bundles} · {kg} {massUnit} | होल्ड: {count} bundle · {kg} {massUnit} |
@@ -8781,7 +8787,7 @@ Please check, Lalubhai:
 | `floor.makers.noMaker` | No maker | मेकर नहीं |
 | `floor.makers.empty` | No copy has a cost yet | अभी किसी कॉपी की लागत दर्ज नहीं |
 
-### buddy (405)
+### buddy (406)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -8843,6 +8849,7 @@ Please check, Lalubhai:
 | `field.alias` | Other name | दूसरा नाम |
 | `field.aliases` | Other names | दूसरे नाम |
 | `field.allowUnassigned` | Allow bundles with no order | बिना ऑर्डर वाले Bundle भी चलेंगे |
+| `field.confirmUnknownOwner` | Send a die whose owner has no name yet | जिस die के मालिक का नाम नहीं भरा, उसे भी भेजें |
 | `field.alloy` | Alloy | अलॉय |
 | `field.alloyId` | Alloy | अलॉय |
 | `field.alloyReason` | Reason for the alloy | अलॉय का कारण |
@@ -11713,7 +11720,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (491)
+### audit (492)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -11982,6 +11989,7 @@ Please check, Lalubhai:
 | `actions.die_work__trial` | Die put on trial | डाई ट्रायल पर रखी |
 | `actions.dispatch__addBundle` | Bundle added to a dispatch | बंडल dispatch में जोड़ा |
 | `actions.dispatch__add_unassigned` | Plant stock added to a dispatch | प्लांट स्टॉक dispatch में जोड़ा |
+| `actions.dispatch__add_owner_unknown` | Die with no owner name sent after asking | बिना मालिक के नाम वाली die पूछकर भेजी गई |
 | `actions.dispatch__cancel` | Dispatch cancelled | Dispatch रद्द किया |
 | `actions.dispatch__capacity_override` | Dispatch over the vehicle capacity | गाड़ी की क्षमता से ज़्यादा dispatch |
 | `actions.dispatch__complete` | Dispatch completed | Dispatch पूरा किया |

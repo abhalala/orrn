@@ -258,6 +258,8 @@ export function SourceExtras({
       ) : null}
 
       {gate.setupNotes.includes("no_copy") ? <SetupNote>{t("pack.source.setup.noCopy")}</SetupNote> : null}
+      {gate.setupNotes.includes("no_order") ? <SetupNote>{t("pack.source.setup.noOrder", { name: gate.owner.data?.ownerName ?? "" })}</SetupNote> : null}
+      {gate.setupNotes.includes("owner_unknown") ? <SetupNote>{t("pack.source.setup.ownerUnknown")}</SetupNote> : null}
       {gate.copyPending ? <SetupNote>{t("pack.source.setup.pendingCopy")}</SetupNote> : null}
 
       {owned ? (

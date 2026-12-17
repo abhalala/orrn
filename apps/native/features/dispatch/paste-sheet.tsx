@@ -14,7 +14,7 @@ import { saveErrorText } from "@/lib/save-error";
 import { renderScanMessage, tolerancePct, unavailableMessage, type AddBundlesReport } from "../scan/outcome";
 import type { ResolveHit } from "../scan/scan-flow";
 import { kgTotal } from "./format";
-import { addPastedSerials, emptyReport, resolvePasted, splitAsked } from "./paste";
+import { addPastedSerials, askOwnerRows, emptyReport, resolvePasted, splitAsked, withAnswered } from "./paste";
 
 type Result = { report: AddBundlesReport; ambiguous: string[]; unsent: string[]; error: string | null };
 
@@ -22,7 +22,7 @@ export type PasteSheetProps = {
   visible: boolean;
   onClose: () => void;
   /** One chunk of at most 100 serials to `dispatch.scan` (with a replay key per chunk). */
-  send: (serials: string[]) => Promise<AddBundlesReport>;
+  send: (serials: string[], confirm?: { confirmUnknownOwner?: true }) => Promise<AddBundlesReport>;
   /** `resolve.byCode`, for old month-only numbers. */
   resolve: (code: string) => Promise<ResolveHit>;
   /** At least one bundle was added: the dispatch should be re-read. */
@@ -63,7 +63,7 @@ export function PasteSheet({ visible, onClose, send, resolve, onAdded }: PasteSh
         setResult({ report: emptyReport(), ambiguous: [], unsent: serials, error: t("errors.network") });
         return;
       }
-      const outcome = resolved.serials.length > 0 ? await addPastedSerials(resolved.serials, send) : { report: emptyReport(), failedAt: null as number | null, error: undefined };
+      const outcome = resolved.serials.length > 0 ? await addPastedSerials(resolved.serials, (part) => send(part)) : { report: emptyReport(), failedAt: null as number | null, error: undefined };
       const asked = splitAsked(outcome.report);
       const ambiguous = [...resolved.ambiguous, ...asked.ambiguous];
       const report = { ...asked.report, notFound: [...asked.report.notFound, ...resolved.notFound] };
@@ -75,6 +75,24 @@ export function PasteSheet({ visible, onClose, send, resolve, onAdded }: PasteSh
       else feedback.error();
       announce([t("dispatch.paste.added", { count: report.added.length }), error].filter(Boolean).join(". "), { shownInLiveRegion: false });
       setResult({ report, ambiguous, unsent, error });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ask = result ? askOwnerRows(result.report) : null;
+  const sendUnknownOwner = async () => {
+    if (!result || !ask || busy) return;
+    setBusy(true);
+    try {
+      const outcome = await addPastedSerials(ask.serials, (part) => send(part, { confirmUnknownOwner: true }));
+      const sent = outcome.failedAt === null ? ask.serials : ask.serials.slice(0, outcome.failedAt);
+      const error = outcome.failedAt === null ? result.error : saveErrorText(t, outcome.error).body;
+      if (outcome.report.added.length > 0) onAdded();
+      if (outcome.failedAt === null) feedback.success();
+      else feedback.error();
+      announce([t("dispatch.paste.added", { count: outcome.report.added.length }), error].filter(Boolean).join(". "), { shownInLiveRegion: false });
+      setResult({ ...result, report: withAnswered(result.report, sent, outcome.report), error });
     } finally {
       setBusy(false);
     }
@@ -108,6 +126,9 @@ export function PasteSheet({ visible, onClose, send, resolve, onAdded }: PasteSh
       )}
       {result ? (
         <>
+          {ask ? (
+            <Button variant="secondary" size="lg" testID="send-unknown-owner" loading={busy} label={`${t("scan.continuous.sendUnknownOwner", { customer: ask.customer })} (${ask.serials.length})`} onPress={() => void sendUnknownOwner()} />
+          ) : null}
           <Button size="lg" label={t("common.done")} onPress={close} />
           {result.unsent.length > 0 ? <Button variant="secondary" label={t("native.dispatch.pasteAgain")} onPress={again} /> : null}
         </>

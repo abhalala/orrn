@@ -8,7 +8,7 @@
  * Audit: order.confirm / order.close / order.cancel / order.weight.refresh / order.reallocate /
  * order.hold / order.release (FP-OP-17, `lib/orderHold.ts`).
  */
-import { confirmBlockers, holdCheck, MAX_HOLD_BUNDLES, MAX_REALLOCATE_BUNDLES, reallocationCheck, type PriceBreakup } from "@orrn/domain";
+import { confirmBlockers, holdCheck, MAX_HOLD_BUNDLES, MAX_REALLOCATE_BUNDLES, reallocationCheck, type DieOwnerSetupNote, type PriceBreakup } from "@orrn/domain";
 import { TRPCError } from "@trpc/server";
 import { and, asc, count, desc, eq, gte, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -133,7 +133,7 @@ export async function orderConfirmBlockers(db: OrrnDb, companyId: string, order:
   const lines = await orderLines(db, companyId, order.id);
   return confirmBlockers({
     poNumber: order.poNumber,
-    dieRequired: floor.floor.dieRequiredOnSalesOrder,
+    dieRequired: floor.floor.dieRequiredOnSalesOrder && !floor.floor.settingUp,
     lines: lines.map((l) => ({
       pcs: l.pcs,
       kgG: l.kgG,
@@ -328,14 +328,18 @@ export async function confirmOrder(ctx: ConfirmOrderCtx, input: { id: string; se
   }
   await assertPoFree(ctx.db, ctx.companyId, { customerId: order.customerId, poNumber: order.poNumber!, exceptOrderId: order.id, closedFree: !!ctx.ingestSource });
   const lines = await orderLines(ctx.db, ctx.companyId, order.id);
+  // "Setting up": what an owner check let through for now (the screen says it, the audit keeps it).
+  const setupNotes = new Set<DieOwnerSetupNote>();
   for (const l of lines) {
     if (l.dieInstanceId) {
-      await assertDieAllowed(ctx.db, ctx.companyId, {
+      const owner = await assertDieAllowed(ctx.db, ctx.companyId, {
         dieId: l.dieId,
         dieInstanceId: l.dieInstanceId,
         customerId: order.customerId,
         purpose: "plan",
+        forOrder: true,
       });
+      owner.setupNotes?.forEach((n) => setupNotes.add(n));
     }
   }
   const at = clockNow();
@@ -378,6 +382,7 @@ export async function confirmOrder(ctx: ConfirmOrderCtx, input: { id: string; se
           lines: lines.length,
           ...(freeze.priced > 0 ? { pricedLines: freeze.priced, rateDate: freeze.rateDate } : {}),
           ...(freeze.overridesDropped > 0 ? { overridesDropped: freeze.overridesDropped } : {}),
+          ...(setupNotes.size > 0 ? { setupSkipped: [...setupNotes] } : {}),
           ...sourceMeta(ctx),
         },
       }),
@@ -386,7 +391,7 @@ export async function confirmOrder(ctx: ConfirmOrderCtx, input: { id: string; se
     if (isBatchAbort(e, "sales_order_line")) conflict();
     throw e;
   }
-  return { id: order.id, status: "confirmed" as const };
+  return { id: order.id, status: "confirmed" as const, ...(setupNotes.size > 0 ? { setupNotes: [...setupNotes] } : {}) };
 }
 
 export const orderFlowProcedures = {
@@ -1249,16 +1254,18 @@ export const orderFlowProcedures = {
 
       // Owner gate (C47) for the customer the stock is held for, once per die / copy.
       const seen = new Set<string>();
+      const setupNotes = new Set<DieOwnerSetupNote>();
       for (const b of toHold) {
         const key = `${b.dieId}|${b.dieInstanceId ?? ""}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        await assertDieAllowed(ctx.db, ctx.companyId, {
+        const owner = await assertDieAllowed(ctx.db, ctx.companyId, {
           dieId: b.dieId,
           dieInstanceId: b.dieInstanceId,
           customerId: line.customerId,
           purpose: "dispatch",
         });
+        owner.setupNotes?.forEach((n) => setupNotes.add(n));
       }
 
       const kgG = toHold.reduce((sum, b) => sum + b.weightG, 0);
@@ -1315,6 +1322,7 @@ export const orderFlowProcedures = {
               pcs: toHold.reduce((sum, b) => sum + b.pcs, 0),
               note: blank(input.note),
               lengthMismatch: warnings.map((w) => w.serial),
+              ...(setupNotes.size > 0 ? { setupSkipped: [...setupNotes] } : {}),
             },
           }),
         );
@@ -1336,6 +1344,7 @@ export const orderFlowProcedures = {
         alreadyHeld,
         kgG,
         warnings,
+        ...(setupNotes.size > 0 ? { setupNotes: [...setupNotes] } : {}),
         strip,
       };
     }),

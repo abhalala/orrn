@@ -1,0 +1,230 @@
+/**
+ * `company.settings.settingUp`: work that only missing master data would stop goes through, with a note.
+ * Off, every one of these is refused as before. (Pending die copies: `pack-w1-pack`, `orders-w1-lines`.)
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
+import { approval, auditLog, bundle, cast, die, dieInstance, dispatchItem, melt, salesOrderLine } from "@orrn/db/schema";
+import { and, eq } from "drizzle-orm";
+
+import { createTestEnv, type TestEnv } from "./harness";
+import { FT12, opHelpers, type OpPlant } from "./orders-w1-fixture";
+import { kg, SLOW } from "./sales-fixture";
+
+let env: TestEnv;
+beforeAll(async () => {
+  env = await createTestEnv();
+}, 60_000);
+afterAll(async () => {
+  await env.dispose();
+});
+
+const { opPlant, itemsOf } = opHelpers(() => env);
+const setup = (p: OpPlant, settingUp: boolean) => p.owner.company.updateSettings({ settingUp });
+const row = { quantity: 5, lengthMm: FT12, weightG: kg(60) };
+const audits = (companyId: string, action: string) =>
+  env.db.select().from(auditLog).where(and(eq(auditLog.companyId, companyId), eq(auditLog.action, action)));
+const outcomes = (r: { results: { outcome: string }[] }) => r.results.map((x) => x.outcome);
+
+describe("a customer's die packed without an order", () => {
+  test("keeps its owner: only the owner's dispatch takes it", async () => {
+    const p = await opPlant();
+    const s = await p.section();
+    const c = await p.copy(s, { milli: 12_000, ownerCustomerId: p.otherCustomer });
+    const pack = () => p.owner.bundle.createReceipt({ dieId: s, dieInstanceId: c, unit: "pcs", locationId: p.yard, source: "plant_stock", rows: [row] });
+    await expect(pack()).rejects.toThrow(/belongs to/);
+    await setup(p, true);
+    const made = await pack();
+    const serial = made.bundles[0]!.serial;
+    const [b] = await env.db.select().from(bundle).where(eq(bundle.groupId, made.groupId));
+    expect(b!.dieInstanceId).toBe(c);
+    expect((await audits(p.companyId, "bundle.receipt.create"))[0]!.meta).toMatchObject({ setupSkipped: ["no_order"] });
+
+    const wrong = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+    const refused = await p.owner.dispatch.scan({ id: wrong.id, serials: [serial], confirmUnknownOwner: true });
+    expect(outcomes(refused)).toEqual(["owned_die"]);
+    expect(refused.refused![0]!.confirmFor).toBeUndefined();
+    expect((await p.owner.dispatch.addBundlesBySerial({ id: wrong.id, serials: [serial], allowUnassigned: true, confirmUnknownOwner: true })).added).toEqual([]);
+
+    const right = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.otherCustomer });
+    expect((await p.owner.dispatch.scan({ id: right.id, serials: [serial] })).added).toEqual([serial]);
+    // The load can't be handed to another customer either.
+    await expect(p.owner.dispatch.update({ id: right.id, customerId: p.customerId })).rejects.toThrow(/belongs to another customer/);
+  }, SLOW);
+});
+
+describe("a die whose owner has no name filled in", () => {
+  async function unknown() {
+    const p = await opPlant();
+    const s = await p.section();
+    const c = await p.copy(s, { milli: 12_000 });
+    await env.db.update(dieInstance).set({ ownerUnknown: true }).where(eq(dieInstance.id, c));
+    const line = { sectionId: s, cutLengthMm: FT12, qtyBasis: "pcs" as const, pcs: 100, dieInstanceId: c };
+    return { p, s, c, line };
+  }
+
+  test("off: refused at order confirm and at pack", async () => {
+    const { p, s, c, line } = await unknown();
+    const o = await p.owner.orders.create({ customerId: p.customerId, poNumber: "U-1", lines: [line] });
+    await expect(p.owner.orders.confirm({ id: o.id })).rejects.toThrow(/name is not filled in/);
+    await expect(p.owner.bundle.createReceipt({ dieId: s, dieInstanceId: c, unit: "pcs", locationId: p.yard, source: "plant_stock", rows: [row] })).rejects.toThrow(/name is not filled in/);
+  }, SLOW);
+
+  test("on: order, confirm, pack and hold go through with a note; a dispatch asks, and logs who said yes", async () => {
+    const { p, s, c, line } = await unknown();
+    await setup(p, true);
+    const o = await p.owner.orders.create({ customerId: p.customerId, poNumber: "U-1", lines: [line] });
+    expect(await p.owner.orders.confirm({ id: o.id })).toMatchObject({ setupNotes: ["owner_unknown"] });
+    expect((await audits(p.companyId, "order.confirm"))[0]!.meta).toMatchObject({ setupSkipped: ["owner_unknown"] });
+    const lineId = (await p.owner.orders.get({ id: o.id })).lines[0]!.lineId;
+    const made = await p.owner.bundle.createReceipt({ dieId: s, dieInstanceId: c, unit: "pcs", locationId: p.yard, salesOrderLineId: lineId, rows: [row, row] });
+    const [a, b] = made.bundles.map((x) => x.serial) as [string, string];
+    const rows = await env.db.select().from(bundle).where(eq(bundle.groupId, made.groupId));
+    expect(await p.owner.orders.hold({ lineId, bundleIds: [rows[0]!.id] })).toMatchObject({ setupNotes: ["owner_unknown"] });
+
+    const d = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+    const packer = p.as("packer");
+    const asked = await packer.dispatch.scan({ id: d.id, serials: [a, b] });
+    expect(asked.added).toEqual([]);
+    expect(asked.refused!.map((r) => r.code)).toEqual(["owned_die", "owned_die"]);
+    expect(asked.refused![0]!.confirmFor).toBeTruthy();
+    // Switched off between the question and the tap: refused again.
+    await setup(p, false);
+    expect((await packer.dispatch.scan({ id: d.id, serials: [a], confirmUnknownOwner: true })).added).toEqual([]);
+    await setup(p, true);
+    expect((await packer.dispatch.scan({ id: d.id, serials: [a, b], confirmUnknownOwner: true })).added.sort()).toEqual([a, b].sort());
+    const log = await audits(p.companyId, "dispatch.add_owner_unknown");
+    expect(log).toHaveLength(2);
+    expect(log[0]).toMatchObject({ actorId: p.users.packer.id, meta: { customerId: p.customerId } });
+    await p.owner.dispatch.reserve({ id: d.id });
+    // The name is filled in while the load waits, and it is someone else.
+    await env.db.update(dieInstance).set({ ownerUnknown: false, ownerCustomerId: p.otherCustomer }).where(eq(dieInstance.id, c));
+    await expect(p.owner.dispatch.complete({ id: d.id })).rejects.toThrow(/belongs to another customer/);
+    await env.db.update(dieInstance).set({ ownerUnknown: true, ownerCustomerId: null }).where(eq(dieInstance.id, c));
+    expect(await p.owner.dispatch.complete({ id: d.id })).toMatchObject({ success: true });
+  }, SLOW);
+});
+
+test("the cast: asked for by itself after the first melt only while not setting up; the plant's own switch stays", async () => {
+  const p = await opPlant();
+  const s = await p.section();
+  await p.copy(s, { milli: 12_000 });
+  const pack = () => p.owner.bundle.createReceipt({ dieId: s, unit: "pcs", locationId: p.yard, source: "plant_stock", rows: [row] });
+  await lockedMelt(p.companyId);
+  await expect(pack()).rejects.toThrow("Pick the cast these bundles came from");
+  await setup(p, true);
+  const made = await pack();
+  expect((await audits(p.companyId, "bundle.receipt.create")).find((a) => a.subjectId === made.groupId)!.meta).toMatchObject({ setupSkipped: ["no_cast"] });
+  await p.owner.company.updateSettings({ requireCastOnBundle: true });
+  await expect(pack()).rejects.toThrow("Pick the cast these bundles came from");
+}, SLOW);
+
+async function lockedMelt(companyId: string) {
+  const castId = crypto.randomUUID();
+  const at = new Date("2026-10-03T06:30:00.000Z");
+  await env.db.insert(cast).values({ id: castId, companyId, number: "K1", period: "2026-10", year: 2026, month: 10, seq: 1, alloy: "6063", openedAt: at });
+  await env.db.insert(melt).values({
+    id: crypto.randomUUID(), companyId, castId, seq: 1, alloy: "6063", preheatStartAt: at, chargingStartAt: at, chargingEndAt: at,
+    castingStartAt: at, castingEndAt: at, ldoStartTenthIn: 0, ldoEndTenthIn: 0, inputG: kg(1000), logsPcs: 10, logsLengthMm: 6_000,
+    logsG: kg(950), outputG: kg(950), lossG: kg(50), lossBp: 500, allowedBurnG: kg(30),
+  });
+}
+
+test("order confirm: no die copy or tier picked", async () => {
+  const p = await opPlant({ settings: { dieRequired: true } });
+  const s = await p.section();
+  const line = { sectionId: s, cutLengthMm: FT12, qtyBasis: "pcs" as const, pcs: 10 };
+  const o = await p.owner.orders.create({ customerId: p.customerId, poNumber: "N-1", lines: [line] });
+  await expect(p.owner.orders.confirm({ id: o.id })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await setup(p, true);
+  expect((await p.owner.orders.get({ id: o.id })).confirmBlockers).toEqual([]);
+  await p.owner.orders.confirm({ id: o.id });
+  // The rest of the checks stay.
+  const noPo = await p.owner.orders.create({ customerId: p.customerId, lines: [line] });
+  await expect(p.owner.orders.confirm({ id: noPo.id })).rejects.toThrow(/po_number/);
+}, SLOW);
+
+describe("a bundle on no order", () => {
+  async function loose(settings: Record<string, unknown> = {}) {
+    const p = await opPlant({ settings });
+    const s = await p.section();
+    await p.copy(s, { milli: 12_000 });
+    const o = await p.confirmedOrder([{ sectionId: s, pcs: 100 }]);
+    const [serial] = await p.pack(s, [{ kg: 120 }]);
+    return { p, s, o, serial: serial! };
+  }
+
+  test("off: the floor is refused; on: it goes on, stays on no order, and no baki moves", async () => {
+    const { p, o, serial } = await loose();
+    const { id } = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+    const packer = p.as("packer");
+    expect(outcomes(await packer.dispatch.scan({ id, serials: [serial] }))).toEqual(["unassigned"]);
+    await setup(p, true);
+    const before = await p.lineOf(o.lineIds[0]!);
+    const rep = await packer.dispatch.scan({ id, serials: [serial] });
+    expect(rep.added).toEqual([serial]);
+    expect(rep.results[0]!.note).toBe("unassigned");
+    expect((await itemsOf(id))[0]!.lineId).toBeNull();
+    const [item] = await env.db.select().from(dispatchItem).where(eq(dispatchItem.dispatchId, id));
+    expect(item!.unlinkedBy).toBe(p.users.packer.id);
+    await p.owner.dispatch.reserve({ id });
+    await p.owner.dispatch.complete({ id });
+    expect((await itemsOf(id))[0]!.lineId).toBeNull();
+    const after = await p.lineOf(o.lineIds[0]!);
+    expect([after.bakiG, after.dispatchedG]).toEqual([before.bakiG, before.dispatchedG]);
+  }, SLOW);
+
+  test("on: a customer change leaves it on no order", async () => {
+    const { p, s, serial } = await loose();
+    await setup(p, true);
+    await p.confirmedOrder([{ sectionId: s, pcs: 100 }], { customerId: p.otherCustomer });
+    const { id } = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+    await p.owner.dispatch.scan({ id, serials: [serial] });
+    await p.owner.dispatch.update({ id, customerId: p.otherCustomer });
+    expect((await itemsOf(id))[0]!.lineId).toBeNull();
+  }, SLOW);
+
+  test("on: a die that became another customer's is still refused", async () => {
+    const { p, s, serial } = await loose();
+    await setup(p, true);
+    await env.db.update(die).set({ ownerCustomerId: p.otherCustomer }).where(eq(die.id, s));
+    const { id } = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+    expect(outcomes(await p.owner.dispatch.scan({ id, serials: [serial], confirmUnknownOwner: true }))).toEqual(["owned_die"]);
+  }, SLOW);
+
+  test("on: a plant with one sales order per packing list still refuses it", async () => {
+    const { p, o, serial } = await loose({ packingList: { scope: "one_so" } });
+    await setup(p, true);
+    const { id } = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", salesOrderId: o.id });
+    expect((await p.owner.dispatch.scan({ id, serials: [serial] })).added).toEqual([]);
+  }, SLOW);
+});
+
+test("a line whose weight is a guess needs no off-band approval while setting up; a measured line still does", async () => {
+  const p = await opPlant();
+  const s = await p.section(); // no copy: the line takes the start of the weight range, 11.800
+  const o = await p.confirmedOrder([{ sectionId: s, pcs: 100 }]);
+  const [l] = await env.db.select().from(salesOrderLine).where(eq(salesOrderLine.id, o.lineIds[0]!));
+  expect(l!.weightBasis).toBe("band_start");
+  const [first, second] = await p.pack(s, [{ kg: 122 }, { kg: 122 }], o.lineIds[0]);
+  const { id } = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+  const asks = () => env.db.select().from(approval).where(and(eq(approval.companyId, p.companyId), eq(approval.kind, "dispatch_off_band")));
+  await p.as("packer").dispatch.scan({ id, serials: [first!] });
+  expect((await asks()).map((a) => a.status)).toEqual(["pending"]);
+  await setup(p, true);
+  expect((await p.as("packer").dispatch.scan({ id, serials: [second!] })).warnings ?? []).toEqual([]);
+  expect(await asks()).toHaveLength(1);
+  expect((await p.owner.dispatch.getDispatch({ id })).offBand.blocked).toBe(false);
+  await p.owner.dispatch.reserve({ id });
+  expect(await p.owner.dispatch.complete({ id })).toMatchObject({ success: true });
+  expect((await asks()).map((a) => a.status)).toEqual(["rejected"]);
+
+  const m = await p.section();
+  await p.copy(m, { milli: 12_000 });
+  const measured = await p.confirmedOrder([{ sectionId: m, pcs: 100 }]);
+  const [heavy] = await p.pack(m, [{ kg: 125 }], measured.lineIds[0]);
+  const d2 = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+  expect((await p.as("packer").dispatch.scan({ id: d2.id, serials: [heavy!] })).warnings).toHaveLength(1);
+  await p.owner.dispatch.reserve({ id: d2.id });
+  await expect(p.owner.dispatch.complete({ id: d2.id })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+}, SLOW);

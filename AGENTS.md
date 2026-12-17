@@ -1507,7 +1507,14 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   none is ready (`setupDieOwner` in `@orrn/domain`, after the strict gate refused; purposes `pack` and `dispatch` only).
   A known owner's material never passes for another customer: the section or copy keeps the owner, and the dispatch
   check reads it. A copy of another known owner must be named. An order line may pin a `pending` copy (`sectionCopies`);
-  one is never suggested.
+  one is never suggested. Also let through: packing a known customer's die with no order (the owner stays on the bundle's
+  die, so only that customer's dispatch takes it); order confirm with no copy or tier picked; the cast, when it is asked
+  for only because a melt is locked (a plant that set `requireCastOnBundle` itself keeps it); a bundle on no order on the
+  scan path, which stays on no order (`unlinked_by` = the person), so no order's baki moves, never under `one_so`; an
+  off-band row against an order line whose weight was a fallback guess (`guessedLines`: `band_start` with a `basis_note`).
+  A die whose owner has no name yet (`owner_unknown`) packs, holds and confirms with a note; a dispatch refuses it with
+  `confirmFor` (the customer) and takes it only with `confirmUnknownOwner: true`, one tap by anyone who may add, audited
+  `dispatch.add_owner_unknown`. Press planning and die issue stay strict. Tests: `setting-up.test.ts`.
 - **Releases and devices (FP-PF-11, D8).** `release.check` is public and returns no company data,
   only the gate, the latest version and the APK url. Lookups by install use `device_install_idx`.
   A build is Blocked below the effective `minBuild` (mandatory floors raise it) or when every plant

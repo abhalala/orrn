@@ -65,7 +65,9 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
           // The office may put a bundle that is not on any order on the load anyway (D12).
           ...(outcome.code === "unassigned" && canAddAnyway
             ? { action: { label: t("scan.continuous.addAnyway"), onClick: () => void addAnyway({ serial, code }) } }
-            : {}),
+            : outcome.confirmFor
+              ? { action: { label: t("scan.continuous.sendUnknownOwner", { customer: outcome.confirmFor }), onClick: () => void addAnyway({ serial, code, unknownOwner: true }) } }
+              : {}),
         });
       } else {
         setMessage(`${serial}: ${t("scan.notFound")}`);
@@ -79,13 +81,15 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
 
   const { data: me } = useMe();
   const canAddAnyway = can(me, "order.manage");
-  const addAnyway = async ({ serial, code }: { serial: string; code: string }) => {
+  const addAnyway = async ({ serial, code, unknownOwner }: { serial: string; code: string; unknownOwner?: boolean }) => {
     try {
       const r = (await sendOnce((clientRequestId) =>
-        trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: [code], allowUnassigned: true, clientRequestId }),
+        unknownOwner
+          ? trpcClient.dispatch.scan.mutate({ id: dispatchId, serials: [code], confirmUnknownOwner: true, clientRequestId })
+          : trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: [code], allowUnassigned: true, clientRequestId }),
       )) as AddBundlesReport;
       if (r.added.length > 0) {
-        setMessage(t("scan.continuous.addedNoOrder", { serial }));
+        setMessage(t(unknownOwner ? "dispatch.build.added" : "scan.continuous.addedNoOrder", { serial }));
         onAdded(r);
       }
     } catch (error) {

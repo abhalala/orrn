@@ -76,6 +76,9 @@ export function completeRefusalText(t: Translate, error: unknown): string | null
   // Check N6: an order line was saved while Dispatch ran; pressing again works.
   if (e.data?.code === "CONFLICT") return /^The order was edited while you pressed Dispatch/i.test(e.message) ? t("dispatch.errors.orderEdited") : null;
   if (e.data?.code === "BAD_REQUEST") {
+    // "Setting up": the die's owner was filled in after the bundle went on, and it is another customer.
+    const owned = /^(.+): the die belongs to another customer\./.exec(e.message);
+    if (owned) return t("dispatch.errors.dieOwnedOther", { serials: owned[1]!.replace(/ and (\d+) more$/, " +$1") });
     // Arch 52: the server's own refusals of a late time (the sheet checks the same rule first).
     if (/in the future/i.test(e.message)) return t("dispatch.late.future");
     if (/at most 72 hours/i.test(e.message)) return t("dispatch.late.tooOld");
