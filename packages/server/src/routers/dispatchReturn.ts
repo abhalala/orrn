@@ -137,10 +137,9 @@ export const dispatchReturnRouter = router({
             .where(and(eq(dispatchItem.companyId, ctx.companyId), eq(dispatchItem.dispatchId, d.id)))
         ).map((r) => [r.bundleId, r]),
       );
-      const bySerial = new Map([...onLoad.values()].map((r) => [r.serial, r]));
       return codes.map((code) => {
         // A number two bundles share is no puzzle here when only one of them is on this load.
-        const candidates = (ambiguous.get(code) ?? []).flatMap((s) => bySerial.get(s) ?? []);
+        const candidates = (ambiguous.get(code) ?? []).flatMap((c) => onLoad.get(c.bundleId) ?? []);
         const hit = found.get(code);
         const row = hit ? onLoad.get(hit.id) : candidates.length === 1 ? candidates[0] : undefined;
         if (row) return { code, outcome: row.returnId ? ("already_returned" as const) : ("on_dispatch" as const), bundleId: row.bundleId, serial: row.serial, weightG: row.weightG };

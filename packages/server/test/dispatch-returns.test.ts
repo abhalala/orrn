@@ -352,6 +352,14 @@ describe("who, and whose", () => {
     ]);
   }, SLOW);
 
+  test("a number sold FCMS history also has (migration 0065) finds the bundle that is on the load", async () => {
+    const { p, id, serials, b } = await sent();
+    await env.db.insert(bundle).values({ ...(await row(b(0))), id: crypto.randomUUID(), historical: true, status: "dispatched" });
+    expect(await p.owner.dispatch.returns.match({ dispatchId: id, codes: [serials[0]!] })).toEqual([
+      { code: serials[0]!, outcome: "on_dispatch", bundleId: b(0), serial: serials[0]!, weightG: 100_000 },
+    ]);
+  }, SLOW);
+
   test("the order's timeline and the audit log name the return and the undo", async () => {
     const { p, o, id, b } = await sent();
     const { returnId } = await p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [b(0)], returnedOn: DAY, reason: "Bent in transit" });

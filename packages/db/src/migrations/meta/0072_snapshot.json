@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "fbf3f380-4a78-4831-853a-04c5a2a68a5c",
-  "prevId": "c78259be-e91d-4868-8b07-24b228ff5f92",
+  "prevId": "cf5eca51-9ef7-428a-8229-eddce8b58a65",
   "tables": {
     "die_copy_extra": {
       "name": "die_copy_extra",
@@ -18251,13 +18251,22 @@
         }
       },
       "indexes": {
-        "bundle_company_serial_unique": {
-          "name": "bundle_company_serial_unique",
+        "bundle_company_live_serial_unique": {
+          "name": "bundle_company_live_serial_unique",
           "columns": [
             "company_id",
             "serial"
           ],
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"bundle\".\"historical\" = 0"
+        },
+        "bundle_company_serial_idx": {
+          "name": "bundle_company_serial_idx",
+          "columns": [
+            "company_id",
+            "serial"
+          ],
+          "isUnique": false
         },
         "bundle_company_status_idx": {
           "name": "bundle_company_status_idx",

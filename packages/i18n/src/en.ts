@@ -1038,6 +1038,13 @@ export const en = {
     cameraOff: "Turn off camera",
     ambiguous: "More than one bundle has this number. Pick the right one.",
     madeIn: "Made in {year}",
+    /** One of several bundles with the same number: what tells them apart. */
+    choice: {
+      inStock: "In stock",
+      sold: "Sold",
+      pieces: "{count} pcs",
+      packed: "packed {date}",
+    },
     recent: "Recent scans",
     torchOn: "Turn torch on",
     torchOff: "Turn torch off",
@@ -1351,7 +1358,7 @@ export const en = {
     restored: "Bundle restored",
     publicSignIn: "Sign in to see stock details",
     ambiguousTitle: "Which bundle?",
-    ambiguousBody: "More than one bundle has the number {code}. Pick the year it was packed.",
+    ambiguousBody: "More than one bundle has the number {code}. Pick the right one.",
     byActor: "by {name}",
   },
 

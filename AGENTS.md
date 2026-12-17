@@ -111,6 +111,9 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   this, and checks every plant action is a key of the matrix and has a procedure). One deliberate exception:
   `bundle.void` (and the legacy `bundle.transition`) is packer, supervisor, manager, admin (and owner); the floor
   `operator` was dropped from it (Q29, `plant-roles.test.ts`). `bundle.restore` leaves the packer out.
+- The manager runs the floor (owner decision 2026-12-17): `stock.move` and `stock.count` are held by operator, packer,
+  supervisor, office and manager (and owner), always the same holders. Admin does not hold them. A manager who asks to
+  void a count's phantoms still cannot approve that request.
 - Add new actions to that file (do not invent ad-hoc client-side booleans),
   then reuse them via `<Can do="…">` on web (`apps/web/src/shared/components/can.tsx`)
   and native (`apps/native/components/can.tsx`).
@@ -238,6 +241,14 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   years), legacy cuids (`legacy_bundle_map`) and BG serials. The signed-out QR page
   (`resolve.publicBundle`) returns only `{ number, section }`; kg, pcs and status need a membership
   in that company. Numbers are sequential and there is no rate limit, so never add more public fields.
+- **Shared legacy numbers (owner decision 2026-12-17, migration 0065).** A legacy bundle keeps the number
+  printed on its label, so a live bundle and sold history (`bundle.historical = 1`) may share one. The unique
+  index covers live bundles only; a number made in orrn is new to the whole plant (`lib/bundleNumbers.ts`).
+  Never look a bundle up by `(company_id, serial)` and take the first row: use `resolveCode` (answers
+  `ambiguous` with `choices`), `bundleBySerial` (refuses a shared number) or, for work only stock can take
+  (yard move, count), `liveMatch`. `bundleCodes` gives the code that opens or adds one bundle (`code` on
+  list and suggestion rows): send that, show `serial`. A label for such a bundle shows its number and its
+  QR carries the old FCMS id. A sold bundle never goes on a dispatch, whichever way it is picked.
 - Tests that depend on "now" must pin it with `setClockForTests` (`lib/clock.ts`); `createReceipt`
   reads that clock.
 

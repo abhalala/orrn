@@ -188,12 +188,15 @@ function DispatchDetail({ data }: { data: DetailData }) {
   const undoRemove = async (item: DispatchItem) => {
     try {
       // Put back as it was: a bundle the office had added with no order goes back the same way (D12).
-      const report = await trpcClient.dispatch.addBundlesBySerial.mutate({
-        id: d.id,
-        serials: [item.serial],
-        ...(can("order.manage") ? { allowUnassigned: true } : {}),
-      });
-      const outcome = addOutcome(report, item.serial);
+      const put = (code: string) =>
+        trpcClient.dispatch.addBundlesBySerial.mutate({ id: d.id, serials: [code], ...(can("order.manage") ? { allowUnassigned: true } : {}) });
+      let report = await put(item.serial);
+      let outcome = addOutcome(report, item.serial);
+      // A sold bundle has the same number: then by this bundle's own id.
+      if (outcome.kind === "rejected" && outcome.code === "ambiguous") {
+        report = await put(item.bundleId);
+        outcome = addOutcome(report, item.serial);
+      }
       if (outcome.kind === "rejected") {
         toast.error(renderScanMessage(t, outcome.message), { description: item.serial });
         return;
