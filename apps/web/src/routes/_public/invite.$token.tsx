@@ -118,6 +118,7 @@ function InvitePage() {
       // offers their home instead of the sign-in form.
       await queryClient.invalidateQueries(trpc.auth.me.queryFilter());
       if (outcome === "failed") setAcceptError("errors.generic");
+      else if (outcome === "googleOnly") setAcceptError("auth.errors.inviteGoogleOnly");
       else setLearned(outcome);
       return;
     }

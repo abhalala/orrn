@@ -129,7 +129,7 @@ export const inviteRouter = router({
     });
     // The plant was never given the waiting email: only someone who can confirm it reads it.
     const mayConfirm = can({ company: { role: ctx.role }, isPlatformAdmin: false }, "member.invite");
-    return mayConfirm ? rows : rows.map((row) => ({ ...row, claimEmail: null, claimAt: null }));
+    return rows.map((row) => (mayConfirm && mayHandOutRole(ctx.role, row.role) ? row : { ...row, claimEmail: null, claimAt: null }));
   }),
 
   create: actionProcedure("member.invite")
@@ -328,10 +328,12 @@ export const inviteRouter = router({
       const tokenHash = await hashInviteToken(token);
       const expiresAt = new Date(Date.now() + INVITE_DAYS * DAY_MS);
       const pending = and(eq(invite.id, target.id), eq(invite.companyId, ctx.companyId), eq(invite.email, target.email), isNull(invite.acceptedAt), isNull(invite.revokedAt));
+      // A confirmed invite (`confirmEmail`) is an ordinary one again: the old link, which the first mailbox holds,
+      // dies here, and the new one goes to the confirmed email.
       // The pending check is in the write itself, and the audit row is written only when it landed, so a
       // resend that races an accept or a revoke changes nothing.
       await atomicBatch(ctx.db, [
-        ctx.db.update(invite).set({ tokenHash, expiresAt, claimEmail: null, claimAt: null }).where(pending),
+        ctx.db.update(invite).set({ tokenHash, expiresAt, claimEmail: null, claimAt: null, claimConfirmedAt: null }).where(pending),
         auditInsertGuarded(
           ctx,
           { action: "member.invite.resend", subjectType: "invite", subjectId: target.id, meta: { email: target.email, role: target.role } },
@@ -456,7 +458,7 @@ export const inviteRouter = router({
       }
       // The link went to another mailbox first (`confirmEmail`), so this account must have proven its email.
       if (targetInvite.claimConfirmedAt && !currentUser?.emailVerified) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "Use Continue with Google to join with this invite" });
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Use Continue with Google to join with this invite" });
       }
 
       return acceptInvite(ctx.db, { session: ctx.session, impersonation: ctx.impersonation }, targetInvite, userId);

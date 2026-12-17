@@ -106,6 +106,8 @@ async function noteInviteClaim(db: Db, token: string, email: string, now: Date):
         eq(invite.kind, "member"),
         isNull(invite.acceptedAt),
         isNull(invite.revokedAt),
+        // Already confirmed once: the first mailbox still holds this link and may not undo that.
+        isNull(invite.claimConfirmedAt),
         gt(invite.expiresAt, now),
       ),
     )

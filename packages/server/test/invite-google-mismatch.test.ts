@@ -303,11 +303,28 @@ describe("after a confirm, the old link holder has no way in", () => {
     await env.db.insert(user).values({ id, name: "Unproven", email: claimEmail, emailVerified: false } as never);
     await confirm(inv, claimEmail);
     const accept = () => env.callerForUser(id).invite.acceptByToken({ token: inv.token });
-    expect(await codeOf(accept())).toBe("FORBIDDEN");
+    // Its own code, not the "different email" one: the email is right, the way in is not.
+    expect(await codeOf(accept())).toBe("PRECONDITION_FAILED");
     expect((await rowOf(inv.id))?.acceptedAt).toBeNull();
     await env.db.update(user).set({ emailVerified: true }).where(eq(user.id, id));
     expect(await codeOf(accept())).toBe("OK");
   });
+
+  test("the old link cannot put another email on a confirmed invite", async () => {
+    const { inv, claimEmail } = await claimed();
+    await confirm(inv, claimEmail);
+    expect(errorOf(await google({ sub: crypto.randomUUID(), email: inv.email }, `/invite/${inv.token}`))).toBe("GOOGLE_NOT_INVITED");
+    expect(await rowOf(inv.id)).toMatchObject({ email: claimEmail, claimEmail: null });
+  }, 30_000);
+
+  test("sending a confirmed invite again makes a new link that takes a password; the old one is dead", async () => {
+    const { inv, claimEmail } = await claimed();
+    await confirm(inv, claimEmail);
+    const { link } = await env.caller({ role: "owner", companyId: inv.companyId }).invite.resend({ inviteId: inv.id });
+    const old = await signUp(claimEmail, inv.token);
+    expect(((await old.json()) as { code?: string }).code).toBe("SIGN_UP_INVITE_NOT_VALID");
+    expect((await signUp(claimEmail, link.split("/invite/")[1]!)).status).toBe(200);
+  }, 30_000);
 
   test("an accept by the first email that read the invite before the confirm does not land", async () => {
     const { inv, claimEmail } = await claimed();
@@ -342,6 +359,14 @@ describe("after a confirm, the old link holder has no way in", () => {
       expect(await confirmAudit(inv.id)).toHaveLength(0);
     }
   }, 30_000);
+});
+
+test("invite.list shows the email waiting on an owner invite to owners only, who alone can confirm it", async () => {
+  const claimEmail = unique("co-owner");
+  const inv = await makeInvite({ role: "owner", claimEmail, claimAt: new Date() });
+  const seen = async (role: "owner" | "admin") => (await env.caller({ role, companyId: inv.companyId }).invite.list()).find((i) => i.id === inv.id)?.claimEmail;
+  expect(await seen("owner")).toBe(claimEmail);
+  expect(await seen("admin")).toBeNull();
 });
 
 test("invite.list never hands out the token hash, and the waiting email only to a role that can invite", async () => {

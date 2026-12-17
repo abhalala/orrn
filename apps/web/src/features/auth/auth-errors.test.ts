@@ -107,6 +107,7 @@ describe("inviteSignUpRefusal (sign-up needs a live invite, security review 2026
 describe("inviteAcceptOutcome", () => {
   test("maps the accept errors to what the invite page shows", () => {
     expect(inviteAcceptOutcome({ data: { code: "FORBIDDEN" } })).toBe("wrongEmail");
+    expect(inviteAcceptOutcome({ data: { code: "PRECONDITION_FAILED" } })).toBe("googleOnly");
     expect(inviteAcceptOutcome({ data: { code: "NOT_FOUND" } })).toBe("expired");
     expect(inviteAcceptOutcome({ data: { code: "BAD_REQUEST" } })).toBe("expired");
     expect(inviteAcceptOutcome({ data: { code: "INTERNAL_SERVER_ERROR" } })).toBe("failed");

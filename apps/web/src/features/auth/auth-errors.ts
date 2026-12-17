@@ -129,13 +129,15 @@ export function inviteSignUpRefusal(error: AuthClientError): "expired" | "wrongE
 }
 
 /** What the invite page shows when `invite.acceptByToken` fails. */
-export type InviteAcceptOutcome = "wrongEmail" | "expired" | "failed";
+export type InviteAcceptOutcome = "wrongEmail" | "googleOnly" | "expired" | "failed";
 
 export function inviteAcceptOutcome(error: unknown): InviteAcceptOutcome {
   const code =
     error && typeof error === "object" ? (error as { data?: { code?: unknown } | null }).data?.code : undefined;
   // Signed in as someone else than the invited email.
   if (code === "FORBIDDEN") return "wrongEmail";
+  // The right email, but an admin confirmed it from Google and this account never proved it.
+  if (code === "PRECONDITION_FAILED") return "googleOnly";
   // Unknown token, or expired / revoked / already used.
   if (code === "NOT_FOUND" || code === "BAD_REQUEST") return "expired";
   return "failed";

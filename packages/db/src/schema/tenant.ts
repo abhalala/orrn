@@ -128,6 +128,7 @@ export const invite = sqliteTable(
     /**
      * Set once an admin has confirmed such an email. The link went to someone else's mailbox first, so from then
      * on it proves nothing: only an account whose email is proven joins, and no password account is made from it.
+     * Sending the invite again clears it, with that link.
      */
     claimConfirmedAt: integer("claim_confirmed_at", { mode: "timestamp_ms" }),
   },
