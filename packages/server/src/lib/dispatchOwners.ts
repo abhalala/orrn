@@ -14,13 +14,13 @@ import { checkDieAllowed } from "./dieOwner";
 import { ownedDieBlocks } from "./scan";
 
 /**
- * Everything the owner check reads, as one text: how many bundles are on the dispatch, and the `server_seq` of their
- * sections, of every copy of those, and of the exceptions on the copies. An owner named, a copy changed or an
+ * Everything the owner check reads, as one text: which bundles are on the dispatch (a bundle's die and copy never
+ * change), and the `server_seq` of their sections, of every copy of those, and of the exceptions on the copies. An owner named, a copy changed or an
  * exception closed changes it, so the write that follows the check lands only while it is still the same.
  */
 export function dieOwnersStampSql(companyId: string, dispatchId: string): SQL {
   const sections = sql`(select ob.die_id from dispatch_item oi join bundle ob on ob.id = oi.bundle_id and ob.company_id = ${companyId} where oi.company_id = ${companyId} and oi.dispatch_id = ${dispatchId})`;
-  return sql`((select count(*) from dispatch_item oi where oi.company_id = ${companyId} and oi.dispatch_id = ${dispatchId})
+  return sql`((select coalesce(group_concat(x.bundle_id), '') from (select oi.bundle_id from dispatch_item oi where oi.company_id = ${companyId} and oi.dispatch_id = ${dispatchId} order by oi.bundle_id) x)
     || ':' || (select coalesce(sum(od.server_seq), 0) from die od where od.company_id = ${companyId} and od.id in ${sections})
     || ':' || (select count(*) || '/' || coalesce(sum(oc.server_seq), 0) from die_instance oc where oc.company_id = ${companyId} and oc.section_id in ${sections})
     || ':' || (select count(*) || '/' || coalesce(sum(og.server_seq), 0) from approval og where og.company_id = ${companyId} and og.kind = 'die_owner_override' and og.subject_id in (select oc.id from die_instance oc where oc.company_id = ${companyId} and oc.section_id in ${sections})))`;

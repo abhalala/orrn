@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { approval, bundle, dieInstance, dispatch } from "@orrn/db/schema";
+import { approval, bundle, dieInstance, dispatch, dispatchItem } from "@orrn/db/schema";
 import { eq, sql } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
@@ -95,12 +95,22 @@ describe("between the owner check and the write", () => {
     const id = await newDispatch(p, p.customerId);
     expect((await scan(p, id, b.serial)).added).toEqual([b.serial]);
     const header = async () => (await env.db.select({ status: dispatch.status, customerId: dispatch.customerId }).from(dispatch).where(eq(dispatch.id, id)))[0];
-    return { p, c, id, header };
+    return { p, s, c, id, header };
   }
 
   test("an owner named while the customer changes: the change does not land", async () => {
     const { p, c, id, header } = await loaded();
     env.beforeNextBatch(() => env.db.update(dieInstance).set({ ownerCustomerId: p.customerId, serverSeq: bump }).where(eq(dieInstance.id, c)));
+    await expect(p.owner.dispatch.update({ id, customerId: p.otherCustomer })).rejects.toThrow(OTHERS);
+    expect(await header()).toMatchObject({ customerId: p.customerId });
+  }, SLOW);
+
+  test("a bundle swapped for the old customer's own of the same section while the customer changes: the change does not land", async () => {
+    const { p, s, id, header } = await loaded();
+    const owned = await p.copy(s, { milli: 12_000, ownerCustomerId: p.customerId });
+    const o = await p.confirmedOrder([{ sectionId: s, pcs: 100, dieInstanceId: owned }]);
+    const b = await pack(p, s, { dieInstanceId: owned, salesOrderLineId: o.lineIds[0] });
+    env.beforeNextBatch(() => env.db.update(dispatchItem).set({ bundleId: b.id }).where(eq(dispatchItem.dispatchId, id)));
     await expect(p.owner.dispatch.update({ id, customerId: p.otherCustomer })).rejects.toThrow(OTHERS);
     expect(await header()).toMatchObject({ customerId: p.customerId });
   }, SLOW);
