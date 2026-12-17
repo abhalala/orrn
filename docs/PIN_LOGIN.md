@@ -8,6 +8,12 @@ Floor staff can sign in with a username and a 6-digit PIN. They need no email an
 2. An owner or admin opens Settings > Team, presses "Add operator", and types a name, role, username and PIN. For somebody already in the team, press "Set PIN".
 3. The operator presses "Sign in with a PIN" on the sign-in page.
 
+### A temporary PIN
+
+Both forms have "Ask for a new PIN at the next sign-in", on by default (`user_pin.temporary`). Signing in with such a PIN opens one screen, "Choose your own PIN". Until the person does, the server refuses every other call with `PIN_CHANGE_NEEDED`; they can only choose a PIN or sign out. The new PIN follows the same rules and cannot be the temporary one. Choosing it signs out every other session the temporary PIN made, starts the count of wrong tries afresh (also of a PIN that wrong tries stopped meanwhile), and is in the audit log as "Own PIN chosen", without the PIN. After that nobody else knows it.
+
+### Resets
+
 An owner, admin or manager resets a PIN with "Set PIN". That also unlocks a PIN that wrong tries stopped, and signs out every session the old one made. A manager cannot add people. Support staff acting as the plant can do neither. Moving a person off the floor roles deletes their PIN; somebody with no email cannot be moved off them.
 
 Usernames and PINs are not in plant backups. After a restore, set the PINs again.
@@ -16,7 +22,7 @@ Turning the switch off ends the access of every PIN session in that plant on its
 
 ## Who can use one
 
-Supervisor, packer, foundry, press, storekeeper, die room and operator. Everybody else is refused, because whoever sets a PIN knows it. Also refused: people with the authenticator app on, people who owe a password change, Godseye staff, and everyone in a plant with "Require secure sign-in" on.
+Supervisor, packer, foundry, press, storekeeper, die room and operator. Everybody else is refused, because whoever sets a PIN knows it, at least until the person chooses their own. Also refused: people with the authenticator app on, people who owe a password change, Godseye staff, and everyone in a plant with "Require secure sign-in" on.
 
 A username is unique across all plants on the stage, because the sign-in page does not know the plant. A person has one PIN, and it opens only the plant that set it. There is no list of allowed devices: a PIN works on any phone, tablet or computer, like a password. The phone app has no PIN screen yet; use the browser.
 
@@ -38,5 +44,6 @@ Somebody who knows a username can stop that PIN with 10 wrong tries. A manager t
 
 - `packages/auth/src/pin.ts`: the rules and the stored hash. `pin-sign-in.ts`: `POST /sign-in/pin`.
 - `packages/server/src/routers/company.ts`: `membersAddOperator`, `membersSetPin`.
+- `auth.changeInitialPin` (`packages/server/src/routers/auth.ts`): the person's own PIN in place of a temporary one. `authedProcedure` (`packages/server/src/index.ts`) holds the session until then.
 - `companyProcedure` (`packages/server/src/index.ts`) refuses a PIN session with `PIN_SIGN_IN_OFF` where the plant or role does not take one.
-- Tests: `packages/server/test/auth-pin.test.ts`.
+- Tests: `packages/server/test/auth-pin.test.ts`, `auth-pin-change.test.ts`; in a browser, `apps/web/tests/e2e/pin-sign-in.spec.ts`.
