@@ -16,7 +16,7 @@
  * the row `active` without creating a membership. Later sign-ins are email + password; no TOTP is
  * asked of a party (PF §9-2).
  */
-import { documentPrefs, isModuleOn, readFloorSettings, readUnitSettings } from "@orrn/domain";
+import { documentPrefs, isModuleOn, plCopy, plCopyCode, readFloorSettings, readUnitSettings } from "@orrn/domain";
 import { TRPCError } from "@trpc/server";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -44,6 +44,7 @@ import { renderOrrnEmailHtml, sendEmail } from "../lib/email";
 import { openComplaint, partyView } from "../lib/complaints";
 import { assertModule, companyModules } from "../lib/moduleGate";
 import { lineBalances, lineTotals, orderTotals } from "../lib/orders";
+import { customerPlHide, partyDispatchFigures, plPartsOf } from "../lib/packingListParts";
 import { lineWip } from "../lib/regReports";
 import {
   assertSectionsVisible,
@@ -880,6 +881,7 @@ export const portalRouter = router({
           invoiceNumber: dispatch.invoiceNumber,
           invoiceDate: dispatch.invoiceDate,
           vehicleNo: dispatch.vehicleNo,
+          plHide: dispatch.plHide,
           bundles: sql<number>`(select count(*) from dispatch_item di where di.company_id = ${DISPATCH_COMPANY} and di.dispatch_id = ${DISPATCH_ID})`,
           weightG: sql<number>`(select coalesce(sum(b.weight_g), 0) from dispatch_item di join bundle b on b.id = di.bundle_id and b.company_id = di.company_id where di.company_id = ${DISPATCH_COMPANY} and di.dispatch_id = ${DISPATCH_ID})`,
           pcs: sql<number>`(select coalesce(sum(b.quantity), 0) from dispatch_item di join bundle b on b.id = di.bundle_id and b.company_id = di.company_id where di.company_id = ${DISPATCH_COMPANY} and di.dispatch_id = ${DISPATCH_ID})`,
@@ -899,9 +901,11 @@ export const portalRouter = router({
         .limit(limit + 1)
         .offset(offset);
       const more = rows.length > limit;
+      const customerHide = await customerPlHide(ctx.db, ctx.portal.companyId, ctx.portal.customerId);
       return {
-        items: (more ? rows.slice(0, limit) : rows).map((r) => ({
+        items: (more ? rows.slice(0, limit) : rows).map(({ plHide, ...r }) => ({
           ...r,
+          ...partyDispatchFigures({ ...r, plHide }, customerHide),
           // The same ship day the office's list, detail and customer page show (lib/dispatchFigures).
           shipDay: dispatchShipDay({ status: "completed", completedAt: r.completedAt, shipDate: r.shipDate }, ctx.portal.settings),
           bundles: Number(r.bundles),
@@ -937,14 +941,10 @@ export const portalRouter = router({
       const cert = await latestCertificate(ctx.db, ctx.portal.companyId, d.id);
       return {
         id: d.id,
-        code: d.code,
+        ...partyDispatchFigures(d, await customerPlHide(ctx.db, ctx.portal.companyId, ctx.portal.customerId)),
         completedAt: d.completedAt,
         shipDate: d.shipDate,
         shipDay: dispatchShipDay({ status: "completed", completedAt: d.completedAt, shipDate: d.shipDate }, ctx.portal.settings),
-        plNumber: d.plNumber,
-        invoiceNumber: d.invoiceNumber ?? null,
-        invoiceDate: d.invoiceDate ?? null,
-        vehicleNo: d.vehicleNo,
         bundles,
         totals: {
           bundles: bundles.length,
@@ -960,18 +960,21 @@ export const portalRouter = router({
   packingList: router({
     /**
      * The current packing list snapshot of this party's completed dispatch: no cast numbers (Q39), no
-     * author id, no rate, no office notes or internal grouping ids.
+     * author id, no rate, no office notes or internal grouping ids, and none of the parts the plant leaves
+     * off this list. `hide` names those, so the page drops their labels too.
      */
     get: portalProcedure.input(z.object({ dispatchId: id })).query(async ({ ctx, input }) => {
       const d = await partyDispatch(ctx, input.dispatchId);
       const pl = await currentPackingList(ctx.db, ctx.portal.companyId, d);
       if (!pl) portalNotFound();
+      const { hide } = await plPartsOf(ctx.db, ctx.portal.companyId, { listId: pl.id });
       return {
         id: pl.id,
-        code: pl.code,
+        code: plCopyCode(pl.code, hide),
         revision: pl.revision,
         createdAt: pl.createdAt,
-        snapshot: stripForParty(pl.snapshot) as Record<string, unknown>,
+        snapshot: stripForParty(plCopy(pl.snapshot as { dispatch: object; company: object }, hide)) as Record<string, unknown>,
+        hide,
       };
     }),
   }),
@@ -1008,7 +1011,7 @@ export const portalRouter = router({
       );
     const baki = await lineTotals(ctx.db, ctx.portal.companyId, { customerId: ctx.portal.customerId, openOnly: true });
     const [last] = await ctx.db
-      .select({ id: dispatch.id, code: dispatch.code, completedAt: dispatch.completedAt, shipDate: dispatch.shipDate })
+      .select()
       .from(dispatch)
       .where(
         and(
@@ -1021,12 +1024,13 @@ export const portalRouter = router({
       .orderBy(desc(dispatch.completedAt), desc(dispatch.id))
       .limit(1);
     const { sections } = await visibleSections(ctx.db, ctx.portal);
+    const shown = last ? partyDispatchFigures(last, await customerPlHide(ctx.db, ctx.portal.companyId, ctx.portal.customerId)) : null;
     return {
       customer: { name: ctx.portal.customerName },
       openOrders: open?.n ?? 0,
       bakiG: baki.bakiG,
-      lastDispatch: last
-        ? { id: last.id, code: last.code, completedAt: last.completedAt, shipDay: dispatchShipDay({ status: "completed", completedAt: last.completedAt, shipDate: last.shipDate }, ctx.portal.settings) }
+      lastDispatch: last && shown
+        ? { id: last.id, code: shown.code, plNumber: shown.plNumber, completedAt: last.completedAt, shipDay: dispatchShipDay({ status: "completed", completedAt: last.completedAt, shipDate: last.shipDate }, ctx.portal.settings) }
         : null,
       canOrder: sections.length > 0,
     };

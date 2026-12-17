@@ -172,6 +172,73 @@ describe("packing list", () => {
   });
 });
 
+describe("parts the plant leaves off the packing list", () => {
+  /** Two orders with a PO each on one truck, an invoice number and a driver. */
+  async function twoPoLoad(p: SalesPlant) {
+    const a = await p.order([{ dieId: p.dieA, kg: 1000 }], { poNumber: "PO-7781" });
+    const b = await p.order([{ dieId: p.dieB, kg: 1000 }], { poNumber: "PO-9142" });
+    const serials = [...(await p.pack(p.dieA, [{ kg: 10 }], a.lineIds[0])), ...(await p.pack(p.dieB, [{ kg: 7 }], b.lineIds[0]))];
+    const id = await p.held(serials);
+    await p.owner.dispatch.update({ id, vehicleNo: "GJ05XY9876", driverName: "Sample Driver", invoiceNumber: "INV-5512" });
+    await p.owner.dispatch.complete({ id });
+    const [row] = await env.db.select().from(dispatch).where(eq(dispatch.id, id));
+    return { id, serials, code: row!.code };
+  }
+  type Party = Awaited<ReturnType<typeof h.partyLogin>>;
+  const seen = async (party: Party, id: string) => ({
+    list: (await party.api.portal.dispatches.list()).items.find((d) => d.id === id)!,
+    one: await party.api.portal.dispatches.get({ id }),
+    last: (await party.api.portal.today()).lastDispatch!,
+    pl: await party.api.portal.packingList.get({ dispatchId: id }),
+  });
+
+  test("the party gets the list without them, by the dispatch's choice, then the client's default; the stored list stays whole", async () => {
+    setClock(NOON);
+    const p = await h.portalPlant({ plSeries: { prefix: "XY/PL", start: 1 } });
+    const party = await h.partyLogin(p);
+    const d = await twoPoLoad(p);
+    const stored = JSON.stringify(await p.owner.packingList.byDispatch({ dispatchId: d.id }));
+
+    const full = await seen(party, d.id);
+    const secrets = ["PO-7781", "PO-9142", "GJ05XY9876", "Sample Driver", "INV-5512", d.code, "XY/PL"];
+    for (const s of secrets) expect(JSON.stringify(full)).toContain(s);
+    expect(full.pl.hide).toEqual([]);
+
+    // The client's default, with nothing chosen on the dispatch. Not even the raw answer holds a hidden part.
+    await p.owner.customer.setPackingListParts({ id: p.customerId, hide: ["transport", "poNumbers", "dispatchNumber", "orderNumbers", "numberPrefix"] });
+    const cut = await seen(party, d.id);
+    for (const s of secrets) expect(JSON.stringify(cut)).not.toContain(s);
+    expect(cut.list).toMatchObject({ code: null, invoiceNumber: null, invoiceDate: null, vehicleNo: null });
+    expect(cut.one).toMatchObject({ code: null, invoiceNumber: null, invoiceDate: null, vehicleNo: null });
+    expect(cut.last.code).toBeNull();
+    expect([cut.list.plNumber, cut.one.plNumber, cut.last.plNumber, cut.pl.code]).toEqual(Array(4).fill("2026-27/1"));
+    for (const s of d.serials) expect(JSON.stringify(cut.pl)).toContain(s);
+
+    // The dispatch's own choice wins, "everything" included.
+    await p.owner.packingList.setPrintParts({ dispatchId: d.id, hide: ["poNumbers"] });
+    const own = JSON.stringify(await seen(party, d.id));
+    expect(own).not.toMatch(/PO-7781|PO-9142/);
+    for (const s of [d.code, "INV-5512", "GJ05XY9876", "XY/PL"]) expect(own).toContain(s);
+    await p.owner.packingList.setPrintParts({ dispatchId: d.id, hide: [] });
+    for (const s of secrets) expect(JSON.stringify(await seen(party, d.id))).toContain(s);
+
+    expect(JSON.stringify(await p.owner.packingList.byDispatch({ dispatchId: d.id }))).toBe(stored);
+  }, SLOW);
+
+  test("our company details take the insurance policy with them, and another client's default changes nothing", async () => {
+    setClock(NOON);
+    const p = await h.portalPlant({ letterhead: { legalName: "Sample Extrusions LLP", gstin: "24AAAAA0000A1Z5", address: "1 Test Road", phone: "+910000000000" } });
+    const party = await h.partyLogin(p);
+    const d = await twoPoLoad(p);
+    await p.owner.customer.setPackingListParts({ id: p.otherCustomer, hide: ["companyDetails", "poNumbers"] });
+    expect(JSON.stringify(await seen(party, d.id))).toContain("Sample Extrusions LLP");
+    await p.owner.customer.setPackingListParts({ id: p.customerId, hide: ["companyDetails"] });
+    const { pl } = await seen(party, d.id);
+    expect(JSON.stringify(pl)).not.toMatch(/Sample Extrusions|24AAAAA0000A1Z5|1 Test Road/);
+    expect((pl.snapshot as { header: { transitInsurance: unknown } }).header.transitInsurance).toBeNull();
+  }, SLOW);
+});
+
 describe("test certificate", () => {
   test("pending chemistry while the foundry has no result; BIS pair as of issue; number TC/FY/n; party reads it", async () => {
     setClock(NOON);

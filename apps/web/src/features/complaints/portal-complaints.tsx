@@ -14,6 +14,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { portalDispatchName } from "@/features/portal/model";
 import { PortalError, PortalSkeleton } from "@/features/portal/ui";
 import { useFmt } from "@/shared/lib/fmt";
 import { whenText } from "@/shared/lib/fmt-text";
@@ -172,7 +173,7 @@ function RaiseSheet({ open, onOpenChange }: { open: boolean; onOpenChange(open: 
                 <option value="">{t("reg.complaints.portal.pickDispatchNone")}</option>
                 {dispatches.data.items.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {t("reg.complaints.portal.dispatchOption", { code: d.code, date: d.shipDay?.ymd ? fmt.day(d.shipDay.ymd) : "" })}
+                    {t("reg.complaints.portal.dispatchOption", { code: portalDispatchName(d), date: d.shipDay?.ymd ? fmt.day(d.shipDay.ymd) : "" })}
                   </option>
                 ))}
               </NativeSelect>

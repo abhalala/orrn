@@ -1326,7 +1326,9 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
     or shared before the saved choice is read. The popup opens from the three-dot menu of the dispatch or the packing list;
     defaults are on the client's page, which the Masters hub links to.
   - The shortened PL number is print only: the stored number stays, and the dispatch search finds it by any part of it. The
-    party portal always shows the list as issued.
+    party portal follows the same choice: the server takes the parts off before it answers (`plCopy` in `@orrn/domain`,
+    `partyDispatchFigures` for the dispatch number, invoice and vehicle beside the list), so nothing hidden is in the
+    response (`portal-w3-docs.test.ts`). The party's own orders and its test certificates are separate papers and do not follow it.
   - The phone's PDF and Excel are the web's layout, under the PL number (`toPlSnapshot` keeps the v2 blocks); a list from
     before v2 prints the simpler layout.
 - Several POs on one load: a PO lives on the sales order, so a client's second PO is a second order, and one dispatch takes
