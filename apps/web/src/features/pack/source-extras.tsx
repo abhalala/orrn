@@ -10,6 +10,7 @@ import { ChoiceRadios, type Choice } from "./choice-radios";
 import {
   castRequired,
   copyLocked,
+  dropUnpackableCopy,
   packableCopy,
   sourceBlockers,
   trolleyRequired,
@@ -78,6 +79,13 @@ export function SourceExtras({
   useEffect(() => {
     if (pinnedCopyId && !choice.overridePin && choice.dieInstanceId !== pinnedCopyId) onChange(withCopy(choice, pinnedCopyId));
   }, [pinnedCopyId, choice, onChange]);
+  // A kept draft may name a copy that cannot be packed from any more (it is not in the list below either).
+  const copyItems = gate.copies.data?.items;
+  useEffect(() => {
+    if (pinnedCopyId && !choice.overridePin) return;
+    const next = dropUnpackableCopy(choice, copyItems);
+    if (next !== choice) onChange(next);
+  }, [pinnedCopyId, choice, copyItems, onChange]);
 
   const lineChoices: Choice[] = [
     // D20: a deliberate choice; the server writes these bundles as plant stock.

@@ -1,7 +1,7 @@
 import { TRPCClientError } from "@trpc/client";
 import { describe, expect, test } from "bun:test";
 
-import { saveErrorKind } from "./save-error";
+import { knownReason, pendingCopyOf, saveErrorKind } from "./save-error";
 
 /** A tRPC error answer as the client sees it. */
 const answer = (code: string, message: string, httpStatus = 400) =>
@@ -27,6 +27,18 @@ describe("saveErrorKind (what a failed createReceipt tells the packer)", () => {
   test("a server or gateway failure (5xx) is unsure too", () => {
     expect(saveErrorKind(answer("INTERNAL_SERVER_ERROR", "D1_ERROR", 500))).toBe("unsure");
     expect(saveErrorKind(answer("GATEWAY_TIMEOUT", "timeout", 504))).toBe("unsure");
+  });
+
+  test("a die copy waiting for review says so, and names the copy", () => {
+    const refused = answer("BAD_REQUEST", "Die copy 12170-1 is pending catalogue review; pack from the section without it or review it first");
+    expect(saveErrorKind(refused)).toBe("pending");
+    expect(pendingCopyOf(refused)).toBe("12170-1");
+  });
+
+  test("a refusal orrn has words for gives its reason; an unknown sentence gives none", () => {
+    const t = ((key: string) => key) as never;
+    expect(knownReason(t, answer("NOT_FOUND", "Die not found", 404))).toBe("refusal.notFoundDie");
+    expect(knownReason(t, answer("BAD_REQUEST", "Some new sentence"))).toBeUndefined();
   });
 
   test("any other refusal did not save", () => {

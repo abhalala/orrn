@@ -292,9 +292,9 @@ function SaveErrorNotice({ kind, ownerName, text: said }: { kind: SaveErrorKind;
                     ? t("pack.new.saveScale")
                     : kind === "order"
                       ? t("pack.new.saveOrder")
-                      : kind === "trolley" && said
+                      : (kind === "trolley" || kind === "pending") && said
                         ? said
-                        : t("pack.new.saveFailed");
+                        : [t("pack.new.saveFailed"), said].filter(Boolean).join(" ");
   return (
     <div
       role="alert"
