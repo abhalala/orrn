@@ -94,7 +94,8 @@ export function SourceExtras({
 
   const lineChoices: Choice[] = [
     // D20: a deliberate choice; the server writes these bundles as plant stock.
-    { value: NONE, label: t("pack.source.plantStock"), detail: t("pack.source.plantStockHint") },
+    // "Setting up": a customer's die goes only to that customer, so "any customer's load" would be wrong.
+    { value: NONE, label: t("pack.source.plantStock"), detail: gate.settingUp && gate.owner.data?.ownerName ? undefined : t("pack.source.plantStockHint") },
     // Wave-2 M9: confirmed lines first, the suggestion among them; bookings last, marked.
     ...packLineChoices(gate.lines.data ?? []).map(({ line: l, suggested, booking }) => ({
       value: l.lineId,

@@ -183,9 +183,10 @@ function DispatchDetail({ data }: { data: DetailData }) {
   // (another dispatch held it meanwhile).
   const undoRemove = async (item: DispatchItem) => {
     try {
-      // Put back as it was: a bundle the office had added with no order goes back the same way (D12).
+      // Put back as it was: a bundle the office had added with no order goes back the same way (D12), and a die
+      // with no named owner is not asked about twice ("Setting up": it was when it went on this dispatch).
       const put = (code: string) =>
-        trpcClient.dispatch.addBundlesBySerial.mutate({ id: d.id, serials: [code], ...(can("order.manage") ? { allowUnassigned: true } : {}) });
+        trpcClient.dispatch.addBundlesBySerial.mutate({ id: d.id, serials: [code], confirmUnknownOwner: true, ...(can("order.manage") ? { allowUnassigned: true } : {}) });
       let report = await put(item.serial);
       let outcome = addOutcome(report, item.serial);
       // A sold bundle has the same number: then by this bundle's own id.

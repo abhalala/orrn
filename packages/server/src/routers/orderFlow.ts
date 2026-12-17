@@ -998,19 +998,21 @@ export const orderFlowProcedures = {
 
       // Owner gate for the customer the bundles go to (C47). Plant stock is checked when it is
       // allocated again (and at pack / dispatch), so a move to plant stock is never refused here.
+      const setupNotes = new Set<DieOwnerSetupNote>();
       if (target) {
         const seen = new Set<string>();
         for (const b of rows) {
           const key = `${b.dieId}|${b.dieInstanceId ?? ""}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          await assertDieAllowed(ctx.db, ctx.companyId, {
+          const owner = await assertDieAllowed(ctx.db, ctx.companyId, {
             dieId: b.dieId,
             dieInstanceId: b.dieInstanceId,
             customerId: target.customerId,
             purpose: "dispatch",
             approvalId: input.dieOwnerApprovalId ?? null,
           });
+          owner.setupNotes?.forEach((n) => setupNotes.add(n));
         }
       }
 
@@ -1078,6 +1080,7 @@ export const orderFlowProcedures = {
               subjectType: "bundle_transfer",
               subjectId: batchId,
               meta: {
+                ...(setupNotes.size > 0 ? { setupSkipped: [...setupNotes] } : {}),
                 status: "pending",
                 approvalId: req.id,
                 batchId,
@@ -1135,6 +1138,7 @@ export const orderFlowProcedures = {
           subjectType: "bundle_transfer",
           subjectId: batchId,
           meta: {
+            ...(setupNotes.size > 0 ? { setupSkipped: [...setupNotes] } : {}),
             ...(renumbers.length > 0 ? { partyNos: renumbersForAudit(renumbers) } : {}),
             status: "applied",
             batchId,

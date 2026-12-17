@@ -64,7 +64,8 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
 
   const lineChoices: Choice[] = [
     // D20: a deliberate choice; the server writes these bundles as plant stock.
-    { value: NONE, label: t("pack.source.plantStock"), detail: t("pack.source.plantStockHint") },
+    // "Setting up": a customer's die goes only to that customer, so "any customer's load" would be wrong.
+    { value: NONE, label: t("pack.source.plantStock"), detail: gate.settingUp && gate.owner.data?.ownerName ? undefined : t("pack.source.plantStockHint") },
     ...(gate.lines.data ?? []).map((l, i) => ({
       value: l.lineId,
       label: `${l.orderNumber}/${l.lineNo}  ${l.customerName}`,

@@ -82,6 +82,12 @@ describe("a die whose owner has no name filled in", () => {
     const rows = await env.db.select().from(bundle).where(eq(bundle.groupId, made.groupId));
     expect(await p.owner.orders.hold({ lineId, bundleIds: [rows[0]!.id] })).toMatchObject({ setupNotes: ["owner_unknown"] });
 
+    // Moved to the same customer's other order: the skip is kept with the move.
+    const o2 = await p.owner.orders.create({ customerId: p.customerId, poNumber: "U-2", lines: [line] });
+    const line2 = (await p.owner.orders.get({ id: o2.id })).lines[0]!.lineId;
+    await p.owner.orders.reallocate({ bundleIds: [rows[1]!.id], toLineId: line2, reason: "Sooner" });
+    expect((await audits(p.companyId, "order.reallocate"))[0]!.meta).toMatchObject({ setupSkipped: ["owner_unknown"] });
+
     const d = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
     const packer = p.as("packer");
     const asked = await packer.dispatch.scan({ id: d.id, serials: [a, b] });
