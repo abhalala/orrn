@@ -74,6 +74,7 @@ const MATRIX: Record<string, CompanyRole[]> = {
   "masters.draft": ["office", "manager", "admin"],
   "masters.publish": ["manager", "admin"],
   "users.manage": ["admin"],
+  "member.pin": ["manager", "admin"],
   "export.accounts": ["office", "accountant"],
   "reports.read": ["supervisor", "office", "manager", "admin", "accountant", "viewer"],
   // QC / ageing / cut stations → press + supervisor (spec P9).

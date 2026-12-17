@@ -103,8 +103,10 @@ bundle.previewLines	query	allow	reversible
 bundle.stockSummary	query	allow	reversible
 bundle.transitionStatus	mutation	allow	reversible
 company.getSettings	query	allow	reversible
+company.membersAddOperator	mutation	deny	reversible
 company.membersList	query	allow	reversible
 company.membersRemove	mutation	deny	reversible
+company.membersSetPin	mutation	deny	reversible
 company.membersUpdateRole	mutation	deny	reversible
 company.standards	query	allow	reversible
 company.switch	mutation	deny	reversible
@@ -364,6 +366,7 @@ ingest.vision.start	mutation	deny	reversible
 ingest.vision.typePage	mutation	deny	reversible
 ingest.vision.waiting	query	allow	reversible
 invite.acceptByToken	mutation	deny	reversible
+invite.confirmEmail	mutation	deny	reversible
 invite.create	mutation	deny	reversible
 invite.list	query	deny	reversible
 invite.resend	mutation	deny	reversible

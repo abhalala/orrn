@@ -1,4 +1,4 @@
-import { and, eq, isNull, like, lt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, like, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 
@@ -10,12 +10,15 @@ import { signInMethodsFor } from "@orrn/auth/sign-in-methods";
 import { mayHandOutRole } from "@orrn/domain";
 import { env } from "@orrn/env/server";
 import { acceptInvite, inviteHeldBy } from "../lib/acceptInvite";
+import { hasNoEmail } from "@orrn/auth/pin-roles";
+import { isPinSession } from "../lib/tenantContext";
 import { hasLivePortalRow } from "../lib/portal";
 import { atomicBatch } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { sendEmail, renderOrrnEmailHtml } from "../lib/email";
 import { webBaseUrl } from "../lib/webUrl";
 import { errorText } from "../lib/pack";
+import { can } from "../lib/permissions";
 import { REPLAY_KEY_PATTERN, replayRowId, replayToken } from "../lib/replayToken";
 import type { OrrnDb } from "../lib/atomic";
 import { actionProcedure, companyProcedure, publicProcedure, router } from "../index";
@@ -116,7 +119,8 @@ async function sendInviteEmail(email: string, role: CompanyRole, inviteUrl: stri
 
 export const inviteRouter = router({
   list: companyProcedure.query(async ({ ctx }) => {
-    return ctx.db.query.invite.findMany({
+    const rows = await ctx.db.query.invite.findMany({
+      columns: { tokenHash: false },
       where: and(
         eq(invite.companyId, ctx.companyId),
         // Party logins are listed by portal.users.list (Team tab second list), not here.
@@ -125,6 +129,9 @@ export const inviteRouter = router({
         isNull(invite.revokedAt)
       ),
     });
+    // The plant was never given the waiting email: only someone who can confirm it reads it.
+    const mayConfirm = can({ company: { role: ctx.role }, isPlatformAdmin: false }, "member.invite");
+    return rows.map((row) => (mayConfirm && mayHandOutRole(ctx.role, row.role) ? row : { ...row, claimEmail: null, claimAt: null }));
   }),
 
   create: actionProcedure("member.invite")
@@ -143,6 +150,8 @@ export const inviteRouter = router({
     .mutation(async ({ ctx, input }) => {
       // Emails are compared case-insensitively everywhere; store them lower-cased (audit S7).
       const email = input.email.toLowerCase();
+      // An operator's placeholder address receives nothing.
+      if (hasNoEmail(email)) throw new TRPCError({ code: "BAD_REQUEST", message: "Type a real email address" });
       if (!mayHandOutRole(ctx.role, input.role)) {
         throw new TRPCError({
           code: "FORBIDDEN",
@@ -250,6 +259,55 @@ export const inviteRouter = router({
     }),
 
   /**
+   * Confirm the different Google email that opened a pending invite (google-guard.ts notes it there). The
+   * invite moves to that email, so the person's next "Continue with Google" meets the ordinary rule and joins
+   * with the invited role, and the email first invited no longer can. `email` is the one the admin saw: if
+   * another account has tried since, nothing changes.
+   */
+  confirmEmail: actionProcedure("member.invite")
+    .input(z.object({ inviteId: z.string().min(1).max(64), email: z.string().trim().min(1).max(320) }))
+    .mutation(async ({ ctx, input }) => {
+      const email = input.email.toLowerCase();
+      const read = () => ctx.db.query.invite.findFirst({ where: and(eq(invite.id, input.inviteId), eq(invite.companyId, ctx.companyId)) });
+      const target = await read();
+      if (!target || target.kind !== "member") throw new TRPCError({ code: "NOT_FOUND", message: "Invite not found" });
+      if (!mayHandOutRole(ctx.role, target.role)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only an owner can invite another owner" });
+      }
+      const now = new Date();
+      if (target.acceptedAt || target.revokedAt || target.expiresAt <= now) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Invite is no longer pending" });
+      }
+      // A repeat of a confirm that landed.
+      if (!target.claimEmail && target.email === email) return { success: true as const };
+      const changed = () => new TRPCError({ code: "CONFLICT", message: "The email waiting on this invite has changed. Check it again." });
+      if (target.claimEmail !== email) throw changed();
+      await refuseIfAlreadyHere(ctx.db, ctx.companyId, email);
+
+      // The audit row is written first, while the claim is still there to check, and the update has the same check.
+      const claimed = and(
+        eq(invite.id, target.id),
+        eq(invite.companyId, ctx.companyId),
+        eq(invite.tokenHash, target.tokenHash),
+        eq(invite.claimEmail, email),
+        isNull(invite.acceptedAt),
+        isNull(invite.revokedAt),
+        gt(invite.expiresAt, now),
+      );
+      await atomicBatch(ctx.db, [
+        auditInsertGuarded(
+          ctx,
+          { action: "member.invite.confirmEmail", subjectType: "invite", subjectId: target.id, meta: { email, invitedEmail: target.email, role: target.role } },
+          { from: invite, where: claimed },
+        ),
+        ctx.db.update(invite).set({ email, claimEmail: null, claimAt: null, claimConfirmedAt: now }).where(claimed),
+      ]);
+      const after = await read();
+      if (after?.email !== email) throw changed();
+      return { success: true as const };
+    }),
+
+  /**
    * Resend a pending member invite (plan 2026-11-18, Task 8): only the token's hash is stored, so the
    * old link cannot be shown again. A new token replaces it (the old link stops working), the link gets
    * a fresh week, and the invite email goes again. An expired invite that was never revoked or used can
@@ -273,11 +331,13 @@ export const inviteRouter = router({
       const token = crypto.randomUUID();
       const tokenHash = await hashInviteToken(token);
       const expiresAt = new Date(Date.now() + INVITE_DAYS * DAY_MS);
-      const pending = and(eq(invite.id, target.id), eq(invite.companyId, ctx.companyId), isNull(invite.acceptedAt), isNull(invite.revokedAt));
+      const pending = and(eq(invite.id, target.id), eq(invite.companyId, ctx.companyId), eq(invite.email, target.email), isNull(invite.acceptedAt), isNull(invite.revokedAt));
+      // A confirmed invite (`confirmEmail`) is an ordinary one again: the old link, which the first mailbox holds,
+      // dies here, and the new one goes to the confirmed email.
       // The pending check is in the write itself, and the audit row is written only when it landed, so a
       // resend that races an accept or a revoke changes nothing.
       await atomicBatch(ctx.db, [
-        ctx.db.update(invite).set({ tokenHash, expiresAt }).where(pending),
+        ctx.db.update(invite).set({ tokenHash, expiresAt, claimEmail: null, claimAt: null, claimConfirmedAt: null }).where(pending),
         auditInsertGuarded(
           ctx,
           { action: "member.invite.resend", subjectType: "invite", subjectId: target.id, meta: { email: target.email, role: target.role } },
@@ -379,6 +439,8 @@ export const inviteRouter = router({
       // accepts invites as it makes the account, then the invite page asks again).
       if (!targetInvite.acceptedAt && targetInvite.expiresAt < new Date()) throw deadInvite();
 
+      // A PIN is for the plant that set it: joining another takes the person's own sign-in.
+      if (isPinSession(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "You signed in with a PIN. Sign in another way to join." });
       // Check if the user is already authenticated
       if (!ctx.session) {
          if (targetInvite.acceptedAt) throw deadInvite();
@@ -399,6 +461,10 @@ export const inviteRouter = router({
 
       if (!emailMatches) {
           throw new TRPCError({ code: "FORBIDDEN", message: "Invite email does not match logged in user" });
+      }
+      // The link went to another mailbox first (`confirmEmail`), so this account must have proven its email.
+      if (targetInvite.claimConfirmedAt && !currentUser?.emailVerified) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Use Continue with Google to join with this invite" });
       }
 
       return acceptInvite(ctx.db, { session: ctx.session, impersonation: ctx.impersonation }, targetInvite, userId);

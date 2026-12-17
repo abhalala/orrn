@@ -18,6 +18,8 @@ export type HomePath = "/admin" | "/today" | "/welcome" | "/no-access" | "/choos
  */
 export function needsPassword(me: Me): boolean {
   if (me.user.mustChangePassword === true) return true;
+  // A username and PIN is a way in; only the person's manager changes it.
+  if (me.user.pinSession === true) return false;
   return me.user.hasPassword === false && me.user.hasPasskey !== true && me.user.hasGoogle !== true;
 }
 
