@@ -241,6 +241,14 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   years), legacy cuids (`legacy_bundle_map`) and BG serials. The signed-out QR page
   (`resolve.publicBundle`) returns only `{ number, section }`; kg, pcs and status need a membership
   in that company. Numbers are sequential and there is no rate limit, so never add more public fields.
+- **Shared legacy numbers (owner decision 2026-12-17, migration 0065).** A legacy bundle keeps the number
+  printed on its label, so a live bundle and sold history (`bundle.historical = 1`) may share one. The unique
+  index covers live bundles only; a number made in orrn is new to the whole plant (`lib/bundleNumbers.ts`).
+  Never look a bundle up by `(company_id, serial)` and take the first row: use `resolveCode` (answers
+  `ambiguous` with `choices`), `bundleBySerial` (refuses a shared number) or, for work only stock can take
+  (yard move, count), `liveMatch`. `bundleCodes` gives the code that opens or adds one bundle (`code` on
+  list and suggestion rows): send that, show `serial`. A label for such a bundle shows its number and its
+  QR carries the old FCMS id. A sold bundle never goes on a dispatch, whichever way it is picked.
 - Tests that depend on "now" must pin it with `setClockForTests` (`lib/clock.ts`); `createReceipt`
   reads that clock.
 
@@ -1623,7 +1631,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   row id) and a summary with names. Only the `orrn_confirm` tool takes a confirm id; it claims it once, within 5
   minutes, for the same path and input. Meta mode has separate `orrn_read` and `orrn_change` tools. Queries that write
   (`writingReads`) count as changes.
-- **Grants and log.** `mcp_grant` (migration 0065): `orrnm_` tokens with a CRC-32 checksum, SHA-256 only, 30 days,
+- **Grants and log.** `mcp_grant` (migration 0066): `orrnm_` tokens with a CRC-32 checksum, SHA-256 only, 30 days,
   owner or admin only. A grant stores its `membership_id` and `role_at_mint`; a call that finds either changed, or the
   plant suspended, revokes the grant. The events that end buddy grants end these too: `@orrn/auth/buddy-revoke` adds an
   `mcp_grant` update for the reasons in `MCP_EVENT_REASONS` (not for one buddy key or `replaced`). Kept apart from

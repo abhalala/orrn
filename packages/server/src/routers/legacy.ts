@@ -225,7 +225,9 @@ async function importLegacy(ctx: ImportContext, input: Input, mode: Mode) {
       ctx.db
         .select({ serial: bundle.serial })
         .from(bundle)
-        .where(and(eq(bundle.companyId, ctx.companyId), inArray(bundle.serial, part))),
+        // Sold history may share its number (FCMS gave some numbers out twice, and a label is never
+        // renumbered); a number a live bundle has is taken.
+        .where(and(eq(bundle.companyId, ctx.companyId), eq(bundle.historical, false), inArray(bundle.serial, part))),
     ),
   ]);
   // A resend whose first copy committed after the probe above (its answer was lost) finds its own rows here.

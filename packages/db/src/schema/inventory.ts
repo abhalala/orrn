@@ -121,7 +121,12 @@ export const bundle = sqliteTable(
     heldAt: integer("held_at", { mode: "timestamp_ms" }),
   },
   (table) => [
-    uniqueIndex("bundle_company_serial_unique").on(table.companyId, table.serial),
+    // One bundle per number, sold FCMS history left out: FCMS gave some live bundles a number an older,
+    // sold bundle also has, and a legacy bundle keeps the number printed on its label. A lookup by
+    // number may therefore find several rows (lib/codeResolver.ts); new numbers never reuse one
+    // history has (lib/bundleNumbers.ts).
+    uniqueIndex("bundle_company_live_serial_unique").on(table.companyId, table.serial).where(sql`${table.historical} = 0`),
+    index("bundle_company_serial_idx").on(table.companyId, table.serial),
     index("bundle_company_status_idx").on(table.companyId, table.status),
     index("bundle_company_die_idx").on(table.companyId, table.dieId),
     index("bundle_company_server_seq_idx").on(table.companyId, table.serverSeq),
