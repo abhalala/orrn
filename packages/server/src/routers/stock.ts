@@ -24,7 +24,7 @@ import type { Context } from "../context";
 import { atomicBatch, atomicBatchLast, mapInChunks, type OrrnDb, type SqliteBatchItem } from "../lib/atomic";
 import { now as clockNow } from "../lib/clock";
 import { bundleBandTones } from "../lib/bundleBand";
-import { resolveCode } from "../lib/codeResolver";
+import { liveMatch, resolveCode } from "../lib/codeResolver";
 import { canAny } from "../lib/permissions";
 import type { CompanyRole } from "@orrn/db/schema/tenant";
 import {
@@ -276,12 +276,9 @@ async function resolveCodes(db: OrrnDb, companyId: string, codes: string[]) {
   const ids: string[] = [];
   const notFound: string[] = [];
   const ambiguous: string[] = [];
-  const results = await Promise.all(codes.map((code) => resolveCode(db, companyId, code)));
+  const results = await Promise.all(codes.map(async (code) => liveMatch(await resolveCode(db, companyId, code))));
   results.forEach((r, i) => {
-    // Only stock moves: a number one live bundle shares with sold FCMS history means the live one.
-    const live = r.kind === "ambiguous" && new Set(r.candidates.map((c) => c.serial)).size === 1 ? r.candidates.filter((c) => c.status !== "dispatched") : [];
     if (r.kind === "bundle") ids.push(r.bundleId);
-    else if (live.length === 1) ids.push(live[0]!.bundleId);
     else if (r.kind === "ambiguous") ambiguous.push(codes[i]!);
     else notFound.push(codes[i]!);
   });

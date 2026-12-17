@@ -451,7 +451,7 @@ export async function classifyBundles(
       continue;
     }
     if (!b) {
-      results.push(result(code, "ambiguous", { candidates: amb!.map((c) => c.number).sort(), choices: amb! }));
+      results.push(result(code, "ambiguous", { candidates: amb!.map((c) => c.number), choices: amb! }));
       continue;
     }
     const first = firstOutcome.get(b.id);

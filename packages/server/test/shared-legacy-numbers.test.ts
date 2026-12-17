@@ -193,7 +193,7 @@ describe("dispatch", () => {
     const add = (code: string) => p.owner.dispatch.addBundlesBySerial({ id, serials: [code], allowUnassigned: true });
 
     const asked = await p.owner.dispatch.scan({ id, serials: [SHARED] });
-    expect(asked.results[0]).toMatchObject({ outcome: "ambiguous", candidates: [LIVE_ID, SOLD_ID].sort() });
+    expect(asked.results[0]).toMatchObject({ outcome: "ambiguous", candidates: [LIVE_ID, SOLD_ID] });
     expect(asked.results[0]!.choices!.map((c) => [c.bundleId, c.serial, c.status])).toEqual([
       [p.liveId, SHARED, "available"],
       [p.soldId, SHARED, "dispatched"],
@@ -237,6 +237,16 @@ describe("work that only stock can take", () => {
     expect(moved.moved).toBe(1);
     expect((await env.db.select().from(bundle).where(eq(bundle.id, p.liveId)))[0]!.locationId).toBe(yard);
     expect((await env.db.select().from(bundle).where(eq(bundle.id, p.soldId)))[0]!.locationId).toBeNull();
+  }, SLOW);
+
+  test("a stock count by typed number counts the live bundle, so it is never listed as missing", async () => {
+    const p = await shared();
+    const yard = (await p.owner.stock.locations.list()).items.find((l) => l.code === "Y2")!.id;
+    const s = await p.owner.count.start({ locationIds: [yard] });
+    const scan = await p.owner.count.scan({ sessionId: s.id, codes: [SHARED] });
+    expect(scan.results[0]).toMatchObject({ outcome: "recorded", match: "here", bundle: { id: p.liveId } });
+    const report = await p.owner.count.close({ sessionId: s.id });
+    expect(report.phantom).toEqual([]);
   }, SLOW);
 
   test("a trace and a quality hold by number take the live bundle", async () => {

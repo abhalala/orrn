@@ -188,6 +188,7 @@ function BundleDetail({ serial, initial }: { serial: string; initial: Detail }) 
       />
       <BundleActions
         bundle={bundle}
+        code={serial}
         description={`${t("bundle.title", { serial: bundle.serial })} · ${kgGrouped2(fmt, (bundle.weightG))} ${massUnit(fmt)}`}
       >
         <BundleFacts

@@ -28,10 +28,13 @@ import { TransitionDialog } from "./transition-dialog";
  */
 export function BundleActions({
   bundle,
+  code,
   description,
   children,
 }: {
   bundle: { id: string; serial: string; status: BundleStatus; groupId: string };
+  /** What this page opened with: the number, or the bundle's own address when a sold bundle has the same number. */
+  code: string;
   description: string;
   children?: ReactNode;
 }) {
@@ -157,7 +160,7 @@ export function BundleActions({
           <StickyBar className="sticky bottom-[calc(var(--shell-tabbar-offset)+8px)] z-10 rounded-card border border-border bg-card/95 p-2 shadow-md backdrop-blur-md md:hidden">
             {addButton("w-full")}
           </StickyBar>
-          <AddToDispatchSheet open={sheetOpen} onOpenChange={setSheetOpen} bundleId={bundle.id} serial={bundle.serial} description={description} />
+          <AddToDispatchSheet open={sheetOpen} onOpenChange={setSheetOpen} code={code} serial={bundle.serial} description={description} />
         </Can>
       ) : null}
       {transitionTo ? (

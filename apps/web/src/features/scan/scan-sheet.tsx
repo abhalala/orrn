@@ -21,7 +21,7 @@ import { CapacityBanner } from "@/features/dispatch/capacity-banner";
 import { Can } from "@/shared/components/can";
 import { can, useMe } from "@/shared/lib/me";
 
-import { BundleChoiceRow, choiceCode, type BundleChoice } from "./bundle-choice";
+import { CandidateList, choiceCode, type BundleChoice } from "./bundle-choice";
 import { CameraScanner } from "./camera-scanner";
 import { createDeduper } from "./dedupe";
 import {
@@ -244,21 +244,6 @@ function StatusRegion({ line }: { line: Line | null }) {
         </span>
       ) : null}
     </p>
-  );
-}
-
-/** The bundles one code could be, each with the facts a person tells them apart by. */
-function CandidateList({ label, candidates, onPick }: { label: string; candidates: BundleChoice[]; onPick(c: BundleChoice): void }) {
-  return (
-    <ul aria-label={label} className="m-0 flex list-none flex-col gap-2 p-0">
-      {candidates.map((c) => (
-        <li key={c.bundleId}>
-          <Button variant="secondary" className="h-auto min-h-14 w-full rounded-card px-4 py-3" onClick={() => onPick(c)}>
-            <BundleChoiceRow choice={c} />
-          </Button>
-        </li>
-      ))}
-    </ul>
   );
 }
 

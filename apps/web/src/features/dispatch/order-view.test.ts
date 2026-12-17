@@ -74,6 +74,12 @@ describe("addInChunks (review r1 I-4)", () => {
     expect(res.reports).toHaveLength(2);
   });
 
+  test("a bundle's own address is sent where the server gave one", async () => {
+    const sent: string[][] = [];
+    await addInChunks([{ serial: "26J1", code: "c1", lineId: "l1" }, { serial: "26J2", lineId: "l1" }], async (codes) => void sent.push(codes));
+    expect(sent).toEqual([["c1", "26J2"]]);
+  });
+
   test("a failed call stops the run and says how far it got", async () => {
     let n = 0;
     const res = await addInChunks(items, async (serials) => {

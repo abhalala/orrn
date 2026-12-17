@@ -116,7 +116,7 @@ export async function bundleChoices(db: OrrnDb, companyId: string, ids: readonly
       packedAt: r.createdAt.getTime(),
       status: r.historical ? "dispatched" : r.status,
     }))
-    .sort((a, b) => b.year - a.year || inStock(b) - inStock(a) || b.packedAt - a.packedAt || a.serial.localeCompare(b.serial));
+    .sort((a, b) => inStock(b) - inStock(a) || b.year - a.year || b.packedAt - a.packedAt || a.serial.localeCompare(b.serial));
 }
 
 /** A bundle by its address: the FCMS id on its old label, or its own id (how a shared number is told apart). */
@@ -190,6 +190,16 @@ export async function resolveCode(db: OrrnDb, companyId: string, code: string): 
   if (rows.length === 0) return { kind: "not_found" };
   if (rows.length === 1) return one(db, companyId, rows[0]!);
   return { kind: "ambiguous", candidates: await bundleChoices(db, companyId, rows.map((r) => r.id)) };
+}
+
+/**
+ * For work only stock can take (a yard move, a stock count): a number one live bundle shares with sold
+ * FCMS history means the live one. Anything else that names several bundles still asks.
+ */
+export function liveMatch(r: ResolveResult): ResolveResult {
+  if (r.kind !== "ambiguous" || new Set(r.candidates.map((c) => c.serial)).size !== 1) return r;
+  const live = r.candidates.filter((c) => c.status !== "dispatched");
+  return live.length === 1 ? { kind: "bundle", bundleId: live[0]!.bundleId, number: live[0]!.number, serial: live[0]!.serial } : r;
 }
 
 /** Refusal of a typed number that names several bundles, where the screen has no list to pick from. */

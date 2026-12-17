@@ -1,5 +1,6 @@
 import { useT, type Translate } from "@orrn/i18n";
 import type { BundleChoice } from "@orrn/server/lib/codeResolver";
+import { Button } from "@orrn/ui/components/button";
 import { Chip } from "@orrn/ui/components/chip";
 import type { StatusTone } from "@orrn/domain";
 
@@ -42,5 +43,30 @@ export function BundleChoiceRow({ choice }: { choice: BundleChoice }) {
       </span>
       <Chip tone={status.tone}>{status.text}</Chip>
     </span>
+  );
+}
+
+/** The bundles one code could be, each with the facts a person tells them apart by. */
+export function CandidateList({
+  label,
+  candidates,
+  onPick,
+  disabled,
+}: {
+  label: string;
+  candidates: BundleChoice[];
+  onPick(c: BundleChoice): void;
+  disabled?: boolean;
+}) {
+  return (
+    <ul aria-label={label} className="m-0 flex list-none flex-col gap-2 p-0">
+      {candidates.map((c) => (
+        <li key={c.bundleId}>
+          <Button variant="secondary" className="h-auto min-h-14 w-full rounded-card px-4 py-3" disabled={disabled} onClick={() => onPick(c)}>
+            <BundleChoiceRow choice={c} />
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }

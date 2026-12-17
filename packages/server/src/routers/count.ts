@@ -42,7 +42,7 @@ import { atomicBatch, atomicBatchLast, chunk, mapInChunks, pushChunkedInserts, t
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { bundleBlockReason, holdingDispatchCodes } from "../lib/bundleHold";
 import { now as clockNow } from "../lib/clock";
-import { resolveCode, type BundleChoice } from "../lib/codeResolver";
+import { liveMatch, resolveCode, type BundleChoice } from "../lib/codeResolver";
 import { closeStatements, countReport, phantomSummary, sightingsOf, unscannedPhantoms } from "../lib/count";
 import { nextDocNumber } from "../lib/docNumber";
 import { LEDGER_IN_CHUNK, moveRows, type PostingCtx } from "../lib/ledger";
@@ -445,7 +445,7 @@ export const countRouter = router({
       const resolved = new Map<string, Resolved>();
       await Promise.all(
         distinct.map(async (key) => {
-          const r = await resolveCode(ctx.db, ctx.companyId, firstRaw.get(key)!);
+          const r = liveMatch(await resolveCode(ctx.db, ctx.companyId, firstRaw.get(key)!));
           resolved.set(
             key,
             r.kind === "bundle"

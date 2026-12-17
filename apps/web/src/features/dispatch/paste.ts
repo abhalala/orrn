@@ -51,3 +51,22 @@ export async function addInChunks(
   }
   return { report, unsent: [] };
 }
+
+/** The pasted codes that name several bundles; they wait for the person to pick one. */
+export function askedCodes(r: AddBundlesReport): Set<string> {
+  return new Set((r.refused ?? []).filter((x) => x.code === "ambiguous" && x.choices?.length).map((x) => x.serial));
+}
+
+/** The report after `typed` was answered by adding the picked bundle: the question goes, the answer takes its place. */
+export function withPicked(r: AddBundlesReport, typed: string, picked: AddBundlesReport): AddBundlesReport {
+  const not = (s: string) => s !== typed;
+  return {
+    ...r,
+    added: [...r.added, ...picked.added],
+    alreadyInDispatch: [...r.alreadyInDispatch, ...picked.alreadyInDispatch.filter((s) => !r.alreadyInDispatch.includes(s))],
+    notFound: [...r.notFound.filter(not), ...picked.notFound],
+    unavailable: [...r.unavailable, ...picked.unavailable],
+    refused: [...(r.refused ?? []).filter((x) => x.code !== "ambiguous" || not(x.serial)), ...(picked.refused ?? [])],
+    ...(picked.capacity ? { capacity: picked.capacity } : {}),
+  };
+}
