@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 
 import { Can } from "@/shared/components/can";
 
-import { printErrorKey, type PrintState } from "./print-labels";
+import { isVoidBundle, printErrorKey, type PrintState } from "./print-labels";
 
 /**
  * Label printing progress for one session: "Printing 3 of 40" with a bar
@@ -115,11 +115,13 @@ export function PrintPanel({ state, onRetry }: { state: PrintState; onRetry(): v
                 </li>
               ))}
             </ul>
-            <Can do="spool.create_jobs">
-              <Button size="lg" onClick={onRetry} className="self-start max-sm:w-full">
-                {t("pack.new.retryFailed")}
-              </Button>
-            </Can>
+            {state.failed.some((f) => !isVoidBundle(f.error)) ? (
+              <Can do="spool.create_jobs">
+                <Button size="lg" onClick={onRetry} className="self-start max-sm:w-full">
+                  {t("pack.new.retryFailed")}
+                </Button>
+              </Can>
+            ) : null}
           </>
         ) : null}
       </section>

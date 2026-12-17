@@ -848,6 +848,7 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `print.errors.offline` | The printer didn't take the label. Check it is on and connected. | प्रिंटर ने लेबल नहीं लिया। जांचें कि प्रिंटर चालू है और जुड़ा है। |
 | `print.errors.forbidden` | Your role can't print labels. | आपका रोल लेबल प्रिंट नहीं कर सकता। |
 | `print.errors.network` | No internet connection. Check it and try again. | इंटरनेट नहीं है। कनेक्शन जांचें और फिर से कोशिश करें। |
+| `print.errors.void` | This bundle is void, so no label was printed. | यह bundle रद्द है, इसलिए लेबल प्रिंट नहीं हुआ। |
 | `print.errors.generic` | The label didn't print. Try again, or reprint it from the bundle's row. | लेबल प्रिंट नहीं हुआ। फिर से कोशिश करें, या bundle की लाइन से दोबारा प्रिंट करें। |
 | `print.noPrinterTitle` | No label printer is connected | कोई लेबल प्रिंटर जुड़ा नहीं है |
 | `print.noPrinterBody` | Print the labels on A4 stickers from this browser instead. Same QR, same figures. | इसी ब्राउज़र से A4 स्टिकर पर लेबल प्रिंट करें। वही QR, वही आंकड़े। |
@@ -886,6 +887,7 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `each.skipRejectsBody` | orrn gave no clear answer, so the rejects may or may not be recorded. The bundles are saved. | orrn से साफ जवाब नहीं आया, इसलिए रिजेक्ट दर्ज हुए भी हो सकते हैं और नहीं भी। bundle सेव हैं। |
 | `each.checkingOld` | Your last save got no answer. orrn is checking if its {count} {count:bundle is\|bundles are} saved. Nothing is saved twice. | आपके पिछले सेव का जवाब नहीं आया। orrn देख रहा है कि उसके {count} bundle सेव हैं या नहीं। कुछ भी दो बार सेव नहीं होता। |
 | `each.sessionOpen` | Session {code} is still open. Its bundles are saved. Carry on, or finish it. | सेशन {code} अभी खुला है। इसके bundle सेव हैं। आगे पैक करें या सेशन पूरा करें। |
+| `each.voided` | Bundle {serial} was made void, so no label was printed. You can carry on packing. | Bundle {serial} रद्द कर दिया गया है, इसलिए उसका लेबल प्रिंट नहीं हुआ। आप आगे पैक कर सकते हैं। |
 | `each.openChip` | Open | खुला |
 | `each.openBody` | {count} {count:bundle\|bundles} saved in session {code}. | सेशन {code} में {count} bundle सेव हैं। |
 | `each.finish` | Finish session | सेशन पूरा करें |

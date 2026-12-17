@@ -5,7 +5,8 @@ import type { Page } from "@playwright/test";
  * procedures (`spool.deploymentStatus` as active, `spool.printBundleLabel`)
  * in the browser and passes every other tRPC call through to the real API
  * (the real response's CORS headers are kept). `fail(attempt)` decides which
- * print attempts (1-based) come back as "printer offline" (BAD_GATEWAY).
+ * print attempts (1-based) come back as "printer offline" (BAD_GATEWAY). The real API's refusal of a void
+ * bundle is handed on as it is.
  */
 export async function mockLabelPrinting(
   page: Page,
@@ -33,6 +34,7 @@ export async function mockLabelPrinting(
       }
       if (p === "spool.printBundleLabel") {
         attempts += 1;
+        if ((real[i] as { error?: { data?: { meta?: { reason?: string } } } }).error?.data?.meta?.reason === "BUNDLE_VOID") return real[i];
         if (opts.fail?.(attempts)) {
           return {
             error: {
