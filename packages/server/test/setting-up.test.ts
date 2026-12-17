@@ -150,6 +150,37 @@ describe("no copy named, the plant's own die, and another copy is a customer's",
     }, SLOW);
   }
 
+  for (const [unnamed, named] of [["pending", "pending"], ["pending", "available"], ["available", "pending"], ["available", "available"]] as const) {
+    test(`a copy with no name (${unnamed}) and one of a named other customer (${named}): refused, never asked, at all three points`, async () => {
+      const { p, s, a, b, id, log } = await load(unnamed);
+      await setup(p, true);
+      // Said yes to while the other copy was still the plant's own.
+      const other = await p.copy(s, { milli: 12_000 });
+      const belongsTo = (ownerCustomerId: string | null) => env.db.update(dieInstance).set({ ownerCustomerId, status: named }).where(eq(dieInstance.id, other));
+      expect((await p.owner.dispatch.scan({ id, serials: [a], confirmUnknownOwner: true })).added).toEqual([a]);
+
+      await belongsTo(p.otherCustomer);
+      for (const confirmUnknownOwner of [undefined, true]) {
+        const r = await p.owner.dispatch.scan({ id, serials: [b], confirmUnknownOwner });
+        expect(outcomes(r)).toEqual(["owned_die"]);
+        expect(r.refused![0]!.confirmFor).toBeUndefined();
+      }
+      await belongsTo(p.customerId);
+      for (const confirmUnknownOwner of [undefined, true]) {
+        await expect(p.owner.dispatch.update({ id, customerId: p.otherCustomer, confirmUnknownOwner })).rejects.toThrow(OTHERS);
+      }
+      await belongsTo(p.otherCustomer);
+      await p.owner.dispatch.reserve({ id });
+      for (const confirmUnknownOwner of [undefined, true]) {
+        await expect(p.owner.dispatch.complete({ id, confirmUnknownOwner })).rejects.toThrow(OTHERS);
+      }
+      expect(await log()).toHaveLength(1);
+      // The same load leaves, with no second question, once that copy is nobody else's.
+      await belongsTo(null);
+      expect(await p.owner.dispatch.complete({ id })).toMatchObject({ success: true });
+    }, SLOW);
+  }
+
   test("the die is listed as needing its owner until the name is filled in", async () => {
     const { p, s, c, owner } = await load("available");
     await p.section();
