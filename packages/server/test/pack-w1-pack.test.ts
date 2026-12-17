@@ -443,10 +443,17 @@ describe("one band rule (D15): copy band when a copy is named, else the section'
     // Copy named: the copy's band (2.25-2.40) wins over the section's (2.00-2.20).
     const prev = await p.owner.bundle.previewLine({ dieId: p.dieA, dieInstanceId: copyId, ...line228 });
     expect(prev).toMatchObject({ band: { bandId, minG: 2_250, maxG: 2_400, source: "copy" }, position: "in", driftTone: "green", driftPercentTenths: 13 });
-    // No copy, or a copy on the primary band: the section's band.
+    // No copy, or a copy with no range picked: the weight is in the section's other range, so the
+    // bundle is named as tier 2 and judged by no range (no drift).
     for (const dieInstanceId of [undefined, plainCopy]) {
       const s = await p.owner.bundle.previewLine({ dieId: p.dieA, ...(dieInstanceId ? { dieInstanceId } : {}), ...line228 });
-      expect(s).toMatchObject({ band: { bandId: null, source: "section" }, position: "above", driftTone: "red" });
+      expect(s).toMatchObject({
+        band: { bandId, minG: 2_250, maxG: 2_400, source: "tier" },
+        position: "in",
+        driftTone: "none",
+        driftPercentTenths: null,
+        fit: { state: "in", tiers: [2], count: 2 },
+      });
     }
 
     const res = await p.owner.bundle.createReceipt({
