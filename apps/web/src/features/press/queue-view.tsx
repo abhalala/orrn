@@ -19,7 +19,7 @@ import { isNotFound } from "@/shared/lib/session-errors";
 import { useDieOwners } from "@/shared/lib/die-owners";
 import { trpc } from "@/shared/utils/trpc";
 
-import { ErrorLines } from "./error-lines";
+import { ErrorLines, usePressError } from "./error-lines";
 import { pressErrorText, pressErrorToast } from "./hooks";
 import { JobCard } from "./job-card";
 import { LateEntrySheet } from "./late-entry-sheet";
@@ -49,7 +49,7 @@ export function QueueScreen({ lineId, search, onSearch }: { lineId: string; sear
   const [lateOpen, setLateOpen] = useState(false);
   const [pull, setPull] = useState<{ card: QueueCard; line: QueueLine } | null>(null);
   const [pullReason, setPullReason] = useState("");
-  const [pullError, setPullError] = useState<string | null>(null);
+  const [pullError, setPullError] = usePressError();
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: trpc.press.queue.list.queryKey({ pressLineId: lineId }) });
@@ -324,7 +324,7 @@ export function QueueScreen({ lineId, search, onSearch }: { lineId: string; sear
           <Field label={t("press.queue.pullBackReason")}>
             <TextArea value={pullReason} onChangeText={setPullReason} rows={2} maxLength={500} />
           </Field>
-          {pullError ? <ErrorLines message={pullError} className="m-0 text-[14px] font-medium text-destructive" /> : null}
+          {pullError ? <ErrorLines error={pullError} className="m-0 text-[14px] font-medium text-destructive" /> : null}
         </div>
       </Dialog>
     </>
