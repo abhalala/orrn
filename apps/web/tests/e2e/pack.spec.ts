@@ -194,7 +194,9 @@ test.describe("pack", () => {
     await expect(page.getByRole("heading", { level: 2, name: "Bundles" })).toBeVisible();
     await expect(savedRows(page)).toHaveCount(20);
     // The same words are also read out politely 300 ms later, so look at the visible notice.
-    await expect(page.locator("[data-slot='draft-restored']")).toContainText("Your unsaved bundles are still here.");
+    const restored = page.locator("[data-slot='draft-restored']");
+    await expect(restored).toBeVisible();
+    await expect(restored).toContainText("Your unsaved bundles are still here.");
     await expect(weightField(page)).toBeFocused();
 
     for (let i = 21; i <= 40; i++) await typeBundle(page, `47.${90 + (i % 5)}`, "20");
