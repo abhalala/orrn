@@ -148,7 +148,7 @@ export function usePackEach({ draft, update, current, unit, yards, canPrint, che
   const refresh = useCallback(async () => {
     const groupId = current().groupId;
     if (!groupId) return;
-    const group = await trpcClient.bundle.getGroup.query({ id: groupId });
+    const group = await trpcClient.bundle.getGroup.query({ id: groupId }, { signal: AbortSignal.timeout(ANSWER_MS) });
     update((d) => (d.groupId === groupId ? syncSaved(d, group.bundles) : d));
   }, [current, update]);
 
@@ -172,12 +172,9 @@ export function usePackEach({ draft, update, current, unit, yards, canPrint, che
         () => false,
       );
       const d = current();
-      if (!canPrint || !d.groupId) return;
-      for (const b of d.bundles) {
-        if (!b.saved || b.label) continue;
-        if (read) sendLabel(d.groupId, b.saved);
-        else update((x) => setLabel(x, b.saved!.id, { state: "failed" }));
-      }
+      // Not read: the labels stay "not printed", each with its own Print button.
+      if (!read || !canPrint || !d.groupId) return;
+      for (const b of d.bundles) if (b.saved) sendLabel(d.groupId, b.saved);
     });
 
   /** New figures for a saved bundle, and a new label with them. */

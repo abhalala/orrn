@@ -40,6 +40,7 @@ import { company } from "@orrn/db/schema/tenant";
 import { mapInChunks, type OrrnDb } from "./atomic";
 import { checkDieAllowed, dieOwnedMessage } from "./dieOwner";
 import { bundleChoices, resolveCode, type BundleChoice } from "./codeResolver";
+import { otherCopyOwners } from "./copyOwners";
 import { heldForOrderBlock, heldForOrderReason, holdsOf, linkLineFor, type BundleHold } from "./orderHold";
 import { bundlesPendingReallocation } from "./reallocate";
 import { isScanRefusal, type ScanRefusal } from "./scanRefusal";
@@ -291,6 +292,18 @@ export async function ownedDieBlocks(
       });
       if (check.ok) continue;
     }
+    decided.set(b.id, owner);
+    if (owner) owners.add(owner);
+  }
+  // No copy named on the plant's own section: the bundle may have come off a customer's copy of it.
+  const unnamed = bundles.filter((b) => {
+    const section = sections.get(b.dieId);
+    return !(b.dieInstanceId && copies.has(b.dieInstanceId)) && section && section.owner === null && !section.unknown;
+  });
+  const others = unnamed.length > 0 ? await otherCopyOwners(db, companyId, unnamed.map((b) => b.dieId), customerId) : new Map<string, string | null>();
+  for (const b of unnamed) {
+    const owner = others.get(b.dieId);
+    if (owner === undefined) continue;
     decided.set(b.id, owner);
     if (owner) owners.add(owner);
   }
