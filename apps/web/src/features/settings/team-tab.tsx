@@ -1,4 +1,4 @@
-import { mayHandOutRole } from "@orrn/domain";
+import { isPinRole, mayHandOutRole } from "@orrn/domain";
 import { COMPANY_ROLES, useT, type CompanyRole } from "@orrn/i18n";
 import { Badge } from "@orrn/ui/components/badge";
 import { Button } from "@orrn/ui/components/button";
@@ -25,6 +25,7 @@ import { requestIdFor } from "@/features/dispatch/request-key";
 import { useOnceMutation } from "@/shared/lib/once-mutation";
 import { trpc } from "@/shared/utils/trpc";
 
+import { OperatorPinSheet } from "./operator-pin";
 import { MemberAssign } from "./member-assign";
 import { invitableRoles, isExpired, validEmail } from "./model";
 
@@ -48,6 +49,9 @@ export function TeamTab() {
   const [inviteLink, setInviteLink] = useState<InviteLinkView | null>(null);
   const [roleFor, setRoleFor] = useState<Member | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
+  const [pinFor, setPinFor] = useState<Member | "new" | null>(null);
+  // The server refuses a PIN where the plant does not take one, so no button there.
+  const pinsOn = me?.company?.settings.pinLogin === true && me.company.requireStrongSignIn !== true;
 
   const memberColumns: ResponsiveListColumn<Member>[] = [
     {
@@ -56,6 +60,7 @@ export function TeamTab() {
       cell: (m) => (
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="font-semibold break-words">{m.user.name || m.user.email}</span>
+          {m.pin?.locked ? <Badge tone="warning">{t("settings.team.pin.locked")}</Badge> : null}
           {m.userId === me?.user.id ? <Badge tone="neutral">{t("settings.team.you")}</Badge> : null}
         </span>
       ),
@@ -76,7 +81,7 @@ export function TeamTab() {
       key: "actions",
       header: t("settings.team.actions"),
       headerHidden: true,
-      cell: (m) => <MemberActions member={m} onChangeRole={() => setRoleFor(m)} onRemove={() => setRemoving(m)} />,
+      cell: (m) => <MemberActions member={m} onChangeRole={() => setRoleFor(m)} onRemove={() => setRemoving(m)} onSetPin={pinsOn && isPinRole(m.role) ? () => setPinFor(m) : null} />,
     },
   ];
 
@@ -131,6 +136,11 @@ export function TeamTab() {
             do="member.invite"
             fallback={<p className="m-0 text-[13px] text-muted-foreground" data-testid="team-read-only">{t("settings.team.readOnly")}</p>}
           >
+            {pinsOn ? (
+              <Button variant="secondary" onClick={() => setPinFor("new")} aria-haspopup="dialog" data-testid="operator-add">
+                {t("settings.team.pin.add")}
+              </Button>
+            ) : null}
             <Button onClick={() => setInviteOpen(true)} aria-haspopup="dialog" data-testid="invite-open">
               <UserPlus aria-hidden="true" strokeWidth={2} />
               {t("settings.team.invite")}
@@ -180,6 +190,9 @@ export function TeamTab() {
       <Can do="member.invite">
         <InviteSheet open={inviteOpen} onOpenChange={setInviteOpen} onInvited={setInviteLink} />
         <InviteLinkDialog link={inviteLink} onClose={() => setInviteLink(null)} />
+      </Can>
+      <Can do="member.pin">
+        <OperatorPinSheet open={pinFor !== null} member={pinFor === "new" ? null : pinFor} onClose={() => setPinFor(null)} />
       </Can>
       <Can do="member.updateRole">
         <RoleSheet member={roleFor} onClose={() => setRoleFor(null)} />
@@ -461,7 +474,7 @@ function InviteSheet({ open, onOpenChange, onInvited }: { open: boolean; onOpenC
 }
 
 /** Role and Remove buttons for one member. Hidden on your own row, and on an owner's row unless you are an owner. */
-function MemberActions({ member, onChangeRole, onRemove }: { member: Member; onChangeRole(): void; onRemove(): void }) {
+function MemberActions({ member, onChangeRole, onRemove, onSetPin }: { member: Member; onChangeRole(): void; onRemove(): void; onSetPin: (() => void) | null }) {
   const { t } = useT();
   const { data: me } = useMe();
   if (member.userId === me?.user.id) return null;
@@ -471,6 +484,13 @@ function MemberActions({ member, onChangeRole, onRemove }: { member: Member; onC
   }
   return (
     <div className="flex flex-wrap gap-2">
+      {onSetPin ? (
+        <Can do="member.pin">
+          <Button variant="secondary" size="sm" aria-label={`${t("settings.team.pin.set")}: ${name}`} onClick={onSetPin} data-testid="member-set-pin">
+            {t("settings.team.pin.set")}
+          </Button>
+        </Can>
+      ) : null}
       <Can do="member.updateRole">
         <Button variant="secondary" size="sm" aria-label={`${t("settings.team.changeRole")}: ${name}`} onClick={onChangeRole} data-testid="member-change-role">
           {t("settings.team.changeRole")}
@@ -504,7 +524,7 @@ function RoleSheet({ member, onClose }: { member: Member | null; onClose(): void
         void queryClient.invalidateQueries({ queryKey: trpc.company.membersList.queryKey() });
         onClose();
       },
-      onError: () => toast.error(t("settings.team.roleFailed")),
+      onError: (error) => toast.error(t((error as { data?: { meta?: { reason?: string } | null } | null }).data?.meta?.reason === "PIN_ONLY" ? "settings.team.pin.only" : "settings.team.roleFailed")),
     }),
   );
   const name = member ? member.user.name || member.user.email : "";

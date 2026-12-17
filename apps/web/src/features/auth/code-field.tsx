@@ -10,6 +10,9 @@ export type CodeFieldProps = {
   error?: string;
   hint?: string;
   disabled?: boolean;
+  /** Dots instead of digits: a PIN. A text field, so a shared tablet's browser does not offer to save it as a password. */
+  secret?: boolean;
+  autoComplete?: string;
   id?: string;
   /** Id of text elsewhere on the screen that explains the code (read with the field). */
   describedBy?: string;
@@ -22,7 +25,7 @@ export type CodeFieldProps = {
  * and autofill all just work.
  */
 export const CodeField = forwardRef<HTMLInputElement, CodeFieldProps>(function CodeField(
-  { label, value, onValueChange, onComplete, error, hint, disabled, id, describedBy },
+  { label, value, onValueChange, onComplete, error, hint, disabled, id, describedBy, secret = false, autoComplete = secret ? "off" : "one-time-code" },
   ref,
 ) {
   return (
@@ -30,7 +33,8 @@ export const CodeField = forwardRef<HTMLInputElement, CodeFieldProps>(function C
       <TextInput
         ref={ref}
         inputMode="numeric"
-        autoComplete="one-time-code"
+        type="text"
+        autoComplete={autoComplete}
         pattern="[0-9]*"
         spellCheck={false}
         aria-describedby={describedBy}
@@ -41,7 +45,7 @@ export const CodeField = forwardRef<HTMLInputElement, CodeFieldProps>(function C
           onValueChange(digits);
           if (digits.length === 6 && digits !== value) onComplete?.(digits);
         }}
-        className="h-14 text-center font-mono text-[28px] font-semibold tabular-nums tracking-[0.3em] pointer-coarse:h-14 pointer-coarse:text-[28px]"
+        className={`h-14 text-center font-mono text-[28px] font-semibold tabular-nums tracking-[0.3em] pointer-coarse:h-14 pointer-coarse:text-[28px]${secret ? " [-webkit-text-security:disc]" : ""}`}
       />
     </Field>
   );

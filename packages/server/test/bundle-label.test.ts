@@ -52,6 +52,16 @@ describe("buildBundleLabelVariables", () => {
     expect(tenth.length).toBe("175.2 inch");
   });
 
+  test("a section whose series is its own number prints once, not twice", () => {
+    const a = args();
+    const name = (series: string, sectionCode: string) => buildBundleLabelVariables({ ...a, dieRow: { ...a.dieRow, series, sectionCode } as never }).seriesName;
+    expect(name("T100", "T100")).toBe("T100");
+    expect(name("t100 ", "T100")).toBe("T100");
+    expect(name("", "T100")).toBe("T100");
+    // A longer series that only contains the number still prints both.
+    expect(name("T100 Slim", "T100")).toBe("T100 Slim T100");
+  });
+
   test("zero pieces gives an em dash, not NaN", () => {
     const v = buildBundleLabelVariables(args({ quantity: 0 }));
     expect(v.weight12ft).toBe("— kg/12ft");
