@@ -295,7 +295,8 @@ T is the moment FCMS writes stop.
   is switched off. Turn it on in Settings first; a rerun alone stops at the same place.
 - Each request has a client deadline of 180 s. On prod, Cloudflare answers 524 after about 100 s first, and that 524 is
   resent like any 5xx. The deadline only cuts a stalled connection with nothing in front of the server, such as a local
-  rehearsal or a tunnel. It is kept well above the longest batch, so a write that is still running is not resent.
+  rehearsal or a tunnel. It is kept well above the longest batch, but reaching it does not prove the server stopped:
+  the write may still land. The resend is safe because it carries the same `clientRequestId`.
 - It resends a step only after a transient failure: an HTTP 5xx, a tRPC `INTERNAL_SERVER_ERROR`, a D1 overload (`7429`,
   "overloaded", "Failed to get session", "Failed query"), or a network failure (ECONNRESET, a refused connection, a
   timeout). The resend uses the same `clientRequestId`, so a step that landed before its answer was lost comes back
@@ -382,8 +383,9 @@ Old receipts and packages stay valid:
   folder.
 
 Watch the first few chunks of a prod run. If `Resending` lines appear often, stop the run with Ctrl-C. Ctrl-C stops only the
-client: a chunk already sent can still finish on the server, and the receipt does not show it. Wait at least 2 minutes before you rerun,
-restore a bookmark or start a smaller import. After that a rerun gets `replayed` if the chunk landed, or sends it again if it did not. Then decide with the owner on a smaller size or a quieter
+client: a chunk already sent can still finish on the server, and the receipt does not show it. Wait at least 2 minutes, then
+count the plant's bundles twice, a minute apart (read-only). Only when the two counts match has the write settled: then rerun,
+restore a bookmark or start a smaller import. If they differ, wait and count again. After that a rerun gets `replayed` if the chunk landed, or sends it again if it did not. Then decide with the owner on a smaller size or a quieter
 hour.
 
 ## Post-cutover proof

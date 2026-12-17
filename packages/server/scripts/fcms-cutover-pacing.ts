@@ -76,8 +76,11 @@ export const REQUEST_TIMEOUT_MS = 180_000;
  * TimeoutError, which is transient; a caller's own abort signal still works.
  */
 function isTrpcFailure(body: unknown): boolean {
-  const one = (value: unknown) => !!value && typeof value === "object" && "error" in value && !!value.error && typeof value.error === "object";
-  return Array.isArray(body) ? body.length > 0 && body.every((value) => value && typeof value === "object") && body.some(one) : one(body);
+  const has = (value: unknown, key: string): value is Record<string, unknown> => !!value && typeof value === "object" && key in value;
+  const failed = (value: unknown) =>
+    has(value, "error") && has(value.error, "message") && typeof value.error.message === "string" && typeof value.error.code === "number";
+  // A batch may mix answers and errors; every entry must be one or the other, with at least one error.
+  return Array.isArray(body) ? body.some(failed) && body.every((value) => failed(value) || has(value, "result")) : failed(body);
 }
 
 export function createStatusAwareFetch(options: { timeoutMs: number } = { timeoutMs: REQUEST_TIMEOUT_MS }) {

@@ -1335,7 +1335,7 @@ export const hi = {
     void: "Bundle रद्द करें",
     restore: "Bundle वापस लाएं",
     voidTitle: "यह bundle रद्द करें?",
-    voidBody: "रद्द bundle किसी dispatch में नहीं जा सकता। बाद में इसे वापस ला सकते हैं।",
+    voidBody: "रद्द bundle किसी dispatch में नहीं जा सकता। इसे सिर्फ़ सुपरवाइज़र, मैनेजर, एडमिन या मालिक वापस ला सकते हैं।",
     restoreTitle: "यह bundle वापस लाएं?",
     restoreBody: "यह फिर से स्टॉक में आ जाएगा।",
     reason: "कारण",

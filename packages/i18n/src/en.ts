@@ -1346,7 +1346,7 @@ export const en = {
     void: "Void bundle",
     restore: "Restore bundle",
     voidTitle: "Void this bundle?",
-    voidBody: "A void bundle can't go into a dispatch. You can restore it later.",
+    voidBody: "A void bundle can't go into a dispatch. Only a supervisor, manager, admin or owner can bring it back.",
     restoreTitle: "Restore this bundle?",
     restoreBody: "It goes back to In stock.",
     reason: "Reason",
