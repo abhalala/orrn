@@ -460,8 +460,29 @@
     {
       "idx": 66,
       "version": "6",
-      "when": 1797493064027,
-      "tag": "0066_whatsapp",
+      "when": 1797492969709,
+      "tag": "0066_google_invite_confirm",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "6",
+      "when": 1797494875766,
+      "tag": "0067_pin_login",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1797496943847,
+      "tag": "0068_die_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "6",
+      "when": 1797500841470,
+      "tag": "0069_whatsapp",
       "breakpoints": true
     }
   ]

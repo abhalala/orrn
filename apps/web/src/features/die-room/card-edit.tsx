@@ -8,6 +8,9 @@ import { toast } from "sonner";
 
 import { trpc } from "@/shared/utils/trpc";
 
+import { can, useMe } from "@/shared/lib/me";
+
+import { BolsterField, copyFieldsDraft, copyFieldsInput, CopyOwnerFields, DieSizeFields, type CopyFieldsDraft } from "./copy-fields";
 import { gramsToWholeKg, parseWholeKgToGrams } from "./die-room-model";
 import type { CardData } from "./types";
 import { useRefreshDieRoom, useRefusal } from "./use-die-room";
@@ -22,7 +25,10 @@ const intOrNull = (v: string): number | null | undefined => {
   return Number.isInteger(n) && n >= 1 ? n : undefined;
 };
 
-/** The die-room fields of a copy's card. Code, tier and band never change here. */
+/**
+ * The die-room fields of a copy's card. Code, tier and band never change here. Whose die it is needs a
+ * masters publisher, and shows only where the section has no owner of its own.
+ */
 export function EditCardSheet({ open, onOpenChange, card }: { open: boolean; onOpenChange(open: boolean): void; card: CardData }) {
   // Mounted only while open, so a cancelled edit never leaks into the next one.
   return open ? <EditForm open onOpenChange={onOpenChange} card={card} /> : null;
@@ -34,7 +40,11 @@ function EditForm({ open, onOpenChange, card }: { open: boolean; onOpenChange(op
   const refusal = useRefusal();
   const { instance } = card;
   const [cavities, setCavities] = useState(text(instance.cavityCount == null ? null : String(instance.cavityCount)));
-  const [bolster, setBolster] = useState(text(instance.bolster));
+  const { data: me } = useMe();
+  const [was] = useState<CopyFieldsDraft>(() => copyFieldsDraft(instance, card.owner?.source === "copy" ? card.owner.name : null));
+  const [fields, setFields] = useState(was);
+  const setField = (patch: Partial<CopyFieldsDraft>) => setFields((f) => ({ ...f, ...patch }));
+  const sectionOwner = card.section && (card.section.ownerCustomerId || card.section.ownerUnknown) ? { customerOwned: true, ownerName: card.owner?.source === "section" ? card.owner.name : null } : null;
   const [backer, setBacker] = useState(text(instance.backerNo));
   const [sub, setSub] = useState(text(instance.subBolster));
   const [rack, setRack] = useState(text(instance.rackNo));
@@ -71,7 +81,7 @@ function EditForm({ open, onOpenChange, card }: { open: boolean; onOpenChange(op
     save.mutate({
       id: instance.id,
       cavityCount: cav,
-      bolster: orNull(bolster),
+      ...copyFieldsInput(fields, was, !sectionOwner && can(me, "masters.publish")),
       backerNo: orNull(backer),
       subBolster: orNull(sub),
       rackNo: orNull(rack),
@@ -108,15 +118,15 @@ function EditForm({ open, onOpenChange, card }: { open: boolean; onOpenChange(op
           submit();
         }}
       >
+        <CopyOwnerFields draft={fields} onChange={setField} section={sectionOwner} />
+        <DieSizeFields draft={fields} onChange={setField} />
+        <BolsterField draft={fields} onChange={setField} />
         <div className="grid grid-cols-2 gap-3">
           <Field label={t("dieRoom.card.cavities")} error={error === t("dieRoom.card.fieldsInvalid") && intOrNull(cavities) === undefined ? error : undefined}>
             <NumberInput value={cavities} onValueChange={setCavities} decimal={false} />
           </Field>
           <Field label={t("dieRoom.card.hardness")} error={error === t("dieRoom.card.fieldsInvalid") && intOrNull(hardness) === undefined ? error : undefined}>
             <NumberInput value={hardness} onValueChange={setHardness} decimal={false} />
-          </Field>
-          <Field label={t("dieRoom.card.bolster")}>
-            <TextInput value={bolster} onChangeText={setBolster} maxLength={40} />
           </Field>
           <Field label={t("dieRoom.copies.rack")}>
             <TextInput value={rack} onChangeText={setRack} maxLength={20} />

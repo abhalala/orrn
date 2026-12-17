@@ -18,6 +18,8 @@ import { bpPercent1, readFloorSettings, recoveryBp } from "@orrn/domain";
 import { sql } from "drizzle-orm";
 
 import { mapInChunks, type OrrnDb } from "./atomic";
+import { customerOwnedSql } from "./dieOwner";
+import { customerNames } from "./dieRoom";
 import { companyTimezone } from "./dayWindow";
 import { companySettings } from "./press";
 import { addDays, localDate, localMidnight } from "./zonedBuckets";
@@ -156,6 +158,9 @@ export type DieLifeFilter = {
 };
 
 export type DieLifeRow = {
+  /** A customer's die: the screen shows its tag (`dieOwnerTag`). */
+  customerOwned: boolean;
+  ownerName: string | null;
   dieInstanceId: string;
   code: string;
   status: string;
@@ -176,16 +181,18 @@ export type DieLifeRow = {
 
 /**
  * Copies with what they have pressed against their planned life, sorted by share used (highest
- * first), then copies with no life by kg pressed. `counts` are over the whole filter.
+ * first), then copies with no life by kg pressed. `counts` are over the whole filter: the plant's own dies,
+ * and `customerOwned` beside them.
  */
 export async function dieLife(db: OrrnDb, companyId: string, f: DieLifeFilter) {
   const where = [sql`di.company_id = ${companyId}`];
   if (f.dieInstanceId) where.push(sql`di.id = ${f.dieInstanceId}`);
   if (f.sectionId) where.push(sql`di.section_id = ${f.sectionId}`);
-  if (!f.includeRetired && !f.dieInstanceId) where.push(sql`di.status <> 'retired'`);
+  if (!f.includeRetired && !f.dieInstanceId) where.push(sql`di.status not in ('retired', 'returned_to_party')`);
   if (f.withLife) where.push(sql`di.life_g is not null and di.life_g > 0`);
   const cte = sql`with c as (
-      select di.id, di.code, di.status, di.section_id, di.life_g, d.section_code, d.name as section_name, di.seq_no,
+      select ${customerOwnedSql("di", "d")} as customer_owned, coalesce(di.owner_customer_id, d.owner_customer_id) as owner_id,
+        di.id, di.code, di.status, di.section_id, di.life_g, d.section_code, d.name as section_name, di.seq_no,
         (select coalesce(sum(r.good_g), 0) from press_run r where r.company_id = di.company_id and r.die_instance_id = di.id and r.status = 'logged') as produced_g,
         (select count(*) from press_run r where r.company_id = di.company_id and r.die_instance_id = di.id and r.status = 'logged') as runs,
         (select max(r.production_day) from press_run r where r.company_id = di.company_id and r.die_instance_id = di.id and r.status = 'logged') as last_day
@@ -193,18 +200,20 @@ export async function dieLife(db: OrrnDb, companyId: string, f: DieLifeFilter) {
       join die d on d.id = di.section_id and d.company_id = di.company_id
       where ${sql.join(where, sql` and `)}
     )`;
-  const rows = await db.all<{ id: string; code: string; status: string; section_id: string; life_g: number | null; section_code: string; section_name: string | null; produced_g: number; runs: number; last_day: string | null }>(sql`
+  const rows = await db.all<{ customer_owned: number; owner_id: string | null; id: string; code: string; status: string; section_id: string; life_g: number | null; section_code: string; section_name: string | null; produced_g: number; runs: number; last_day: string | null }>(sql`
     ${cte} select * from c
     order by case when life_g is null or life_g <= 0 then 1 else 0 end, (produced_g * 1.0 / nullif(life_g, 0)) desc, produced_g desc, section_code, seq_no, code
     limit ${f.limit} offset ${f.offset}
   `);
-  const [c] = await db.all<{ total: number; with_life: number; reached: number; near: number }>(sql`
-    ${cte} select count(*) as total,
-      coalesce(sum(case when life_g > 0 then 1 else 0 end), 0) as with_life,
-      coalesce(sum(case when life_g > 0 and produced_g >= life_g then 1 else 0 end), 0) as reached,
-      coalesce(sum(case when life_g > 0 and produced_g < life_g and (produced_g * 20000 + life_g) / (life_g * 2) >= ${DIE_LIFE_NEAR_BP} then 1 else 0 end), 0) as near
+  // The plant's own dies; a customer's are listed beside them and counted apart.
+  const [c] = await db.all<{ total: number; customer: number; with_life: number; reached: number; near: number }>(sql`
+    ${cte} select count(*) as total, coalesce(sum(customer_owned), 0) as customer,
+      coalesce(sum(case when customer_owned = 0 and life_g > 0 then 1 else 0 end), 0) as with_life,
+      coalesce(sum(case when customer_owned = 0 and life_g > 0 and produced_g >= life_g then 1 else 0 end), 0) as reached,
+      coalesce(sum(case when customer_owned = 0 and life_g > 0 and produced_g < life_g and (produced_g * 20000 + life_g) / (life_g * 2) >= ${DIE_LIFE_NEAR_BP} then 1 else 0 end), 0) as near
     from c
   `);
+  const names = await customerNames(db, companyId, rows.map((r) => r.owner_id));
   const items: DieLifeRow[] = rows.map((r) => {
     const lifeG = r.life_g == null ? null : num(r.life_g);
     const producedG = num(r.produced_g);
@@ -213,6 +222,8 @@ export async function dieLife(db: OrrnDb, companyId: string, f: DieLifeFilter) {
       dieInstanceId: r.id,
       code: r.code,
       status: r.status,
+      customerOwned: num(r.customer_owned) === 1,
+      ownerName: r.owner_id ? (names.get(r.owner_id) ?? null) : null,
       sectionId: r.section_id,
       sectionCode: r.section_code,
       sectionName: r.section_name,
@@ -230,7 +241,7 @@ export async function dieLife(db: OrrnDb, companyId: string, f: DieLifeFilter) {
     items,
     total,
     nextOffset: next < total ? next : null,
-    counts: { copies: total, withLife: num(c?.with_life), reached: num(c?.reached), near: num(c?.near) },
+    counts: { copies: total - num(c?.customer), customerOwned: num(c?.customer), withLife: num(c?.with_life), reached: num(c?.reached), near: num(c?.near) },
   };
 }
 

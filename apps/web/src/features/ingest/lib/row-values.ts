@@ -40,7 +40,7 @@ export function rupeesFromPaise(paise: number): string {
 }
 
 /** Fields whose value is a code the person copies from the file, so it stays as written, in mono. */
-const CODE_FIELDS = new Set(["series", "sectionCode", "legacyId", "poNumber", "oldOrderNo", "makerDieNo", "makerProjectNo", "taxId", "gstin"]);
+const CODE_FIELDS = new Set(["series", "sectionCode", "legacyId", "poNumber", "oldOrderNo", "dieNo", "makerDieNo", "makerProjectNo", "taxId", "gstin"]);
 
 const NUMERIC = new Set(["length", "mass", "linear_mass", "price_per_mass", "count", "dimension"]);
 const isNumericDef = (def: TargetField | undefined): def is TargetField & { kind: "length" | "mass" | "linear_mass" | "price_per_mass" | "count" | "dimension" } =>
@@ -48,7 +48,7 @@ const isNumericDef = (def: TargetField | undefined): def is TargetField & { kind
 
 const plain = (v: unknown): string => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
-export const ENUM_VALUE_KEYS: readonly string[] = ["active", "archived", "available", "at_nitriding", "retired", "in_use", "at_maker", "on_trial"];
+export const ENUM_VALUE_KEYS: readonly string[] = ["active", "archived", "available", "at_nitriding", "retired", "in_use", "at_maker", "on_trial", "returned_to_party"];
 
 /** The words of an enum value, or null when the dictionary has none. */
 export function enumValueKey(value: string): string | null {

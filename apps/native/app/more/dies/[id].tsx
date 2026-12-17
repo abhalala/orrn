@@ -11,6 +11,7 @@ import { Screen } from "@/components/ui/screen";
 import { StatusBlock } from "@/components/ui/status-block";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state";
 import { dieCode, dieMeasurements, kgText, measurementText } from "@/features/dies/die-display";
+import { DieOwnerTag } from "@/features/dies/owner-tag";
 import { isNotFound } from "@/features/more/query-errors";
 import { useLengthUnit } from "@/utils/length";
 import { trpc } from "@/utils/trpc";
@@ -26,7 +27,7 @@ export default function DieScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { unit } = useLengthUnit();
   const [refreshing, setRefreshing] = useState(false);
-  const query = useQuery({ ...trpc.die.get.queryOptions({ id: id ?? "" }), enabled: !!id, retry: false });
+  const query = useQuery({ ...trpc.die.get.queryOptions({ id: id ?? "", includeReturned: true }), enabled: !!id, retry: false });
 
   const refresh = () => {
     setRefreshing(true);
@@ -63,6 +64,7 @@ export default function DieScreen() {
     <Screen onRefresh={refresh} refreshing={refreshing}>
       <Stack.Screen options={{ title: code }} />
       <PageHeader title={code} subtitle={die.name ?? undefined} />
+      <DieOwnerTag die={die} />
 
       <StatusBlock
         tone={die.status === "active" ? "green" : "neutral"}

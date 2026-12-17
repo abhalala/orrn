@@ -80,7 +80,7 @@ export function OtherLines({
                       </p>
                       {r.ownerBlocked ? (
                         <p data-owner-blocked="" className="m-0 text-[13px] font-medium leading-5 text-tone-amber-ink">
-                          {t("orders.ownedBy", { name: r.ownerName ?? "" })}
+                          {r.ownerName ? t("orders.ownedBy", { name: r.ownerName }) : t("refusal.ownedOther")}
                         </p>
                       ) : null}
                     </div>

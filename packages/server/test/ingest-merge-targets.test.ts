@@ -210,6 +210,26 @@ describe("die_copies", () => {
   });
 });
 
+describe("die_copies numbers", () => {
+  test("a plant that types its numbers gets the sheet's; one orrn numbers gets the next free", async () => {
+    for (const naming of ["typed", "oblique"] as const) {
+      const { companyId } = await env.seedCompany({ settings: { dieRoom: { naming } } });
+      const api = await adminApi(companyId);
+      const sectionId = await env.seedDie(companyId, { series: "R", sectionCode: "6100" });
+      await env.seedDie(companyId, { series: "R", sectionCode: "6100-1" });
+      const seeded = await seedCandidate(env, companyId, "die_copies", [
+        { values: { series: "R", sectionCode: "6100", ...(naming === "typed" ? { dieNo: "K7/1" } : {}), _ids: { sectionCode: sectionId } } },
+      ]);
+      expect((await mergeAll(api)).state).toBe("done");
+      const [row] = await stagedRows(env, seeded.candidateId);
+      const { dieInstance } = await import("@orrn/db/schema/dies");
+      const { eq } = await import("drizzle-orm");
+      const [made] = await env.db.select().from(dieInstance).where(eq(dieInstance.id, row!.committedId!));
+      expect(made!.code).toBe(naming === "typed" ? "K7-1" : "6100-2");
+    }
+  });
+});
+
 describe("die_copies updates", () => {
   test("a fills-blanks update goes through dieInstance.update and never moves the tier", async () => {
     const { companyId } = await env.seedCompany();

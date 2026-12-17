@@ -7,13 +7,14 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 
 import { authClient } from "@/shared/lib/auth-client";
 
-import { AltSignIn } from "./alt-sign-in";
+import { AltSignIn, OrLine, useAltSignInButtons } from "./alt-sign-in";
 import { offersPasswordLink, signInErrorKey, totpErrorKey } from "./auth-errors";
 import { CodeField } from "./code-field";
 import { FormAlert } from "./form-alert";
 import { startPasskeyAutofill } from "./passkey-autofill";
 import { passkeySupport } from "./passkey-support";
 import { PasswordField } from "./password-field";
+import { PinSignIn } from "./pin-sign-in";
 import { resetRedirectUrl } from "./password-reset";
 import { useFinishSignIn } from "./use-finish-sign-in";
 import { usePageTitle } from "./use-page-title";
@@ -21,7 +22,7 @@ import { usePageTitle } from "./use-page-title";
 /** Loose shape check only; the server is the judge. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-type Mode = "password" | "totp" | "backup";
+type Mode = "password" | "totp" | "backup" | "pin";
 
 /** Server answers to a passkey the person picked from the email field's autofill (`@better-auth/passkey`). */
 const AUTOFILL_PICK_FAILURES = new Set(["PASSKEY_NOT_FOUND", "AUTHENTICATION_FAILED", "CHALLENGE_NOT_FOUND", "UNABLE_TO_CREATE_SESSION"]);
@@ -70,6 +71,7 @@ export function SignInForm({
   const finish = onSignedIn ?? finishSignIn;
 
   const [mode, setMode] = useState<Mode>("password");
+  const pinOffered = useAltSignInButtons().pin && alternatives;
   const [email, setEmail] = useState(defaultEmail);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -251,7 +253,10 @@ export function SignInForm({
   // The alert names neither field, so both point at it (WCAG 3.3.1, 1.3.1).
   const alertId = `${bodyId}-alert`;
   const stepTitle = mode === "password" ? t("auth.login.title") : mode === "totp" ? t("auth.totp.title") : t("auth.totp.backupTitle");
-  usePageTitle(heading ? stepTitle : null);
+  // The PIN step names itself.
+  usePageTitle(heading && mode !== "pin" ? stepTitle : null);
+
+  if (mode === "pin") return <PinSignIn finish={finish} onBack={() => switchMode("password")} />;
 
   return (
     <div data-slot="sign-in-form" className="flex w-full min-w-0 flex-col gap-6">
@@ -412,8 +417,19 @@ export function SignInForm({
         ) : null}
       </form>
 
+      {/* First of the other ways in: floor staff look for it on a small phone, above the fold. */}
+      {pinOffered && mode === "password" ? (
+        <div className="flex flex-col gap-4">
+          <OrLine />
+          <Button type="button" size="lg" variant="secondary" className="w-full" data-testid="sign-in-pin-open" disabled={pending} onClick={() => switchMode("pin")}>
+            {t("auth.login.pin")}
+          </Button>
+        </div>
+      ) : null}
+
       {alternatives && mode === "password" ? (
         <AltSignIn
+          divider={!pinOffered}
           next={next}
           finish={finish}
           error={altErrorOnTop ? null : altError}

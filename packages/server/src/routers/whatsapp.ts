@@ -10,6 +10,7 @@ import { z } from "zod";
 import { actionProcedure, companyProcedure, router } from "../index";
 import { now } from "../lib/clock";
 import { TRPCMetaError } from "../lib/errorMeta";
+import { isPinSession } from "../lib/tenantContext";
 import { normalPhone, whatsappBotNumber, whatsappOn } from "../lib/whatsapp/config";
 import { ADMIN_LINK_ROLES, createLinkCode, endLink, endLinkCodes, linkForMember } from "../lib/whatsapp/link";
 import { whatsappAwake } from "../lib/ownerMcp/grant";
@@ -64,6 +65,8 @@ export const whatsappRouter = router({
       .get();
     return {
       on,
+      /** False for a PIN sign-in: an admin links that person. */
+      ownCode: !isPinSession(ctx),
       botNumber: on ? whatsappBotNumber() : null,
       link: g && whatsappAwake(g) ? { id: g.id, phone: g.phone ?? "", since: g.createdAt.toISOString() } : null,
     };
@@ -71,6 +74,8 @@ export const whatsappRouter = router({
 
   code: companyProcedure.input(z.strictObject({ phone: phoneInput })).mutation(async ({ ctx, input }) => {
     assertPerson(ctx);
+    // Whoever set a PIN knows it and its session ends within a day; a link would outlive both.
+    if (isPinSession(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "Ask an admin to link your number" });
     const { signInMethod } = await assertMayLink(ctx);
     const phone = phoneOr400(input.phone);
     const made = await createLinkCode(ctx, { phone, signInMethod });

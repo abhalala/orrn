@@ -103,8 +103,10 @@ bundle.previewLines	query	allow	reversible
 bundle.stockSummary	query	allow	reversible
 bundle.transitionStatus	mutation	allow	reversible
 company.getSettings	query	allow	reversible
+company.membersAddOperator	mutation	deny	reversible
 company.membersList	query	allow	reversible
 company.membersRemove	mutation	deny	reversible
+company.membersSetPin	mutation	deny	reversible
 company.membersUpdateRole	mutation	deny	reversible
 company.standards	query	allow	reversible
 company.switch	mutation	deny	reversible
@@ -156,6 +158,7 @@ die.create	mutation	allow	reversible
 die.delete	mutation	allow	irreversible
 die.get	query	allow	reversible
 die.list	query	allow	reversible
+die.owners	query	allow	reversible
 die.processImport	mutation	allow	reversible
 die.share.create	mutation	deny	reversible
 die.share.list	query	allow	reversible
@@ -191,9 +194,12 @@ dieInstance.maker.jobs.receive	mutation	allow	reversible
 dieInstance.maker.jobs.send	mutation	allow	reversible
 dieInstance.maker.list	query	allow	reversible
 dieInstance.maker.update	mutation	allow	reversible
+dieInstance.nextCode	query	allow	reversible
 dieInstance.nitridingBack	mutation	allow	reversible
 dieInstance.nitridingOut	mutation	allow	reversible
 dieInstance.ownerCheck	query	allow	reversible
+dieInstance.party.cameBack	mutation	deny	reversible
+dieInstance.party.giveBack	mutation	deny	reversible
 dieInstance.proposeTier	mutation	allow	reversible
 dieInstance.releasePending	mutation	deny	reversible
 dieInstance.requestOwnerOverride	mutation	allow	reversible
@@ -364,6 +370,7 @@ ingest.vision.start	mutation	deny	reversible
 ingest.vision.typePage	mutation	deny	reversible
 ingest.vision.waiting	query	allow	reversible
 invite.acceptByToken	mutation	deny	reversible
+invite.confirmEmail	mutation	deny	reversible
 invite.create	mutation	deny	reversible
 invite.list	query	deny	reversible
 invite.resend	mutation	deny	reversible
@@ -665,6 +672,7 @@ reports.salesRegisterCsv	query	deny	reversible
 reports.unpacked	query	allow	reversible
 reports.wip	query	allow	reversible
 resolve.byCode	query	allow	reversible
+resolve.dieCode	query	allow	reversible
 resolve.publicBundle	query	allow	reversible
 scale.reading	query	deny	reversible
 spool.addPrinter	mutation	deny	reversible
@@ -746,6 +754,7 @@ toolRoom.minStock.set	mutation	deny	reversible
 toolRoom.sections.setCategory	mutation	deny	reversible
 toolRoom.shortfalls	query	deny	reversible
 toolRoom.tooling.create	mutation	deny	reversible
+toolRoom.tooling.dies	query	deny	reversible
 toolRoom.tooling.list	query	deny	reversible
 toolRoom.tooling.update	mutation	deny	reversible
 transporter.create	mutation	allow	reversible

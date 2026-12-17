@@ -9,6 +9,7 @@ import { Field } from "@orrn/ui/components/field";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef } from "react";
 
+import { dieOwnerText, type OwnedDie } from "@/shared/components/die-owner-tag";
 import { INLINE_ERROR_META } from "@/shared/lib/query-errors";
 import { trpc, trpcClient } from "@/shared/utils/trpc";
 
@@ -23,7 +24,7 @@ export type PickedCopy = {
   status: CopyStatus;
 };
 
-type CopyListItem = PickedCopy & { sectionSeries?: string | null };
+type CopyListItem = PickedCopy & OwnedDie & { sectionSeries?: string | null };
 
 /** Copy field: type a code the way the floor writes it ("13090-2" or "13090/2"). */
 export function CopyPicker({
@@ -50,7 +51,7 @@ export function CopyPicker({
   const { t } = useT();
   const seen = useRef(new Map<string, PickedCopy>());
   const first = useQuery({
-    ...trpc.dieInstance.list.queryOptions({ ...(statuses ? { statuses } : {}), ...(sectionId ? { sectionId } : {}), limit: PAGE }),
+    ...trpc.dieInstance.list.queryOptions({ ...(statuses ? { statuses } : { includeReturned: true }), ...(sectionId ? { sectionId } : {}), limit: PAGE }),
     meta: INLINE_ERROR_META,
   });
   const toOption = (c: CopyListItem): ComboboxOption<string> => {
@@ -58,7 +59,7 @@ export function CopyPicker({
     return {
       value: c.id,
       label: c.code,
-      hint: c.status === "available" ? undefined : t(`dieRoom.status.${c.status}`),
+      hint: [c.status === "available" ? null : t(`dieRoom.status.${c.status}`), dieOwnerText(t, c)].filter(Boolean).join(", ") || undefined,
     };
   };
   const recent = useMemo(
@@ -80,7 +81,7 @@ export function CopyPicker({
         }}
         search={async (q) => {
           const res = await trpcClient.dieInstance.list.query({
-            ...(statuses ? { statuses } : {}),
+            ...(statuses ? { statuses } : { includeReturned: true }),
             ...(sectionId ? { sectionId } : {}),
             search: copyCodeQuery(q),
             limit: PAGE,

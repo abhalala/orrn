@@ -12,7 +12,9 @@ import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { BolsterDiesSheet } from "@/features/die-room/bolster-dies";
 import { Can } from "@/shared/components/can";
+import { CustomerDieCount } from "@/shared/components/die-owner-tag";
 import { useFmt } from "@/shared/lib/fmt";
 import { kgGrouped1, massUnit } from "@/shared/lib/fmt-text";
 import { trpc } from "@/shared/utils/trpc";
@@ -38,6 +40,7 @@ export function ToolingPage() {
   const [filter, setFilter] = useState<Filter>("live");
   const [type, setType] = useState<"all" | ToolingType>("all");
   const [sheet, setSheet] = useState<{ open: boolean; row?: ToolingRow }>({ open: false });
+  const [bolster, setBolster] = useState<{ id: string; code: string } | null>(null);
 
   const rows = list.data ?? [];
   const shown = rows
@@ -53,6 +56,28 @@ export function ToolingPage() {
           {r.code}
         </RowEdit>
       ),
+    },
+    {
+      key: "dies",
+      header: t("nav.dies"),
+      cell: (r) =>
+        r.type === "bolster" ? (
+          <span className="flex min-w-0 flex-col items-start">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={t("dieRoom.bolsterDies.open", { code: r.code })}
+              onClick={() => setBolster({ id: r.id, code: r.code })}
+              className="-mx-1 inline-flex min-h-11 items-center rounded-input px-1 text-left text-[14px] font-semibold text-foreground underline decoration-border decoration-2 underline-offset-4 hover:decoration-foreground"
+              data-testid={`bolster-dies-${r.code}`}
+            >
+              {t("dieRoom.bolsterDies.count", { count: r.dieCount - r.customerDieCount })}
+            </button>
+            <CustomerDieCount count={r.customerDieCount} />
+          </span>
+        ) : (
+          <span className="text-muted-foreground">-</span>
+        ),
     },
     { key: "type", header: t("adm.masters.tooling.columns.type"), cell: (r) => t(`adm.tooling.${r.type as ToolingType}`) },
     { key: "size", header: t("adm.masters.tooling.columns.size"), cell: (r) => (r.size ? <span className="break-words">{r.size}</span> : <span className="text-muted-foreground">-</span>) },
@@ -131,6 +156,7 @@ export function ToolingPage() {
       )}
       {access.canTooling ? <MinStockSection /> : null}
       {access.canCost ? <MakerCostSection /> : null}
+      <BolsterDiesSheet bolster={bolster} onClose={() => setBolster(null)} />
       <ToolingSheet open={sheet.open} onOpenChange={(o) => setSheet((s) => ({ ...s, open: o }))} row={sheet.row} />
     </>
   );
@@ -194,7 +220,12 @@ function MakerCostSection() {
   if (query.isError || (query.data ?? []).length === 0) return null;
   const columns: ResponsiveListColumn<MakerCostRow>[] = [
     { key: "maker", header: t("adm.masters.tooling.cost.maker"), cell: (r) => <span className="font-semibold break-words">{r.makerName ?? t("adm.masters.tooling.cost.noMaker")}</span> },
-    { key: "copies", header: t("adm.masters.tooling.cost.copies"), align: "end", cell: (r) => <span className="font-mono tabular-nums">{r.copies}</span> },
+    { key: "copies", header: t("adm.masters.tooling.cost.copies"), align: "end", cell: (r) => (
+        <span className="flex min-w-0 flex-col items-end">
+          <span className="font-mono tabular-nums">{r.copies}</span>
+          <CustomerDieCount count={r.customerCopies} />
+        </span>
+      ) },
     { key: "made", header: t("adm.masters.tooling.cost.made", { massUnit: massUnit(fmt) }), align: "end", cell: (r) => <span className="font-mono tabular-nums">{kgGrouped1(fmt, r.producedG)}</span> },
     {
       key: "perKg",

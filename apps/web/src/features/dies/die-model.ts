@@ -35,6 +35,7 @@ export type StoredDie = {
   wallTenthMm?: number | null;
   ownerCustomerId?: string | null;
   ownerName?: string | null;
+  ownerUnknown?: boolean;
 };
 
 export type DieProfileKind = "hollow" | "solid" | "semi";
@@ -64,6 +65,8 @@ export type DieDraft = {
   /** Section owner customer id; "" = plant-owned. */
   ownerId: string;
   ownerName: string;
+  /** A customer's die whose owner's name is still to fill in. */
+  ownerUnknown: boolean;
 };
 
 /** 25.4 mm as an exact integer number of tenths. */
@@ -95,6 +98,7 @@ export const EMPTY_DIE_DRAFT: DieDraft = {
   wall: "",
   ownerId: "",
   ownerName: "",
+  ownerUnknown: false,
 };
 
 /** What die.create / die.update take. */
@@ -174,6 +178,7 @@ export function dieToDraft(die: StoredDie, unit: LengthUnit): DieDraft {
     wall: die.wallTenthMm ? wallMmText(die.wallTenthMm) : "",
     ownerId: die.ownerCustomerId ?? "",
     ownerName: die.ownerName ?? "",
+    ownerUnknown: die.ownerUnknown ?? false,
   };
 }
 
@@ -184,6 +189,7 @@ export type DieExtrasInput = {
   temper?: string | null;
   wallTenthMm?: number | null;
   ownerCustomerId?: string | null;
+  ownerUnknown?: boolean;
 };
 
 /**
@@ -201,7 +207,13 @@ export function draftToExtrasInput(draft: DieDraft, unit: LengthUnit, original: 
   if (send("alloy")) out.alloy = draft.alloy.trim() || null;
   if (send("temper")) out.temper = draft.temper.trim() || null;
   if (send("wall")) out.wallTenthMm = parseWallTenths(draft.wall);
-  if (canSetOwner && send("ownerId")) out.ownerCustomerId = draft.ownerId || null;
+  if (canSetOwner && draft.ownerUnknown) {
+    // Marking it takes the old name off on the server, so the name never travels beside the mark.
+    if (!opened?.ownerUnknown) out.ownerUnknown = true;
+  } else if (canSetOwner) {
+    if (send("ownerId")) out.ownerCustomerId = draft.ownerId || null;
+    if (opened?.ownerUnknown) out.ownerUnknown = false;
+  }
   return out;
 }
 
@@ -215,7 +227,7 @@ function kgToGrams(text: string): number {
  */
 export function draftToDieInput(draft: DieDraft, unit: LengthUnit, original?: StoredDie): DieInput {
   const opened = original ? dieToDraft(original, unit) : null;
-  const untouched = (field: keyof DieDraft) => opened !== null && draft[field].trim() === opened[field].trim();
+  const untouched = (field: keyof DieDraft) => opened !== null && String(draft[field]).trim() === String(opened[field]).trim();
 
   const geometry = {} as Record<GeometryField, number | null>;
   for (const field of GEOMETRY_FIELDS) {
@@ -256,7 +268,6 @@ export type DieDraftErrors = Partial<Record<keyof DieDraft, MessageKey>>;
 /** Field errors as message keys; an empty object when the draft can be saved. */
 export function validateDieDraft(draft: DieDraft, unit: LengthUnit): DieDraftErrors {
   const errors: DieDraftErrors = {};
-  if (!draft.series.trim()) errors.series = "errors.required";
   if (!draft.sectionCode.trim()) errors.sectionCode = "errors.required";
 
   const weight = (field: "weightMin" | "weightMax"): number | null => {

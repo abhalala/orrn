@@ -63,7 +63,7 @@ export function useLinesPreview(dieId: string | null, dieInstanceId: string | un
 /** Copies of a section, for the Source step. Nothing is asked until a section is chosen. */
 export function useDieCopies(sectionId: string | null) {
   return useQuery({
-    ...trpc.dieInstance.list.queryOptions({ sectionId: sectionId ?? "", limit: 50, offset: 0 }),
+    ...trpc.dieInstance.list.queryOptions({ sectionId: sectionId ?? "", includeReturned: true, limit: 50, offset: 0 }),
     enabled: Boolean(sectionId),
     staleTime: 30_000,
   });

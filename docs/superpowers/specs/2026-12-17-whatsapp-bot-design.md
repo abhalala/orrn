@@ -10,6 +10,8 @@ Floor staff must never deal with a key or a token, and an admin must be able to 
   id; orrn checks them against the live link and runs the call as that member.
 - An owner or admin links floor roles by typing their number. Roles that run the plant or see its money still prove the number
   with a code, because a mistyped number would give a stranger their rights.
+- Somebody signed in with a PIN cannot make a code: whoever set the PIN knows it, and the link would outlive the PIN session.
+  An admin links them.
 - orrn, not the bot, ties a link to the WhatsApp account of its first message. Another account on the number ends the link.
 - An admin's link ends when that admin leaves or loses `users.manage`, so nobody keeps their own phone linked as somebody else.
 - A link has no end date. It stops after 60 unused days and on the events below.

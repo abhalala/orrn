@@ -12,6 +12,7 @@ import { AlertCircle, Search, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import { Can } from "@/shared/components/can";
+import { DieOwnerTag } from "@/shared/components/die-owner-tag";
 import { trpc } from "@/shared/utils/trpc";
 
 import { dieListView, recentDieIds, type DieOption } from "./die-options";
@@ -403,6 +404,7 @@ function DieRow({
           {die.sectionCode}
         </span>
         <span className="text-[13px] font-semibold text-muted-foreground">{die.series}</span>
+        <DieOwnerTag die={die} />
       </span>
       <span className="col-start-2 row-span-2 row-start-1 hidden text-right text-[13px] font-medium text-muted-foreground tabular-nums sm:block">
         {t("pack.new.dieRange", { min: formatRangeKg(die.weightMinG, fmt), max: formatRangeKg(die.weightMaxG, fmt) })}
@@ -446,6 +448,7 @@ function ChosenDie({
             <p className="m-0 flex flex-wrap items-baseline gap-x-2.5">
               <span className="font-mono text-[19px] font-semibold tracking-[-0.01em]">{die.sectionCode}</span>
               <span className="text-[13px] font-semibold text-muted-foreground">{die.series}</span>
+              <DieOwnerTag die={die} />
             </p>
             {die.name ? <p className="m-0 text-[14px] break-words">{die.name}</p> : null}
             <p className="m-0 text-[13px] font-medium text-muted-foreground tabular-nums">

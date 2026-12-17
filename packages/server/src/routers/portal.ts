@@ -33,6 +33,8 @@ import { openSalesOrderStatuses, salesOrder, salesOrderStatuses, type SalesOrder
 import { company, invite, membership } from "@orrn/db/schema/tenant";
 
 import { actionProcedure, anyActionProcedure, portalProcedure, router, t } from "../index";
+import { hasNoEmail } from "@orrn/auth/pin-roles";
+import { isPinSession } from "../lib/tenantContext";
 import { atomicBatch, type SqliteBatchItem } from "../lib/atomic";
 import { auditInsert } from "../lib/audit";
 import { now as clockNow } from "../lib/clock";
@@ -296,6 +298,8 @@ const usersRouter = router({
     .input(z.object({ customerId: id, email: z.string().trim().max(320).email() }))
     .mutation(async ({ ctx, input }) => {
       const email = input.email.toLowerCase();
+      // An operator's placeholder address receives nothing.
+      if (hasNoEmail(email)) throw new TRPCError({ code: "BAD_REQUEST", message: "Type a real email address" });
       const [co] = await ctx.db.select({ settings: company.settings }).from(company).where(eq(company.id, ctx.companyId)).limit(1);
       // Same reading as portalProcedure.
       if (!readFloorSettings((co?.settings ?? {}) as Record<string, unknown>).portalEnabled) {
@@ -579,7 +583,7 @@ const sectionsRouter = router({
         .limit(1);
       if (!cust) throw new TRPCError({ code: "NOT_FOUND", message: "Customer not found" });
       const [sec] = await ctx.db
-        .select({ id: die.id, sectionCode: die.sectionCode, ownerCustomerId: die.ownerCustomerId })
+        .select({ id: die.id, sectionCode: die.sectionCode, ownerCustomerId: die.ownerCustomerId, ownerUnknown: die.ownerUnknown })
         .from(die)
         .where(and(eq(die.id, input.dieId), eq(die.companyId, ctx.companyId), isNull(die.deletedAt)))
         .limit(1);
@@ -613,7 +617,8 @@ const sectionsRouter = router({
       }
       return {
         id: grantId,
-        ownedByOther: sec.ownerCustomerId != null && sec.ownerCustomerId !== input.customerId,
+        /** Hidden from this party until the owner is theirs (another customer's, or a customer's still to name). */
+        ownedByOther: sec.ownerUnknown || (sec.ownerCustomerId != null && sec.ownerCustomerId !== input.customerId),
       };
     }),
 
@@ -727,6 +732,7 @@ const certificatesRouter = router({
 /** The session user's portal plants (authed, no portal row needed): the client routes on it. */
 const accessProcedure = t.procedure.query(async ({ ctx }) => {
   if (!ctx.session) throw new TRPCError({ code: "UNAUTHORIZED", message: "Authentication required" });
+  if (isPinSession(ctx)) return [];
   const rows = await listPortalAccess(ctx.db, ctx.session.user.id);
   return rows.map((r) => ({
     companyId: r.companyId,

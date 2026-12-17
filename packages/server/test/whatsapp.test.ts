@@ -10,7 +10,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 
-import { auditLog, company, customer, mcpGrant, membership, user, whatsappLinkCode } from "@orrn/db/schema";
+import { auditLog, company, customer, mcpGrant, membership, user, userPin, whatsappLinkCode } from "@orrn/db/schema";
 import type { CompanyRole } from "@orrn/db/schema/tenant";
 import { and, eq, isNull } from "drizzle-orm";
 
@@ -206,6 +206,18 @@ describe("linking", () => {
     await expect(viaTool.whatsapp.links.list()).rejects.toThrow(/permission/);
     await env.db.update(user).set({ mustChangePassword: true }).where(eq(user.id, plant.users.owner.id));
     await expect(as("owner").whatsapp.code({ phone: "+919876543210" })).rejects.toThrow(/password/);
+  });
+
+  test("a PIN sign-in gets no code: an admin links that person", async () => {
+    await env.db.update(company).set({ settings: { pinLogin: true } as never }).where(eq(company.id, plant.companyId));
+    const set = { userId: plant.users.packer.id, companyId: plant.companyId, username: "wa-pin-test", pinHash: "x", setAt: new Date() };
+    await env.db.insert(userPin).values(set).onConflictDoNothing();
+    const pin = await env.callerForUser(plant.users.packer.id, { company: plant.companyId, signInMethod: "pin" });
+    expect(await pin.whatsapp.status()).toMatchObject({ on: true, ownCode: false });
+    await expect(pin.whatsapp.code({ phone: "+919876543210" })).rejects.toThrow(/Ask an admin/);
+    const phone = nextPhone();
+    await as("owner").whatsapp.links.add({ userId: plant.users.packer.id, phone: `+${phone}` });
+    expect((await whoIs(phone)).linked).toBe(true);
   });
 
   test("off for a plant that is not listed, and with no bot key or a short one", async () => {

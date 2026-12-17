@@ -4,6 +4,9 @@ import { Field } from "@orrn/ui/components/field";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef } from "react";
 
+import { isDieCopyGone } from "@orrn/domain";
+
+import { dieOwnerText } from "@/shared/components/die-owner-tag";
 import { trpc, trpcClient } from "@/shared/utils/trpc";
 
 import { dieTitle } from "../view";
@@ -66,7 +69,7 @@ export function DieField({
           return res.items.map((d) => {
             const label = dieTitle({ sectionCode: d.sectionCode, name: d.name, series: d.series });
             seen.current.set(d.id, label);
-            return { value: d.id, label } satisfies ComboboxOption<string>;
+            return { value: d.id, label, hint: dieOwnerText(t, d) ?? undefined } satisfies ComboboxOption<string>;
           });
         }}
         placeholder={t("orders.form.dieSearch")}
@@ -91,7 +94,7 @@ export function useCopyChoices(sectionId: string | null): { choices: CopyChoice[
   });
   const choices = useMemo(() => {
     const out: CopyChoice[] = [{ value: "any", label: t("orders.line.anyCopy") }];
-    const live = (copies.data?.items ?? []).filter((c) => c.status !== "retired");
+    const live = (copies.data?.items ?? []).filter((c) => !isDieCopyGone(c.status));
     for (const c of live) {
       const milli = c.latestKgPer12ftMilli;
       out.push({
@@ -100,6 +103,7 @@ export function useCopyChoices(sectionId: string | null): { choices: CopyChoice[
           t("orders.line.copyCode", { code: c.code }),
           c.tierRank != null ? t("orders.line.tierShort", { rank: c.tierRank }) : null,
           milli != null ? `${sectionText(fmt, milli)} ${sectionUnit(fmt)}` : null,
+          dieOwnerText(t, c),
         ]
           .filter(Boolean)
           .join(" · "),

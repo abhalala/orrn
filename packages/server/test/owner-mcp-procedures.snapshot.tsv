@@ -84,7 +84,9 @@ bundle.previewLines	query	read
 bundle.stockSummary	query	read
 bundle.transitionStatus	mutation	not_reviewed
 company.getSettings	query	read
+company.membersAddOperator	mutation	not_reviewed
 company.membersList	query	read
+company.membersSetPin	mutation	not_reviewed
 company.standards	query	read
 complaints.close	mutation	irreversible
 complaints.forBundle	query	read
@@ -127,6 +129,7 @@ die.create	mutation	not_reviewed
 die.delete	mutation	irreversible
 die.get	query	read
 die.list	query	read
+die.owners	query	read
 die.processImport	mutation	not_reviewed
 die.share.list	query	read
 die.share.revoke	mutation	irreversible
@@ -155,9 +158,12 @@ dieInstance.maker.jobs.receive	mutation	not_reviewed
 dieInstance.maker.jobs.send	mutation	not_reviewed
 dieInstance.maker.list	query	read
 dieInstance.maker.update	mutation	not_reviewed
+dieInstance.nextCode	query	read
 dieInstance.nitridingBack	mutation	not_reviewed
 dieInstance.nitridingOut	mutation	not_reviewed
 dieInstance.ownerCheck	query	read
+dieInstance.party.cameBack	mutation	not_reviewed
+dieInstance.party.giveBack	mutation	not_reviewed
 dieInstance.proposeTier	mutation	not_reviewed
 dieInstance.requestOwnerOverride	mutation	not_reviewed
 dieInstance.runs	query	read
@@ -507,6 +513,7 @@ reports.rejections	query	read
 reports.unpacked	query	read
 reports.wip	query	read
 resolve.byCode	query	read
+resolve.dieCode	query	read
 stock.balance	query	read
 stock.byDieLength	query	read
 stock.byLocation	query	read
@@ -561,6 +568,7 @@ toolRoom.minStock.set	mutation	not_reviewed
 toolRoom.sections.setCategory	mutation	not_reviewed
 toolRoom.shortfalls	query	read
 toolRoom.tooling.create	mutation	not_reviewed
+toolRoom.tooling.dies	query	read
 toolRoom.tooling.list	query	read
 toolRoom.tooling.update	mutation	not_reviewed
 transporter.create	mutation	not_reviewed

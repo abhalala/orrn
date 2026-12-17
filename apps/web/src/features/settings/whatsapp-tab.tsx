@@ -40,7 +40,7 @@ export function WhatsappTab() {
   );
 }
 
-type Status = { on: boolean; botNumber: string | null; link: { id: string; phone: string } | null };
+type Status = { on: boolean; ownCode: boolean; botNumber: string | null; link: { id: string; phone: string } | null };
 
 function MyLink({ status, refetch }: { status: Status; refetch(): Promise<string | null> }) {
   const { t } = useT();
@@ -126,7 +126,9 @@ function MyLink({ status, refetch }: { status: Status; refetch(): Promise<string
             </div>
           </>
         ) : null}
-        {made || !status.on ? null : (
+        {made || !status.on ? null : !status.ownCode ? (
+          status.link ? null : <Note>{t("settings.whatsapp.askAdmin")}</Note>
+        ) : (
           <form onSubmit={submit} className="flex min-w-0 flex-col gap-3">
             <Field label={t("settings.whatsapp.phone")} hint={t("settings.whatsapp.phoneHint")}>
               <TextInput type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={24} required />

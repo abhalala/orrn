@@ -143,6 +143,9 @@ export type JobCard = {
   sectionCode: string;
   sectionName: string;
   copyCode: string | null;
+  /** Ids for the owner tag (`useDieOwners`). */
+  sectionId?: string;
+  dieInstanceId?: string | null;
   orders: string[];
   lines: JobLine[];
   totals: { pcs: number; kgG: number; pressedG: number };
