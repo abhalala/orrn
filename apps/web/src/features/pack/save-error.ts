@@ -48,6 +48,36 @@ export function saveErrorKind(error: unknown): SaveErrorKind {
   return "failed";
 }
 
+/**
+ * Whether a save may be in orrn after this error, given that it `might` have been before it. No answer
+ * and a server error (5xx) both leave it open: the bundles can be written and only the answer lost. Only a
+ * refusal of the pack itself settles it, because orrn looks for the same save before it refuses one. A
+ * refusal at the door (signed out, no access, too many calls) says nothing about an earlier try.
+ */
+export function mayBeSaved(error: unknown, might: boolean): boolean {
+  const kind = saveErrorKind(error);
+  if (kind === "unsure") return true;
+  const code = (error as { data?: { code?: string } | null }).data?.code;
+  const refused = kind === "owned" || code === "BAD_REQUEST" || code === "NOT_FOUND" || code === "CONFLICT";
+  return refused ? false : might;
+}
+
+/**
+ * One save, sent once more when the first try leaves it open. `might` = an earlier try of the same save is
+ * still open. `unsure` in the answer: only the same save may follow.
+ */
+export async function sendSave<T>(call: () => Promise<T>, might: boolean): Promise<{ ok: true; res: T } | { ok: false; unsure: boolean; error: unknown }> {
+  let unsure = might;
+  for (let left = 1; ; left--) {
+    try {
+      return { ok: true, res: await call() };
+    } catch (error) {
+      unsure = mayBeSaved(error, unsure);
+      if (left === 0 || saveErrorKind(error) !== "unsure") return { ok: false, unsure, error };
+    }
+  }
+}
+
 /** The owner named in "This die belongs to {name}", for the notice. */
 export function ownerNameOf(error: unknown): string | null {
   const message = error && typeof error === "object" ? (error as { message?: unknown }).message : null;
