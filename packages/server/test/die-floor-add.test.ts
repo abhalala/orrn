@@ -1,7 +1,7 @@
 /**
  * Adding a die from the press (migration 0077, `settings.dieRoom.floorOnboarding`): a die that is not in
  * orrn gets its record as the run takes it, in one batch. The unchecked imported entry of a section is
- * taken over first, then the section's next number; nobody else's number or rank moves.
+ * taken over first while nothing was recorded on it, then the section's next number; nobody else's number or rank moves.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
@@ -202,6 +202,70 @@ describe("a plant that types its die numbers", () => {
     await expect(p.press.dieInstance.floor.add({ pressRunId: runId, clientRequestId: key(), markedNo: "Q-78" })).rejects.toThrow();
     expect(await dies(p)).toHaveLength(1);
     expect(await runRow(runId)).toMatchObject({ status: "queued", dieInstanceId: null });
+  });
+});
+
+describe("an imported entry something already uses", () => {
+  const uses: Record<string, (p: Plant, id: string) => Promise<unknown>> = {
+    "a bundle": async (p, id) => {
+      const [b] = await env.seedBundles(p.companyId, p.sectionId, 1);
+      await env.db.update(bundle).set({ dieInstanceId: id }).where(eq(bundle.id, b!.id));
+    },
+    "a run": (p, id) => queuedRun(p, { status: "logged", dieInstanceId: id }),
+    "a reading": (p, id) => p.dieRoom.dieInstance.addReading({ dieInstanceId: id, kgPer12ftMilli: 2_340 }),
+    "a nitriding": (p, id) => p.dieRoom.dieInstance.addNitriding({ dieInstanceId: id }),
+  };
+
+  for (const [what, use] of Object.entries(uses)) {
+    test(`${what} on it: the entry stays as it is and the new die gets the next number`, async () => {
+      const p = await plant();
+      const old = await placeholder(p);
+      await use(p, old);
+      const before = (await dies(p))[0]!;
+      const runId = await queuedRun(p);
+      expect((await p.press.dieInstance.floor.sheet({ pressRunId: runId })).next).toMatchObject({ code: `${p.sectionCode}-2`, takesPlaceholder: false });
+      const out = await p.press.dieInstance.floor.add({ pressRunId: runId, clientRequestId: key() });
+      expect(out).toMatchObject({ code: `${p.sectionCode}-2`, tookPlaceholder: false });
+      const after = await dies(p);
+      expect(after).toHaveLength(2);
+      expect(after[0]).toEqual(before);
+      expect((await runRow(runId)).dieInstanceId).toBe(after[1]!.id);
+    });
+
+    test(`${what} landing on it at the very same moment: the same, and nothing points at the new die`, async () => {
+      const p = await plant();
+      const old = await placeholder(p);
+      const runId = await queuedRun(p);
+      env.beforeNextBatch(() => use(p, old));
+      const out = await p.press.dieInstance.floor.add({ pressRunId: runId, clientRequestId: key() });
+      expect(out).toMatchObject({ code: `${p.sectionCode}-2`, tookPlaceholder: false });
+      expect((await dies(p)).map((d) => [d.id, d.status])).toEqual([[old, "pending"], [out.dieInstanceId, "in_use"]]);
+      expect(await floorRows(p)).toHaveLength(1);
+    });
+  }
+
+  test("another imported entry of the section that nothing uses is still taken over", async () => {
+    const p = await plant();
+    await uses["a bundle"]!(p, await placeholder(p));
+    const free = await placeholder(p, 2);
+    const out = await p.press.dieInstance.floor.add({ pressRunId: await queuedRun(p), clientRequestId: key() });
+    expect(out).toMatchObject({ dieInstanceId: free, code: `${p.sectionCode}-2`, tookPlaceholder: true });
+  });
+
+  test("the press takes it over first: a reading or a bundle meant for the old entry does not land on the new die", async () => {
+    const p = await plant();
+    const old = await placeholder(p);
+    const yard = key();
+    await env.db.insert(location).values({ id: yard, companyId: p.companyId, code: "Y1", name: "Yard 1", kind: "yard" });
+    await expect(
+      p.owner.bundle.createReceipt({ dieId: p.sectionId, unit: "pcs", locationId: yard, dieInstanceId: old, rows: [{ quantity: 10, weightG: 23_400, lengthMm: 3_658 }] }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("pending catalogue review") });
+    const runId = await queuedRun(p);
+    env.beforeNextBatch(() => p.press.dieInstance.floor.add({ pressRunId: runId, clientRequestId: key() }));
+    await expect(p.dieRoom.dieInstance.addReading({ dieInstanceId: old, kgPer12ftMilli: 2_340 })).rejects.toMatchObject({ message: `${p.sectionCode}-1 changed meanwhile; open the card again` });
+    expect((await runRow(runId)).dieInstanceId).toBe(old);
+    expect(await env.db.select().from(dieWeightReading).where(eq(dieWeightReading.dieInstanceId, old))).toEqual([]);
+    expect(await audits(p, "die_reading.add")).toEqual([]);
   });
 });
 

@@ -7,8 +7,10 @@
  * - Only while the plant has `settings.dieRoom.floorOnboarding` on (default off), and only for
  *   `die.onboard` (press, supervisor, die room). The issue's own rules all hold: queued run, two dies a
  *   line, whose die it is, receive inspection.
- * - The first die takes over the section's imported entry nobody has checked (`pending`, lowest number);
- *   after that the section's next number (`lib/dieNaming.ts`). No other die changes.
+ * - The first die takes over the section's imported entry nobody has checked (`pending`, lowest number), but
+ *   only while nothing was ever recorded on it (`importedUnusedSql`): a bundle, run or reading on it belongs to
+ *   some other physical die. Such an entry stays as it is. Otherwise the section's next number
+ *   (`lib/dieNaming.ts`). No other die changes.
  * - The plant asked for a die it can use now, so it goes out as a rack die. On a die trial run it goes out on
  *   trial while the plant's trial rule is on. Dies made any other way keep the trial rule as it is.
  * - `die_floor_add` marks it "added on the floor, to check" until `check` (die room or a manager).
@@ -94,12 +96,25 @@ async function lineFor(ctx: IssueContext, run: Run, picked: string | undefined):
   return lines[0]!.id;
 }
 
-/** The section's imported entry nobody has checked, lowest number first. It is not proof of a real die. */
+/**
+ * True in SQL while nothing was ever recorded on a die: no bundle (void ones count too), run, issue, reading,
+ * nitriding, die work or maker job. Read to pick the entry and again in the write, so a bundle saved meanwhile
+ * keeps its die.
+ */
+const importedUnusedSql = (companyId: string, id: SQL) =>
+  sql.join(
+    ["bundle", "press_run", "die_issue", "die_weight_reading", "nitriding_log", "die_work", "die_maker_job"].map(
+      (table) => sql`not exists (select 1 from ${sql.identifier(table)} u where u.company_id = ${companyId} and u.die_instance_id = ${id})`,
+    ),
+    sql` and `,
+  );
+
+/** The section's imported entry nobody has checked or used, lowest number first. It is not proof of a real die. */
 async function placeholderOf(db: OrrnDb, companyId: string, sectionId: string) {
   const [row] = await db
     .select({ id: dieInstance.id, code: dieInstance.code, lifeG: dieInstance.lifeG })
     .from(dieInstance)
-    .where(and(eq(dieInstance.companyId, companyId), eq(dieInstance.sectionId, sectionId), eq(dieInstance.status, "pending")))
+    .where(and(eq(dieInstance.companyId, companyId), eq(dieInstance.sectionId, sectionId), eq(dieInstance.status, "pending"), importedUnusedSql(companyId, sql`"die_instance"."id"`)))
     .orderBy(asc(dieInstance.seqNo))
     .limit(1);
   return row ?? null;
@@ -342,7 +357,7 @@ async function makeDie(
   const head = (seq: number, at: Date): SqliteBatchItem[] =>
     placeholder
       ? [
-          dieRoomAbortUnless(db, sql`${markFree} and exists (select 1 from die_instance p where p.id = ${id} and p.company_id = ${companyId} and p.status = 'pending')`),
+          dieRoomAbortUnless(db, sql`${markFree} and exists (select 1 from die_instance p where p.id = ${id} and p.company_id = ${companyId} and p.status = 'pending' and ${importedUnusedSql(companyId, sql`p.id`)})`),
           db.update(dieInstance).set({ status, serverSeq: seq, updatedAt: at }).where(and(dieRow, eq(dieInstance.status, "pending"))),
         ]
       : [

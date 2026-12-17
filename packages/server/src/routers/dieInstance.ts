@@ -995,6 +995,8 @@ export const dieInstanceRouter = router({
                 eq(dieInstance.id, instance.id),
                 eq(dieInstance.companyId, ctx.companyId),
                 copyIsHere,
+                // An imported entry the press took over meanwhile (`dieFloor.ts`) is another physical die now.
+                instance.status === "pending" ? eq(dieInstance.status, "pending") : undefined,
               ),
             ),
         ),
@@ -1032,7 +1034,7 @@ export const dieInstanceRouter = router({
         .from(dieWeightReading)
         .where(and(eq(dieWeightReading.id, id), eq(dieWeightReading.companyId, ctx.companyId)))
         .limit(1);
-      // Retired or returned to its party between the read and the write.
+      // Retired, returned to its party or taken over by the press between the read and the write.
       if (!row) {
         const now = await loadInstance(ctx, instance.id);
         throw new TRPCError({ code: "BAD_REQUEST", message: goneMessage(now, "is retired; it takes no readings") ?? `${now.code} changed meanwhile; open the card again` });
