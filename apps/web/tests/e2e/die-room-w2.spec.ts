@@ -310,18 +310,16 @@ for (const width of WIDTHS) {
     });
   });
 
-  test.describe(`maker numbers at ${width}`, () => {
-    test(`${plan.c}: the maker's numbers are saved, shown on the card, printed on the A4 sheet and can be cleared`, async ({ page }) => {
+  test.describe(`maker number at ${width}`, () => {
+    test(`${plan.c}: the maker's number is saved, shown on the card, printed on the A4 sheet and can be cleared`, async ({ page }) => {
       await open(page, `/dies/copies/${copyId(plan.c)}`, { role: "dieroom", width });
       await expect(page.locator("main#main h1")).toHaveText(plan.c);
       const dieNo = `MD-22${width}`;
-      const projectNo = `PRJ/26/${width}`;
 
       await page.getByRole("button", { name: "More actions" }).click();
       await page.getByRole("menuitem", { name: "Edit card" }).click();
       const sheet = page.getByRole("dialog");
       await sheet.getByLabel("Maker die no.").fill(dieNo);
-      await sheet.getByLabel("Maker project no.").fill(projectNo);
       await expectClean(page, `${plan.c}_edit`);
       await sheet.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page.getByText("Card saved")).toBeVisible();
@@ -329,7 +327,6 @@ for (const width of WIDTHS) {
       // On the card.
       const card = page.locator("main#main");
       await expect(card.getByText(dieNo, { exact: true }).first()).toBeVisible();
-      await expect(card.getByText(projectNo, { exact: true }).first()).toBeVisible();
 
       // Round trip: a fresh load of the card reads them from the server, and the edit sheet opens with them.
       await page.reload();
@@ -338,32 +335,28 @@ for (const width of WIDTHS) {
       await page.getByRole("button", { name: "More actions" }).click();
       await page.getByRole("menuitem", { name: "Edit card" }).click();
       await expect(page.getByRole("dialog").getByLabel("Maker die no.")).toHaveValue(dieNo);
-      await expect(page.getByRole("dialog").getByLabel("Maker project no.")).toHaveValue(projectNo);
       await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
 
-      // The A4 sheet carries both.
+      // The A4 sheet carries it.
       await page.evaluate(() => document.documentElement.setAttribute("data-die-print", ""));
       await page.emulateMedia({ media: "print", colorScheme: "light", reducedMotion: "reduce" });
       const sheetA4 = page.getByTestId("print-card");
       await expect(sheetA4).toBeVisible();
       await expect(sheetA4).toContainText(dieNo);
-      await expect(sheetA4).toContainText(projectNo);
       await expect(sheetA4).toContainText("Maker die no.");
       await shot(page, `${plan.c}_print`);
       await page.emulateMedia({ media: "screen", colorScheme: "light", reducedMotion: "reduce" });
       await page.evaluate(() => document.documentElement.removeAttribute("data-die-print"));
 
-      // Clearing both fields clears them on the server.
+      // Clearing the field clears it on the server.
       await page.getByRole("button", { name: "More actions" }).click();
       await page.getByRole("menuitem", { name: "Edit card" }).click();
       await page.getByRole("dialog").getByLabel("Maker die no.").fill("");
-      await page.getByRole("dialog").getByLabel("Maker project no.").fill("");
       await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
       await expect(page.getByText("Card saved")).toBeVisible();
-      const after = await trpcQuery<{ instance: { makerDieNo: string | null; makerProjectNo: string | null } }>(page, "dieInstance.get", { id: copyId(plan.c) });
+      const after = await trpcQuery<{ instance: { makerDieNo: string | null } }>(page, "dieInstance.get", { id: copyId(plan.c) });
       expect(after.instance.makerDieNo).toBeNull();
-      expect(after.instance.makerProjectNo).toBeNull();
     });
   });
 
