@@ -4,6 +4,7 @@ import {
   DEFAULT_SOURCE,
   castRequired,
   copyLocked,
+  dropUnpackableCopy,
   packableCopy,
   preselectSource,
   sourceBlockers,
@@ -55,6 +56,18 @@ describe("source step gates", () => {
     expect(packableCopy("in_use")).toBe(true);
     expect(packableCopy("retired")).toBe(false);
     expect(packableCopy("at_maker")).toBe(false);
+  });
+
+  test("a copy waiting for review (an imported one) is neither offered nor pre-picked, and leaves a kept draft", () => {
+    const copies = [{ id: "c1", status: "pending" }];
+    expect(packableCopy("pending")).toBe(false);
+    expect(preselectSource(DEFAULT_SOURCE, [], copies)).toEqual(DEFAULT_SOURCE);
+    const kept = { ...DEFAULT_SOURCE, dieInstanceId: "c1", castId: "k1" };
+    expect(dropUnpackableCopy(kept, copies)).toEqual({ ...DEFAULT_SOURCE, castId: "k1" });
+    // Not loaded yet, not in the list, or packable: the choice is untouched (the same object).
+    expect(dropUnpackableCopy(kept, undefined)).toBe(kept);
+    expect(dropUnpackableCopy(kept, [])).toBe(kept);
+    expect(dropUnpackableCopy(kept, [{ id: "c1", status: "available" }])).toBe(kept);
   });
 });
 

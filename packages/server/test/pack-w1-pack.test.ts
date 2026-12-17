@@ -11,6 +11,13 @@ import { and, eq, sql } from "drizzle-orm";
 import { createTestEnv, type TestEnv } from "./harness";
 import { kg, NOON, salesHelpers, SLOW } from "./sales-fixture";
 
+/** The Pack page's own pre-pick. Loaded by path at run time: the web app's source is outside this package's type check. */
+const PACK_SOURCE_GATE = "../../../apps/web/src/features/pack/source-gate";
+type PackSourceGate = {
+  DEFAULT_SOURCE: { showLogo: boolean };
+  preselectSource(choice: { showLogo: boolean }, lines: [], copies: readonly { id: string; status: string }[]): { dieInstanceId?: string };
+};
+
 let env: TestEnv;
 let setClock: (at: Date | null) => void;
 
@@ -89,6 +96,25 @@ describe("createReceipt: hand path batch", () => {
       expect(b.weightSource).toBe("manual");
       expect(b.showLogo).toBe(true);
     }
+  }, SLOW);
+
+  test("a section whose only copy waits for review packs: the Pack page names no copy by itself", async () => {
+    setClock(NOON);
+    const p = await plant();
+    const copyId = crypto.randomUUID();
+    await env.db.insert(dieInstance).values({ id: copyId, companyId: p.companyId, sectionId: p.dieA, code: "9001-1", seqNo: 1, status: "pending" });
+    const input = { dieId: p.dieA, unit: "pcs" as const, locationId: p.yard, source: "plant_stock" as const, purchaseOrderRef: "16", rows: [row(30.75, 3), row(31.2, 3)] };
+    // What the page used to send: refused, and nothing is written.
+    await expect(p.owner.bundle.createReceipt({ ...input, dieInstanceId: copyId })).rejects.toThrow(/^Die copy 9001-1 is pending catalogue review/);
+    expect(await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId))).toHaveLength(0);
+    // What it sends now, from the same list the page reads.
+    const copies = await p.owner.dieInstance.list({ sectionId: p.dieA, includeReturned: true, limit: 50, offset: 0 });
+    expect(copies.items.map((c) => c.status)).toEqual(["pending"]);
+    const { preselectSource, DEFAULT_SOURCE } = (await import(PACK_SOURCE_GATE)) as PackSourceGate;
+    const { dieInstanceId } = preselectSource(DEFAULT_SOURCE, [], copies.items);
+    expect(dieInstanceId).toBeUndefined();
+    const res = await p.owner.bundle.createReceipt({ ...input, dieInstanceId });
+    expect(res.bundleCount).toBe(2);
   }, SLOW);
 
   test("more than 200 rows is refused before any write", async () => {
