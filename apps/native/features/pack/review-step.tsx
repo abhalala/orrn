@@ -41,7 +41,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Step 3: read it over, then save. Retrying after an unsure answer is safe: the same bundles are never packed twice. */
+/** Step 3: read it over, then finish. The bundles are saved already. */
 export function ReviewStep(p: ReviewStepProps) {
   const { t } = useT();
   const totals = draftTotals(p.bundles);
@@ -69,7 +69,7 @@ export function ReviewStep(p: ReviewStepProps) {
         <Fact label={t("pack.new.totalKg")} value={formatKgTotal(gToKg(totals.weightG))} />
         {rejectPcs > 0 ? <Fact label={t("pack.reject.title")} value={t("pack.reject.saved", { count: rejectPcs })} /> : null}
       </View>
-      {outside > 0 ? <Text className="font-sans text-sm text-tone-amber-ink">{t("native.pack.outOfRange", { count: outside })}</Text> : null}
+      {outside > 0 ? <Text className="font-sans text-sm text-tone-amber-ink">{t("pack.each.outOfRange", { count: outside })}</Text> : null}
       {typed > 0 ? <Text className="font-sans text-sm text-ink-muted">{t("pack.scale.typedCount", { count: typed })}</Text> : null}
 
       <View className="gap-2">
@@ -78,7 +78,7 @@ export function ReviewStep(p: ReviewStepProps) {
           return (
             <View key={b.key} className="flex-row items-center justify-between gap-3 rounded-card border border-hairline bg-surface px-4 py-3">
               <View className="min-w-0 flex-1">
-                <Text className="font-sans-semibold text-base text-ink">{t("pack.new.bundleNumber", { n: i + 1 })}</Text>
+                <Text className="font-sans-semibold text-base text-ink">{b.saved?.serial ?? t("pack.new.bundleNumber", { n: i + 1 })}</Text>
                 <Text className="font-mono text-sm text-ink-muted">{t("native.pack.bundleLine", { kg: formatKg(gToKg(b.weightG)), pieces: b.pieces })}</Text>
               </View>
               <View className="items-end gap-1">

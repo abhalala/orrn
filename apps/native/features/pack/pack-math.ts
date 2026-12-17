@@ -62,6 +62,19 @@ export type DraftBundle = {
   scaleReadingG?: number;
   /** Why the weight was typed while a scale is connected. */
   weightOverrideReason?: string;
+  /** Its number on the server. Left out = typed on this phone and not saved yet. */
+  saved?: { id: string; serial: string; partyNo: string | null };
+  /** What became of its label. Left out on a saved bundle = it is still to be sent. */
+  label?: BundleLabel;
+};
+
+export type BundleLabel = {
+  /** `sent`: the print computer took it. `unknown`: it can't say whether it came out. `none`: no printer then. */
+  state: "sent" | "printed" | "failed" | "unknown" | "none";
+  /** The print log row to ask about while a print computer still has the job. */
+  logId?: string;
+  /** The last try reached the printer, so the next one is a reprint. */
+  again?: boolean;
 };
 
 /** Pieces rejected at pack (FP-PK-14): they leave the pile and are not a bundle. */

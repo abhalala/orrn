@@ -1,5 +1,10 @@
 import type { MessageKey, Translate } from "@orrn/i18n";
 
+import { mapSentence } from "@orrn/i18n/refusal";
+// A pack can be refused by ageing (trolley lines) and by quality (the first piece): their sentences too.
+import "@orrn/i18n/refusal-ageing";
+import "@orrn/i18n/refusal-qa";
+
 import { writeFailureKind } from "@/lib/request-timeout";
 
 import type { DraftReject } from "./pack-math";
@@ -193,6 +198,21 @@ export function packSaveText(t: Translate, error: unknown): { kind: SaveErrorKin
     default:
       return { kind, title: t("pack.new.saveFailed"), body: t(KEY[kind]) };
   }
+}
+
+/**
+ * What a failed save of ONE bundle (or of the session's rejects) says: nothing printed, then why. `unsure`
+ * is the caller's: after a second try that orrn answered with an error, nothing was saved.
+ */
+export function eachSaveText(t: Translate, error: unknown, o: { unsure: boolean; rejects?: boolean }): { kind: SaveErrorKind; title: string; body: string } {
+  if (o.unsure) return { kind: "unsure", title: t("native.saveUnsureTitle"), body: t(o.rejects ? "pack.each.rejectsUnsure" : "pack.each.unsure") };
+  const title = t(o.rejects ? "pack.each.rejectsFailed" : "pack.each.failed");
+  const said = packSaveText(t, error);
+  if (said.kind === "yard") return { kind: "yard", title, body: t("pack.each.yardClosed") };
+  if (said.kind !== "failed" && said.kind !== "unsure") return { ...said, title };
+  const message = error && typeof error === "object" ? (error as TrpcLike).message : null;
+  const hit = typeof message === "string" ? mapSentence(message, t) : null;
+  return { kind: "failed", title, body: hit ? t(hit.key, hit.vars) : t("errors.generic") };
 }
 
 // ---------------------------------------------------------------------------

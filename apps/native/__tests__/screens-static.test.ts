@@ -200,10 +200,10 @@ describe("feedback and motion", () => {
 });
 
 describe("writes follow the T28 rule (unsure vs failed)", () => {
-  const writers = ["app/(tabs)/pack/new.tsx", "app/(tabs)/dispatch/new.tsx", "app/(tabs)/dispatch/[id].tsx", "app/b/[serial].tsx"];
+  const writers = ["features/pack/use-pack-each.ts", "app/(tabs)/dispatch/new.tsx", "app/(tabs)/dispatch/[id].tsx", "app/b/[serial].tsx"];
   for (const f of writers) {
     test(`${f} tells "not sure it saved" from "failed"`, () => {
-      // packSaveText wraps writeFailureKind (features/pack/pack-submit.ts) for the pack session save.
+      // Pack saves each bundle in its own hook; the screen only shows what it says.
       expect(read(f)).toMatch(/writeFailureKind\(|saveErrorText\(|packSaveText\(/);
     });
   }

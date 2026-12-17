@@ -20,7 +20,7 @@ import { EMPTY_REJECT, readReject, rejectPieces, type RejectErrors, type RejectF
  * Rejects at pack (FP-PK-14): pieces taken out of the pile that are not a bundle. Weighed rejects post
  * their kg at plant scrap; pieces with no weight only leave the count. Saved with the session.
  */
-export function RejectsPanel({ rejects, onAdd, onRemove }: { rejects: readonly DraftReject[]; onAdd: (r: DraftReject) => void; onRemove: (index: number) => void }) {
+export function RejectsPanel({ rejects, locked = false, onAdd, onRemove }: { /** They were sent and may be saved: no change any more. */ locked?: boolean; rejects: readonly DraftReject[]; onAdd: (r: DraftReject) => void; onRemove: (index: number) => void }) {
   const { t, locale } = useT();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<RejectForm>(EMPTY_REJECT);
@@ -50,7 +50,7 @@ export function RejectsPanel({ rejects, onAdd, onRemove }: { rejects: readonly D
           {t("pack.reject.title")}
           {total > 0 ? `  ${t("pack.reject.saved", { count: total })}` : ""}
         </Text>
-        <Button variant="secondary" label={t("pack.reject.add")} onPress={() => setOpen((o) => !o)} />
+        {locked ? null : <Button variant="secondary" label={t("pack.reject.add")} onPress={() => setOpen((o) => !o)} />}
       </View>
 
       {rejects.map((r, i) => (
@@ -65,11 +65,11 @@ export function RejectsPanel({ rejects, onAdd, onRemove }: { rejects: readonly D
               .filter(Boolean)
               .join(", ")}
           </Text>
-          <Button variant="ghost" label={t("pack.reject.remove", { n: i + 1 })} onPress={() => onRemove(i)} />
+          {locked ? null : <Button variant="ghost" label={t("pack.reject.remove", { n: i + 1 })} onPress={() => onRemove(i)} />}
         </View>
       ))}
 
-      {open ? (
+      {open && !locked ? (
         <View className="gap-3 rounded-input bg-surface-sunken p-3">
           <Text className="font-sans text-sm text-ink-muted">{t("pack.reject.hint")}</Text>
           <NumberInput label={t("pack.reject.piecesLabel")} integer value={form.pcs} onChangeText={(pcs) => setForm((f) => ({ ...f, pcs }))} error={errors.pcs ? t("pack.new.piecesRequired") : null} />

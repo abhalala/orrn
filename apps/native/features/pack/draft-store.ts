@@ -1,16 +1,18 @@
 import type { LengthUnit } from "@orrn/domain";
 
+import { MAX_BUNDLES, type PendingBundle } from "./each-session";
 import type { DraftBundle, DraftReject, LengthFields, PackSource } from "./pack-math";
 
 /**
- * The unsaved packing session, kept on the phone so an OS kill mid-session
- * (a call, the camera) does not lose typed bundles (ruling T29). Pure
+ * The open packing session, kept on the phone so an OS kill mid-session (a call, the camera) does not lose
+ * it (ruling T29): which bundles are saved, which labels are still to come, and the request key of a
+ * bundle orrn has not answered for. Version 1 held typed bundles only, none saved; it is still read. Pure
  * (de)serialisation here; lib/pack-draft-file.ts reads and writes the file.
  */
-export const DRAFT_VERSION = 1;
+export const DRAFT_VERSION = 2;
 
 export type PackDraft = {
-  version: typeof DRAFT_VERSION;
+  version: 1 | typeof DRAFT_VERSION;
   /** `${userId}:${companyId}`: a draft is only ever offered back to its packer in that company. */
   owner: string;
   die: { id: string; label: string; weightMinG: number; weightMaxG: number };
@@ -28,6 +30,12 @@ export type PackDraft = {
    * app was killed and reopened still carries the same key for the same bundles.
    */
   sessionKey?: string;
+  /** The session its saved bundles are in, and its code. */
+  groupId?: string;
+  code?: string;
+  removed?: number;
+  pending?: PendingBundle;
+  rejectsSent?: boolean;
   savedAt: number;
 };
 
@@ -51,7 +59,33 @@ function isBundle(v: unknown): v is DraftBundle {
     (b.po === null || isString(b.po)) &&
     (b.weightSource === undefined || b.weightSource === "scale" || b.weightSource === "manual") &&
     (b.scaleReadingG === undefined || (isNum(b.scaleReadingG) && b.scaleReadingG > 0)) &&
-    (b.weightOverrideReason === undefined || isString(b.weightOverrideReason))
+    (b.weightOverrideReason === undefined || isString(b.weightOverrideReason)) &&
+    (b.saved === undefined || isSaved(b.saved)) &&
+    (b.label === undefined || isLabel(b.label))
+  );
+}
+
+function isSaved(v: unknown): boolean {
+  const s = v as Record<string, unknown> | null;
+  return !!s && isString(s.id) && isString(s.serial) && (s.partyNo === null || isString(s.partyNo));
+}
+
+function isLabel(v: unknown): boolean {
+  const l = v as Record<string, unknown> | null;
+  return !!l && ["sent", "printed", "failed", "unknown", "none"].includes(l.state as string) && optionalString(l.logId) && (l.again === undefined || typeof l.again === "boolean");
+}
+
+function isPending(v: unknown): v is PendingBundle {
+  const p = v as Record<string, unknown> | null;
+  return (
+    !!p &&
+    isString(p.key) &&
+    /^[A-Za-z0-9_-]{8,64}$/.test(p.key) &&
+    isBundle(p.bundle) &&
+    (p.groupId === null || isString(p.groupId)) &&
+    !!p.input &&
+    Array.isArray((p.input as { rows?: unknown }).rows) &&
+    typeof p.unsure === "boolean"
   );
 }
 
@@ -82,7 +116,7 @@ function isReject(v: unknown): v is DraftReject {
   );
 }
 
-/** The stored draft if it is valid, belongs to `owner` and holds at least one bundle; else null. */
+/** The stored draft if it is valid, belongs to `owner` and holds a bundle or an open session; else null. */
 export function parseDraft(text: string | null | undefined, owner: string): PackDraft | null {
   if (!text) return null;
   let raw: unknown;
@@ -92,16 +126,19 @@ export function parseDraft(text: string | null | undefined, owner: string): Pack
     return null;
   }
   const d = raw as Partial<PackDraft> | null;
-  if (!d || d.version !== DRAFT_VERSION || d.owner !== owner) return null;
+  if (!d || (d.version !== 1 && d.version !== DRAFT_VERSION) || d.owner !== owner) return null;
   const die = d.die as PackDraft["die"] | undefined;
   if (!die || !isString(die.id) || !isString(die.label) || !isNum(die.weightMinG) || !isNum(die.weightMaxG)) return null;
   if (d.unit !== "mm" && d.unit !== "inch") return null;
   const lf = d.lengthFields as LengthFields | undefined;
   if (!lf || !isString(lf.mm) || !isString(lf.feet) || !isString(lf.inches)) return null;
   if (!isString(d.po) || !(d.locationId === null || isString(d.locationId)) || !isNum(d.savedAt)) return null;
-  if (!Array.isArray(d.bundles) || d.bundles.length === 0 || !d.bundles.every(isBundle)) return null;
+  if (!Array.isArray(d.bundles) || d.bundles.length > MAX_BUNDLES || !d.bundles.every(isBundle)) return null;
   if (d.source !== undefined && !isSource(d.source)) return null;
   if (d.rejects !== undefined && !(Array.isArray(d.rejects) && d.rejects.length <= 50 && d.rejects.every(isReject))) return null;
   if (d.sessionKey !== undefined && !(isString(d.sessionKey) && /^[A-Za-z0-9_-]{8,55}$/.test(d.sessionKey))) return null;
+  if (!optionalString(d.groupId) || !optionalString(d.code) || (d.removed !== undefined && !isNum(d.removed)) || (d.rejectsSent !== undefined && typeof d.rejectsSent !== "boolean")) return null;
+  if (d.pending !== undefined && !isPending(d.pending)) return null;
+  if (d.bundles.length === 0 && !d.groupId && !d.pending) return null;
   return d as PackDraft;
 }

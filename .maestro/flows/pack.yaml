@@ -43,14 +43,22 @@ appId: ${APP_ID}
 - inputText: "12"
 - hideKeyboard
 - takeScreenshot: pack-bundle
-- tapOn: "Save bundle"
-- assertVisible: "Bundle 1"
-- tapOn: "Review"
-# Step 3, Review: save once; the party number (when the customer has one) shows on the saved card.
-- takeScreenshot: pack-review
-- tapOn: "Save session"
+- tapOn: "Check bundle"
+# The popup: "Print label" with label printing connected, "Save bundle" without. Either saves the bundle at once.
 - extendedWaitUntil:
-    visible: "Session saved"
+    visible: "Go back"
+    timeout: 10000
+- takeScreenshot: pack-confirm
+- tapOn: "Print label|Save bundle"
+- extendedWaitUntil:
+    visible: "Bundle 1.*"
+    timeout: 60000
+- tapOn: "Review"
+# Step 3, Review: the bundle is saved already; this ends the session.
+- takeScreenshot: pack-review
+- tapOn: "Finish session"
+- extendedWaitUntil:
+    visible: "Session finished"
     timeout: 60000
 - assertVisible: "Pack another session"
 - takeScreenshot: pack-saved
