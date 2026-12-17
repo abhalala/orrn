@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
-import { authThrottle, auditLog, company, membership, phoneOtp, platformAdmin, session, user, userPhone } from "@orrn/db/schema";
+import { account, authThrottle, auditLog, company, membership, passkey, phoneOtp, platformAdmin, session, user, userPhone } from "@orrn/db/schema";
 import { and, eq } from "drizzle-orm";
 
 import { workersEnv } from "./env-mock";
@@ -236,6 +236,11 @@ describe("who may use it", () => {
       (p) => env.db.update(company).set({ status: "suspended" }).where(eq(company.id, p.companyId)),
       (p) => env.db.delete(membership).where(eq(membership.userId, p.userId)),
       (p) => env.db.update(userPhone).set({ verifiedAt: new Date(Date.now() - 61 * 86_400_000) }).where(eq(userPhone.userId, p.userId)),
+      (p) =>
+        env.db
+          .update(userPhone)
+          .set({ verifiedAt: new Date(Date.now() - 200 * 86_400_000), lastUsedAt: new Date(Date.now() - 61 * 86_400_000) })
+          .where(eq(userPhone.userId, p.userId)),
     ];
     for (const block of blocks) {
       const p = await person();
@@ -321,9 +326,16 @@ describe("limits", () => {
     for (let i = 0; i < 31; i++) statuses.push((await signIn(newPhone(), "123456", ip)).status);
     expect(statuses.slice(0, 30).every((s) => s === 401)).toBe(true);
     expect(statuses[30]).toBe(429);
+    const { phoneCallAllowed } = await import("@orrn/auth/phone-sign-in");
+    const from = (address: string) => phoneCallAllowed(env.db as never, "send", new Headers({ "cf-connecting-ip": address }), Date.now());
+    const sends: boolean[] = [];
+    // One IPv6 /64, a new address each time: still one caller.
+    for (let i = 0; i < 31; i++) sends.push(await from(`2001:db8:1:2::${i.toString(16)}`));
+    expect(sends).toEqual([...Array(30).fill(true), false]);
+    expect(await from("2001:db8:1:3::1")).toBe(true);
   });
 
-  test("a form post from another site is refused", async () => {
+  test("a sign-in that is not JSON (what a cross-site form can send) is refused", async () => {
     const p = await person();
     await ask(p.phone);
     expect((await signIn(p.phone, codeOf(), { "content-type": "text/plain" })).status).toBeGreaterThanOrEqual(400);
@@ -374,7 +386,7 @@ describe("proving a number in Settings", () => {
     expect((await signIn(first.phone, oldCode)).status).toBe(401);
   });
 
-  test("refused from an old session, a code session, an impersonating admin, and a plant without the flag", async () => {
+  test("refused from an old session, a code session, and a plant without the flag", async () => {
     const p = await fresh();
     const phone = newPhone();
     const old = env.caller({ role: "packer", companyId: p.companyId, signInMethod: "google", sessionCreatedAt: new Date(Date.now() - 11 * 60_000) });
@@ -450,4 +462,113 @@ test("phone numbers are read the way people type them", async () => {
   const { toE164 } = await import("@orrn/auth/phone-number");
   for (const raw of ["9800000001", "09800000001", "+91 98000 00001", "0091-98000-00001", "919800000001"]) expect(toE164(raw)).toBe("+919800000001");
   for (const raw of ["", "12345", "abc9800000001", "+0800000001", "98000000019800000001"]) expect(toE164(raw)).toBeNull();
+});
+
+describe("what a session made with a code can never do", () => {
+  const codeSession = async (settings: Record<string, unknown> = ON.settings) => {
+    const p = await person({ settings });
+    await ask(p.phone);
+    const res = await signIn(p.phone, codeOf());
+    expect(res.status).toBe(200);
+    const cookie = (res.headers as unknown as { getSetCookie(): string[] }).getSetCookie().map((c) => c.slice(0, c.indexOf(";"))).join("; ");
+    return { ...p, cookie };
+  };
+  const auth = async (path: string, cookie: string, body?: unknown) =>
+    (await import("@orrn/auth")).createAuth().handler(
+      new Request(`https://api.test/api/auth/${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        headers: { origin: "https://app.test", cookie, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    );
+  const key = (userId: string) => ({ id: crypto.randomUUID(), name: "Own phone", publicKey: "pk", userId, credentialID: crypto.randomUUID(), counter: 0, deviceType: "singleDevice", backedUp: false, transports: "internal" });
+
+  test("add, link or remove another way to sign in", async () => {
+    const p = await codeSession();
+    await env.db.insert(passkey).values(key(p.userId) as never);
+    await env.db.insert(account).values({ id: crypto.randomUUID(), accountId: p.userId, providerId: "credential", userId: p.userId, password: "x" } as never);
+    const [own] = await env.db.select().from(passkey).where(eq(passkey.userId, p.userId));
+    const tries: [string, unknown?][] = [
+      ["passkey/generate-register-options"],
+      ["passkey/verify-registration", { response: {} }],
+      ["link-social", { provider: "google", idToken: { token: "x" } }],
+      ["two-factor/enable", { password: "x" }],
+      ["passkey/delete-passkey", { id: own!.id }],
+      ["unlink-account", { providerId: "credential" }],
+    ];
+    for (const [path, body] of tries) {
+      const res = await auth(path, p.cookie, body);
+      expect({ path, status: res.status, code: ((await res.json()) as { code?: string }).code }).toEqual({ path, status: 403, code: "PHONE_SESSION_REFUSED" });
+    }
+    expect(await env.db.select().from(passkey).where(eq(passkey.userId, p.userId))).toHaveLength(1);
+    expect(await env.db.select().from(account).where(eq(account.userId, p.userId))).toHaveLength(1);
+    expect((await sessionsOf(p.userId)).map((s) => s.signInMethod)).toEqual(["whatsapp"]);
+  });
+
+  test("set a first password", async () => {
+    const p = await person();
+    expect(await refusal(env.callerForUser(p.userId, { signInMethod: "whatsapp" }).auth.setPassword({ password: "a-long-password-1" }))).toMatchObject({ code: "FORBIDDEN" });
+    expect(await env.db.select().from(account).where(eq(account.userId, p.userId))).toHaveLength(0);
+  });
+
+  test("read or write a plant without the switch through auth.*, even as its owner", async () => {
+    const p = await person();
+    const other = await env.seedCompany({ settings: { facilityLocation: "Before" } });
+    await env.addMembership(p.userId, other.companyId, "owner");
+    const me = (signInMethod: string) => env.callerForUser(p.userId, { company: other.companyId, signInMethod }).auth;
+    expect((await me("whatsapp").me()).company!.settings).toEqual({});
+    expect((await me("google").me()).company!.settings).toMatchObject({ facilityLocation: "Before" });
+    await me("whatsapp").completeOnboarding({ facilityLocation: "After", primaryContact: "x", timezone: "Asia/Kolkata", pressCount: 1 });
+    const row = await env.db.select().from(company).where(eq(company.id, other.companyId)).get();
+    expect(row!.settings?.facilityLocation).toBe("Before");
+  });
+
+  test("enter the party portal or Godseye", async () => {
+    const off = { code: "FORBIDDEN", meta: { reason: "PHONE_SIGN_IN_OFF" } };
+    const p = await person();
+    expect(await refusal(env.callerForUser(p.userId, { signInMethod: "whatsapp" }).portal.me())).toMatchObject(off);
+    expect(await refusal(env.caller({ platformRole: "super_admin", signInMethod: "whatsapp" }).platform.companiesGet({ id: p.companyId }))).toMatchObject(off);
+  });
+
+  test("live on after the number is changed, moved or the plant is switched off", async () => {
+    const changed = await codeSession();
+    const next = newPhone();
+    const me = env.callerForUser(changed.userId, { signInMethod: "google" }).auth.phone;
+    await me.startVerify({ phone: next });
+    await me.confirmVerify({ phone: next, code: codeOf() });
+    expect(await sessionsOf(changed.userId)).toHaveLength(0);
+
+    const former = await codeSession();
+    const holder = await env.seedCompany(ON);
+    const taking = env.caller({ role: "packer", companyId: holder.companyId, signInMethod: "google" }).auth.phone;
+    await age(former.phone, 61_000);
+    await taking.startVerify({ phone: former.phone });
+    await taking.confirmVerify({ phone: former.phone, code: codeOf() });
+    expect(await sessionsOf(former.userId)).toHaveLength(0);
+    expect(await env.db.select().from(auditLog).where(and(eq(auditLog.subjectId, former.userId), eq(auditLog.action, "auth.phone.remove")))).toHaveLength(1);
+
+    const offNow = await codeSession();
+    const staff = env.caller({ platformRole: "super_admin" }).platform;
+    await staff.companiesSetWhatsappLogin({ companyId: offNow.companyId, on: false });
+    await staff.companiesSetWhatsappLogin({ companyId: offNow.companyId, on: true });
+    expect(await sessionsOf(offNow.userId)).toHaveLength(0);
+  });
+});
+
+test("a database failure never puts the number in the log or the answer", async () => {
+  const p = await person();
+  const from = logs.length;
+  // The driver's own failure: Drizzle wraps it in an error whose message lists the bound values.
+  const { phoneSignIn } = await import("@orrn/auth/phone-sign-in");
+  const { createDb } = await import("@orrn/db");
+  const broken = createDb({ prepare: () => ({ bind: () => ({ run: async () => ({}), raw: async () => Promise.reject(new Error("D1 down")), all: async () => Promise.reject(new Error("D1 down")) }) }) } as never);
+  const endpoint = phoneSignIn(broken as never, { ...workersEnv } as never).endpoints.signInPhoneNumber as unknown as (input: unknown) => Promise<unknown>;
+  const error = await endpoint({ body: { phoneNumber: p.phone, code: "123456" }, headers: new Headers(), context: { internalAdapter: {} } }).then(
+    () => null,
+    (e: Error) => e,
+  );
+  expect(error).toMatchObject({ status: "INTERNAL_SERVER_ERROR" });
+  expect(String(error)).not.toContain(p.phone);
+  expect(logs.slice(from).join("\n")).toContain("WhatsApp sign-in failed");
+  expect(logs.slice(from).join("\n")).not.toContain(p.phone);
 });

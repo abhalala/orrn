@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 
-import { account, buddyDraft, buddyGrant, buddyLink, membership, user, verification } from "@orrn/db/schema";
+import { company, account, buddyDraft, buddyGrant, buddyLink, membership, user, verification } from "@orrn/db/schema";
 import { and, eq, like } from "drizzle-orm";
 
 import { buddyPlant, connect, setHermesEnv, type BuddyPlant } from "./buddy-fixture";
@@ -105,6 +105,12 @@ describe("grants last 30 days and need a fresh sign-in (security M4, L4; decisio
     const stale = env.caller({ role: "owner", companyId: p.companyId, sessionCreatedAt: new Date(at.getTime() - 11 * MINUTE) });
     expect(await refusal(stale.buddy.grant.create())).toEqual({ code: "FORBIDDEN", reason: "FRESH_SIGN_IN_NEEDED" });
     expect(await refusal((await callerWith(p, { createdAt: undefined })).buddy.grant.create())).toEqual({ code: "FORBIDDEN", reason: "FRESH_SIGN_IN_NEEDED" });
+    // A key lasts 30 days, so a session made with a WhatsApp code never makes one, however fresh.
+    const row = await env.db.select().from(company).where(eq(company.id, p.companyId)).get();
+    await env.db.update(company).set({ settings: { ...row!.settings, whatsappOtpLogin: true } }).where(eq(company.id, p.companyId));
+    const byCode = env.callerForUser(p.users.owner.id, { company: p.companyId, signInMethod: "whatsapp" });
+    expect(await refusal(byCode.buddy.grant.create())).toEqual({ code: "FORBIDDEN", reason: "FRESH_SIGN_IN_NEEDED" });
+    expect(await refusal(byCode.buddy.grant.renew({ grantId }))).toEqual({ code: "FORBIDDEN", reason: "FRESH_SIGN_IN_NEEDED" });
     // The stale tries changed nothing: the first grant is still the live one.
     expect((await grantRow(grantId))!.revokedAt).toBeNull();
     // An ISO string (how a session may arrive) at 9 minutes is fresh.

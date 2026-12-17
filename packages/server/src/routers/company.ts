@@ -163,7 +163,9 @@ export const companyRouter = router({
         if (/UNIQUE constraint failed: membership/i.test(errorText(error))) {
           throw new TRPCError({ code: "CONFLICT", message: "Another member of this plant has that number" });
         }
-        throw error;
+        // A database error carries the bound values, so the number: log its name only.
+        console.error("member phone not saved", error instanceof Error ? error.name : "unknown");
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The number was not saved" });
       }
       return { phone };
     }),

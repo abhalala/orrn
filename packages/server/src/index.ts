@@ -72,9 +72,13 @@ export const PHONE_SIGN_IN_OFF = "PHONE_SIGN_IN_OFF";
  * The flag is per plant and a session is per person, so it is checked on every tenant call: a code accepted for one
  * plant never opens another, and switching the flag off ends the access of sessions already made.
  */
-function assertPhoneSignInTaken(ctx: Pick<Context, "session" | "impersonation"> & { membership: NonNullable<Context["membership"]> }) {
+export function phoneSignInTaken(ctx: { session: { session?: unknown } | null; impersonation?: unknown; membership?: { whatsappOtpLogin?: boolean } | null }): boolean {
   const method = (ctx.session?.session as { signInMethod?: unknown } | undefined)?.signInMethod;
-  if (method !== "whatsapp" || (!ctx.impersonation && ctx.membership.whatsappOtpLogin === true)) return;
+  return method !== "whatsapp" || (!ctx.impersonation && ctx.membership?.whatsappOtpLogin === true);
+}
+
+function assertPhoneSignInTaken(ctx: Parameters<typeof phoneSignInTaken>[0]) {
+  if (phoneSignInTaken(ctx)) return;
   throw new TRPCMetaError({
     code: "FORBIDDEN",
     message: "This plant doesn't take sign-in with a WhatsApp code. Sign in another way.",
@@ -186,6 +190,8 @@ export function anyActionProcedure(...actions: readonly Action[]) {
 }
 
 export const platformProcedure = authedProcedure.use(({ ctx, next }) => {
+  // Staff reach every plant, so never with a WhatsApp code (a person made staff while signed in with one).
+  assertPhoneSignInTaken({ session: ctx.session });
   if (!ctx.isPlatformAdmin || !ctx.platformRole) {
     throw new TRPCError({
       code: "FORBIDDEN",
@@ -249,6 +255,8 @@ export const portalProcedure = t.procedure.use(async ({ ctx, next }) => {
   if (ctx.impersonation || ctx.impersonationHeaderRejected || ctx.request.headers.get(IMPERSONATE_HEADER)) {
     throw new TRPCError({ code: "FORBIDDEN", message: PORTAL_REFUSALS.impersonation });
   }
+  // A party login is in a plant the code was not for: a session made with a WhatsApp code never enters the portal.
+  assertPhoneSignInTaken({ session: ctx.session });
   const portal = await resolvePortalAccess(ctx.db, {
     userId: ctx.session.user.id,
     companyHeader: ctx.request.headers.get(COMPANY_HEADER),

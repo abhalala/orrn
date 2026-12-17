@@ -42,12 +42,12 @@ function signedInAt(session: SessionShape): number | null {
 }
 
 /**
- * A fresh sign-in: the session was made in the last 10 minutes. The plant's secure sign-in rule is already applied by
+ * A fresh sign-in: the session was made in the last 10 minutes, and not with a WhatsApp code (a key lasts 30 days). The plant's secure sign-in rule is already applied by
  * `companyProcedure`, and the grant keeps this session's sign-in method, so the MCP leg is judged like it.
  */
 function assertFreshSignIn(session: SessionShape, at: Date): void {
   const since = signedInAt(session);
-  if (since === null || at.getTime() - since > BUDDY_FRESH_SIGN_IN_MS || since > at.getTime() + 60_000) {
+  if (since === null || at.getTime() - since > BUDDY_FRESH_SIGN_IN_MS || since > at.getTime() + 60_000 || sessionMethod(session) === "whatsapp") {
     throw new TRPCMetaError({
       code: "FORBIDDEN",
       message: "Sign in again to connect Hermes. This keeps a stolen session from making a key.",

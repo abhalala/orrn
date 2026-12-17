@@ -116,11 +116,16 @@ export function offersPasswordLink(key: MessageKey | null): boolean {
 export const ENROL_REFUSED_CODE = "STRONG_SIGN_IN_NEEDED";
 export const ENROL_REFUSED_KEY: MessageKey = "auth.login.strongSignInNeededPlant";
 
+/** A session made with a WhatsApp code may not change how the account signs in (`PHONE_SESSION_REFUSED`). */
+export const PHONE_SESSION_CODE = "PHONE_SESSION_REFUSED";
+export const PHONE_SESSION_KEY: MessageKey = "auth.errors.phoneSessionRefused";
+
 export function totpErrorKey(error: AuthClientError): MessageKey {
   const { code, status, network } = parts(error);
   if (network) return "errors.network";
   if (isRateLimited(code, status)) return "auth.errors.tooMany";
   if (code === ENROL_REFUSED_CODE) return ENROL_REFUSED_KEY;
+  if (code === PHONE_SESSION_CODE) return PHONE_SESSION_KEY;
   // The short-lived two-factor cookie from the password step ran out.
   if (code === "INVALID_TWO_FACTOR_COOKIE") return "auth.errors.twoFactorExpired";
   if (code === "INVALID_CODE" || code === "INVALID_TWO_FACTOR_CODE" || status === 401) return "auth.totp.wrongCode";

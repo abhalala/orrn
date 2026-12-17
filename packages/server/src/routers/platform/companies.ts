@@ -1,8 +1,8 @@
 import { TRPCError } from "@trpc/server";
-import { and, count, desc, eq, like, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
-import { user } from "@orrn/db/schema/auth";
+import { session, user } from "@orrn/db/schema/auth";
 import { spoolDeployment } from "@orrn/db/schema/spool";
 import {
   company,
@@ -195,6 +195,17 @@ export const companiesProcedures = {
       if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Company not found" });
       await atomicBatch(ctx.db, [
         ctx.db.update(company).set({ settings: settingsPatchSql({ whatsappOtpLogin: input.on }) }).where(eq(company.id, input.companyId)),
+        // Off ends the sessions codes made, so switching on again later revives none of them.
+        ...(input.on
+          ? []
+          : [
+              ctx.db.delete(session).where(
+                and(
+                  eq(session.signInMethod, "whatsapp"),
+                  inArray(session.userId, ctx.db.select({ id: membership.userId }).from(membership).where(eq(membership.companyId, input.companyId))),
+                ),
+              ),
+            ]),
         auditInsert(
           { ...ctx, companyId: input.companyId },
           { action: "platform.company.whatsapp_login", subjectType: "company", subjectId: input.companyId, meta: { on: input.on } },

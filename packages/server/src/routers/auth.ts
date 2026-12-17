@@ -7,6 +7,7 @@ import { hashPassword } from "@orrn/auth/password";
 import { account, passkey, session as sessionTable, user } from "@orrn/db/schema/auth";
 import { company, membership } from "@orrn/db/schema/tenant";
 import { createAuth } from "@orrn/auth";
+import { PHONE_SESSION_MESSAGE } from "@orrn/auth/enrolment-guard";
 import { phoneSignInOffered } from "@orrn/auth/phone-otp";
 import { passkeyConfigForEnv } from "@orrn/auth/passkey-config";
 import { isStrongSession } from "@orrn/auth/session-method";
@@ -22,7 +23,7 @@ import { can, type MemberNavOrder } from "../lib/permissions";
 import { listActiveMemberships } from "../lib/tenantContext";
 import { buddyAccess, buddyOn } from "../lib/buddy/access";
 import { now } from "../lib/clock";
-import { authedProcedure, companyProcedure, publicProcedure, router } from "../index";
+import { authedProcedure, companyProcedure, publicProcedure, router, phoneSignInTaken } from "../index";
 import { phoneSignInRouter } from "./phoneSignIn";
 
 const navOrderInput = z
@@ -82,9 +83,10 @@ function readNavOrder(preferences: unknown): MemberNavOrder | null {
  */
 /** See `completeOnboarding`: may this session write the plant's onboarding keys (council round 2, N-M1)? */
 async function companyKeysAllowed(
-  ctx: { db: Parameters<typeof signInMethodsFor>[0]; impersonation?: unknown; membership?: { requireStrongSignIn?: boolean } | null; session: { session: unknown } },
+  ctx: { db: Parameters<typeof signInMethodsFor>[0]; impersonation?: unknown; membership?: { requireStrongSignIn?: boolean; whatsappOtpLogin?: boolean } | null; session: { session: unknown } },
   userId: string,
 ): Promise<boolean> {
+  if (!phoneSignInTaken(ctx)) return false;
   if (ctx.impersonation || ctx.membership?.requireStrongSignIn !== true) return true;
   if (isStrongSession((ctx.session.session as { signInMethod?: unknown }).signInMethod)) return true;
   return !hasStrongMethod(await signInMethodsFor(ctx.db, userId));
@@ -206,7 +208,8 @@ export const authRouter = router({
               /** The EFFECTIVE list (B1): every module that is on, spelled out, so old phones keep their tabs. */
               modules: effectiveModules(companyRow.modules),
               role: ctx.role,
-              settings: (companyRow.settings ?? {}) as { lengthUnit?: LengthUnit; [key: string]: unknown },
+              // A session made with a WhatsApp code in a plant that takes none gets no settings, only the plant's name.
+              settings: (phoneSignInTaken(ctx) ? (companyRow.settings ?? {}) : {}) as { lengthUnit?: LengthUnit; [key: string]: unknown },
               /** Units and formats every screen of this plant uses (default, then the plant's choice). */
               units: screenPrefs(readUnitSettings(companyRow.settings)),
               navOrder: readNavOrder(ownMembership?.preferences),
@@ -308,6 +311,9 @@ export const authRouter = router({
   setPassword: authedProcedure
     .input(z.object({ password: z.string().min(8) }))
     .mutation(async ({ ctx, input }) => {
+      if ((ctx.session.session as { signInMethod?: unknown }).signInMethod === "whatsapp") {
+        throw new TRPCError({ code: "FORBIDDEN", message: PHONE_SESSION_MESSAGE });
+      }
       // First password for a magic-link account only. Better Auth refuses a
       // second one with a generic 500; say CONFLICT so the welcome stepper can
       // move on instead of showing a crash (Task 17).

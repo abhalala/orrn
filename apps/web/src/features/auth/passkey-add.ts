@@ -36,6 +36,7 @@ export function passkeyAddErrorKey(error: AuthClientError): MessageKey {
   if (code === "SESSION_NOT_FRESH") return "auth.errors.signInAgain";
   // Council round 2 (N-C1): a weak session in a strict plant, for a person who already has a strong method.
   if (code === "STRONG_SIGN_IN_NEEDED") return "auth.login.strongSignInNeededPlant";
+  if (code === "PHONE_SESSION_REFUSED") return "auth.errors.phoneSessionRefused";
   return "auth.errors.passkeyAddFailed";
 }
 

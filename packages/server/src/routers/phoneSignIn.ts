@@ -4,7 +4,7 @@
  * Settings > Sign-in proves the person's own number (`startVerify`, `confirmVerify`) and removes it.
  */
 import { TRPCError } from "@trpc/server";
-import { isNotNull, and, eq, ne, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, or } from "drizzle-orm";
 import { z } from "zod";
 
 import { otpSenderFor } from "@orrn/auth/otp-sender";
@@ -56,10 +56,23 @@ function readPhone(raw: string): string {
   return phone;
 }
 
+/** Drizzle's errors carry the bound values (the number, a code's hash): neither the log nor the answer may show them. */
+const quiet = async <T extends { ok: boolean }>({ next }: { next(): Promise<T> }): Promise<T> => {
+  const result = await next();
+  const error = (result as { error?: TRPCError }).error;
+  if (result.ok || error?.code !== "INTERNAL_SERVER_ERROR") return result;
+  console.error("WhatsApp sign-in call failed", error.cause?.name ?? "unknown");
+  throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Something went wrong" });
+};
+const anyone = publicProcedure.use(quiet);
+const person = authedProcedure.use(quiet);
+
 export const phoneSignInRouter = router({
   /** Public. The same answer for every number, as fast for one we know as for one we don't (the work runs after it). */
-  requestCode: publicProcedure.input(z.strictObject({ phone: phoneInput })).mutation(async ({ ctx, input }) => {
+  requestCode: anyone.input(z.strictObject({ phone: phoneInput })).mutation(async ({ ctx, input }) => {
     const nowMs = now().getTime();
+    // Off on this stage: nothing is read or written.
+    if (!otpSenderFor(env)) return { ok: true as const };
     if (!(await phoneCallAllowed(ctx.db as never, "send", ctx.request?.headers, nowMs))) {
       throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: BUSY });
     }
@@ -74,7 +87,7 @@ export const phoneSignInRouter = router({
   }),
 
   /** The person's own number. `available`: they may use codes now. `suggested`: the number an admin typed for them. */
-  mine: authedProcedure.query(async ({ ctx }) => {
+  mine: person.query(async ({ ctx }) => {
     const userId = assertPerson(ctx);
     const [own, typed, allowed] = await Promise.all([
       ctx.db.select({ phone: userPhone.phone }).from(userPhone).where(eq(userPhone.userId, userId)).get(),
@@ -84,7 +97,7 @@ export const phoneSignInRouter = router({
     return { phone: own?.phone ?? null, suggested: typed?.phone ?? null, available: allowed };
   }),
 
-  startVerify: authedProcedure.input(z.strictObject({ phone: phoneInput })).mutation(async ({ ctx, input }) => {
+  startVerify: person.input(z.strictObject({ phone: phoneInput })).mutation(async ({ ctx, input }) => {
     const sender = otpSenderFor(env);
     if (!sender) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "WhatsApp sign-in is not set up" });
     const userId = await assertMayVerify(ctx);
@@ -95,28 +108,41 @@ export const phoneSignInRouter = router({
     return { phone };
   }),
 
-  confirmVerify: authedProcedure.input(z.strictObject({ phone: phoneInput, code: z.string().max(16) })).mutation(async ({ ctx, input }) => {
+  confirmVerify: person.input(z.strictObject({ phone: phoneInput, code: z.string().max(16) })).mutation(async ({ ctx, input }) => {
     const userId = await assertMayVerify(ctx);
     const phone = readPhone(input.phone);
     const at = now();
     const ok = await redeemOtp(ctx.db as never, { purpose: "verify", phone, userId }, input.code, { secret: env.BETTER_AUTH_SECRET, nowMs: at.getTime() });
     if (!ok) throw new TRPCError({ code: "BAD_REQUEST", message: "That code is wrong or has expired" });
+    const before = await ctx.db.select({ userId: userPhone.userId }).from(userPhone).where(and(eq(userPhone.phone, phone), ne(userPhone.userId, userId))).get();
     await atomicBatch(ctx.db, [
+      // First the sessions codes made, of this person (a lost phone, changed here) and of the number's former owner.
+      ctx.db.delete(sessionTable).where(
+        and(
+          eq(sessionTable.signInMethod, "whatsapp"),
+          or(
+            eq(sessionTable.userId, userId),
+            inArray(sessionTable.userId, ctx.db.select({ id: userPhone.userId }).from(userPhone).where(eq(userPhone.phone, phone))),
+          ),
+        ),
+      ),
       // Whoever holds the phone now owns the number: a reissued number leaves its former owner's account.
       ctx.db.delete(userPhone).where(or(eq(userPhone.userId, userId), eq(userPhone.phone, phone))),
       ctx.db.delete(phoneOtp).where(and(eq(phoneOtp.phone, phone), ne(phoneOtp.userId, userId), eq(phoneOtp.purpose, "login"))),
       ctx.db.insert(userPhone).values({ userId, phone, verifiedAt: at }),
       auditInsert({ ...ctx, companyId: null } as never, { action: "auth.phone.add", subjectType: "user", subjectId: userId }),
+      ...(before ? [auditInsert({ ...ctx, companyId: null } as never, { action: "auth.phone.remove", subjectType: "user", subjectId: before.userId, meta: { moved: true } })] : []),
     ]);
     return { phone };
   }),
 
   /** Ends phone sign-in for the person, and every other session a code made (a lost phone). */
-  remove: authedProcedure.mutation(async ({ ctx }) => {
+  remove: person.mutation(async ({ ctx }) => {
     const userId = assertPerson(ctx);
-    const gone = await ctx.db.delete(userPhone).where(eq(userPhone.userId, userId)).returning({ userId: userPhone.userId });
-    if (gone.length === 0) return { removed: false };
+    const own = await ctx.db.select({ userId: userPhone.userId }).from(userPhone).where(eq(userPhone.userId, userId)).get();
+    if (!own) return { removed: false };
     await atomicBatch(ctx.db, [
+      ctx.db.delete(userPhone).where(eq(userPhone.userId, userId)),
       ctx.db.update(phoneOtp).set({ usedAt: now() }).where(eq(phoneOtp.userId, userId)),
       ctx.db
         .delete(sessionTable)

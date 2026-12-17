@@ -23,6 +23,7 @@ export function googleLinkErrorKey(code: string | undefined): MessageKey | null 
   if (code === "account_already_linked_to_different_user") return "auth.errors.googleLinkTaken";
   if (code === "GOOGLE_NOT_FOR_STAFF") return "auth.errors.googleNotForStaff";
   if (code === "STRONG_SIGN_IN_NEEDED") return "auth.login.strongSignInNeededPlant";
+  if (code === "PHONE_SESSION_REFUSED") return "auth.errors.phoneSessionRefused";
   return "auth.errors.googleLinkFailed";
 }
 

@@ -68,5 +68,6 @@ export function signInChangeErrorKey(error: AuthClientError): MessageKey {
   if (code === "INVALID_PASSWORD") return "welcome.twoFactor.wrongPassword";
   // Council round 2 (N-C1) and round 3 (M1): adding or removing a strong method from a weak session in a strict plant.
   if (code === "STRONG_SIGN_IN_NEEDED") return "auth.login.strongSignInNeededPlant";
+  if (code === "PHONE_SESSION_REFUSED") return "auth.errors.phoneSessionRefused";
   return "errors.generic";
 }

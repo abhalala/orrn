@@ -22,7 +22,9 @@ Cost in India, as quoted in December 2026: about 0.115 rupees a message plus 18%
    the company > Plan > "Sign-in with a WhatsApp code" (`platform.companiesSetWhatsappLogin`, audited as
    `platform.company.whatsapp_login`). It is refused while the stage has no sender. An owner cannot set it.
 
-Turning a plant off also ends the access of sessions made with a code there, at their next call (`PHONE_SIGN_IN_OFF`).
+Turning a plant off ends its members' sessions made with a code. A code session is also refused, on every call, in any
+plant without the switch (`PHONE_SIGN_IN_OFF`), in the party portal and in Godseye. Taking away only the stage's values
+stops new codes but leaves sessions already made, so turn the plants off too.
 
 | Name | Kind | Value |
 | --- | --- | --- |
@@ -47,8 +49,11 @@ Set them on the GitHub environment (`development` or `production`) and deploy th
 
 - The person confirms their number in Settings > Sign-in: a code goes to it, and typing the code proves it
   (`user_phone`). That needs a sign-in from the last 10 minutes that was not itself made with a code.
+- A session made with a code cannot change how the account signs in: no passkey, password, authenticator or Google added
+  or removed, no buddy key made, no number proved. Otherwise a borrowed phone could leave a lasting way in.
 - It signs in an **existing** account. It never makes one, and nobody sends a password over WhatsApp.
 - One number belongs to one person. Proving a number takes it from whoever had it, because operators reissue numbers.
+  Changing, moving or removing a number ends the sessions its codes made.
   For the same reason a number not used to sign in for 60 days must be confirmed again.
 - Refused for: accounts with the authenticator app on, accounts that owe a password change, orrn staff, and plants
   that require secure sign-in. A code is never a "secure sign-in" and does not count as a way in when somebody removes
@@ -65,11 +70,14 @@ Set them on the GitHub environment (`development` or `production`) and deploy th
 | Stored as | HMAC-SHA256 under `BETTER_AUTH_SECRET`, bound to the row, purpose, person and number. Never logged |
 | Sends | One a minute, 5 an hour, 10 a day, per number and per person |
 | Wrong tries | 5 end a code; 10 in 24 hours lock the number's codes until a day has passed |
-| Per IP | 30 calls in 15 minutes, for sending and for checking separately |
+| Per IP (an IPv6 /64) | 30 calls in 15 minutes, for sending and for checking separately |
 
 The sign-in page gives one answer for every number, known or not, and the send runs after that answer. Anybody who knows
-a number can use up its tries and lock its codes for a day; the person then signs in another way. That is why a code is
-never anybody's only way in.
+a number can ask for its ten codes of the day (the person gets the messages) or use up its tries, and so block its codes for a day; the person then signs in another way. That is why a code is
+never anybody's only way in. Put a bot check on `auth.phone.requestCode` before wide use.
+
+Accepted for now: a signed-in person who tries to prove a number somebody else just tried is told to wait, and a person
+may have up to 10 codes a day sent to a number in any country, which Meta bills at that country's rate.
 
 Code: `packages/auth/src/phone-otp.ts` (codes, limits, who may), `phone-sign-in.ts` (the Better Auth endpoint
 `/sign-in/phone-number`), `packages/server/src/routers/phoneSignIn.ts` (`auth.phone.*`). Tests:

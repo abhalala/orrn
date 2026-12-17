@@ -11,7 +11,7 @@
  */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 
-import { account, auditLog, buddyDraft, buddyGrant, buddyLink, membership, passkey, platformAdmin, session, twoFactor, user } from "@orrn/db/schema";
+import { account, auditLog, buddyDraft, buddyGrant, buddyLink, membership, passkey, platformAdmin, session, twoFactor, user, userPhone } from "@orrn/db/schema";
 import { invite } from "@orrn/db/schema/tenant";
 import { and, eq } from "drizzle-orm";
 
@@ -378,6 +378,7 @@ describe("Google on an existing account", () => {
     } as never);
     await env.db.insert(twoFactor).values({ id: crypto.randomUUID(), secret: "s", backupCodes: "b", userId: existing.id } as never);
     await env.db.update(user).set({ twoFactorEnabled: true }).where(eq(user.id, existing.id));
+    await env.db.insert(userPhone).values({ userId: existing.id, phone: "+919800000077", verifiedAt: new Date() });
 
     const res = await call("link-social", {
       body: { provider: "google", idToken: { token: await idToken({ sub: crypto.randomUUID(), email: existing.email }) } },
@@ -387,6 +388,7 @@ describe("Google on an existing account", () => {
     expect((await accountsOf(existing.id)).map((a) => a.providerId)).toEqual(["google"]);
     expect(await env.db.select().from(passkey).where(eq(passkey.userId, existing.id)).all()).toEqual([]);
     expect(await env.db.select().from(twoFactor).where(eq(twoFactor.userId, existing.id)).all()).toEqual([]);
+    expect(await env.db.select().from(userPhone).where(eq(userPhone.userId, existing.id)).all()).toEqual([]);
     const row = await userByEmail(existing.email);
     expect(row?.twoFactorEnabled).toBe(false);
     expect(row?.emailVerified).toBe(true);
