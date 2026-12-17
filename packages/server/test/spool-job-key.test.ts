@@ -120,6 +120,16 @@ describe("spool.printBundleLabel job key", () => {
     expect(log).toMatchObject({ attempt: 1, labelVersion: 3, jobKey: key, status: "sent", spoolJobId: String(r.spoolJobId) });
   });
 
+  test("a corrected bundle prints a new label without a reprint flag; sending it again makes no third one", async () => {
+    const p = await plant();
+    await p.packer.spool.printBundleLabel({ bundleId: p.bundleId });
+    const [b] = await env.db.select().from(bundle).where(eq(bundle.id, p.bundleId));
+    await env.caller({ role: "supervisor", companyId: p.companyId }).bundle.correct({ id: p.bundleId, quantity: b!.quantity, weightG: b!.weightG + 1_000, lengthMm: b!.lengthMm });
+    await p.packer.spool.printBundleLabel({ bundleId: p.bundleId });
+    await p.packer.spool.printBundleLabel({ bundleId: p.bundleId });
+    expect([...stored.keys()]).toEqual([1, 2].map((n) => `bundle:${p.serial}:label:v1:attempt:${n}`));
+  });
+
   test("a transport retry (the reply was lost) reuses the key: the spool answers duplicate:true, which is success with the first job id", async () => {
     const p = await plant();
     mode = "lose-reply";

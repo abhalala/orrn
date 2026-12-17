@@ -17,7 +17,7 @@ import { customer } from "@orrn/db/schema/customers";
 import { dieInstance } from "@orrn/db/schema/dies";
 import { cast as castTable, melt } from "@orrn/db/schema/foundry";
 import { bundleTransfer, openSalesOrderStatuses, salesOrder, salesOrderLine } from "@orrn/db/schema/sales";
-import { location } from "@orrn/db/schema/stock";
+import { location, stockLedger } from "@orrn/db/schema/stock";
 import { company } from "@orrn/db/schema/tenant";
 import { dispatch } from "@orrn/db/schema/dispatch";
 import {
@@ -32,6 +32,7 @@ import {
 } from "@orrn/db/schema/inventory";
 
 import { actionProcedure, companyProcedure, router } from "../index";
+import type { Context } from "../context";
 import { auditInsert } from "../lib/audit";
 import { legacyBundleMap } from "@orrn/db/schema/legacy";
 import { sourceMeta } from "../lib/ingest/merge/provenance";
@@ -46,7 +47,7 @@ import { kgPer12ftMilli } from "../lib/bundleWeight";
 import { isNumberTaken, newNumbersGuard, newPlantBundleNumbers, numberTaken } from "../lib/bundleNumbers";
 import { now as clockNow } from "../lib/clock";
 import { bundleBySerial, bundleCodes } from "../lib/codeResolver";
-import { can } from "../lib/permissions";
+import { can, type CompanyRole } from "../lib/permissions";
 import { assertDieAllowed } from "../lib/dieOwner";
 import { allocatePartyBundleNumbers } from "../lib/docNumber";
 import { clientRequestIdSchema, replayProbe, replayState, REQUEST_ID_CONFLICT, requestRowIds } from "../lib/importReplay";
@@ -56,6 +57,7 @@ import {
   ageingTablesExist,
   drawAgeingRowStatements,
   restoreAgeingRowStatements,
+  returnPiecesStatements,
   errorText,
   isPackAbort,
   packRejectLedgerRow,
@@ -68,11 +70,11 @@ import {
   rejectReasons,
   scaleConfigured,
 } from "../lib/pack";
-import { packRows, restoreRows, voidRows, type PostingCtx } from "../lib/ledger";
+import { correctionOutRow, packRows, restoreRows, voidRows, type PostingCtx } from "../lib/ledger";
 import { openBundleRows } from "../lib/ageing";
 import { ageingRefusal } from "../lib/ageingRefusals";
 import { releaseOnVoidStatements } from "../lib/orderHold";
-import { batchAbortUnless, isBatchAbort } from "../lib/orders";
+import { batchAbortUnless, batchAbortUnlessOn, isBatchAbort, isBatchAbortOn } from "../lib/orders";
 import { nextCompanySeq } from "../lib/sequence";
 import { foldKindTotals, stockFilterConditions, stockFilterShape, stockPosition, type StockSum } from "../lib/stockFilters";
 import { isPlantStockSql } from "../lib/reallocate";
@@ -144,6 +146,75 @@ const receiptInputSchema = z.object({
   /** Pieces rejected at pack (FP-PK-14). */
   rejects: z.array(rejectRowSchema).max(50, "Max 50 reject lines per receipt").optional(),
 });
+
+/** A packing session in progress takes more bundles, or only the rejects counted at the end. */
+const addToReceiptSchema = receiptInputSchema
+  .extend({
+    groupId: z.string().min(1).max(64),
+    rows: z.array(bundleRowSchema).max(MAX_RECEIPT_ROWS, "Max 200 rows per receipt"),
+  })
+  .refine((v) => v.rows.length > 0 || (v.rejects?.length ?? 0) > 0, "At least one bundle row is required");
+
+type ReceiptInput = z.infer<typeof receiptInputSchema>;
+
+/** The signed-in person a pack write runs as (`actionProcedure("bundle.pack")`). */
+type PackCtx = Pick<Context, "impersonation"> & {
+  db: OrrnDb;
+  companyId: string;
+  role: CompanyRole;
+  session: NonNullable<Context["session"]>;
+};
+
+/** FP-PK-02: where each weight came from; a typed weight needs a reason while a scale is on the node. */
+function receiptWeights(rows: readonly z.infer<typeof bundleRowSchema>[], scaleOn: boolean) {
+  return rows.map((row, idx) => {
+    const source: BundleWeightSource = row.weightSource ?? "manual";
+    if (source === "scale") {
+      // m-1: "scale" without a scale on the node would dodge the typed-weight reason.
+      if (!scaleOn) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Row ${idx + 1}: no scale is connected; type the weight and say why` });
+      }
+      if (row.scaleReadingG != null && row.scaleReadingG !== row.weightG) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Row ${idx + 1}: a scale weight must be the reading` });
+      }
+      return { weightSource: source, scaleReadingG: row.weightG, weightOverrideReason: null };
+    }
+    const reason = row.weightOverrideReason?.trim() || null;
+    if (weightNeedsReason({ weightSource: source, scaleConfigured: scaleOn }) && !reason) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: `Row ${idx + 1}: say why the weight was typed instead of weighed` });
+    }
+    return { weightSource: source, scaleReadingG: row.scaleReadingG ?? null, weightOverrideReason: reason };
+  });
+}
+
+/** The caller's own packing session that takes more bundles, and how many it already made (void ones too). */
+async function openSession(ctx: PackCtx, groupId: string, dieId: string, adding: number) {
+  const [group] = await ctx.db
+    .select({ id: bundleGroup.id, code: bundleGroup.code, dieId: bundleGroup.dieId, createdBy: bundleGroup.createdBy })
+    .from(bundleGroup)
+    .where(and(eq(bundleGroup.id, groupId), eq(bundleGroup.companyId, ctx.companyId)))
+    .limit(1);
+  if (!group || group.createdBy !== ctx.session.user.id) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Packing session not found" });
+  }
+  if (group.dieId !== dieId) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "This packing session is for another section. Start a new session." });
+  }
+  // The ledger line first, then the count: a save that lands in between leaves this one on a line already
+  // taken, so the unique index refuses it. Counted first, the two together could pass 200.
+  const [lines] = await ctx.db
+    .select({ last: sql<number>`coalesce(max(${stockLedger.line}), 0)` })
+    .from(stockLedger)
+    .where(and(eq(stockLedger.companyId, ctx.companyId), eq(stockLedger.voucherType, "pack"), eq(stockLedger.voucherId, groupId)));
+  const [made] = await ctx.db
+    .select({ n: sql<number>`count(*)` })
+    .from(bundle)
+    .where(and(eq(bundle.groupId, groupId), eq(bundle.companyId, ctx.companyId)));
+  if (adding > 0 && Number(made?.n ?? 0) + adding > MAX_RECEIPT_ROWS) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "This packing session is full (200 bundles). Finish it and start a new session." });
+  }
+  return { id: group.id, code: group.code, lastLine: Number(lines?.last ?? 0) };
+}
 
 
 /**
@@ -480,7 +551,7 @@ const bySerial = (a: { serial: string }, b: { serial: string }) => a.serial.leng
  * BACKLOG 50: the first answer of a receipt sent again, read back from what it packed (same group,
  * bundles in packing order, rejects). Nothing is written.
  */
-async function receiptReplay(db: OrrnDb, companyId: string, groupId: string) {
+async function receiptReplay(db: OrrnDb, companyId: string, groupId: string, only?: { bundleIds: string[]; rejectCount: number }) {
   const [group] = await db
     .select({ code: bundleGroup.code })
     .from(bundleGroup)
@@ -489,7 +560,9 @@ async function receiptReplay(db: OrrnDb, companyId: string, groupId: string) {
   const rows = await db
     .select({ id: bundle.id, serial: bundle.serial, partyNo: bundle.partyNo, kgPer12ftMilli: bundle.kgPer12ftMilli })
     .from(bundle)
-    .where(and(eq(bundle.groupId, groupId), eq(bundle.companyId, companyId)));
+    .where(and(eq(bundle.groupId, groupId), eq(bundle.companyId, companyId)))
+    // An add answers its own bundles, not the whole session (at most 200 rows, so no id list is bound).
+    .then((all) => (only ? all.filter((b) => only.bundleIds.includes(b.id)) : all));
   const [rejects] = await db
     .select({ n: sql<number>`count(*)` })
     .from(packReject)
@@ -502,7 +575,7 @@ async function receiptReplay(db: OrrnDb, companyId: string, groupId: string) {
     code: group?.code ?? "",
     bundleCount: rows.length,
     bundles: rows,
-    rejectCount: Number(rejects?.n ?? 0),
+    rejectCount: only ? only.rejectCount : Number(rejects?.n ?? 0),
   };
 }
 
@@ -562,249 +635,245 @@ async function lastLegacySerial(ctx: { db: OrrnDb; companyId: string }, group: {
   return lo;
 }
 
-export const bundleRouter = router({
-  createReceipt: actionProcedure("bundle.pack")
-    .input(receiptInputSchema)
-    .mutation(async ({ ctx, input }) => {
-      // BACKLOG 50: a save sent again answers the first one, before anything is read or numbered.
-      const { clientRequestId, ...content } = input;
-      let replay: Replay | null = clientRequestId
-        ? await openReplay(ctx.db, ctx.companyId, "bundle.receipt", clientRequestId, content)
-        : null;
-      if (replay?.priorSubjectId) return receiptReplay(ctx.db, ctx.companyId, replay.priorSubjectId);
+/**
+ * The one way bundles are packed. `createReceipt` opens a packing session with them (`addTo` null);
+ * `addToReceipt` puts them in a session the caller already opened (the packer saves and labels one
+ * bundle at a time). Same checks, numbers, ledger rows and permissions for both.
+ */
+async function packReceipt(ctx: PackCtx, request: ReceiptInput, addTo: string | null) {
+  // BACKLOG 50: a save sent again answers the first one, before anything is read or numbered.
+  const { clientRequestId, ...input } = request;
+  let replay: Replay | null = clientRequestId
+    ? addTo
+      ? await openReplay(ctx.db, ctx.companyId, "bundle.receipt.add", clientRequestId, { groupId: addTo, ...input })
+      : await openReplay(ctx.db, ctx.companyId, "bundle.receipt", clientRequestId, input)
+    : null;
+  const firstAnswer = (r: Replay) =>
+    receiptReplay(ctx.db, ctx.companyId, r.priorSubjectId!, addTo ? (r.prior?.replay as { bundleIds: string[]; rejectCount: number }) : undefined);
+  if (replay?.priorSubjectId) return firstAnswer(replay);
+  const open = addTo ? await openSession(ctx, addTo, input.dieId, input.rows.length) : null;
 
-      const dieRow = await ctx.db.query.die.findFirst({
-        where: and(
-          eq(die.id, input.dieId),
-          eq(die.companyId, ctx.companyId),
-          isNull(die.deletedAt),
-        ),
+  const dieRow = await ctx.db.query.die.findFirst({
+    where: and(
+      eq(die.id, input.dieId),
+      eq(die.companyId, ctx.companyId),
+      isNull(die.deletedAt),
+    ),
+  });
+  if (!dieRow) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Die not found" });
+  }
+  const rejects = input.rejects ?? [];
+
+  // Trolley draw (W3-AG-S): a released trolley row, server remaining, the bundle's cast; die and
+  // length come from the row. Checked again inside the batch (drawAgeingRowStatements).
+  const ageingRow = input.ageingRowId ? await readAgeingRow(ctx.db, ctx.companyId, input.ageingRowId) : null;
+  const drawPcs = input.rows.reduce((s, r) => s + r.quantity, 0) + rejects.reduce((s, r) => s + r.pcs, 0);
+  if (ageingRow) {
+    assertAgeingDraw(ageingRow, drawPcs, input.castId ?? null);
+    if (ageingRow.dieId !== input.dieId) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "That trolley row is of another section" });
+    }
+    if (input.rows.some((r) => r.lengthMm > ageingRow.lengthMm)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "A bundle can't be longer than the trolley row's cut length" });
+    }
+    if (drawPcs > ageingRow.remaining) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Only ${ageingRow.remaining} pieces left on this trolley row; this pack takes ${drawPcs}`,
       });
-      if (!dieRow) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Die not found" });
-      }
-      const rejects = input.rejects ?? [];
+    }
+  }
 
-      // Trolley draw (W3-AG-S): a released trolley row, server remaining, the bundle's cast; die and
-      // length come from the row. Checked again inside the batch (drawAgeingRowStatements).
-      const ageingRow = input.ageingRowId ? await readAgeingRow(ctx.db, ctx.companyId, input.ageingRowId) : null;
-      const drawPcs = input.rows.reduce((s, r) => s + r.quantity, 0) + rejects.reduce((s, r) => s + r.pcs, 0);
-      if (ageingRow) {
-        assertAgeingDraw(ageingRow, drawPcs, input.castId ?? null);
-        if (ageingRow.dieId !== input.dieId) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "That trolley row is of another section" });
-        }
-        if (input.rows.some((r) => r.lengthMm > ageingRow.lengthMm)) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "A bundle can't be longer than the trolley row's cut length" });
-        }
-        if (drawPcs > ageingRow.remaining) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: `Only ${ageingRow.remaining} pieces left on this trolley row; this pack takes ${drawPcs}`,
-          });
-        }
-      }
+  // D20: "Plant stock" is a choice, never a line; "For an order" needs the line.
+  if (input.source === "plant_stock" && input.salesOrderLineId) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Plant stock is not packed against an order line" });
+  }
+  if (input.source === "order" && !input.salesOrderLineId) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Pick the order line" });
+  }
+  const plantStock = input.source === "plant_stock";
+  const locationId = await receiptLocation(ctx.db, ctx.companyId, input.locationId);
+  const line = await receiptOrderLine(ctx.db, ctx.companyId, input.salesOrderLineId, input.dieId);
+  const salesOrderLineId = line?.id ?? null;
 
-      // D20: "Plant stock" is a choice, never a line; "For an order" needs the line.
-      if (input.source === "plant_stock" && input.salesOrderLineId) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Plant stock is not packed against an order line" });
-      }
-      if (input.source === "order" && !input.salesOrderLineId) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "Pick the order line" });
-      }
-      const plantStock = input.source === "plant_stock";
-      const locationId = await receiptLocation(ctx.db, ctx.companyId, input.locationId);
-      const line = await receiptOrderLine(ctx.db, ctx.companyId, input.salesOrderLineId, input.dieId);
-      const salesOrderLineId = line?.id ?? null;
-
-      // D15: a line that pins a copy packs on that copy. Another copy only by the office, audited.
-      const pinnedCopyId = line?.dieInstanceId ?? null;
-      const pinOverridden = Boolean(pinnedCopyId && input.dieInstanceId && input.dieInstanceId !== pinnedCopyId);
-      if (pinOverridden) {
-        const officeMay = can({ company: { role: ctx.role }, isPlatformAdmin: false, platformRole: null }, "order.manage");
-        if (!input.overridePin) {
-          const [pin] = await ctx.db
-            .select({ code: dieInstance.code })
-            .from(dieInstance)
-            .where(and(eq(dieInstance.id, pinnedCopyId!), eq(dieInstance.companyId, ctx.companyId)))
-            .limit(1);
-          throw new TRPCError({ code: "BAD_REQUEST", message: `This line is pinned to ${pin?.code ?? "another die copy"}` });
-        }
-        if (!officeMay) {
-          throw new TRPCError({ code: "FORBIDDEN", message: "Only the office can pack on another die copy than the order line's" });
-        }
-      }
-      const chosenCopyId = pinOverridden ? input.dieInstanceId! : (pinnedCopyId ?? input.dieInstanceId ?? null);
-
-      // m-13: a retired copy or one away at the die maker cannot have pressed these.
-      if (chosenCopyId) {
-        const [copy] = await ctx.db
-          .select({ code: dieInstance.code, status: dieInstance.status })
-          .from(dieInstance)
-          .where(and(eq(dieInstance.id, chosenCopyId), eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.sectionId, input.dieId)))
-          .limit(1);
-        if (copy?.status === "pending") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is pending catalogue review; pack from the section without it or review it first` });
-        if (copy?.status === "retired") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is retired` });
-        if (copy?.status === "at_maker") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is at the die maker` });
-      }
-
-      // XE QA (row 24): with the plant setting on, packing waits for the run's first piece to pass.
-      await assertFirstPiece(ctx.db, ctx.companyId, { sectionId: input.dieId, dieInstanceId: chosenCopyId, ageingRowId: input.ageingRowId ?? null });
-
-      // FP-PK-10: an owned die makes only its owner's material; plant stock (no line) is blocked.
-      const owner = await assertDieAllowed(ctx.db, ctx.companyId, {
-        dieId: input.dieId,
-        // The resolved copy: the line's pin, else the one the screen named (D15).
-        dieInstanceId: chosenCopyId,
-        customerId: line?.customerId ?? null,
-        purpose: "pack",
-        approvalId: input.approvalId ?? null,
-      });
-
-      const [co] = await ctx.db
-        .select({ settings: company.settings })
-        .from(company)
-        .where(eq(company.id, ctx.companyId))
+  // D15: a line that pins a copy packs on that copy. Another copy only by the office, audited.
+  const pinnedCopyId = line?.dieInstanceId ?? null;
+  const pinOverridden = Boolean(pinnedCopyId && input.dieInstanceId && input.dieInstanceId !== pinnedCopyId);
+  if (pinOverridden) {
+    const officeMay = can({ company: { role: ctx.role }, isPlatformAdmin: false, platformRole: null }, "order.manage");
+    if (!input.overridePin) {
+      const [pin] = await ctx.db
+        .select({ code: dieInstance.code })
+        .from(dieInstance)
+        .where(and(eq(dieInstance.id, pinnedCopyId!), eq(dieInstance.companyId, ctx.companyId)))
         .limit(1);
-      const floor = readFloorSettings(co?.settings);
-      // Setting ageing.requireForPack (spec §6): a section with released pieces still on a trolley packs
-      // from that trolley row; a section with nothing released packs as before.
-      if (floor.ageing.requireForPack && !ageingRow) {
-        const [onTrolley] = await ctx.db.all<{ one: number }>(
-          sql`select 1 as one from ageing_row r join ageing_batch b on b.id = r.batch_id and b.company_id = r.company_id
-              where r.company_id = ${ctx.companyId} and r.die_id = ${input.dieId} and r.status = 'released' and r.source <> 'bundle'
-                and b.status = 'released' and r.pcs - r.packed_pcs - r.scrap_pcs - r.rework_pcs > 0 limit 1`,
-        );
-        if (onTrolley) throw ageingRefusal("ageing_row_required");
-      }
-      const castId = await receiptCast(ctx.db, ctx.companyId, input.castId, floor.requireCastOnBundle);
+      throw new TRPCError({ code: "BAD_REQUEST", message: `This line is pinned to ${pin?.code ?? "another die copy"}` });
+    }
+    if (!officeMay) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "Only the office can pack on another die copy than the order line's" });
+    }
+  }
+  const chosenCopyId = pinOverridden ? input.dieInstanceId! : (pinnedCopyId ?? input.dieInstanceId ?? null);
 
-      // FP-PK-02: a typed weight needs a reason while a scale is on the node.
-      const scaleOn = await scaleConfigured(ctx.db, ctx.companyId);
-      const weights = input.rows.map((row, idx) => {
-        const source: BundleWeightSource = row.weightSource ?? "manual";
-        if (source === "scale") {
-          // m-1: "scale" without a scale on the node would dodge the typed-weight reason.
-          if (!scaleOn) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: `Row ${idx + 1}: no scale is connected; type the weight and say why` });
-          }
-          if (row.scaleReadingG != null && row.scaleReadingG !== row.weightG) {
-            throw new TRPCError({ code: "BAD_REQUEST", message: `Row ${idx + 1}: a scale weight must be the reading` });
-          }
-          return { weightSource: source, scaleReadingG: row.weightG, weightOverrideReason: null };
-        }
-        const reason = row.weightOverrideReason?.trim() || null;
-        if (weightNeedsReason({ weightSource: source, scaleConfigured: scaleOn }) && !reason) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: `Row ${idx + 1}: say why the weight was typed instead of weighed` });
-        }
-        return { weightSource: source, scaleReadingG: row.scaleReadingG ?? null, weightOverrideReason: reason };
-      });
+  // m-13: a retired copy or one away at the die maker cannot have pressed these.
+  if (chosenCopyId) {
+    const [copy] = await ctx.db
+      .select({ code: dieInstance.code, status: dieInstance.status })
+      .from(dieInstance)
+      .where(and(eq(dieInstance.id, chosenCopyId), eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.sectionId, input.dieId)))
+      .limit(1);
+    if (copy?.status === "pending") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is pending catalogue review; pack from the section without it or review it first` });
+    if (copy?.status === "retired") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is retired` });
+    if (copy?.status === "at_maker") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is at the die maker` });
+  }
 
-      const rejectReasonTexts = await rejectReasons(ctx.db, ctx.companyId, rejects);
-      const plantScrap = rejects.some((r) => r.weightG) ? await resolvePlantScrap(ctx.db, ctx.companyId) : null;
-      // m-5: the stream the reject kg posts to, resolved before the batch (created in it when new).
-      const existingStream = plantScrap ? await plantScrapStreamId(ctx.db, ctx.companyId) : null;
-      const scrapStreamId = existingStream ?? crypto.randomUUID();
+  // XE QA (row 24): with the plant setting on, packing waits for the run's first piece to pass.
+  await assertFirstPiece(ctx.db, ctx.companyId, { sectionId: input.dieId, dieInstanceId: chosenCopyId, ageingRowId: input.ageingRowId ?? null });
 
-      const groupId = crypto.randomUUID();
-      const now = clockNow();
-      const userId = ctx.session.user.id;
+  // FP-PK-10: an owned die makes only its owner's material; plant stock (no line) is blocked.
+  const owner = await assertDieAllowed(ctx.db, ctx.companyId, {
+    dieId: input.dieId,
+    // The resolved copy: the line's pin, else the one the screen named (D15).
+    dieInstanceId: chosenCopyId,
+    customerId: line?.customerId ?? null,
+    purpose: "pack",
+    approvalId: input.approvalId ?? null,
+  });
 
-      const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
-      const code = formatGroupCode(seq);
+  const [co] = await ctx.db
+    .select({ settings: company.settings })
+    .from(company)
+    .where(eq(company.id, ctx.companyId))
+    .limit(1);
+  const floor = readFloorSettings(co?.settings);
+  // Setting ageing.requireForPack (spec §6): a section with released pieces still on a trolley packs
+  // from that trolley row; a section with nothing released packs as before.
+  if (floor.ageing.requireForPack && !ageingRow) {
+    const [onTrolley] = await ctx.db.all<{ one: number }>(
+      sql`select 1 as one from ageing_row r join ageing_batch b on b.id = r.batch_id and b.company_id = r.company_id
+          where r.company_id = ${ctx.companyId} and r.die_id = ${input.dieId} and r.status = 'released' and r.source <> 'bundle'
+            and b.status = 'released' and r.pcs - r.packed_pcs - r.scrap_pcs - r.rework_pcs > 0 limit 1`,
+    );
+    if (onTrolley) throw ageingRefusal("ageing_row_required");
+  }
+  const castId = await receiptCast(ctx.db, ctx.companyId, input.castId, floor.requireCastOnBundle);
 
-      // Plant tenants number every bundle from the monthly doc series (26I4086); everyone else
-      // keeps BG-000001-B001. The block is reserved in one atomic statement before the batch.
-      const plantNumbers =
-        co?.settings?.bundleNumbering === "plant"
-          ? await newPlantBundleNumbers(ctx.db, ctx.companyId, now, input.rows.length, userId)
-          : null;
-      const serials = input.rows.map((_, idx) => (plantNumbers ? plantNumbers[idx]! : formatBundleSerial(code, idx + 1)));
-      // FP-PK-07 (C25): the customer's own series when it has a policy, else the company serial.
-      const partyNos =
-        line?.policy
-          ? (await allocatePartyBundleNumbers(ctx.db, ctx.companyId, line.customerId, line.policy, now, input.rows.length, userId)).numbers
-          : serials;
-      // Snapshot the BIS pair for the section's profile kind (semi falls back to solid).
-      const standard = resolveStandard(floor.standards, dieRow.profileKind ?? null);
-      const showLogo = input.showLogo ?? true;
-      const dieInstanceId = owner.dieInstanceId ?? chosenCopyId;
+  // FP-PK-02: a typed weight needs a reason while a scale is on the node.
+  const scaleOn = await scaleConfigured(ctx.db, ctx.companyId);
+  const weights = receiptWeights(input.rows, scaleOn);
 
-      const bundleRows = input.rows.map((row, idx) => ({
-        id: crypto.randomUUID(),
-        companyId: ctx.companyId,
-        serverSeq: seq,
-        groupId,
-        dieId: input.dieId,
-        serial: serials[idx]!,
-        poNumber: row.poNumber ?? input.purchaseOrderRef ?? null,
-        quantity: row.quantity,
-        weightG: row.weightG,
-        lengthMm: row.lengthMm,
-        status: "available" as const,
-        currentDispatchId: null,
-        locationId,
-        dieInstanceId,
-        castId,
-        salesOrderLineId,
-        // Server-computed; a client value is never read (spec §E6).
-        kgPer12ftMilli: kgPer12ftMilli(row),
-        numberStyle: plantNumbers ? ("plant" as const) : ("legacy" as const),
-        ageingRowId: ageingRow?.id ?? null,
-        packedSalesOrderLineId: salesOrderLineId,
-        partyNo: partyNos[idx]!,
-        recut: Boolean(ageingRow && row.lengthMm < ageingRow.lengthMm),
-        recutReason: ageingRow && row.lengthMm < ageingRow.lengthMm ? row.recutReason || null : null,
-        weightSource: weights[idx]!.weightSource,
-        weightOverrideReason: weights[idx]!.weightOverrideReason,
-        scaleReadingG: weights[idx]!.scaleReadingG,
-        bisStandard: standard?.standard || null,
-        cmlNo: standard?.cml || null,
-        showLogo,
-        createdBy: userId,
-        createdAt: now,
-        updatedAt: now,
-      }));
+  const rejectReasonTexts = await rejectReasons(ctx.db, ctx.companyId, rejects);
+  const plantScrap = rejects.some((r) => r.weightG) ? await resolvePlantScrap(ctx.db, ctx.companyId) : null;
+  // m-5: the stream the reject kg posts to, resolved before the batch (created in it when new).
+  const existingStream = plantScrap ? await plantScrapStreamId(ctx.db, ctx.companyId) : null;
+  const scrapStreamId = existingStream ?? crypto.randomUUID();
 
-      const eventRows = bundleRows.map((row) => ({
-        id: crypto.randomUUID(),
-        companyId: ctx.companyId,
-        bundleId: row.id,
-        fromStatus: null,
-        toStatus: "available" as const,
-        reason: "receipt",
-        actorId: userId,
-        at: now,
-      }));
+  const groupId = open?.id ?? crypto.randomUUID();
+  const now = clockNow();
+  const userId = ctx.session.user.id;
 
-      const rejectRows = rejects.map((r, idx) => ({
-        id: crypto.randomUUID(),
-        companyId: ctx.companyId,
-        serverSeq: seq,
-        groupId,
-        ageingRowId: ageingRow?.id ?? null,
-        dieId: input.dieId,
-        pcs: r.pcs,
-        weightG: r.weightG ?? null,
-        reason: rejectReasonTexts[idx]!,
-        createdBy: userId,
-        createdAt: now,
-      }));
+  const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
+  const code = open?.code ?? formatGroupCode(seq);
 
-      const groupValues = {
-        id: groupId,
-        companyId: ctx.companyId,
-        serverSeq: seq,
-        code,
-        dieId: input.dieId,
-        unit: input.unit,
-        purchaseOrderRef: input.purchaseOrderRef ?? null,
-        notes: input.notes ?? null,
-        ageingBatchId: null,
-        dieInstanceId,
-        createdBy: userId,
-      };
-      const statements: SqliteBatchItem[] = [
+  // Plant tenants number every bundle from the monthly doc series (26I4086); everyone else
+  // keeps BG-000001-B001. The block is reserved in one atomic statement before the batch.
+  const plantNumbers =
+    co?.settings?.bundleNumbering === "plant" && input.rows.length > 0
+      ? await newPlantBundleNumbers(ctx.db, ctx.companyId, now, input.rows.length, userId)
+      : null;
+  const lastSerial = open && !plantNumbers && input.rows.length > 0 ? await lastLegacySerial(ctx, open) : 0;
+  const serials = input.rows.map((_, idx) => (plantNumbers ? plantNumbers[idx]! : formatBundleSerial(code, lastSerial + idx + 1)));
+  // FP-PK-07 (C25): the customer's own series when it has a policy, else the company serial.
+  const partyNos =
+    line?.policy && input.rows.length > 0
+      ? (await allocatePartyBundleNumbers(ctx.db, ctx.companyId, line.customerId, line.policy, now, input.rows.length, userId)).numbers
+      : serials;
+  // Snapshot the BIS pair for the section's profile kind (semi falls back to solid).
+  const standard = resolveStandard(floor.standards, dieRow.profileKind ?? null);
+  const showLogo = input.showLogo ?? true;
+  const dieInstanceId = owner.dieInstanceId ?? chosenCopyId;
+
+  const bundleRows = input.rows.map((row, idx) => ({
+    id: crypto.randomUUID(),
+    companyId: ctx.companyId,
+    serverSeq: seq,
+    groupId,
+    dieId: input.dieId,
+    serial: serials[idx]!,
+    poNumber: row.poNumber ?? input.purchaseOrderRef ?? null,
+    quantity: row.quantity,
+    weightG: row.weightG,
+    lengthMm: row.lengthMm,
+    status: "available" as const,
+    currentDispatchId: null,
+    locationId,
+    dieInstanceId,
+    castId,
+    salesOrderLineId,
+    // Server-computed; a client value is never read (spec §E6).
+    kgPer12ftMilli: kgPer12ftMilli(row),
+    numberStyle: plantNumbers ? ("plant" as const) : ("legacy" as const),
+    ageingRowId: ageingRow?.id ?? null,
+    packedSalesOrderLineId: salesOrderLineId,
+    partyNo: partyNos[idx]!,
+    recut: Boolean(ageingRow && row.lengthMm < ageingRow.lengthMm),
+    recutReason: ageingRow && row.lengthMm < ageingRow.lengthMm ? row.recutReason || null : null,
+    weightSource: weights[idx]!.weightSource,
+    weightOverrideReason: weights[idx]!.weightOverrideReason,
+    scaleReadingG: weights[idx]!.scaleReadingG,
+    bisStandard: standard?.standard || null,
+    cmlNo: standard?.cml || null,
+    showLogo,
+    createdBy: userId,
+    createdAt: now,
+    updatedAt: now,
+  }));
+
+  const eventRows = bundleRows.map((row) => ({
+    id: crypto.randomUUID(),
+    companyId: ctx.companyId,
+    bundleId: row.id,
+    fromStatus: null,
+    toStatus: "available" as const,
+    reason: "receipt",
+    actorId: userId,
+    at: now,
+  }));
+
+  const rejectRows = rejects.map((r, idx) => ({
+    id: crypto.randomUUID(),
+    companyId: ctx.companyId,
+    serverSeq: seq,
+    groupId,
+    ageingRowId: ageingRow?.id ?? null,
+    dieId: input.dieId,
+    pcs: r.pcs,
+    weightG: r.weightG ?? null,
+    reason: rejectReasonTexts[idx]!,
+    createdBy: userId,
+    createdAt: now,
+  }));
+
+  const groupValues = {
+    id: groupId,
+    companyId: ctx.companyId,
+    serverSeq: seq,
+    code,
+    dieId: input.dieId,
+    unit: input.unit,
+    purchaseOrderRef: input.purchaseOrderRef ?? null,
+    notes: input.notes ?? null,
+    ageingBatchId: null,
+    dieInstanceId,
+    createdBy: userId,
+  };
+  const opening: SqliteBatchItem[] = open
+    ? // The session is open already; only its yard is checked again inside the batch (as below).
+      locationId
+      ? [batchAbortUnlessOn(ctx.db, bundleGroup, sql`exists (select 1 from location y where y.id = ${locationId} and y.company_id = ${ctx.companyId} and y.active = 1 and y.kind = 'yard')`)]
+      : []
+    : [
         locationId
           ? // The group row lands only while the yard is still an active yard. Without it the bundle
             // inserts below break their group foreign key and the whole batch rolls back, so a yard
@@ -838,160 +907,188 @@ export const bundleRouter = router({
             )
           : ctx.db.insert(bundleGroup).values(groupValues),
       ];
-      pushChunkedInserts(statements, (rows) => ctx.db.insert(bundle).values(rows), bundleRows);
-      statements.push(newNumbersGuard(ctx.db, ctx.companyId, seq));
-      if (salesOrderLineId) {
-        // Write-time: the order line still exists, is for this section and its order is still open
-        // (closed, cancelled or the line removed after the read above rolls the whole pack back).
+  const statements: SqliteBatchItem[] = [...opening];
+  pushChunkedInserts(statements, (rows) => ctx.db.insert(bundle).values(rows), bundleRows);
+  statements.push(newNumbersGuard(ctx.db, ctx.companyId, seq));
+  if (salesOrderLineId) {
+    // Write-time: the order line still exists, is for this section and its order is still open
+    // (closed, cancelled or the line removed after the read above rolls the whole pack back).
+    statements.push(
+      batchAbortUnless(
+        ctx.db,
+        "sales_order_line",
+        sql`exists (select 1 from sales_order_line l join sales_order o on o.id = l.sales_order_id and o.company_id = ${ctx.companyId} where l.id = ${salesOrderLineId} and l.company_id = ${ctx.companyId} and l.die_id = ${input.dieId} and o.status in ('booking', 'confirmed', 'dispatching'))`,
+      ),
+    );
+  }
+  if (plantStock) {
+    // D20 / C8: plant stock = no line and the latest transfer went to no line. No ledger row.
+    pushChunkedInserts(
+      statements,
+      (rows) => ctx.db.insert(bundleTransfer).values(rows),
+      bundleRows.map((b) => ({
+        id: crypto.randomUUID(),
+        companyId: ctx.companyId,
+        serverSeq: seq,
+        bundleId: b.id,
+        fromSalesOrderLineId: null,
+        toSalesOrderLineId: null,
+        batchId: groupId,
+        reason: "Packed as plant stock",
+        createdBy: userId,
+        createdAt: now,
+      })),
+    );
+  }
+  if (ageingRow) {
+    statements.push(
+      ...drawAgeingRowStatements(ctx.db, ctx.companyId, ageingRow.id, drawPcs, {
+        batchId: ageingRow.batchId,
+        seq,
+        userId,
+        groupId,
+        audit: { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation },
+      }),
+    );
+  }
+  pushChunkedInserts(statements, (rows) => ctx.db.insert(bundleStatusEvent).values(rows), eventRows);
+  // Pack = + bundle kg at its location, voucher = this receipt (spec §5).
+  statements.push(
+    ...packRows(
+      { db: ctx.db, companyId: ctx.companyId, userId, seq, postedAt: now },
+      { type: "pack", id: groupId },
+      bundleRows,
+      open?.lastLine ?? 0,
+    ),
+  );
+  if (rejectRows.length > 0) {
+    pushChunkedInserts(statements, (rows) => ctx.db.insert(packReject).values(rows), rejectRows);
+    if (plantScrap) {
+      statements.push(
+        ...plantScrapStreamStatements(ctx.db, ctx.companyId, { id: scrapStreamId, existing: existingStream !== null, userId, seq }),
+      );
+      for (const r of rejectRows) {
+        if (!r.weightG) continue;
+        // C10: weighed reject kg = + at plant scrap (PLANT-SCRAP stream), voucher = the reject row.
         statements.push(
-          batchAbortUnless(
-            ctx.db,
-            "sales_order_line",
-            sql`exists (select 1 from sales_order_line l join sales_order o on o.id = l.sales_order_id and o.company_id = ${ctx.companyId} where l.id = ${salesOrderLineId} and l.company_id = ${ctx.companyId} and l.die_id = ${input.dieId} and o.status in ('booking', 'confirmed', 'dispatching'))`,
-          ),
-        );
-      }
-      if (plantStock) {
-        // D20 / C8: plant stock = no line and the latest transfer went to no line. No ledger row.
-        pushChunkedInserts(
-          statements,
-          (rows) => ctx.db.insert(bundleTransfer).values(rows),
-          bundleRows.map((b) => ({
-            id: crypto.randomUUID(),
+          packRejectLedgerRow(ctx.db, {
             companyId: ctx.companyId,
-            serverSeq: seq,
-            bundleId: b.id,
-            fromSalesOrderLineId: null,
-            toSalesOrderLineId: null,
-            batchId: groupId,
-            reason: "Packed as plant stock",
-            createdBy: userId,
-            createdAt: now,
-          })),
-        );
-      }
-      if (ageingRow) {
-        statements.push(
-          ...drawAgeingRowStatements(ctx.db, ctx.companyId, ageingRow.id, drawPcs, {
-            batchId: ageingRow.batchId,
             seq,
+            rejectId: r.id,
+            weightG: r.weightG,
+            plantScrapId: plantScrap.id,
+            streamId: scrapStreamId,
             userId,
-            groupId,
-            audit: { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation },
+            postedAt: now,
           }),
         );
       }
-      pushChunkedInserts(statements, (rows) => ctx.db.insert(bundleStatusEvent).values(rows), eventRows);
-      // Pack = + bundle kg at its location, voucher = this receipt (spec §5).
-      statements.push(
-        ...packRows(
-          { db: ctx.db, companyId: ctx.companyId, userId, seq, postedAt: now },
-          { type: "pack", id: groupId },
-          bundleRows,
-        ),
-      );
-      if (rejectRows.length > 0) {
-        pushChunkedInserts(statements, (rows) => ctx.db.insert(packReject).values(rows), rejectRows);
-        if (plantScrap) {
-          statements.push(
-            ...plantScrapStreamStatements(ctx.db, ctx.companyId, { id: scrapStreamId, existing: existingStream !== null, userId, seq }),
-          );
-          for (const r of rejectRows) {
-            if (!r.weightG) continue;
-            // C10: weighed reject kg = + at plant scrap (PLANT-SCRAP stream), voucher = the reject row.
-            statements.push(
-              packRejectLedgerRow(ctx.db, {
-                companyId: ctx.companyId,
-                seq,
-                rejectId: r.id,
-                weightG: r.weightG,
-                plantScrapId: plantScrap.id,
-                streamId: scrapStreamId,
-                userId,
-                postedAt: now,
-              }),
-            );
-          }
-        }
-      }
-      statements.push(
-        auditInsert(
-          { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation },
-          {
-            ...(replay ? { id: replay.id } : {}),
-            action: "bundle.receipt.create",
-            subjectType: "bundle_group",
-            subjectId: groupId,
-            meta: {
-              ...replayMeta(replay, clientRequestId),
-              code,
-              dieId: input.dieId,
-              count: bundleRows.length,
-              purchaseOrderRef: input.purchaseOrderRef ?? null,
-              locationId,
-              source: plantStock ? "plant_stock" : salesOrderLineId ? "order" : "unassigned",
-              salesOrderLineId,
-              dieInstanceId,
-              castId,
-              ageingRowId: ageingRow?.id ?? null,
-              rejectPcs: rejects.reduce((s, r) => s + r.pcs, 0),
-              typedWeights: weights.filter((w) => w.weightSource === "manual").length,
-              ...(owner.grantId ? { dieOwnerOverride: owner.grantId } : {}),
-            },
-          },
-        ),
-      );
+    }
+  }
+  statements.push(
+    auditInsert(
+      { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation },
+      {
+        ...(replay ? { id: replay.id } : {}),
+        action: open ? "bundle.receipt.add" : "bundle.receipt.create",
+        subjectType: "bundle_group",
+        subjectId: groupId,
+        meta: {
+          ...replayMeta(replay, clientRequestId, open ? { bundleIds: bundleRows.map((b) => b.id), rejectCount: rejectRows.length } : undefined),
+          code,
+          dieId: input.dieId,
+          count: bundleRows.length,
+          purchaseOrderRef: input.purchaseOrderRef ?? null,
+          locationId,
+          source: plantStock ? "plant_stock" : salesOrderLineId ? "order" : "unassigned",
+          salesOrderLineId,
+          dieInstanceId,
+          castId,
+          ageingRowId: ageingRow?.id ?? null,
+          rejectPcs: rejects.reduce((s, r) => s + r.pcs, 0),
+          typedWeights: weights.filter((w) => w.weightSource === "manual").length,
+          ...(owner.grantId ? { dieOwnerOverride: owner.grantId } : {}),
+        },
+      },
+    ),
+  );
 
-      if (pinOverridden) {
-        statements.push(
-          auditInsert(
-            { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation },
-            {
-              action: "bundle.receipt.pin_override",
-              subjectType: "bundle_group",
-              subjectId: groupId,
-              meta: { groupId, salesOrderLineId, pinnedCopyId, usedCopyId: dieInstanceId },
-            },
-          ),
-        );
-      }
+  if (pinOverridden) {
+    statements.push(
+      auditInsert(
+        { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation },
+        {
+          action: "bundle.receipt.pin_override",
+          subjectType: "bundle_group",
+          subjectId: groupId,
+          meta: { groupId, salesOrderLineId, pinnedCopyId, usedCopyId: dieInstanceId },
+        },
+      ),
+    );
+  }
 
-      try {
-        await atomicBatch(ctx.db, statements);
-      } catch (e) {
-        // An identical save landed first (the record's primary key): answer it, nothing more packed.
-        if (lostReplayRace(e, replay)) {
-          replay = await readReplay(ctx.db, ctx.companyId, replay!);
-          if (replay.priorSubjectId) return receiptReplay(ctx.db, ctx.companyId, replay.priorSubjectId);
-        }
-        if (isNumberTaken(e)) throw numberTaken();
-        if (salesOrderLineId && isBatchAbort(e, "sales_order_line")) {
-          throw new TRPCError({
-            code: "CONFLICT",
-            message: "That order line changed meanwhile (closed, cancelled or removed). Pick the line again.",
-          });
-        }
-        if (ageingRow && isPackAbort(e)) {
-          const now2 = await readAgeingRow(ctx.db, ctx.companyId, ageingRow.id);
-          // The row changed meanwhile: held, voided, or drawn by another pack.
-          if (now2.status !== "released" || now2.remaining < drawPcs) throw await ageingDrawRaceRefusal(ctx.db, ctx.companyId, ageingRow.id);
-        }
-        if (locationId && errorText(e).includes("FOREIGN KEY constraint failed")) {
-          // Rolled back by the write-time yard guard: name the reason.
-          await receiptLocation(ctx.db, ctx.companyId, locationId);
-        }
-        throw e;
+  try {
+    await atomicBatch(ctx.db, statements);
+  } catch (e) {
+    if (open && /UNIQUE constraint failed: (?:stock_ledger|bundle)\./.test(errorText(e))) {
+      // Two saves into one session at the same moment: the next number or ledger line is taken, so nothing
+      // of this one landed. When the other was this same save, answer it.
+      if (replay) {
+        replay = await readReplay(ctx.db, ctx.companyId, replay);
+        if (replay.priorSubjectId) return firstAnswer(replay);
       }
+      throw new TRPCError({ code: "CONFLICT", message: "This packing session was saved from another screen meanwhile. Try again." });
+    }
+    // An identical save landed first (the record's primary key): answer it, nothing more packed.
+    if (lostReplayRace(e, replay)) {
+      replay = await readReplay(ctx.db, ctx.companyId, replay!);
+      if (replay.priorSubjectId) return firstAnswer(replay);
+    }
+    if (isNumberTaken(e)) throw numberTaken();
+    if (salesOrderLineId && isBatchAbort(e, "sales_order_line")) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "That order line changed meanwhile (closed, cancelled or removed). Pick the line again.",
+      });
+    }
+    if (ageingRow && isPackAbort(e)) {
+      const now2 = await readAgeingRow(ctx.db, ctx.companyId, ageingRow.id);
+      // The row changed meanwhile: held, voided, or drawn by another pack.
+      if (now2.status !== "released" || now2.remaining < drawPcs) throw await ageingDrawRaceRefusal(ctx.db, ctx.companyId, ageingRow.id);
+    }
+    if (locationId && isBatchAbortOn(e, "bundle_group")) await receiptLocation(ctx.db, ctx.companyId, locationId);
+    if (locationId && errorText(e).includes("FOREIGN KEY constraint failed")) {
+      // Rolled back by the write-time yard guard: name the reason.
+      await receiptLocation(ctx.db, ctx.companyId, locationId);
+    }
+    throw e;
+  }
 
-      return {
-        success: true,
-        replayed: false,
-        groupId,
-        code,
-        bundleCount: bundleRows.length,
-        bundles: bundleRows.map((b) => ({ id: b.id, serial: b.serial, partyNo: b.partyNo, kgPer12ftMilli: b.kgPer12ftMilli })),
-        rejectCount: rejectRows.length,
-      };
+  return {
+    success: true,
+    replayed: false,
+    groupId,
+    code,
+    bundleCount: bundleRows.length,
+    bundles: bundleRows.map((b) => ({ id: b.id, serial: b.serial, partyNo: b.partyNo, kgPer12ftMilli: b.kgPer12ftMilli })),
+    rejectCount: rejectRows.length,
+  };
+}
+
+export const bundleRouter = router({
+  createReceipt: actionProcedure("bundle.pack")
+    .input(receiptInputSchema)
+    .mutation(({ ctx, input }) => packReceipt(ctx, input, null)),
+
+  /**
+   * One more bundle for a packing session in progress, saved as it is packed so its label can print at
+   * once. Only the person who opened the session adds to it; 200 bundles in all, void ones included.
+   */
+  addToReceipt: actionProcedure("bundle.pack")
+    .input(addToReceiptSchema)
+    .mutation(({ ctx, input }) => {
+      const { groupId, ...rest } = input;
+      return packReceipt(ctx, rest, groupId);
     }),
 
   /**
@@ -1403,6 +1500,106 @@ export const bundleRouter = router({
       // Never a silent pick: a number two bundles share is refused, and each has its own address.
       const row = await bundleBySerial(ctx.db, ctx.companyId, input.serial);
       return loadBundleDetail(ctx.db, ctx.companyId, row ?? undefined);
+    }),
+
+  /**
+   * Weight, pieces or cut length typed wrong on a bundle already saved: the same bundle and number, new
+   * figures. The ledger takes the old kg out and puts the new kg in (it is never edited). Only stock in
+   * the yard that is on no load and in no oven; the packer corrects their own bundles, a supervisor any.
+   * The figures it already has answer success and write nothing, so a retry is safe.
+   */
+  correct: actionProcedure("bundle.pack")
+    .input(bundleRowSchema.omit({ recutReason: true }).extend({ id: z.string().min(1).max(64) }))
+    .mutation(async ({ ctx, input }) => {
+      const [b] = await ctx.db.select().from(bundle).where(and(eq(bundle.id, input.id), eq(bundle.companyId, ctx.companyId))).limit(1);
+      if (!b) throw new TRPCError({ code: "NOT_FOUND", message: "Bundle not found" });
+      const me = { company: { role: ctx.role }, isPlatformAdmin: false, platformRole: null };
+      if (b.createdBy !== ctx.session.user.id && !can(me, "bundle.restore")) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only the person who packed this bundle or a supervisor can change it" });
+      }
+      const poNumber = input.poNumber === undefined ? b.poNumber : input.poNumber;
+      const answer = { id: b.id, serial: b.serial, partyNo: b.partyNo, kgPer12ftMilli: kgPer12ftMilli(input) };
+      if (b.status === "available" && b.weightG === input.weightG && b.quantity === input.quantity && b.lengthMm === input.lengthMm && b.poNumber === poNumber) {
+        return { ...answer, changed: false };
+      }
+      if (b.historical || b.status !== "available") {
+        const codes = await holdingDispatchCodes(ctx.db, ctx.companyId, [b]);
+        throw new TRPCError({ code: "BAD_REQUEST", message: b.historical ? `Bundle ${b.serial} is FCMS sold history; it never changes` : bundleBlockReason(b, codes) });
+      }
+      // Held for a customer's order: what that order was promised doesn't change under it (the serverSeq guard covers a hold that lands meanwhile).
+      if (b.heldForLineId) throw new TRPCError({ code: "BAD_REQUEST", message: `Bundle ${b.serial} is held for an order; release the hold first` });
+      const [weight] = receiptWeights([input], await scaleConfigured(ctx.db, ctx.companyId));
+      const aged = (await openBundleRows(ctx.db, ctx.companyId, [b.id])).get(b.id);
+      if (aged) throw ageingRefusal(aged.status === "held" ? "bundle_ageing_held" : "bundle_in_ageing", { serial: b.serial, batch: aged.batchNumber });
+
+      // Pieces come off, or go back on, the trolley line they were packed from.
+      const trolley = b.ageingRowId ? await readAgeingRow(ctx.db, ctx.companyId, b.ageingRowId) : null;
+      const fromLine = trolley && trolley.source !== "bundle" ? trolley : null;
+      if (fromLine && input.lengthMm > fromLine.lengthMm) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "A bundle can't be longer than the trolley row's cut length" });
+      }
+      const morePcs = input.quantity - b.quantity;
+      if (fromLine && morePcs > 0) assertAgeingDraw(fromLine, morePcs, b.castId);
+
+      const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
+      const at = clockNow();
+      const voucherId = crypto.randomUUID();
+      const userId = ctx.session.user.id;
+      const posting: PostingCtx = { db: ctx.db, companyId: ctx.companyId, userId, seq, postedAt: at };
+      const audit = { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation };
+      const onLoad = sql`exists (select 1 from dispatch_item di join dispatch d on d.id = di.dispatch_id and d.company_id = di.company_id where di.company_id = ${ctx.companyId} and di.bundle_id = ${b.id} and d.deleted_at is null and d.status in ('draft', 'reserved'))`;
+      const recut = Boolean(fromLine && input.lengthMm < fromLine.lengthMm);
+      try {
+        await atomicBatch(ctx.db, [
+          // Out with the old kg before the UPDATE, in with the new kg after it.
+          correctionOutRow(posting, { bundleId: b.id, voucherId, readSeq: b.serverSeq, reason: "Corrected" }),
+          ctx.db
+            .update(bundle)
+            .set({
+              weightG: input.weightG,
+              quantity: input.quantity,
+              lengthMm: input.lengthMm,
+              poNumber,
+              kgPer12ftMilli: answer.kgPer12ftMilli,
+              ...weight!,
+              recut,
+              recutReason: recut ? b.recutReason : null,
+              // The label on the bundle carries the old figures until the new one prints.
+              stickerStale: true,
+              serverSeq: seq,
+              updatedAt: at,
+            })
+            .where(and(eq(bundle.id, b.id), eq(bundle.companyId, ctx.companyId), eq(bundle.status, "available"), eq(bundle.serverSeq, b.serverSeq), sql`not ${onLoad}`)),
+          batchAbortUnlessOn(ctx.db, bundle, sql`exists (select 1 from ${bundle} cb where cb.id = ${b.id} and cb.company_id = ${ctx.companyId} and cb.server_seq = ${seq})`),
+          restoreRows(posting, { bundleId: b.id, voucherId, reason: "Corrected" }),
+          ...(fromLine && morePcs > 0
+            ? drawAgeingRowStatements(ctx.db, ctx.companyId, fromLine.id, morePcs, { batchId: fromLine.batchId, seq, userId, groupId: b.groupId, audit })
+            : []),
+          ...(fromLine && morePcs < 0 ? returnPiecesStatements(ctx.db, ctx.companyId, fromLine.id, -morePcs, seq) : []),
+          auditInsert(audit, {
+            action: "bundle.correct",
+            subjectType: "bundle",
+            subjectId: b.id,
+            meta: {
+              before: { weightG: b.weightG, quantity: b.quantity, lengthMm: b.lengthMm, poNumber: b.poNumber },
+              after: { weightG: input.weightG, quantity: input.quantity, lengthMm: input.lengthMm, poNumber },
+              ...(weight!.weightOverrideReason ? { reason: weight!.weightOverrideReason } : {}),
+            },
+          }),
+        ]);
+      } catch (e) {
+        if (isBatchAbortOn(e, "bundle")) {
+          const [load] = await ctx.db.all<{ one: number }>(sql`select 1 as one where ${onLoad}`);
+          throw new TRPCError(
+            load
+              ? { code: "BAD_REQUEST", message: `Bundle ${b.serial} is on a dispatch; take it off the dispatch first` }
+              : { code: "CONFLICT", message: `Bundle ${b.serial} changed meanwhile. Open it again.` },
+          );
+        }
+        if (fromLine && isPackAbort(e)) throw await ageingDrawRaceRefusal(ctx.db, ctx.companyId, fromLine.id);
+        throw e;
+      }
+      return { ...answer, changed: true };
     }),
 
   transitionStatus: actionProcedure("bundle.void")
