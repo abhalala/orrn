@@ -34,7 +34,10 @@ export type TimelineEntry = {
 function isSystemReason({ reason, fromStatus, toStatus, dispatchId }: StatusEvent): boolean {
   if (!reason) return true;
   if (fromStatus === "dispatched" && toStatus === "available") return false;
-  return (dispatchId === null && (reason === "receipt" || reason === "legacy-import")) || reason.startsWith("dispatch.");
+  if (dispatchId === null && (reason === "receipt" || reason === "legacy-import")) return true;
+  // Only a completed load writes its own reason here; an undone return carries what the person typed.
+  if (toStatus === "dispatched") return reason === "dispatch.complete";
+  return reason.startsWith("dispatch.");
 }
 
 function kindOf(e: StatusEvent): TimelineKind {

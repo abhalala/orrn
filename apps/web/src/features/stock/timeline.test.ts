@@ -118,6 +118,19 @@ describe("buildTimeline", () => {
   });
 });
 
+describe("undo of a return", () => {
+  test("an undo's typed reason is shown even when it starts like a system one; a load's own reason is not", () => {
+    const note = (reason: string, fromStatus: "available" | "reserved", dispatchId: string | null) =>
+      buildTimeline([{ id: "1", fromStatus, toStatus: "dispatched", reason, dispatchId, at: "2026-10-06T05:00:00Z" }], {
+        createdAt: "2026-10-01T05:00:00Z",
+      })[0]!.note;
+    expect(note("dispatch. was right, wrong bundle picked", "available", "d1")).toBe("dispatch. was right, wrong bundle picked");
+    expect(note("legacy-import", "available", "d1")).toBe("legacy-import");
+    expect(note("dispatch.complete", "reserved", "d1")).toBeNull();
+    expect(note("legacy-import", "available", null)).toBeNull();
+  });
+});
+
 describe("history actor", () => {
   test("each entry carries who did it, null when the server has no name", () => {
     const events: StatusEvent[] = [
