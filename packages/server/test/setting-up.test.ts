@@ -111,6 +111,35 @@ describe("a die whose owner has no name filled in", () => {
   }, SLOW);
 });
 
+test("one bundle at a time: a bundle added to an open session skips the same checks, and off refuses them again", async () => {
+  const p = await opPlant();
+  const s = await p.section();
+  const plain = await p.copy(s, { milli: 12_000 });
+  const pending = await p.copy(s, { milli: 12_000 });
+  const owned = await p.copy(s, { milli: 12_000, ownerCustomerId: p.otherCustomer });
+  const unnamed = await p.copy(s, { milli: 12_000 });
+  await env.db.update(dieInstance).set({ status: "pending" }).where(eq(dieInstance.id, pending));
+  await env.db.update(dieInstance).set({ ownerUnknown: true }).where(eq(dieInstance.id, unnamed));
+  const base = { dieId: s, unit: "pcs" as const, locationId: p.yard, source: "plant_stock" as const, rows: [row] };
+  const { groupId } = await p.owner.bundle.createReceipt({ ...base, dieInstanceId: plain });
+  await lockedMelt(p.companyId);
+  const add = (dieInstanceId: string) => p.owner.bundle.addToReceipt({ ...base, dieInstanceId, groupId });
+
+  await setup(p, true);
+  const made = [await add(pending), await add(owned), await add(unnamed)];
+  expect(made.every((r) => r.groupId === groupId && r.bundles.length === 1)).toBe(true);
+  const skipped = (await audits(p.companyId, "bundle.receipt.add")).map((a) => (a.meta as { setupSkipped: string[] }).setupSkipped.join()).sort();
+  expect(skipped).toEqual(["copy_pending,no_cast", "no_order,no_cast", "owner_unknown,no_cast"].sort());
+  // Each keeps its own copy, so the owner's bundle still goes to no one else.
+  const d = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+  expect(outcomes(await p.owner.dispatch.scan({ id: d.id, serials: [made[1]!.bundles[0]!.serial] }))).toEqual(["owned_die"]);
+
+  await setup(p, false);
+  await expect(add(pending)).rejects.toThrow(/pending catalogue review/);
+  await expect(add(owned)).rejects.toThrow(/belongs to/);
+  await expect(add(unnamed)).rejects.toThrow(/name is not filled in/);
+}, SLOW);
+
 test("the cast: asked for by itself after the first melt only while not setting up; the plant's own switch stays", async () => {
   const p = await opPlant();
   const s = await p.section();

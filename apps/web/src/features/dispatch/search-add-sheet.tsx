@@ -34,8 +34,9 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  // A refusal the person can answer here. It sits in the sheet: a toast's button lies under the open sheet.
-  const [ask, setAsk] = useState<{ serial: string; code: string; label: string; unknownOwner: boolean } | null>(null);
+  // A refusal that can be answered here: on no order (the office), or a die whose owner is not named yet
+  // (`customer`, "Setting up"). The button sits in the sheet: a toast's button lies under the open sheet.
+  const [ask, setAsk] = useState<{ serial: string; code: string; customer?: string } | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), 250);
@@ -64,13 +65,9 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
         const why = renderScanMessage(t, outcome.message);
         setMessage(`${serial}: ${why}`);
         // The office may put a bundle that is not on any order on the load anyway (D12).
-        if (outcome.code === "unassigned" && canAddAnyway) {
-          setAsk({ serial, code, label: t("scan.continuous.addAnyway"), unknownOwner: false });
-        } else if (outcome.confirmFor) {
-          setAsk({ serial, code, label: t("scan.continuous.sendUnknownOwner", { customer: outcome.confirmFor }), unknownOwner: true });
-        } else {
-          toast.error(why, { description: serial });
-        }
+        if (outcome.code === "unassigned" && canAddAnyway) setAsk({ serial, code });
+        else if (outcome.confirmFor) setAsk({ serial, code, customer: outcome.confirmFor });
+        else toast.error(why, { description: serial });
       } else {
         setMessage(`${serial}: ${t("scan.notFound")}`);
       }
@@ -83,17 +80,20 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
 
   const { data: me } = useMe();
   const canAddAnyway = can(me, "order.manage");
-  const addAnyway = async ({ serial, code, unknownOwner }: { serial: string; code: string; unknownOwner: boolean }) => {
+  const addAnyway = async ({ serial, code, customer }: { serial: string; code: string; customer?: string }) => {
     setBusy("ask");
     try {
       const r = (await sendOnce((clientRequestId) =>
-        unknownOwner
+        customer
           ? trpcClient.dispatch.scan.mutate({ id: dispatchId, serials: [code], confirmUnknownOwner: true, clientRequestId })
           : trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: [code], allowUnassigned: true, clientRequestId }),
       )) as AddBundlesReport;
-      if (r.added.length > 0) {
-        setAsk(null);
-        setMessage(t(unknownOwner ? "dispatch.build.added" : "scan.continuous.addedNoOrder", { serial }));
+      setAsk(null);
+      const outcome = r.results?.[0] ? resultOutcome(r.results[0]) : addOutcome(r, normalizeSerial(serial));
+      if (outcome.kind === "rejected") {
+        setMessage(`${serial}: ${renderScanMessage(t, outcome.message)}`);
+      } else if (r.added.length > 0) {
+        setMessage(t(customer ? "dispatch.build.added" : "scan.continuous.addedNoOrder", { serial }));
         onAdded(r);
       }
     } catch (error) {
@@ -139,14 +139,8 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
           {message}
         </p>
         {ask ? (
-          <Button
-            variant="secondary"
-            className="w-full"
-            loading={busy === "ask"}
-            onClick={() => void addAnyway(ask)}
-            data-testid={ask.unknownOwner ? "send-unknown-owner" : "add-anyway"}
-          >
-            {ask.label}
+          <Button variant="secondary" className="w-full" loading={busy === "ask"} onClick={() => void addAnyway(ask)} data-testid={ask.customer ? "send-unknown-owner" : "add-anyway"}>
+            {ask.customer ? t("scan.continuous.sendUnknownOwner", { customer: ask.customer }) : t("scan.continuous.addAnyway")}
           </Button>
         ) : null}
         {query.length < 2 ? (

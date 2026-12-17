@@ -196,6 +196,26 @@ test.describe("dispatch scan: refusals in ORRN wording, spoken, and the office's
     expect((await ownerItems(g.d.id)).sort()).toEqual([g.loose.serial, g.plant.serial].sort());
   });
 
+  // The search sheet covers toasts on a desktop, so the button has to be inside the sheet to be tapped.
+  for (const width of WIDTHS) {
+    test(`search at ${width}: the office can tap Add anyway`, async ({ page }) => {
+      const api = await ownerApi();
+      const g = await gate(api, `search-${width}-${Date.now() % 100_000}`);
+      await api.dispose();
+      await start(page, "office", width);
+      await visit(page, `/dispatch/${g.d.id}`);
+      await page.getByRole("button", { name: "Search to add" }).click();
+      const sheet = page.getByRole("dialog", { name: "Search to add" });
+      await sheet.getByRole("searchbox").fill(g.loose.serial);
+      await sheet.getByRole("button", { name: `Add ${g.loose.serial}` }).click();
+      await expect(sheet.getByRole("status")).toContainText("Not on a sales order");
+      await page.getByRole("button", { name: "Add anyway" }).click({ timeout: 5_000 });
+      await expect(sheet.getByRole("status")).toContainText(`Added ${g.loose.serial}, no order`);
+      await expect(sheet.getByTestId("add-anyway")).toHaveCount(0);
+      expect(await ownerItems(g.d.id)).toEqual([g.loose.serial]);
+    });
+  }
+
   for (const [locale, word] of [
     ["hi", "किसी सेल्स ऑर्डर पर नहीं"],
     ["gu", "કોઈ સેલ્સ ઓર્ડર પર નથી"],

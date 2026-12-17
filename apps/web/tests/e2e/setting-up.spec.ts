@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { freshPlant, signInPlant } from "./helpers/fresh-plant";
+import { confirmBundle, confirmPopup } from "./helpers/pack-each";
 import { API_URL, WEB_ORIGIN } from "./helpers/ports";
 import { expectNoClippedText, expectNoHorizontalScroll } from "../helpers/layout-guards";
 
@@ -96,11 +97,17 @@ for (const width of [375, 1280] as const) {
     const yard = page.getByRole("group", { name: "Yard" }).getByRole("radio", { name: /^Y1\b/ });
     await yard.check({ force: true });
     await page.getByRole("button", { name: "Next", exact: true }).click();
-    await page.getByLabel("Weight (kg)", { exact: true }).fill("25");
-    await page.getByLabel("Pieces", { exact: true }).fill("10");
-    await page.getByRole("button", { name: "Save bundle" }).click();
+    // Two bundles: the first opens the session, the second is added to it.
+    for (const n of [1, 2]) {
+      await page.getByLabel("Weight (kg)", { exact: true }).fill("25");
+      await page.getByLabel("Pieces", { exact: true }).fill("10");
+      await page.getByRole("button", { name: "Check bundle" }).click();
+      await expect(confirmPopup(page).locator("[data-slot='confirm-verdict']")).not.toHaveAttribute("data-verdict", "loading");
+      if (n === 1) await look(page, "pack-popup", width);
+      await confirmBundle(page);
+    }
     await page.getByRole("button", { name: "Review", exact: true }).click();
-    await page.getByRole("button", { name: "Save session" }).click();
+    await page.getByRole("button", { name: "Finish session" }).click();
     await expect(page.getByRole("heading", { level: 1, name: /^Session / })).toBeVisible();
 
     // The other notes on the pack page.

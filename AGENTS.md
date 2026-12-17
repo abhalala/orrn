@@ -1547,7 +1547,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - **Setting up (`company.settings.settingUp`, owner and admin, Settings > Modules, default off).** For a plant whose
   old data is still being brought in: a block caused ONLY by missing, imported or unreviewed master data becomes a
   note and the work goes through; off, every check is exactly as before. What was skipped is kept in the audit row
-  (`setupSkipped` on `bundle.receipt.create`). Let through: packing on a die copy that is `pending` (named or pinned;
+  (`setupSkipped` on `bundle.receipt.create` and `bundle.receipt.add`: both run `packReceipt`). Let through: packing on a die copy that is `pending` (named or pinned;
   the Pack page offers it with a chip and never picks it by itself); packing a customer's die with no copy named when
   none is ready (`setupDieOwner` in `@orrn/domain`, after the strict gate refused; purposes `pack` and `dispatch` only).
   A known owner's material never passes for another customer: the section or copy keeps the owner, and the dispatch
