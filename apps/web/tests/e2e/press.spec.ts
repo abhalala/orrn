@@ -544,6 +544,13 @@ for (const width of WIDTHS) {
       await page.getByRole("button", { name: "Save", exact: true }).click();
       await expect.poll(async () => (await owner.q<{ run: { pressRemark: string | null } }>("press.runs.get", { id: fx.ready.id })).run.pressRemark).toBe("Ram slow on the third billet");
 
+      // The screen reads its own save back before the draft counts as in step with the server. Reloading while that
+      // read is on its way cuts it off, and the draft then rightly looks older than the server.
+      await page.waitForFunction((id) => {
+        const draft = JSON.parse(sessionStorage.getItem(`orrn.press.draft.${id}`) ?? "{}") as { base?: string };
+        return draft.base?.includes("Ram slow on the third billet");
+      }, fx.ready.id);
+
       // The same entries survive a reload: the typed draft is kept on this tablet (same step, same text)
       // and what was saved is on the server.
       await page.reload();
@@ -899,6 +906,8 @@ test.describe("press in Hindi and Gujarati at 375", () => {
     // Gujarati falls back to English per key; a raw key (`nav.today`, `press.queue.title`) must never show.
     await expect(page.locator("body")).not.toContainText(/\b(nav|ui|press|common|units)\.[a-zA-Z]+/);
     await shot(page, 375, "station-gu-count");
+    // A 44 px box half under the fixed Save bar reads as a small target: look with the boxes scrolled clear of it.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await clean(page);
     await context.close();
   });
