@@ -1,4 +1,4 @@
-import { packingListModel, safeParsePackingListSnapshot, withoutCompanyDetails } from "@orrn/documents/packing-list/model";
+import { packingListModel, plCopyCode, safeParsePackingListSnapshot, type PlPart } from "@orrn/documents/packing-list/model";
 import { readFloorSettings } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { Button } from "@orrn/ui/components/button";
@@ -21,11 +21,14 @@ import { EditDetailsSheet, type EditableDispatch } from "./dispatch-menu";
 import { dispatchErrorText, failedFirstLoad, isConflict } from "./errors";
 import { useCompanyTimeZone } from "./hooks";
 import { LegacyBody } from "./packing-list-v1";
+import { PrintParts } from "./packing-list-parts";
 import { PlV2Body } from "./packing-list-v2";
 import { CombineSheet, RegenerateDialog, RevisionsPanel } from "./packing-list-revisions";
 import { regenerateState } from "./pl-regenerate";
 import { plViewOf } from "./pl-model";
 import { paperT } from "@/shared/lib/fmt-text";
+
+const NOTHING_HIDDEN: readonly PlPart[] = [];
 
 /**
  * The packing list, the dispatch's final state (FP-PK-13). On `/dispatch/$id` it is the dispatch's
@@ -76,17 +79,13 @@ export function PackingListView({
   const byId = useQuery({ ...trpc.packingList.get.queryOptions({ id: listId ?? "" }), enabled: Boolean(listId) });
   const pl = listId ? byId : byDispatch;
   const parsed = useMemo(() => (pl.data ? safeParsePackingListSnapshot(pl.data.snapshot) : null), [pl.data]);
-  // Our company details on this copy: in by default, never stored. The choice is kept for the list it was
-  // made on, so another list (or a new revision) starts with the details in again.
-  const [plainListId, setPlainListId] = useState<string | null>(null);
-  const companyDetails = !pl.data || plainListId !== pl.data.id;
+  // The parts left off this copy: none by default, never stored. The choice is kept for the list it was
+  // made on, so another list (or a new revision) starts with everything on again.
+  const [choice, setChoice] = useState<{ listId: string; hide: PlPart[] } | null>(null);
+  const hide = pl.data && choice?.listId === pl.data.id ? choice.hide : NOTHING_HIDDEN;
   // The screen shows the copy as it will come out.
-  const shown = useMemo(() => {
-    if (!parsed?.success) return null;
-    return companyDetails ? parsed.data : withoutCompanyDetails(parsed.data);
-  }, [parsed, companyDetails]);
-  const v2 = useMemo(() => (shown ? plViewOf(shown) : null), [shown]);
-  const model = useMemo(() => (shown ? packingListModel(shown, { timeZone }) : null), [shown, timeZone]);
+  const v2 = useMemo(() => (parsed?.success ? plViewOf(parsed.data, hide) : null), [parsed, hide]);
+  const model = useMemo(() => (parsed?.success ? packingListModel(parsed.data, { timeZone, hide }) : null), [parsed, timeZone, hide]);
   const [downloading, setDownloading] = useState<"pdf" | "xlsx" | "print" | null>(null);
   const [dialog, setDialog] = useState<"regenerate" | "combine" | "header" | null>(null);
   const make = useMutation(trpc.packingList.create.mutationOptions());
@@ -97,7 +96,7 @@ export function PackingListView({
   const download = async (kind: "pdf" | "xlsx" | "print") => {
     if (!pl.data || !parsed?.success) return;
     setDownloading(kind);
-    const opts = { timeZone, kgPerPiece: showKgPerPiece, companyDetails };
+    const opts = { timeZone, kgPerPiece: showKgPerPiece, hide };
     try {
       if (kind === "pdf") await downloadPackingListPdf(parsed.data, pl.data.code, opts);
       else if (kind === "xlsx") await downloadPackingListXlsx(parsed.data, pl.data.code, opts);
@@ -201,7 +200,7 @@ export function PackingListView({
         {folded ? (
           <FoldedNote code={data.code} combinedIntoId={data.combinedIntoId!} />
         ) : null}
-        {v2 ? <PlV2Body view={v2} code={data.code} kgPerPiece={showKgPerPiece} /> : <LegacyBody model={model} code={data.code} kgPerPiece={showKgPerPiece} />}
+        {v2 ? <PlV2Body view={v2} code={plCopyCode(data.code, hide)} kgPerPiece={showKgPerPiece} /> : <LegacyBody model={model} code={plCopyCode(data.code, hide)} kgPerPiece={showKgPerPiece} />}
         <RevisionsPanel listId={data.id} currentId={data.id} />
       </>
     );
@@ -249,22 +248,8 @@ export function PackingListView({
           </div>
         ) : null}
       </div>
-      {model && data ? (
-        <label className="flex min-h-11 items-start gap-2 self-start py-2 text-[14px] font-medium" data-testid="company-details-toggle">
-          <Checkbox
-            className="mt-0.5"
-            aria-describedby="company-details-hint"
-            checked={companyDetails}
-            disabled={downloading !== null}
-            onCheckedChange={(on) => setPlainListId(on === true ? null : data.id)}
-          />
-          <span className="flex min-w-0 flex-col">
-            {t("packingList.companyDetails")}
-            <span id="company-details-hint" className="text-[13px] font-normal text-muted-foreground">
-              {t("packingList.companyDetailsHint")}
-            </span>
-          </span>
-        </label>
+      {model && data && parsed?.success ? (
+        <PrintParts pl={parsed.data} code={data.code} hide={hide} disabled={downloading !== null} onChange={(next) => setChoice({ listId: data.id, hide: next })} />
       ) : null}
       {model ? (
         <Can

@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12429 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12439 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -1482,7 +1482,7 @@ Counts: 12429 screen strings in 60 groups, 45 guides with 866 strings.
 | `header.invoiceNumber` | Tally invoice number | Tally इनवॉइस नंबर |
 | `header.invoiceDate` | Invoice date | इनवॉइस की तारीख |
 
-### packingList (102)
+### packingList (112)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1510,8 +1510,18 @@ Counts: 12429 screen strings in 60 groups, 45 guides with 866 strings.
 | `columns.originalSo` | Original order | मूल ऑर्डर |
 | `groupTotal` | Group total | ग्रुप का कुल |
 | `grandTotal` | Total | कुल |
-| `companyDetails` | Include our company details | हमारी कंपनी की जानकारी शामिल करें |
-| `companyDetailsHint` | Turn this off for a generic copy without our name, GST number, address and phone. It applies to the PDF, Excel and print of this list. | सामान्य कॉपी के लिए इसे बंद करें। उसमें हमारा नाम, GST नंबर, पता और फ़ोन नहीं आएगा। यह इस लिस्ट के PDF, Excel और प्रिंट पर लागू होता है। |
+| `parts.title` | What to print | क्या प्रिंट करना है |
+| `parts.hint` | For this copy only: PDF, Excel and print. Next time everything is on again. | सिर्फ़ इस कॉपी के लिए: PDF, Excel और प्रिंट। अगली बार सब कुछ फिर चालू रहेगा। |
+| `parts.absent` | Not on this copy | इस कॉपी में नहीं है |
+| `parts.withCompany` | Goes with our company details | हमारी कंपनी की जानकारी के साथ हट जाती है |
+| `parts.companyDetails` | Our company details | हमारी कंपनी की जानकारी |
+| `parts.companyDetailsHint` | Name, GST number, address, phone and logo | नाम, GST नंबर, पता, फ़ोन और लोगो |
+| `parts.insurance` | Transit insurance policy | ट्रांजिट बीमा पॉलिसी |
+| `parts.notes` | Notes | नोट |
+| `parts.transport` | Vehicle, driver and transporter | गाड़ी, ड्राइवर और ट्रांसपोर्टर |
+| `parts.ourNumbers` | Our dispatch, order and invoice numbers | हमारे डिस्पैच, ऑर्डर और इनवॉइस नंबर |
+| `parts.numberPrefix` | Letters before the PL number | PL नंबर से पहले के अक्षर |
+| `parts.numberPrefixHint` | Without them {full} prints as {short} | इनके बिना {full} की जगह {short} छपेगा |
 | `downloadPdf` | Download PDF | PDF डाउनलोड करें |
 | `downloadExcel` | Download Excel | Excel डाउनलोड करें |
 | `share` | Share | शेयर करें |
@@ -12903,7 +12913,7 @@ Please check, Lalubhai:
 | Step 4 | Dispatch | Dispatch करें |
 | Step 4 text | When the bundles are ready to leave, tap "Dispatch", check the totals and confirm. After this, bundles can't be added or removed. | जब bundle निकलने के लिए तैयार हों, "Dispatch करें" दबाएं, कुल जांचें और पक्का करें। इसके बाद bundle जोड़ या हटा नहीं सकते। |
 | Step 5 | Get the packing list | पैकिंग लिस्ट लें |
-| Step 5 text | The packing list opens. Tap "Download PDF" to print it, or "Download Excel" for the office. Turn off "Include our company details" first if you need a generic copy. On the phone app, tap "Share" to send it. | पैकिंग लिस्ट खुल जाती है। प्रिंट के लिए "PDF डाउनलोड करें" दबाएं, या ऑफ़िस के लिए "Excel डाउनलोड करें"। सामान्य कॉपी चाहिए तो पहले "हमारी कंपनी की जानकारी शामिल करें" बंद करें। फ़ोन ऐप में भेजने के लिए "शेयर करें" दबाएं। |
+| Step 5 text | The packing list opens. Tap "Download PDF" to print it, or "Download Excel" for the office. For a generic copy, first turn off "Our company details" and anything else under "What to print". On the phone app, tap "Share" to send it. | पैकिंग लिस्ट खुल जाती है। प्रिंट के लिए "PDF डाउनलोड करें" दबाएं, या ऑफ़िस के लिए "Excel डाउनलोड करें"। सामान्य कॉपी चाहिए तो पहले "क्या प्रिंट करना है" में "हमारी कंपनी की जानकारी" और जो भी न चाहिए, बंद करें। फ़ोन ऐप में भेजने के लिए "शेयर करें" दबाएं। |
 | Problem 1 | I don't see "Hold stock" or "Dispatch" | "स्टॉक होल्ड करें" या "Dispatch करें" नहीं दिख रहा |
 | Fix 1 | Only managers, admins and owners can hold and dispatch. Ask one of them. | होल्ड और dispatch सिर्फ़ मैनेजर, एडमिन और मालिक कर सकते हैं। उनमें से किसी से कहें। |
 | Problem 2 | The dispatch has to be stopped | Dispatch रोकना है |
