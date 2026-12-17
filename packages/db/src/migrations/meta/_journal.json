@@ -453,15 +453,8 @@
     {
       "idx": 65,
       "version": "6",
-      "when": 1797047598013,
-      "tag": "0065_owner_mcp",
-      "breakpoints": true
-    },
-    {
-      "idx": 76,
-      "version": "6",
-      "when": 1797484688877,
-      "tag": "0076_whatsapp",
+      "when": 1797491011140,
+      "tag": "0065_whatsapp",
       "breakpoints": true
     }
   ]

@@ -54,9 +54,9 @@ export function openInGroup(path: string, role: CompanyRole): boolean {
 }
 
 export const CHAT_VALUE_CHARS = 300;
-// Control, zero-width and direction characters.
+// Control, zero-width and direction characters. Not U+200C and U+200D: Hindi and Gujarati words need these joiners.
 // eslint-disable-next-line no-control-regex
-const NOISE = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g;
+const NOISE = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g;
 /** WhatsApp's own marks become look-alikes: the value stays readable and cannot pass for our text. */
 const MARKS: Record<string, string> = { "*": "\u2217", _: "\uff3f", "~": "\u223c", "`": "\u02cb" };
 const oneLine = (s: string): string => s.replace(NOISE, " ").replace(/[*_~`]/g, (c) => MARKS[c]!).replace(/\s+/g, " ").trim();
@@ -66,13 +66,27 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 /** A list of rows, or one object: what `draftCard` shows as JSON. */
 const nested = (v: unknown): boolean => isObject(v) || (Array.isArray(v) && v.some((x) => x !== null && typeof x === "object"));
 
-/** Grams, paise and millimetres as people read them; the exact value, never rounded. */
+const rupees = (v: number) => `\u20b9${(v / 100).toFixed(2)}`;
+/** The unit a key ends in. A longer ending comes first: `wallTenthMm` is tenths, not millimetres. */
+const UNITS: [RegExp, (v: number) => string, string][] = [
+  [/TenthMm$/, (v) => `${v / 10} mm`, "Length"],
+  [/PaisePerKg$/i, (v) => `${rupees(v)} per kg`, "Rate"],
+  [/PaisePerHour$/i, (v) => `${rupees(v)} per hour`, "Rate"],
+  [/Paise$/i, rupees, "Amount"],
+  [/Milli$/, (v) => `${v / 1000}`, "Quantity"],
+  [/X10$/, (v) => `${v / 10}`, "Value"],
+  [/Bp$/i, (v) => `${v / 100}%`, "Percent"],
+  [/Mm$/, (v) => `${v} mm`, "Length"],
+  [/G$/, (v) => `${v / 1000} kg`, "Weight"],
+];
+
+/** Grams, paise, tenths and the rest as people read them; the exact value, never rounded. */
 function inUnits(key: string, v: unknown): Row | null {
   if (typeof v !== "number" || !Number.isInteger(v)) return null;
-  const m = /^(.*?)(G|Paise|Mm)$/.exec(key);
-  if (!m) return null;
-  const label = m[1] && m[1] !== "kg" ? fieldLabel(m[1]) : m[2] === "Paise" ? "Amount" : m[2] === "G" ? "Weight" : "Length";
-  return { label, value: m[2] === "G" ? `${v / 1000} kg` : m[2] === "Paise" ? `\u20b9${(v / 100).toFixed(2)}` : `${v} mm` };
+  const unit = UNITS.find(([end]) => end.test(key));
+  if (!unit) return null;
+  const stem = key.replace(unit[0], "");
+  return { label: stem && stem !== "kg" ? fieldLabel(stem) : unit[2], value: unit[1](v) };
 }
 
 /** One field as label and text; null when it names a row that cannot be named here. */
@@ -100,6 +114,23 @@ function objectsIn(v: unknown, out: Record<string, unknown>[] = []): Record<stri
 }
 export const draftsForNames = (path: string, input: unknown) => objectsIn(input).map((inputJson) => ({ path, inputJson }));
 
+export const NEEDS_SCREEN = "This change cannot be made from WhatsApp. It is made on its own screen in orrn.";
+
+/**
+ * Changes whose list or group of fields only adds. Elsewhere a list can replace the saved one (`orders.update` deletes
+ * the lines left out), and a summary of what was sent would not show what goes away.
+ */
+const LISTS_IN_CHAT: ReadonlySet<string> = new Set(["orders.create", "plans.create", "die.create", "customer.addAliases", "bundle.createReceipt"]);
+
+/** False when the change always needs something a chat cannot show: a row with no name here, or a list that replaces. */
+export function canConfirmInChat(p: { path: string; wrapped: boolean; inputSchema: Record<string, unknown> }): boolean {
+  const props = (p.inputSchema.properties ?? {}) as Record<string, unknown>;
+  return ((p.inputSchema.required as string[] | undefined) ?? []).every((key) => {
+    if (isIdKey(key) && refEntity(p.path, key) === undefined) return false;
+    return LISTS_IN_CHAT.has(p.path) || !JSON.stringify(props[key] ?? {}).includes('"properties"');
+  });
+}
+
 /**
  * The summary a person answers YES to in WhatsApp. Null (so no confirm id) when it could mislead: an id with no name in
  * this plant at any depth, direction marks, or a value too long to read in a chat. A list shows one row per entry.
@@ -117,12 +148,13 @@ export function summaryForChat(path: string, input: unknown, names: DraftNames):
       rows.push(row);
       continue;
     }
+    if (!LISTS_IN_CHAT.has(path)) return null;
     const list = Array.isArray(v) ? v : [v];
     for (const [i, entry] of list.entries()) {
       // Two levels are readable in a chat; anything deeper is made on its screen.
       if (!isObject(entry) || Object.values(entry).some(nested)) return null;
       const parts = Object.entries(entry)
-        .filter(([, x]) => x !== null && x !== undefined)
+        .filter(([, x]) => x !== undefined)
         .map(([k, x]) => fieldRow(path, k, x, names));
       if (parts.some((p) => !p)) return null;
       rows.push({ label: Array.isArray(v) ? `${fieldLabel(key)} ${i + 1}` : fieldLabel(key), value: parts.map((p) => `${p!.label} ${p!.value}`).join(", ") });

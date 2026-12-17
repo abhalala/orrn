@@ -2,6 +2,7 @@ import { useT } from "@orrn/i18n";
 import { Button } from "@orrn/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@orrn/ui/components/card";
 import { Field, TextInput } from "@orrn/ui/components/field";
+import { NativeSelect } from "@orrn/ui/components/native-select";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
@@ -27,8 +28,9 @@ export function WhatsappTab() {
       {status.data ? (
         status.data.on ? (
           <div className="flex min-w-0 flex-col gap-4" data-testid="settings-whatsapp">
-            <MyLink status={status.data} refetch={async () => (await status.refetch()).data?.link != null} />
+            <MyLink status={status.data} refetch={async () => (await status.refetch()).data?.link?.id ?? null} />
             <Can do="users.manage">
+              <AddMember />
               <Members />
             </Can>
           </div>
@@ -40,17 +42,17 @@ export function WhatsappTab() {
   );
 }
 
-type Status = { botNumber: string | null; link: { phone: string; until: string } | null };
+type Status = { botNumber: string | null; link: { id: string; phone: string } | null };
 
-function MyLink({ status, refetch }: { status: Status; refetch(): Promise<boolean> }) {
+function MyLink({ status, refetch }: { status: Status; refetch(): Promise<string | null> }) {
   const { t } = useT();
   const when = useCompanyWhen();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const signOut = useSignOutAndReset();
   const [phone, setPhone] = useState("");
   const [freshSignIn, setFreshSignIn] = useState(false);
   const [notYet, setNotYet] = useState(false);
+  // The link there was when the code was made: it stays until the new number is linked, and is not an answer to "I sent it".
+  const [before, setBefore] = useState<string | null>(null);
   const code = useMutation(
     trpc.whatsapp.code.mutationOptions({
       onSuccess: () => {
@@ -72,10 +74,12 @@ function MyLink({ status, refetch }: { status: Status; refetch(): Promise<boolea
   );
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    setBefore(status.link?.id ?? null);
     code.mutate({ phone });
   };
   const check = async () => {
-    if (await refetch()) {
+    const link = await refetch();
+    if (link && link !== before) {
       code.reset();
       refresh();
     } else setNotYet(true);
@@ -106,13 +110,16 @@ function MyLink({ status, refetch }: { status: Status; refetch(): Promise<boolea
               <Button variant="secondary" onClick={() => void check()} data-testid="whatsapp-check">
                 {t("settings.whatsapp.check")}
               </Button>
+              <Button variant="secondary" onClick={() => code.reset()} data-testid="whatsapp-start-over">
+                {t("settings.whatsapp.startOver")}
+              </Button>
             </div>
             {notYet ? <Note role="status">{t("settings.whatsapp.notYet")}</Note> : null}
           </div>
         ) : status.link ? (
           <>
             <p className="m-0 text-[15px] leading-6" data-testid="whatsapp-linked">
-              {t("settings.whatsapp.linked", { phone: plus(status.link.phone), time: when(status.link.until) })}
+              {t("settings.whatsapp.linked", { phone: plus(status.link.phone) })}
             </p>
             <div>
               <Button variant="secondary" onClick={() => unlink.mutate()} loading={unlink.isPending}>
@@ -131,16 +138,7 @@ function MyLink({ status, refetch }: { status: Status; refetch(): Promise<boolea
                 {t("settings.whatsapp.failed")}
               </p>
             ) : null}
-            {freshSignIn ? (
-              <div role="alert" className="flex min-w-0 flex-col gap-2 rounded-card bg-tone-amber-tint p-3.5 text-tone-amber-ink">
-                <p className="m-0 text-[14px] leading-5">{t("settings.whatsapp.freshSignIn")}</p>
-                <div>
-                  <Button type="button" onClick={() => signOut(() => void navigate({ to: "/login", search: { next: "/settings?tab=whatsapp" }, replace: true }))}>
-                    {t("buddy.settings.signInAgain")}
-                  </Button>
-                </div>
-              </div>
-            ) : null}
+            {freshSignIn ? <SignInAgain /> : null}
             <div>
               <Button type="submit" loading={code.isPending} disabled={phone.trim().length < 8} data-testid="whatsapp-get-code">
                 {t("settings.whatsapp.getCode")}
@@ -148,6 +146,93 @@ function MyLink({ status, refetch }: { status: Status; refetch(): Promise<boolea
             </div>
           </form>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function SignInAgain() {
+  const { t } = useT();
+  const navigate = useNavigate();
+  const signOut = useSignOutAndReset();
+  return (
+    <div role="alert" className="flex min-w-0 flex-col gap-2 rounded-card bg-tone-amber-tint p-3.5 text-tone-amber-ink">
+      <p className="m-0 text-[14px] leading-5">{t("settings.whatsapp.freshSignIn")}</p>
+      <div>
+        <Button type="button" onClick={() => signOut(() => void navigate({ to: "/login", search: { next: "/settings?tab=whatsapp" }, replace: true }))}>
+          {t("buddy.settings.signInAgain")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A floor member needs no code: an admin types their number once, and they message the bot. */
+function AddMember() {
+  const { t } = useT();
+  const queryClient = useQueryClient();
+  const people = useQuery({ ...trpc.whatsapp.links.people.queryOptions(), meta: INLINE_ERROR_META });
+  const [userId, setUserId] = useState("");
+  const [phone, setPhone] = useState("");
+  const add = useMutation(
+    trpc.whatsapp.links.add.mutationOptions({
+      onSuccess: (made, sent) => {
+        toast.success(t("settings.whatsapp.added", { phone: plus(made.phone), name: people.data?.find((p) => p.userId === sent.userId)?.name ?? "" }));
+        setUserId("");
+        setPhone("");
+        void queryClient.invalidateQueries({ queryKey: trpc.whatsapp.pathKey() });
+      },
+    }),
+  );
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("settings.whatsapp.add")}</CardTitle>
+        <CardDescription>{t("settings.whatsapp.addIntro")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <TabState query={people}>
+          {people.data?.length ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                add.mutate({ userId, phone });
+              }}
+              className="flex min-w-0 flex-col gap-3"
+              data-testid="whatsapp-add"
+            >
+              <Field label={t("settings.whatsapp.person")}>
+                <NativeSelect value={userId} onChange={(e) => setUserId(e.target.value)} required>
+                  <option value="">{t("settings.whatsapp.pickPerson")}</option>
+                  {people.data.map((p) => (
+                    <option key={p.userId} value={p.userId}>
+                      {p.name} ({t(`roles.${p.role}`)})
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field label={t("settings.whatsapp.theirPhone")} hint={t("settings.whatsapp.phoneHint")}>
+                <TextInput type="tel" inputMode="tel" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={24} required />
+              </Field>
+              {add.isError ? (
+                freshSignInNeeded(add.error) ? (
+                  <SignInAgain />
+                ) : (
+                  <p role="alert" className="m-0 text-[14px] text-destructive">
+                    {t("settings.whatsapp.addFailed")}
+                  </p>
+                )
+              ) : null}
+              <div>
+                <Button type="submit" loading={add.isPending} disabled={!userId || phone.trim().length < 8}>
+                  {t("settings.whatsapp.addButton")}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Note>{t("settings.whatsapp.nobodyToAdd")}</Note>
+          )}
+        </TabState>
       </CardContent>
     </Card>
   );

@@ -4,6 +4,7 @@
  * The signed-in person types their number in Settings and gets a code. The code works once, for 10 minutes, and only
  * when the bot says it came from that number. So a code read over somebody's shoulder, or in a group, links nobody
  * else. Redeeming it makes an `mcp_grant` of channel `whatsapp` for the membership and role the code was made for.
+ * A floor member can also be linked by an admin (`linkForMember`). The link has no token: the bot names the number.
  */
 import type { createDb } from "@orrn/db";
 import { company, mcpGrant, membership, whatsappLinkCode } from "@orrn/db/schema";
@@ -16,7 +17,6 @@ import { auditInsert } from "../audit";
 import { hashBuddyToken } from "../buddy/token";
 import { now } from "../clock";
 import { createId } from "../id";
-import { newOwnerMcpToken } from "../ownerMcp/grant";
 import { whatsappOn } from "./config";
 
 type Db = ReturnType<typeof createDb>;
@@ -25,9 +25,12 @@ export const LINK_CODE_MS = 10 * 60 * 1000;
 export const LINK_CODES_PER_HOUR = 10;
 export const LINK_CODE_FAILURES = 5;
 const DAY = 24 * 60 * 60 * 1000;
-/** People who run the plant or its money link again each month; floor roles each quarter. */
-const SHORT: ReadonlySet<CompanyRole> = new Set<CompanyRole>(["owner", "admin", "manager", "office", "accountant"]);
-export const linkLifeMs = (role: CompanyRole): number => (SHORT.has(role) ? 30 : 90) * DAY;
+
+/**
+ * The roles an admin may link for somebody else, by typing their number. Nobody proves here that the number is theirs, so a
+ * wrong digit gives a stranger these rights: never a role that runs the plant or sees its money. Those link with a code.
+ */
+export const ADMIN_LINK_ROLES: readonly CompanyRole[] = ["supervisor", "packer", "foundry", "press", "storekeeper", "die_room", "operator", "viewer"];
 
 // 32 letters and digits with no 0/O or 1/I, so a code survives being read out. 8 of them are 40 bits.
 const ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -78,10 +81,35 @@ export async function createLinkCode(
   return { code, expiresAt };
 }
 
-export type Redeemed = { ok: true; token: string; grantId: string; expiresAt: Date } | { ok: false };
+type LinkFor = { companyId: string; userId: string; membershipId: string; role: CompanyRole; phone: string; signInMethod: string | null; createdBy: string };
+
+/** The statements that make a link: one per person in a plant, one person per number. */
+function linkStatements(db: Db, who: LinkFor, grantId: string, at: Date) {
+  const actor = { db, companyId: who.companyId, session: { user: { id: who.createdBy } } as unknown as Context["session"], impersonation: null };
+  return [
+    db
+      .update(mcpGrant)
+      .set({ revokedAt: at, revokedReason: "replaced" })
+      .where(and(eq(mcpGrant.channel, "whatsapp"), isNull(mcpGrant.revokedAt), or(eq(mcpGrant.phone, who.phone), and(eq(mcpGrant.userId, who.userId), eq(mcpGrant.companyId, who.companyId))))),
+    db.insert(mcpGrant).values({
+      id: grantId,
+      companyId: who.companyId,
+      userId: who.userId,
+      membershipId: who.membershipId,
+      roleAtMint: who.role,
+      label: "WhatsApp",
+      signInMethod: who.signInMethod,
+      createdBy: who.createdBy,
+      createdAt: at,
+      channel: "whatsapp",
+      phone: who.phone,
+    }),
+    auditInsert(actor as never, { action: "whatsapp.link", subjectType: "whatsapp_link", subjectId: grantId, meta: { phone: who.phone, role: who.role, forUserId: who.userId } }),
+  ];
+}
 
 /** The bot's side. One answer for every refusal, so a wrong number never learns that a code is right. */
-export async function redeemLinkCode(db: Db, input: { code: string; phone: string }): Promise<Redeemed> {
+export async function redeemLinkCode(db: Db, input: { code: string; phone: string }): Promise<boolean> {
   const at = now();
   const live = and(isNull(whatsappLinkCode.usedAt), gt(whatsappLinkCode.expiresAt, at), lt(whatsappLinkCode.failures, LINK_CODE_FAILURES));
   const row = await db
@@ -91,50 +119,43 @@ export async function redeemLinkCode(db: Db, input: { code: string; phone: strin
     .innerJoin(company, eq(company.id, whatsappLinkCode.companyId))
     .where(and(eq(whatsappLinkCode.codeHash, await hashCode(input.code)), live))
     .get();
-  if (!row) return { ok: false };
+  if (!row) return false;
   const c = row.code;
   if (c.phone !== input.phone) {
     await db.update(whatsappLinkCode).set({ failures: sql`${whatsappLinkCode.failures} + 1` }).where(eq(whatsappLinkCode.id, c.id));
-    return { ok: false };
+    return false;
   }
-  if (row.role !== c.roleAtMint || row.status !== "active" || !whatsappOn(row.slug)) return { ok: false };
-
-  const token = newOwnerMcpToken();
-  const grantId = createId();
-  const expiresAt = new Date(at.getTime() + linkLifeMs(row.role));
-  const who = { db, companyId: c.companyId, session: { user: { id: c.userId } } as unknown as Context["session"], impersonation: null };
+  if (row.role !== c.roleAtMint || row.status !== "active" || !whatsappOn(row.slug)) return false;
   try {
     await atomicBatch(db, [
-      // The code is spent in the same batch as the grant: two redeems at once make one link, and a failed one spends nothing.
+      // The code is spent in the same batch as the link: two redeems at once make one link, and a failed one spends nothing.
       db.update(whatsappLinkCode).set({ usedAt: at }).where(and(eq(whatsappLinkCode.id, c.id), live)),
       abortBatchUnlessChanged(db),
-      // One link per person in a plant, and one person per number.
-      db
-        .update(mcpGrant)
-        .set({ revokedAt: at, revokedReason: "replaced" })
-        .where(and(eq(mcpGrant.channel, "whatsapp"), isNull(mcpGrant.revokedAt), or(eq(mcpGrant.phone, c.phone), and(eq(mcpGrant.userId, c.userId), eq(mcpGrant.companyId, c.companyId))))),
-      db.insert(mcpGrant).values({
-        id: grantId,
-        companyId: c.companyId,
-        userId: c.userId,
-        membershipId: c.membershipId,
-        roleAtMint: row.role,
-        tokenHash: await hashBuddyToken(token),
-        label: "WhatsApp",
-        signInMethod: c.signInMethod,
-        createdBy: c.userId,
-        createdAt: at,
-        expiresAt,
-        channel: "whatsapp",
-        phone: c.phone,
-      }),
-      auditInsert(who as never, { action: "whatsapp.link", subjectType: "whatsapp_link", subjectId: grantId, meta: { phone: c.phone, role: row.role } }),
+      ...linkStatements(db, { companyId: c.companyId, userId: c.userId, membershipId: c.membershipId, role: row.role, phone: c.phone, signInMethod: c.signInMethod, createdBy: c.userId }, createId(), at),
     ] as never);
   } catch (error) {
-    if (isBatchAbort(error)) return { ok: false };
+    if (isBatchAbort(error)) return false;
     throw error;
   }
-  return { ok: true, token, grantId, expiresAt };
+  return true;
+}
+
+/** An admin links a floor member's number for them. The caller has checked `users.manage` and the fresh sign-in. */
+export async function linkForMember(
+  ctx: { db: Db; companyId: string } & Pick<Context, "session">,
+  input: { userId: string; phone: string; signInMethod: string | null },
+): Promise<"ok" | "not_found" | "role" | "taken"> {
+  const m = await ctx.db.select({ id: membership.id, role: membership.role }).from(membership).where(and(eq(membership.userId, input.userId), eq(membership.companyId, ctx.companyId))).get();
+  if (!m) return "not_found";
+  if (!ADMIN_LINK_ROLES.includes(m.role)) return "role";
+  // A typed number must not end the link of somebody who proved it is theirs, here or in another plant.
+  const held = await ctx.db.select({ userId: mcpGrant.userId, companyId: mcpGrant.companyId, role: mcpGrant.roleAtMint }).from(mcpGrant).where(and(eq(mcpGrant.phone, input.phone), eq(mcpGrant.channel, "whatsapp"), isNull(mcpGrant.revokedAt))).get();
+  if (held && (held.companyId !== ctx.companyId || !ADMIN_LINK_ROLES.includes(held.role))) return "taken";
+  await atomicBatch(
+    ctx.db,
+    linkStatements(ctx.db, { companyId: ctx.companyId, userId: input.userId, membershipId: m.id, role: m.role, phone: input.phone, signInMethod: input.signInMethod, createdBy: ctx.session!.user.id }, createId(), now()) as never,
+  );
+  return "ok";
 }
 
 /** A code not yet sent dies with the link, so nobody links again with it. */

@@ -325,7 +325,6 @@ maint.workOrders.people	query	read
 maint.workOrders.update	mutation	not_reviewed
 masters.approvalRules.get	query	read
 masters.bank.list	query	read
-masters.bank.setActive	mutation	not_reviewed
 masters.insurance.get	query	read
 masters.insurance.set	mutation	not_reviewed
 masters.lists.addStarters	mutation	not_reviewed

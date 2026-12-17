@@ -138,6 +138,7 @@ export const OWNER_MCP_DECISIONS = {
     "masters.bank.create": deny("Bank accounts print on invoices. Change them on the screen."),
     "masters.bank.update": deny("Bank accounts print on invoices. Change them on the screen."),
     "masters.bank.setDefault": deny("Bank accounts print on invoices. Change them on the screen."),
+    "masters.bank.setActive": deny("Bank accounts print on invoices. Change them on the screen."),
 
     // Who decides (security review M6, with owner question Q4).
     "masters.approvalRules.set": deny("Changes who may approve (owner question Q4)."),

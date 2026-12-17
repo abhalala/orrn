@@ -213,7 +213,11 @@ app.on(["POST", "GET", "DELETE"], "/mcp/owner", async (c) => {
   const { handleOwnerMcpRequest } = await import("@orrn/server/lib/ownerMcp/http");
   return handleOwnerMcpRequest(c.req.raw, { db: createDb() });
 });
-// The WhatsApp bot (design 2026-12-17). Every request needs the bot key; a call needs the person's own link token too.
+// The WhatsApp bot (design 2026-12-17). Every request needs the bot key; the sender's number says who is asking.
+app.post("/mcp/whatsapp/who", async (c) => {
+  const { handleWhatsappWho } = await import("@orrn/server/lib/whatsapp/http");
+  return handleWhatsappWho(c.req.raw, { db: createDb() });
+});
 app.post("/mcp/whatsapp", async (c) => {
   const { handleWhatsappMcp } = await import("@orrn/server/lib/whatsapp/http");
   return handleWhatsappMcp(c.req.raw, { db: createDb() });

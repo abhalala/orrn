@@ -107,6 +107,33 @@ function buildProcedure(entry: BuddyProcedure): OwnerProcedure {
   };
 }
 
+type Schema = { properties?: Record<string, unknown>; additionalProperties?: unknown; items?: unknown; prefixItems?: unknown[]; $ref?: string; [k: string]: unknown };
+/** The schema itself and every branch of its unions and intersections. */
+function branches(s: unknown): Schema[] {
+  if (!s || typeof s !== "object") return [];
+  const own = s as Schema;
+  return [own, ...["anyOf", "oneOf", "allOf"].flatMap((k) => (Array.isArray(own[k]) ? (own[k] as unknown[]).flatMap(branches) : []))];
+}
+
+/** Keys below the top level that the input schema does not name. A part the schema cannot describe is left alone. */
+export function unknownNestedKeys(schema: unknown, value: unknown, at = ""): string[] {
+  const all = branches(schema);
+  if (Array.isArray(value)) {
+    const items = all.flatMap((b) => (b.items ? [b.items] : []));
+    return items.length ? value.flatMap((x) => unknownNestedKeys({ anyOf: items }, x, at)) : [];
+  }
+  if (!value || typeof value !== "object") return [];
+  const named = all.filter((b) => b.properties);
+  const open = all.some((b) => b.$ref || (b.additionalProperties && typeof b.additionalProperties === "object") || b.additionalProperties === true);
+  if (named.length === 0 || open) return [];
+  return Object.entries(value).flatMap(([k, v]) => {
+    const subs = named.flatMap((b) => (Object.prototype.hasOwnProperty.call(b.properties!, k) ? [b.properties![k]] : []));
+    const path = at ? `${at}.${k}` : k;
+    if (subs.length === 0) return at ? [path] : [];
+    return unknownNestedKeys({ anyOf: subs }, v, path);
+  });
+}
+
 let cache: Map<string, OwnerProcedure> | null = null;
 
 /** Every allowed procedure, keyed by path (the role filter comes after). */

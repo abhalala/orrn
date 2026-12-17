@@ -3,6 +3,19 @@
 Owner request (2026-12-16): a WhatsApp bot on vayu, on DeepSeek's latest Flash model, in a staff group and the existing
 owners group, that does for each person exactly what their own ORRN login may do.
 
+## Change on 2026-12-17: one credential (owner decision)
+
+Floor staff must never deal with a key or a token, and an admin must be able to link them. So:
+- The bot holds one credential (`WHATSAPP_BOT_KEY`). Links have no token. Each call carries the sender's number and orrn user
+  id; orrn checks them against the live link and runs the call as that member.
+- An owner or admin links floor roles by typing their number. Roles that run the plant or see its money still prove the number
+  with a code, because a mistyped number would give a stranger their rights.
+- A link has no end date. It stops after 60 unused days and on the events below.
+- Cost: the bot key alone can act as any linked person. Before, a thief also needed that person's token, but the bot's machine
+  held those as well. The key is on CT 234 and in the GitHub environment only.
+
+Where the text below speaks of a person's token or a 30 or 90 day life, this section replaces it.
+
 ## Parts
 
 1. **ORRN side (this repo).** Built on the owner MCP (`lib/ownerMcp`): one grant = one member in one plant; every call runs
@@ -52,5 +65,5 @@ Locally it stores {LID, phone, token} at link time and refuses a sender whose LI
   It cannot join the existing owners group. Rejected.
 - **Baileys (picked)**: works in ordinary groups, no Chromium. Against WhatsApp's terms; the number can be banned. So: a separate
   SIM, replies only, no broadcasts.
-- **One service account with the phone as a header**: simpler, but the bot key alone would act as anybody. Rejected for per-person tokens.
+- **One service account with the phone as a header**: first rejected for per-person tokens; picked on 2026-12-17 (see the change above).
 - **Hermes/buddy**: owner-only, confirms in the browser. Rejected for floor use.

@@ -1,11 +1,14 @@
 /**
- * The WhatsApp bot's endpoints (design 2026-12-17). `x-orrn-bot-key` proves the caller is the bot; on its own it can only
- * redeem a code. Acting for a person also needs that person's link token. Neither works alone.
+ * The WhatsApp bot's endpoints (design 2026-12-17; one credential, owner decision the same day). `x-orrn-bot-key` is the
+ * bot's only secret, and staff never see one. The bot names the sender's number; orrn looks up the live link and runs every
+ * call as that member, with that member's role. A number with no link gets nothing.
+ * So this key can act as any LINKED person (never as anybody else, and never as more than them). Keep it on the bot's
+ * machine only, and change it when in doubt.
  */
 import type { createDb } from "@orrn/db";
 
 import { handleOwnerMcpRequest, me } from "../ownerMcp/http";
-import { contextFromOwnerMcpGrant } from "../ownerMcp/grant";
+import { contextFromWhatsappPhone } from "../ownerMcp/grant";
 import { normalPhone, whatsappBotKey } from "./config";
 import { endLink, normalCode, redeemLinkCode } from "./link";
 
@@ -26,38 +29,54 @@ async function botKeyOk(request: Request): Promise<boolean> {
 
 const notBot = () => json({ error: "bot_key" }, 403);
 
-/** 403 = the bot key is wrong; 401 = this person's link has ended. */
+/** WhatsApp's own digits, so a plus is added: no country is ever guessed here. */
+const phoneOf = (v: unknown): string | null => (typeof v === "string" && /^\d+$/.test(v) ? normalPhone(`+${v}`) : null);
+
+async function bodyOf(request: Request): Promise<Record<string, unknown>> {
+  const text = await request.text();
+  try {
+    const body: unknown = text.length <= 1024 ? JSON.parse(text) : null;
+    return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Who a number is linked to now, or that it is not. */
+async function whoIs(deps: Deps, phone: string) {
+  const auth = await contextFromWhatsappPhone(deps.db, phone);
+  return auth.ok ? { linked: true, linkId: auth.grant.id, me: await me(auth.ctx, auth.grant.role) } : { linked: false };
+}
+
+/** 403 = the bot key is wrong; 401 = this number is not linked to that person (any more). */
 export async function handleWhatsappMcp(request: Request, deps: Deps): Promise<Response> {
   if (!(await botKeyOk(request))) return notBot();
+  const phone = phoneOf(request.headers.get("x-orrn-phone"));
+  const userId = request.headers.get("x-orrn-user");
   const chat = request.headers.get("x-orrn-chat") === "group" ? "group" : "dm";
-  return handleOwnerMcpRequest(request, { ...deps, channel: "whatsapp", chat });
+  return handleOwnerMcpRequest(request, { ...deps, channel: "whatsapp", chat, ...(phone && userId ? { person: { phone, userId } } : {}) });
+}
+
+export async function handleWhatsappWho(request: Request, deps: Deps): Promise<Response> {
+  if (!(await botKeyOk(request))) return notBot();
+  const phone = phoneOf((await bodyOf(request)).phone);
+  return json(phone ? await whoIs(deps, phone) : { linked: false });
 }
 
 export async function handleWhatsappLink(request: Request, deps: Deps): Promise<Response> {
   if (!(await botKeyOk(request))) return notBot();
-  const text = await request.text();
-  let body: { code?: unknown; phone?: unknown } | null;
-  try {
-    body = text.length <= 1024 ? (JSON.parse(text) as { code?: unknown; phone?: unknown } | null) : null;
-  } catch {
-    body = null;
-  }
-  const code = typeof body?.code === "string" ? normalCode(body.code) : "";
-  // The bot sends WhatsApp's own digits, so a plus is added: no country is ever guessed here.
-  const phone = typeof body?.phone === "string" && /^\d+$/.test(body.phone) ? normalPhone(`+${body.phone}`) : null;
-  if (!/^[2-9A-HJ-NP-Z]{8}$/.test(code) || !phone) return json({ ok: false }, 200);
-  const r = await redeemLinkCode(deps.db, { code, phone });
-  if (!r.ok) return json({ ok: false });
-  // Who it is comes with the token: a second call that failed would leave a link the bot does not know.
-  const auth = await contextFromOwnerMcpGrant(deps.db, r.token, "whatsapp");
-  if (!auth.ok) return json({ ok: false });
-  return json({ ok: true, token: r.token, expiresAt: r.expiresAt.toISOString(), me: await me(auth.ctx, auth.grant.role) });
+  const body = await bodyOf(request);
+  const code = typeof body.code === "string" ? normalCode(body.code) : "";
+  const phone = phoneOf(body.phone);
+  if (!/^[2-9A-HJ-NP-Z]{8}$/.test(code) || !phone) return json({ linked: false });
+  return json((await redeemLinkCode(deps.db, { code, phone })) ? await whoIs(deps, phone) : { linked: false });
 }
 
 export async function handleWhatsappUnlink(request: Request, deps: Deps): Promise<Response> {
   if (!(await botKeyOk(request))) return notBot();
-  const token = /^Bearer\s+(\S+)$/i.exec((request.headers.get("authorization") ?? "").trim())?.[1];
-  const auth = await contextFromOwnerMcpGrant(deps.db, token, "whatsapp");
-  if (auth.ok) await endLink(auth.ctx as never, auth.grant.id);
+  const body = await bodyOf(request);
+  const phone = phoneOf(body.phone);
+  const auth = phone && typeof body.userId === "string" ? await contextFromWhatsappPhone(deps.db, phone, body.userId) : null;
+  if (auth?.ok) await endLink(auth.ctx as never, auth.grant.id);
   return json({ ok: true });
 }

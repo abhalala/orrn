@@ -1,17 +1,17 @@
 /**
  * Settings > WhatsApp (design 2026-12-17): a person links their own number, sees the link and ends it; a member with
- * `users.manage` sees and ends every link of the plant. Browser or app session only: a tool token never reaches here.
+ * `users.manage` sees and ends every link of the plant, and links floor members. Browser or app session only: a tool token never reaches here.
  */
 import { TRPCError } from "@trpc/server";
-import { company, mcpGrant, user } from "@orrn/db/schema";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { company, mcpGrant, membership, user } from "@orrn/db/schema";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { actionProcedure, companyProcedure, router } from "../index";
 import { now } from "../lib/clock";
 import { TRPCMetaError } from "../lib/errorMeta";
 import { normalPhone, whatsappBotNumber, whatsappOn } from "../lib/whatsapp/config";
-import { createLinkCode, endLink, endLinkCodes } from "../lib/whatsapp/link";
+import { ADMIN_LINK_ROLES, createLinkCode, endLink, endLinkCodes, linkForMember } from "../lib/whatsapp/link";
 import { WHATSAPP_IDLE_MS } from "../lib/ownerMcp/grant";
 
 const FRESH_MS = 10 * 60 * 1000;
@@ -23,7 +23,7 @@ function assertPerson(ctx: { impersonation?: unknown }): void {
 }
 
 const linked = (companyId: string) =>
-  and(eq(mcpGrant.companyId, companyId), eq(mcpGrant.channel, "whatsapp"), isNull(mcpGrant.revokedAt), gt(mcpGrant.expiresAt, now()));
+  and(eq(mcpGrant.companyId, companyId), eq(mcpGrant.channel, "whatsapp"), isNull(mcpGrant.revokedAt));
 const awake = (g: { lastUsedAt: Date | null; createdAt: Date }) => now().getTime() - (g.lastUsedAt ?? g.createdAt).getTime() <= WHATSAPP_IDLE_MS;
 
 async function onHere(ctx: { db: any; companyId: string }): Promise<boolean> {
@@ -31,12 +31,34 @@ async function onHere(ctx: { db: any; companyId: string }): Promise<boolean> {
   return whatsappOn(row?.slug);
 }
 
+/** The bot serves this plant, the sign-in is at most 10 minutes old and the password is the person's own. */
+async function assertMayLink(ctx: { db: any; companyId: string; session: { user: { id: string }; session?: unknown } }): Promise<{ signInMethod: string | null }> {
+  if (!(await onHere(ctx))) throw new TRPCError({ code: "FORBIDDEN", message: "The WhatsApp bot is not on for this plant" });
+  const session = ctx.session.session as { signInMethod?: unknown; createdAt?: unknown } | undefined;
+  const since = session?.createdAt ? new Date(session.createdAt as string | Date).getTime() : NaN;
+  const age = now().getTime() - since;
+  // A shared plant computer left signed in must not link the next person's phone to somebody else's login.
+  if (!(age <= FRESH_MS && age >= -60_000)) {
+    throw new TRPCMetaError({ code: "FORBIDDEN", message: "Sign in again to link WhatsApp.", meta: { reason: "FRESH_SIGN_IN_NEEDED" } });
+  }
+  const u = await ctx.db.select({ must: user.mustChangePassword }).from(user).where(eq(user.id, ctx.session.user.id)).get();
+  if (!u || u.must) throw new TRPCError({ code: "FORBIDDEN", message: "Set a new password first" });
+  return { signInMethod: typeof session?.signInMethod === "string" ? session.signInMethod : null };
+}
+
+const phoneInput = z.string().trim().min(8).max(24);
+function phoneOr400(raw: string): string {
+  const phone = normalPhone(raw);
+  if (!phone) throw new TRPCError({ code: "BAD_REQUEST", message: "That is not a phone number" });
+  return phone;
+}
+
 export const whatsappRouter = router({
   status: companyProcedure.query(async ({ ctx }) => {
     assertPerson(ctx);
     const on = await onHere(ctx);
     const g = await ctx.db
-      .select({ id: mcpGrant.id, phone: mcpGrant.phone, createdAt: mcpGrant.createdAt, expiresAt: mcpGrant.expiresAt, lastUsedAt: mcpGrant.lastUsedAt })
+      .select({ id: mcpGrant.id, phone: mcpGrant.phone, createdAt: mcpGrant.createdAt, lastUsedAt: mcpGrant.lastUsedAt })
       .from(mcpGrant)
       .where(and(linked(ctx.companyId), eq(mcpGrant.userId, ctx.session.user.id)))
       .orderBy(desc(mcpGrant.createdAt))
@@ -44,25 +66,15 @@ export const whatsappRouter = router({
     return {
       on,
       botNumber: on ? whatsappBotNumber() : null,
-      link: g && awake(g) ? { id: g.id, phone: g.phone ?? "", since: g.createdAt.toISOString(), until: g.expiresAt.toISOString() } : null,
+      link: g && awake(g) ? { id: g.id, phone: g.phone ?? "", since: g.createdAt.toISOString() } : null,
     };
   }),
 
-  code: companyProcedure.input(z.strictObject({ phone: z.string().trim().min(8).max(24) })).mutation(async ({ ctx, input }) => {
+  code: companyProcedure.input(z.strictObject({ phone: phoneInput })).mutation(async ({ ctx, input }) => {
     assertPerson(ctx);
-    if (!(await onHere(ctx))) throw new TRPCError({ code: "FORBIDDEN", message: "The WhatsApp bot is not on for this plant" });
-    const session = ctx.session.session as { signInMethod?: unknown; createdAt?: unknown } | undefined;
-    const since = session?.createdAt ? new Date(session.createdAt as string | Date).getTime() : NaN;
-    const age = now().getTime() - since;
-    // A shared plant computer left signed in must not link the next person's phone to somebody else's login.
-    if (!(age <= FRESH_MS && age >= -60_000)) {
-      throw new TRPCMetaError({ code: "FORBIDDEN", message: "Sign in again to link WhatsApp.", meta: { reason: "FRESH_SIGN_IN_NEEDED" } });
-    }
-    const u = await ctx.db.select({ must: user.mustChangePassword }).from(user).where(eq(user.id, ctx.session.user.id)).get();
-    if (!u || u.must) throw new TRPCError({ code: "FORBIDDEN", message: "Set a new password first" });
-    const phone = normalPhone(input.phone);
-    if (!phone) throw new TRPCError({ code: "BAD_REQUEST", message: "That is not a phone number" });
-    const made = await createLinkCode(ctx, { phone, signInMethod: typeof session?.signInMethod === "string" ? session.signInMethod : null });
+    const { signInMethod } = await assertMayLink(ctx);
+    const phone = phoneOr400(input.phone);
+    const made = await createLinkCode(ctx, { phone, signInMethod });
     if (!made) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many codes. Try again in an hour" });
     return { code: made.code, phone, expiresAt: made.expiresAt.toISOString() };
   }),
@@ -76,6 +88,28 @@ export const whatsappRouter = router({
   }),
 
   links: router({
+    /** The members an admin may link by typing their number. */
+    people: actionProcedure("users.manage").query(async ({ ctx }) => {
+      assertPerson(ctx);
+      return ctx.db
+        .select({ userId: user.id, name: user.name, role: membership.role })
+        .from(membership)
+        .innerJoin(user, eq(user.id, membership.userId))
+        .where(and(eq(membership.companyId, ctx.companyId), inArray(membership.role, [...ADMIN_LINK_ROLES])))
+        .orderBy(asc(user.name))
+        .all();
+    }),
+    add: actionProcedure("users.manage")
+      .input(z.strictObject({ userId: z.string().min(1).max(64), phone: phoneInput }))
+      .mutation(async ({ ctx, input }) => {
+        assertPerson(ctx);
+        const { signInMethod } = await assertMayLink(ctx);
+        const phone = phoneOr400(input.phone);
+        const r = await linkForMember(ctx, { userId: input.userId, phone, signInMethod });
+        if (r === "not_found") throw new TRPCError({ code: "NOT_FOUND", message: "Not found" });
+        if (r !== "ok") throw new TRPCError({ code: "BAD_REQUEST", message: "That number or person needs a code. They get one in Settings > WhatsApp" });
+        return { phone };
+      }),
     list: actionProcedure("users.manage").query(async ({ ctx }) => {
       assertPerson(ctx);
       const rows = await ctx.db

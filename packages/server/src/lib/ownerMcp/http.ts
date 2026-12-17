@@ -39,12 +39,13 @@ import {
   procedureByToolName,
   proceduresFor,
   TOOL_MODES,
+  unknownNestedKeys,
   type OwnerProcedure,
   type ToolMode,
 } from "./catalogue";
-import { contextFromOwnerMcpGrant, type OwnerMcpContext } from "./grant";
+import { contextFromOwnerMcpGrant, contextFromWhatsappPhone, type OwnerMcpContext } from "./grant";
 import { stripOwnerSecrets } from "./secrets";
-import { draftsForNames, openInGroup, summaryForChat } from "../whatsapp/rules";
+import { canConfirmInChat, draftsForNames, NEEDS_SCREEN, openInGroup, summaryForChat } from "../whatsapp/rules";
 
 type Db = ReturnType<typeof createDb>;
 
@@ -59,6 +60,8 @@ export type OwnerMcpDeps = {
   bytesPerDay?: number;
   /** `whatsapp`: the bot's endpoint (`lib/whatsapp/http.ts`), which has checked the bot key already. Default `client`. */
   channel?: McpChannel;
+  /** WhatsApp only: the sender's number and the orrn user the bot took them for. */
+  person?: { phone: string; userId: string };
   /** WhatsApp only: where the person wrote from, for the audit row. */
   chat?: "dm" | "group";
 };
@@ -101,7 +104,12 @@ export async function handleOwnerMcpRequest(request: Request, deps: OwnerMcpDeps
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
   // DNS rebinding and stray browser pages: the MCP spec asks servers to check Origin. No browser client is served.
   if (request.headers.get("origin")) return new Response(null, { status: 403 });
-  const auth = await contextFromOwnerMcpGrant(deps.db, bearer(request), deps.channel);
+  const auth =
+    deps.channel === "whatsapp"
+      ? deps.person
+        ? await contextFromWhatsappPhone(deps.db, deps.person.phone, deps.person.userId)
+        : { ok: false as const }
+      : await contextFromOwnerMcpGrant(deps.db, bearer(request));
   if (!auth.ok) return new Response(null, { status: 401, headers: { "www-authenticate": 'Bearer realm="orrn"' } });
 
   const text = await request.text();
@@ -312,12 +320,13 @@ function callPath(caller: unknown, path: string, input: unknown): Promise<unknow
 /** WhatsApp: who the link stands for. The bot greets with it and lets only an owner or admin register a group. */
 export async function me(ctx: OwnerMcpContext, role: CompanyRole) {
   const plant = await ctx.db.select({ name: company.name }).from(company).where(eq(company.id, ctx.companyId!)).get();
-  return { name: ctx.session!.user.name, role, plant: plant?.name ?? "", companyId: ctx.companyId! };
+  return { userId: ctx.session!.user.id, name: ctx.session!.user.name, role, plant: plant?.name ?? "", companyId: ctx.companyId! };
 }
 
 /** WhatsApp: every path the role may use in one short list, so the model starts from real names. */
 async function catalogueFor(role: CompanyRole) {
-  return { procedures: (await proceduresFor(role)).map((p) => ({ path: p.path, kind: p.kind === "query" ? "read" : "change", fields: p.entry.fields })) };
+  // A change whose summary can never be shown in a chat is left out, so the model does not offer it.
+  return { procedures: (await proceduresFor(role)).filter((p) => p.kind === "query" || canConfirmInChat(p)).map((p) => ({ path: p.path, kind: p.kind === "query" ? "read" : "change", fields: p.entry.fields })) };
 }
 
 /** The change as the person should see it before saying yes: field labels and values, ids shown with their names. */
@@ -354,6 +363,9 @@ async function runProcedure(
     for (const key of REQUEST_KEYS) if (proc.entry.fields.includes(key) && filled[key] === undefined) filled[key] = confirmId ?? callId;
     input = filled;
   }
+  // zod drops an unknown key inside a list without a word, but the summary would show it as if it were saved.
+  const lost = unknownNestedKeys(proc.wrapped ? { properties: { input: (proc.inputSchema.properties as Record<string, unknown>).input } } : proc.inputSchema, proc.wrapped ? { input } : input);
+  if (change && lost.length > 0) return { hash, envelope: statusEnvelope("invalid", `The procedure does not take: ${lost.slice(0, 10).join(", ")}.`) };
   const valid = validateInput(proc.entry, input);
   if (!valid.ok) return { hash, envelope: statusEnvelope("invalid", "The input does not fit.", { issues: valid.issues }) };
 
@@ -362,7 +374,7 @@ async function runProcedure(
     // No confirm id without a summary the person can read (security review H4): a change too big for one is made on
     // its screen, like a buddy draft too big for its card.
     const summary = await summaryOf(ctx, proc.path, rawInput, deps.channel === "whatsapp");
-    if (!summary) return { hash, envelope: statusEnvelope("invalid", `${TOO_BIG_FOR_CARD} This change cannot be confirmed here.`) };
+    if (!summary) return { hash, envelope: statusEnvelope("invalid", deps.channel === "whatsapp" ? NEEDS_SCREEN : `${TOO_BIG_FOR_CARD} This change cannot be confirmed here.`) };
     return {
       hash,
       envelope: statusEnvelope(

@@ -16,7 +16,7 @@
 import type { createDb } from "@orrn/db";
 import { company, mcpGrant, membership, user, type McpChannel, type McpGrantRevokeReason } from "@orrn/db/schema";
 import { companyRoles, type CompanyRole } from "@orrn/db/schema/tenant";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 
 import type { Context } from "../../context";
 import { writeAudit } from "../audit";
@@ -36,7 +36,7 @@ export const OWNER_MCP_GRANT_MS = 30 * 24 * 60 * 60 * 1000;
 /** Who may hold a grant, by channel. WhatsApp serves every member, each with their own role's rights. */
 export const MCP_CHANNEL_ROLES: Record<McpChannel, readonly CompanyRole[]> = { client: OWNER_MCP_ROLES, whatsapp: companyRoles };
 /** A WhatsApp link nobody used for this long stops working: phone numbers get given to other people. */
-export const WHATSAPP_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
+export const WHATSAPP_IDLE_MS = 60 * 24 * 60 * 60 * 1000;
 
 export type OwnerMcpContext = Context & { via: "mcp"; mcpGrantId: string; mcpCallId?: string };
 
@@ -187,8 +187,22 @@ export type OwnerMcpAuth =
   | { ok: true; ctx: OwnerMcpContext; grant: { id: string; userId: string; companyId: string; role: CompanyRole } }
   | { ok: false };
 
-export async function contextFromOwnerMcpGrant(db: Db, token: string | null | undefined, channel: McpChannel = "client"): Promise<OwnerMcpAuth> {
+/** An MCP client: its bearer token is its grant. */
+export async function contextFromOwnerMcpGrant(db: Db, token: string | null | undefined): Promise<OwnerMcpAuth> {
   if (!token || !looksLikeOwnerMcpToken(token)) return { ok: false };
+  return contextFrom(db, "client", eq(mcpGrant.tokenHash, await hashOwnerMcpToken(token)));
+}
+
+/**
+ * The WhatsApp bot, which has proved itself with its key: the sender's number finds the live link, and the link says who
+ * it is. `userId` is who the bot believes is writing; a number linked to somebody else since then is refused.
+ */
+export async function contextFromWhatsappPhone(db: Db, phone: string, userId?: string): Promise<OwnerMcpAuth> {
+  const auth = await contextFrom(db, "whatsapp", and(eq(mcpGrant.phone, phone), isNull(mcpGrant.revokedAt))!);
+  return auth.ok && userId !== undefined && auth.grant.userId !== userId ? { ok: false } : auth;
+}
+
+async function contextFrom(db: Db, channel: McpChannel, which: SQL): Promise<OwnerMcpAuth> {
   const at = now();
   const row = await db
     .select({
@@ -199,7 +213,6 @@ export async function contextFromOwnerMcpGrant(db: Db, token: string | null | un
       expiresAt: mcpGrant.expiresAt,
       lastUsedAt: mcpGrant.lastUsedAt,
       createdAt: mcpGrant.createdAt,
-      channel: mcpGrant.channel,
       signInMethod: mcpGrant.signInMethod,
       grantMembershipId: mcpGrant.membershipId,
       roleAtMint: mcpGrant.roleAtMint,
@@ -215,13 +228,14 @@ export async function contextFromOwnerMcpGrant(db: Db, token: string | null | un
     .innerJoin(user, eq(user.id, mcpGrant.userId))
     .innerJoin(company, eq(company.id, mcpGrant.companyId))
     .leftJoin(membership, and(eq(membership.userId, mcpGrant.userId), eq(membership.companyId, mcpGrant.companyId)))
-    .where(eq(mcpGrant.tokenHash, await hashOwnerMcpToken(token)))
+    // A grant works on its own channel only: a WhatsApp link is not an MCP client grant, nor the other way round.
+    .where(and(which, eq(mcpGrant.channel, channel)))
+    .orderBy(desc(mcpGrant.createdAt))
     .get();
   if (!row || row.revokedAt) return { ok: false };
-  // A grant works on its own channel only: a WhatsApp link is not an MCP client token, nor the other way round.
-  if (row.channel !== channel) return { ok: false };
   if (channel === "whatsapp" && at.getTime() - (row.lastUsedAt ?? row.createdAt).getTime() > WHATSAPP_IDLE_MS) return { ok: false };
-  if (row.expiresAt.getTime() <= at.getTime()) return { ok: false };
+  // Only a WhatsApp link has no end date; a client grant without one is refused.
+  if (row.expiresAt ? row.expiresAt.getTime() <= at.getTime() : channel !== "whatsapp") return { ok: false };
   // Revoke, not only refuse (H1): lifting a suspension, a re-invite or a promotion back never revives the token.
   if (row.companyStatus === "suspended") return revokeAndRefuse(db, row.id, "plant_suspended", at);
   if (!row.membershipId || row.membershipId !== row.grantMembershipId) return revokeAndRefuse(db, row.id, "membership_removed", at);

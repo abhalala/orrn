@@ -58,15 +58,16 @@ export const mcpGrant = sqliteTable(
      */
     membershipId: text("membership_id").notNull(),
     roleAtMint: text("role_at_mint").$type<CompanyRole>().notNull(),
-    /** SHA-256 (hex) of the token. The token is shown once and never stored. */
-    tokenHash: text("token_hash").notNull(),
+    /** SHA-256 (hex) of the token. The token is shown once and never stored. Null on a WhatsApp link: it has no token. */
+    tokenHash: text("token_hash"),
     /** What the person called it ("Claude on my laptop"), or the OAuth client name. */
     label: text("label").notNull().default(""),
     /** How the minting session signed in, so the secure sign-in gate judges the token like that session. */
     signInMethod: text("sign_in_method"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).default(nowMs).notNull(),
-    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    /** Null on a WhatsApp link: it lasts until it is ended or 60 days go by unused. */
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
     revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
     revokedReason: text("revoked_reason", { enum: MCP_GRANT_REVOKE_REASONS }),
     lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
