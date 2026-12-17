@@ -1,5 +1,5 @@
 import { plPartChoices, type PackingListSnapshot, type PlPart } from "@orrn/documents/packing-list/model";
-import { plSaveHide, plWithPart } from "@orrn/domain";
+import { plSameParts, plSaveHide, plWithPart } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { Button } from "@orrn/ui/components/button";
 import { Checkbox } from "@orrn/ui/components/checkbox";
@@ -149,7 +149,7 @@ export function PartsDialog({
             setBack(false);
           }}
         />
-        {own && !back ? (
+        {own && !back && !plSameParts(draft, fallback) ? (
           <Button
             variant="ghost"
             className="-ml-3 self-start"
@@ -170,7 +170,7 @@ export function PartsDialog({
 export type PlRef = { dispatchId: string } | { listId: string };
 
 /**
- * The parts one packing list prints: its own saved choice, else the client's defaults. A person who may not
+ * The parts one packing list prints, as the server has them (`packingList.printParts`). A person who may not
  * change the dispatch can still choose for the copy in hand; that choice lives on this screen only.
  */
 export function usePrintParts(ref: PlRef | null) {

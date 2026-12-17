@@ -1795,7 +1795,7 @@ export const en = {
       numberPrefixHint: "Without them {full} prints as {short}",
       defaults: {
         title: "Packing list defaults",
-        hint: "Packing lists for {name} start from these. One list can still be changed on its own page.",
+        hint: "New packing lists for {name} start from these. Lists already made stay as they are and can be changed on their own page.",
         all: "Everything prints",
         edit: "Change defaults",
         saved: "Packing list defaults saved",

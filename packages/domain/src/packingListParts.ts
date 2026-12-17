@@ -1,7 +1,7 @@
 /**
  * The parts of a packing list a plant may leave off, in the order the web and the phone offer them.
  * Everything prints unless somebody leaves it out. A choice may be saved for a client (the default for
- * their lists) and for one dispatch; the dispatch wins.
+ * new lists) and for one dispatch; the dispatch wins. A list keeps what applied when it was made.
  *
  * - companyDetails: the plant's name, legal name, GSTIN, address, phone, logo and tagline
  * - insurance: the transit insurance policy (it names the plant's policy, so it goes with companyDetails)
@@ -37,7 +37,7 @@ export function readPlHide(value: unknown): PlPart[] | null {
 /** Where the choice for one packing list comes from: its own, its client's default, or nobody's. */
 export type PlHideSource = "own" | "customer" | "full";
 
-/** The one order of precedence: this dispatch's own choice, then the client's default, then everything. */
+/** Before the list is made, the one order of precedence: the dispatch's own choice, the client's default, everything. */
 export function plHideFor(saved: { own: PlPart[] | null; customer: PlPart[] | null }): { hide: PlPart[]; source: PlHideSource } {
   if (saved.own) return { hide: saved.own, source: "own" };
   if (saved.customer) return { hide: saved.customer, source: "customer" };

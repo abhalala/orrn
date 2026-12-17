@@ -78,7 +78,7 @@ export function PackingListView({
   const byId = useQuery({ ...trpc.packingList.get.queryOptions({ id: listId ?? "" }), enabled: Boolean(listId) });
   const pl = listId ? byId : byDispatch;
   const parsed = useMemo(() => (pl.data ? safeParsePackingListSnapshot(pl.data.snapshot) : null), [pl.data]);
-  // The parts left off this list: its own saved choice, else the client's defaults (the server decides).
+  // The parts left off this list (the server decides).
   const partsOf: PlRef | null = listId ? { listId } : dispatchId ? { dispatchId } : null;
   const parts = usePrintParts(partsOf);
   const hide = parts.hide;

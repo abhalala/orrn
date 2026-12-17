@@ -1,6 +1,6 @@
 /**
  * What a packing list prints: the choice saved for one dispatch, the client's default behind it, and several
- * POs on one truck. The choice never touches the stored list.
+ * POs on one truck. The list keeps what applied when it was made; the snapshot is never touched.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
@@ -69,29 +69,88 @@ describe("several POs on one dispatch", () => {
 });
 
 describe("which parts print", () => {
-  test("the dispatch's own choice, then the client's default, then everything; the stored list never changes", async () => {
+  test("before the list is made: the dispatch's own choice, then the client's default, then everything", async () => {
+    setClockForTests(NOON);
+    const p = await plant();
+    const { id } = await twoPos(p, true);
+    const parts = () => p.owner.packingList.printParts({ dispatchId: id });
+    expect(await parts()).toMatchObject({ hide: [], source: "full", own: null, customerDefault: null });
+    await p.owner.customer.setPackingListParts({ id: p.customerId, hide: ["poNumbers", "dispatchNumber"] });
+    expect(await parts()).toMatchObject({ hide: ["poNumbers", "dispatchNumber"], source: "customer", own: null });
+    await p.owner.packingList.setPrintParts({ dispatchId: id, hide: ["notes"] });
+    expect(await parts()).toMatchObject({ hide: ["notes"], source: "own", own: ["notes"], customerDefault: ["poNumbers", "dispatchNumber"] });
+    await p.owner.packingList.setPrintParts({ dispatchId: id, hide: [] });
+    expect(await parts()).toMatchObject({ hide: [], source: "own", own: [] });
+    await p.owner.packingList.setPrintParts({ dispatchId: id, hide: null });
+    expect(await parts()).toMatchObject({ hide: ["poNumbers", "dispatchNumber"], source: "customer", own: null });
+  }, SLOW);
+
+  test("a list keeps what applied when it was made: a later change of the client's default does not touch it", async () => {
+    setClockForTests(NOON);
+    const p = await plant();
+    const plain = await twoPos(p);
+    await p.owner.customer.setPackingListParts({ id: p.customerId, hide: ["poNumbers"] });
+    const byDefault = await twoPos(p, false, ["PO-92", "PO-93"]);
+    const chosen = await twoPos(p, true, ["PO-94", "PO-95"]);
+    await p.owner.packingList.setPrintParts({ dispatchId: chosen.id, hide: ["notes"] });
+    await p.owner.dispatch.complete({ id: chosen.id });
+    const printAll = await twoPos(p, true, ["PO-96", "PO-97"]);
+    await p.owner.packingList.setPrintParts({ dispatchId: printAll.id, hide: [] });
+    await p.owner.dispatch.complete({ id: printAll.id });
+
+    for (const next of [["transport"], null] as (PlPart[] | null)[]) {
+      await p.owner.customer.setPackingListParts({ id: p.customerId, hide: next });
+      for (const [d, hide] of [[plain, []], [byDefault, ["poNumbers"]], [chosen, ["notes"]], [printAll, []]] as const) {
+        const list = (await plRow(d.id))!;
+        expect(list.plHide).toEqual([...hide]);
+        const got = await p.owner.packingList.printParts({ dispatchId: d.id });
+        expect(got).toMatchObject({ hide, source: hide.length > 0 ? "own" : "full", customerDefault: next });
+        // The packing list page asks by the list and gets the same answer.
+        expect(await p.owner.packingList.printParts({ listId: list.id })).toEqual(got);
+      }
+    }
+    // Made again, it is still the same list: the default of today does not come in.
+    await p.owner.customer.setPackingListParts({ id: p.customerId, hide: ["transport"] });
+    const rev2 = await p.owner.packingList.regenerate({ id: (await plRow(byDefault.id))!.id });
+    expect(rev2.plHide).toEqual(["poNumbers"]);
+  }, SLOW);
+
+  test("a list made before choices were saved prints everything, whatever the client's default says", async () => {
     setClockForTests(NOON);
     const p = await plant();
     const { id } = await twoPos(p);
     const list = (await plRow(id))!;
-    const parts = () => p.owner.packingList.printParts({ dispatchId: id });
-    expect(await parts()).toMatchObject({ hide: [], source: "full", own: null, customerDefault: null });
+    await env.db.update(packingList).set({ plHide: null }).where(eq(packingList.id, list.id));
+    await p.owner.customer.setPackingListParts({ id: p.customerId, hide: ["poNumbers"] });
+    expect(await p.owner.packingList.printParts({ listId: list.id })).toMatchObject({ hide: [], source: "full" });
+    expect(await p.owner.packingList.printParts({ dispatchId: id })).toMatchObject({ hide: [], source: "full" });
+    const rev2 = await p.owner.packingList.regenerate({ id: list.id });
+    expect(await p.owner.packingList.printParts({ listId: rev2.id })).toMatchObject({ hide: [], source: "full" });
+  }, SLOW);
 
-    await p.owner.customer.setPackingListParts({ id: p.customerId, hide: ["poNumbers", "dispatchNumber"] });
-    expect(await parts()).toMatchObject({ hide: ["poNumbers", "dispatchNumber"], source: "customer", own: null });
-
+  test("a finished list can still be changed, by its dispatch or by itself; null copies the client's default of that moment", async () => {
+    setClockForTests(NOON);
+    const p = await plant();
+    const { id } = await twoPos(p);
+    const list = (await plRow(id))!;
+    const parts = () => p.owner.packingList.printParts({ listId: list.id });
     await p.owner.packingList.setPrintParts({ dispatchId: id, hide: ["notes"] });
-    expect(await parts()).toMatchObject({ hide: ["notes"], source: "own", own: ["notes"], customerDefault: ["poNumbers", "dispatchNumber"] });
-    // The packing list page asks by the list and gets the same answer.
-    expect(await p.owner.packingList.printParts({ listId: list.id })).toEqual(await parts());
-
-    // "Print everything, this once" beats the client's default; null goes back to it.
+    expect(await parts()).toMatchObject({ hide: ["notes"], source: "own" });
     await p.owner.packingList.setPrintParts({ listId: list.id, hide: [] });
-    expect(await parts()).toMatchObject({ hide: [], source: "own", own: [] });
-    await p.owner.packingList.setPrintParts({ dispatchId: id, hide: null });
-    expect(await parts()).toMatchObject({ hide: ["poNumbers", "dispatchNumber"], source: "customer", own: null });
-
-    expect(await plRow(id)).toEqual(list);
+    expect(await parts()).toMatchObject({ hide: [], source: "full" });
+    await p.owner.customer.setPackingListParts({ id: p.customerId, hide: ["poNumbers"] });
+    await p.owner.packingList.setPrintParts({ listId: list.id, hide: null });
+    expect(await parts()).toMatchObject({ hide: ["poNumbers"], source: "own" });
+    await p.owner.customer.setPackingListParts({ id: p.customerId, hide: null });
+    expect(await parts()).toMatchObject({ hide: ["poNumbers"], source: "own" });
+    // Only the choice moved: the stored list is as it was sent.
+    expect((await plRow(id))!.snapshot).toEqual(list.snapshot);
+    const log = await audits(p.companyId, "packingList.printParts");
+    expect(log.map((a) => [a.subjectType, a.subjectId, a.meta])).toEqual([
+      ["packing_list", list.id, { from: [], to: ["notes"] }],
+      ["packing_list", list.id, { from: ["notes"], to: [] }],
+      ["packing_list", list.id, { from: [], to: ["poNumbers"] }],
+    ]);
   }, SLOW);
 
   test("a choice made on one dispatch is for that one only, and stays when its list is regenerated", async () => {
@@ -107,19 +166,33 @@ describe("which parts print", () => {
     expect(await p.owner.packingList.printParts({ dispatchId: two.id })).toMatchObject({ hide: [], source: "full" });
   }, SLOW);
 
-  test("a combined list has its own choice, kept over a regenerate; its dispatches keep theirs", async () => {
+  test("a combined list starts with everything hidden on any of its lists, then has its own choice; the lists keep theirs", async () => {
     setClockForTests(NOON);
     const p = await plant();
     const one = await twoPos(p);
     const two = await twoPos(p, false, ["PO-92", "PO-93"]);
-    await p.owner.packingList.setPrintParts({ dispatchId: one.id, hide: ["transport"] });
-    const combined = await p.owner.packingList.combine({ ids: [(await plRow(one.id))!.id, (await plRow(two.id))!.id] });
-    expect(await p.owner.packingList.printParts({ listId: combined.id })).toMatchObject({ hide: [], source: "full" });
+    const three = await twoPos(p, false, ["PO-94", "PO-95"]);
+    await p.owner.packingList.setPrintParts({ dispatchId: one.id, hide: ["companyDetails", "transport"] });
+    await p.owner.packingList.setPrintParts({ dispatchId: two.id, hide: ["transport", "poNumbers"] });
+    await env.db.update(packingList).set({ plHide: null }).where(eq(packingList.dispatchId, three.id));
+    // Today's default is not one of the lists' choices.
+    await p.owner.customer.setPackingListParts({ id: p.customerId, hide: ["notes"] });
+    const ids = await Promise.all([one, two, three].map(async (d) => (await plRow(d.id))!.id));
+    const combined = await p.owner.packingList.combine({ ids });
+    expect(await p.owner.packingList.printParts({ listId: combined.id })).toMatchObject({ hide: ["companyDetails", "transport", "poNumbers"], source: "own" });
     await p.owner.packingList.setPrintParts({ listId: combined.id, hide: ["poNumbers"] });
     const again = await p.owner.packingList.regenerate({ id: combined.id });
     expect(await p.owner.packingList.printParts({ listId: again.id })).toMatchObject({ hide: ["poNumbers"], source: "own" });
-    expect(await p.owner.packingList.printParts({ dispatchId: one.id })).toMatchObject({ hide: ["transport"], source: "own" });
-    expect(await p.owner.packingList.printParts({ dispatchId: two.id })).toMatchObject({ hide: [], source: "full" });
+    const kept = await Promise.all(ids.map(async (listId) => (await p.owner.packingList.printParts({ listId })).hide));
+    expect(kept).toEqual([["companyDetails", "transport"], ["transport", "poNumbers"], []]);
+  }, SLOW);
+
+  test("lists that print everything combine into one that prints everything", async () => {
+    setClockForTests(NOON);
+    const p = await plant();
+    const ids = [(await plRow((await twoPos(p)).id))!.id, (await plRow((await twoPos(p, false, ["PO-92", "PO-93"])).id))!.id];
+    const combined = await p.owner.packingList.combine({ ids });
+    expect(await p.owner.packingList.printParts({ listId: combined.id })).toMatchObject({ hide: [], source: "full" });
   }, SLOW);
 
   test("a dispatch moved to another client forgets a choice made for the first", async () => {

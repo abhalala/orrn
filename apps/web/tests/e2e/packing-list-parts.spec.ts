@@ -53,11 +53,13 @@ async function clean(page: Page) {
 }
 
 for (const width of [375, 820, 1280]) {
-  test(`a client's defaults apply to the list, and one list can differ, at ${width}px`, async ({ page }) => {
+  test(`a client's defaults apply to new lists only, and one list can differ, at ${width}px`, async ({ page }) => {
     await start(page, "manager", width);
     const { party, first, second, serials } = await twoPos(page);
+    const [extra] = await packFor(page, first.lineIds[0]!, [24]);
     try {
-      const made = await dispatchNow(page, first.id, serials);
+      // Sent before there was a default: it stays whole whatever is set later.
+      const before = await dispatchNow(page, first.id, [extra!]);
 
       await page.goto(`/customers/${party.id}`);
       const card = page.locator('[data-slot="packing-list-defaults"]');
@@ -69,7 +71,12 @@ for (const width of [375, 820, 1280]) {
       await expect(card.getByTestId("packing-list-defaults")).toHaveText("Not printed: PO numbers");
       await clean(page);
 
+      await page.goto(`/dispatch/${before.id}`);
+      await expect(list(page).locator('[data-fact="po"] dd')).toContainText(first.po, { timeout: 30_000 });
+      await expect(page.getByTestId("pl-not-printed")).toHaveCount(0);
+
       // The load still says which PO is on it; the paper does not.
+      const made = await dispatchNow(page, first.id, serials);
       await page.goto(`/dispatch/${made.id}`);
       await expect(page.getByTestId("dispatch-pos")).toContainText(first.po, { timeout: 30_000 });
       await expect(page.getByTestId("dispatch-pos")).toContainText(second.po);
@@ -82,9 +89,9 @@ for (const width of [375, 820, 1280]) {
       expect(without).not.toMatch(/\bPO\b/);
       expect(without).toContain(made.code);
 
-      // The popup starts from the client's defaults; this list gets its own choice.
+      // The popup starts from what the list was made with; it can still be changed.
       await openParts(page);
-      await expect(dialog(page).getByTestId("pl-parts-source")).toHaveText(`From the defaults of ${party.name}`);
+      await expect(dialog(page).getByTestId("pl-parts-source")).toHaveText("Chosen for this packing list");
       await expect(part(page, "PO numbers")).not.toBeChecked();
       await part(page, "PO numbers").click();
       await part(page, "Our dispatch number").click();
@@ -100,7 +107,7 @@ for (const width of [375, 820, 1280]) {
       for (const po of [first.po, second.po]) expect(own).toContain(po);
       expect(own).not.toContain(made.code);
 
-      // Back to the client's defaults, which the other list's choice never touched.
+      // Back to the client's defaults, as they are now.
       await openParts(page);
       await dialog(page).getByRole("button", { name: "Use the client's defaults" }).click();
       await expect(part(page, "PO numbers")).not.toBeChecked();

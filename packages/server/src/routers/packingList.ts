@@ -25,7 +25,7 @@ import { nextDocNumber } from "../lib/docNumber";
 import { buildPlSnapshotV2, type PlBuildInput, type PlSnapshotV2 } from "../lib/packingListSnapshot";
 import { nextCompanySeq } from "../lib/sequence";
 import { withAudit } from "../lib/helpers";
-import { plHideInput, plPartsOf, plPartsRef, plPartsTarget } from "../lib/packingListParts";
+import { dispatchListOrder, isCurrentRevision, plHideAtIssue, plHideInput, plHideOfAny, plHideOfList, plPartsOf, plPartsRef, plPartsTarget } from "../lib/packingListParts";
 import { plantPlExtras } from "../lib/plantPrint";
 import { actionProcedure, companyProcedure, router } from "../index";
 
@@ -194,8 +194,8 @@ type PackingListWriteOpts = {
   supersedesId?: string | null;
   showBranding?: boolean;
   showOriginalSo?: boolean;
-  /** A combined list's own choice of parts left off, carried over by a regenerate. */
-  plHide?: string[] | null;
+  /** The parts left off, when not what applies at issue: kept by a regenerate, joined by a combine. */
+  plHide?: SQL;
   /** Other dispatches a combined list covers (same customer). */
   extraDispatches?: readonly DispatchRowForPL[];
 };
@@ -235,7 +235,7 @@ export async function packingListWriteBatch(
       combinedIntoId: null,
       showBranding,
       showOriginalSo,
-      plHide: opts.plHide ?? null,
+      plHide: opts.plHide ?? plHideAtIssue(opts.companyId, opts.dispatchRow.id),
       createdBy: opts.session.user.id,
     }),
   ];
@@ -301,11 +301,6 @@ export async function appendPackingListWrites(
 ): Promise<{ plId: string; statements: BatchItem<"sqlite">[] }> {
   const { plId, statements } = await packingListWriteBatch(db, opts);
   return { plId, statements };
-}
-
-/** SQL: the outer packing_list row is the current revision of its number (nothing supersedes it). */
-function isCurrentRevision(companyId: string): SQL {
-  return sql`not exists (select 1 from ${packingList} pn where pn.company_id = ${companyId} and pn.supersedes_id = ${packingList.id})`;
 }
 
 /** The current revision of a packing list number (highest revision nothing supersedes). */
@@ -432,22 +427,21 @@ export const packingListRouter = router({
             isCurrentRevision(ctx.companyId),
           ),
         )
-        // A combined list also points at its first dispatch; the dispatch's own number wins.
-        .orderBy(sql`${packingList.code} = (select d.pl_number from ${dispatch} d where d.id = ${input.dispatchId} and d.company_id = ${ctx.companyId}) desc`, desc(packingList.revision))
+        .orderBy(...dispatchListOrder(ctx.companyId))
         .limit(1);
       // Returns null when none exists yet — callers must handle
       return pl ?? null;
     }),
 
   /**
-   * Which parts this packing list prints: its own choice, else the client's default, else everything.
-   * Ask by dispatch (also before the list is issued) or by list.
+   * Which parts this packing list prints. A list keeps its own choice from the moment it is made; before
+   * that it is the dispatch's choice, else the client's default, else everything. Ask by either.
    */
   printParts: companyProcedure.input(z.object(plPartsRef)).query(({ ctx, input }) => plPartsOf(ctx.db, ctx.companyId, input)),
 
   /**
-   * Remember a choice for this dispatch's packing list alone (a combined list keeps its own); null goes
-   * back to the client's default. The issued list itself never changes, only what a copy prints.
+   * Remember a choice for this packing list alone. Null goes back to the client's default: a dispatch
+   * follows it until its list is made, a list takes it as it is now. The snapshot never changes.
    */
   setPrintParts: actionProcedure("dispatch.update")
     .input(z.object({ ...plPartsRef, hide: plHideInput }))
@@ -457,23 +451,39 @@ export const packingListRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "A cancelled dispatch can't be changed" });
       }
       const { own } = target;
-      const same = own && input.hide ? plSameParts(own, input.hide) : own === input.hide;
+      const isList = target.kind === "packing_list";
+      const to = isList && !input.hide ? ((await plPartsOf(ctx.db, ctx.companyId, { listId: target.id })).customerDefault ?? []) : input.hide;
+      const same = own && to ? plSameParts(own, to) : own === to;
       if (!same) {
-        await withAudit(
-          ctx,
-          { action: "packingList.printParts", subjectType: target.kind, subjectId: target.id, meta: { from: own, to: input.hide } },
-          ({ serverSeq }) => [
-            target.kind === "dispatch"
-              ? ctx.db
-                  .update(dispatch)
-                  .set({ plHide: input.hide, serverSeq })
-                  .where(and(eq(dispatch.id, target.id), eq(dispatch.companyId, ctx.companyId)))
-              : ctx.db
-                  .update(packingList)
-                  .set({ plHide: input.hide, serverSeq })
-                  .where(and(eq(packingList.id, target.id), eq(packingList.companyId, ctx.companyId))),
-          ],
-        );
+        // Write-time: a list made (or made again) since the read carries its own copy of the choice.
+        const stillIt = isList
+          ? input.listId
+            ? undefined
+            : sql`not exists (select 1 from ${packingList} pn where pn.company_id = ${ctx.companyId} and pn.supersedes_id = ${target.id})`
+          : sql`not exists (select 1 from ${packingList} p where p.company_id = ${ctx.companyId} and p.dispatch_id = ${target.id})`;
+        try {
+          await withAudit(
+            ctx,
+            { action: "packingList.printParts", subjectType: target.kind, subjectId: target.id, meta: { from: own, to } },
+            ({ serverSeq }) => [
+              isList
+                ? ctx.db
+                    .update(packingList)
+                    .set({ plHide: to, serverSeq })
+                    .where(and(eq(packingList.id, target.id), eq(packingList.companyId, ctx.companyId)))
+                : ctx.db
+                    .update(dispatch)
+                    .set({ plHide: to, serverSeq })
+                    .where(and(eq(dispatch.id, target.id), eq(dispatch.companyId, ctx.companyId))),
+              ...(stillIt ? [batchAbortUnless(ctx.db, "packing_list_line", stillIt)] : []),
+            ],
+          );
+        } catch (e) {
+          if (isBatchAbort(e, "packing_list_line")) {
+            throw new TRPCError({ code: "CONFLICT", message: "The packing list was made meanwhile; reload it" });
+          }
+          throw e;
+        }
       }
       return { success: true };
     }),
@@ -667,7 +677,7 @@ export const packingListRouter = router({
         supersedesId: existing.id,
         showBranding: input.showBranding ?? existing.showBranding,
         showOriginalSo: input.showOriginalSo ?? existing.showOriginalSo,
-        plHide: existing.plHide,
+        plHide: plHideOfList(ctx.companyId, existing.id),
         auditAction: "packingList.regenerate",
         auditMeta: {
           dispatchId: dispatchRow.id,
@@ -751,6 +761,7 @@ export const packingListRouter = router({
         plId: newPlId,
         showBranding: input.showBranding,
         showOriginalSo: input.showOriginalSo,
+        plHide: plHideOfAny(ctx.companyId, ids),
         auditAction: "packingList.combine",
         auditMeta: { code: plNumber, from: lists.map((l) => ({ id: l.id, code: l.code })), dispatchIds },
       });

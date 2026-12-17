@@ -1368,13 +1368,17 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - What a packing list prints: staff may leave parts off (`PL_PARTS` in `packages/domain/src/packingListParts.ts`): company
   details, transit insurance policy, notes, transport, PO numbers, our dispatch number, our order and invoice numbers,
   and the letters before the PL number. The choice is saved as the parts left OUT, JSON text `pl_hide` (migration
-  `0074_packing_list_parts`), and `plHideFor` is the one order of precedence: the dispatch's own choice, then the client's
-  default, then everything. NULL means nobody chose; an empty list means "print everything", even over a client default.
-  Defaults apply when a list is read, never copied onto it: changing a client's default also changes a reprint of an old
-  list that has no choice of its own. Snapshots are never changed.
-  - `packingList.printParts` / `setPrintParts` (`dispatch.update`) take a `dispatchId` or a `listId`. An ordinary list, all
-    its revisions included, uses its dispatch's choice, so it can be made before the list is issued; a combined list has its
-    own. Moving a dispatch to another client drops its choice. `customer.setPackingListParts` (`masters.publish`) saves a client's defaults. Both are audited. People without
+  `0074_packing_list_parts`). NULL means nobody chose; an empty list means "print everything", even over a client default.
+  - **A list keeps what applied when it was made** (owner review 2026-12-17). `packingListWriteBatch` writes
+    `packing_list.pl_hide` in the same statement as the list: the dispatch's own choice, else the client's default, else
+    `[]` (`plHideAtIssue`; `plHideFor` is the same order for the preview before there is a list). Changing a client's
+    default later never changes a list already made, on a reprint or in the portal. A list with NULL (made before this)
+    prints everything. A regenerate carries the choice over; a combined list starts with every part hidden on ANY of
+    its lists (`plHideOfAny`). Snapshots are never changed.
+  - `packingList.printParts` / `setPrintParts` (`dispatch.update`) take a `dispatchId` or a `listId`: before the list is
+    made the choice is saved on the dispatch, after that on the list (that revision only). `hide: null` on a list copies
+    the client's default of that moment. Moving a dispatch to another client drops its choice.
+    `customer.setPackingListParts` (`masters.publish`) saves a client's defaults. Both are audited. People without
     `dispatch.update` may choose for the copy in hand, which is not saved.
   - Without the company details the insurance policy always goes too (owner decision 2026-12-17, `plHidden`). PO numbers off
     takes the header line, the PO column, the group heading's PO and PO date.
@@ -1387,7 +1391,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
     or shared before the saved choice is read. The popup opens from the three-dot menu of the dispatch or the packing list;
     defaults are on the client's page, which the Masters hub links to.
   - The shortened PL number is print only: the stored number stays, and the dispatch search finds it by any part of it. The
-    party portal follows the same choice: the server takes the parts off before it answers (`plCopy` in `@orrn/domain`,
+    party portal follows the list's choice: the server takes the parts off before it answers (`plCopy` in `@orrn/domain`,
     `partyDispatchFigures` for the dispatch number, invoice and vehicle beside the list), so nothing hidden is in the
     response (`portal-w3-docs.test.ts`). The party's own orders and its test certificates are separate papers and do not follow it.
   - The phone's PDF and Excel are the web's layout, under the PL number (`toPlSnapshot` keeps the v2 blocks); a list from

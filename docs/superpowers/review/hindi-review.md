@@ -1608,7 +1608,7 @@ Counts: 12684 screen strings in 60 groups, 45 guides with 866 strings.
 | `parts.numberPrefix` | Letters before the PL number | PL नंबर से पहले के अक्षर |
 | `parts.numberPrefixHint` | Without them {full} prints as {short} | इनके बिना {full} की जगह {short} छपेगा |
 | `parts.defaults.title` | Packing list defaults | पैकिंग लिस्ट के डिफ़ॉल्ट |
-| `parts.defaults.hint` | Packing lists for {name} start from these. One list can still be changed on its own page. | {name} की पैकिंग लिस्ट इन्हीं से शुरू होती हैं। किसी एक लिस्ट को उसके पेज पर बदल सकते हैं। |
+| `parts.defaults.hint` | New packing lists for {name} start from these. Lists already made stay as they are and can be changed on their own page. | {name} की नई पैकिंग लिस्ट इन्हीं से शुरू होंगी। पहले बनी लिस्ट वैसी ही रहेंगी और उन्हें उनके पेज पर बदल सकते हैं। |
 | `parts.defaults.all` | Everything prints | सब कुछ प्रिंट होता है |
 | `parts.defaults.edit` | Change defaults | डिफ़ॉल्ट बदलें |
 | `parts.defaults.saved` | Packing list defaults saved | पैकिंग लिस्ट के डिफ़ॉल्ट सेव हो गए |

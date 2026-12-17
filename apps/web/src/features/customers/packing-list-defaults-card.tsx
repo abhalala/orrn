@@ -11,7 +11,7 @@ import { Can } from "@/shared/components/can";
 import { trpc } from "@/shared/utils/trpc";
 
 /**
- * What this client's packing lists print unless a list has its own choice. Everybody sees it; changing a
+ * What this client's new packing lists print unless one is given its own choice. Everybody sees it; changing a
  * default is for the people who publish masters.
  */
 export function PackingListDefaultsCard({ customer }: { customer: { id: string; name: string; plHide?: unknown } }) {

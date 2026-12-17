@@ -1,6 +1,6 @@
 import Feather from "@expo/vector-icons/Feather";
 import { plPartChoices, type PackingListSnapshot, type PlPart } from "@orrn/documents/packing-list/model";
-import { plSaveHide, plWithPart } from "@orrn/domain";
+import { plSameParts, plSaveHide, plWithPart } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -127,7 +127,7 @@ export function PartsSheet({
           setBack(false);
         }}
       />
-      {own && !back ? (
+      {own && !back && !plSameParts(draft, fallback) ? (
         <Button
           variant="ghost"
           label={backLabel}
@@ -149,7 +149,7 @@ export function PartsSheet({
 }
 
 /**
- * The parts one dispatch's packing list prints: its own saved choice, else the client's defaults. A person
+ * The parts one dispatch's packing list prints, as the server has them (`packingList.printParts`). A person
  * who may not change the dispatch can still choose for the copy in hand; that lives on this screen only.
  */
 export function usePrintParts(dispatchId: string) {
