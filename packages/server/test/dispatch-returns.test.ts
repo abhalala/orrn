@@ -4,7 +4,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { auditLog, bundle, bundleStatusEvent, dispatchItem, dispatchReturn, location, salesOrderLine, stockLedger } from "@orrn/db/schema";
+import { auditLog, bundle, bundleStatusEvent, dispatchItem, dispatchReturn, location, packingListLine, salesOrderLine, stockLedger } from "@orrn/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { setClockForTests } from "../src/lib/clock";
@@ -23,6 +23,26 @@ afterEach(() => setClockForTests(null));
 const helpers = salesHelpers(() => env);
 
 const DAY = "2026-10-03";
+/** Runs `first` just before the next write batch that holds a statement matching `has`: the race a read cannot see. */
+function beforeBatch(has: RegExp, first: () => Promise<unknown>) {
+  const db = env.db as unknown as { batch(s: readonly { toSQL(): { sql: string } }[]): Promise<unknown> };
+  const own = Object.prototype.hasOwnProperty.call(db, "batch");
+  const real = db.batch;
+  const restore = () => {
+    if (own) db.batch = real;
+    else delete (db as { batch?: unknown }).batch;
+  };
+  let ran = false;
+  db.batch = async function (statements) {
+    if (!ran && statements.some((s) => has.test(s.toSQL().sql))) {
+      ran = true;
+      restore();
+      await first();
+    }
+    return real.call(db, statements);
+  };
+  return { restore, ran: () => ran };
+}
 const refusal = (p: Promise<unknown>) => p.then(() => null, (e: { code?: string; message: string }) => ({ code: e.code, message: e.message }));
 
 /** An order of 1,000 kg, four bundles (100, 200, 300, 400 kg) packed for it, all sent on one dispatch. */
@@ -215,6 +235,21 @@ describe("a return", () => {
     await helpers.expectLedgerConsistent(p);
   }, SLOW);
 
+  test("no yard in use any more: the bundle is stock without a place, never in the retired yard; a yard opened meanwhile refuses", async () => {
+    const { p, id, b } = await sent();
+    await env.db.update(location).set({ active: false }).where(and(eq(location.companyId, p.companyId), eq(location.kind, "yard")));
+    const base = { dispatchId: id, returnedOn: DAY, reason: "Bent in transit" };
+    const { returnId } = await p.owner.dispatch.returns.create({ ...base, bundleIds: [b(0)] });
+    expect((await row(b(0))).locationId).toBeNull();
+    expect((await env.db.select().from(stockLedger).where(eq(stockLedger.voucherId, returnId))).map((r) => [r.locationId, r.qtyG])).toEqual([[null, 100_000]]);
+    const race = beforeBatch(/dispatch_return/, () => env.db.update(location).set({ active: true }).where(eq(location.id, p.yard)));
+    expect(await refusal(p.owner.dispatch.returns.create({ ...base, bundleIds: [b(1)] }))).toMatchObject({ code: "CONFLICT" });
+    race.restore();
+    expect(race.ran()).toBe(true);
+    expect((await row(b(1))).status).toBe("dispatched");
+    await helpers.expectLedgerConsistent(p);
+  }, SLOW);
+
   test("two people returning the same bundle: one wins, the other changes nothing", async () => {
     const { p, id, b } = await sent();
     const base = { dispatchId: id, returnedOn: DAY, reason: "Bent in transit" };
@@ -236,6 +271,33 @@ describe("a return", () => {
     expect(again).toEqual({ ...first, replayed: true });
     expect(await refusal(p.owner.dispatch.returns.create({ ...req, bundleIds: [b(2)] }))).toMatchObject({ code: "CONFLICT" });
     expect((await p.owner.dispatch.getDispatch({ id })).returned).toMatchObject({ bundles: 2 });
+  }, SLOW);
+
+  test("the same request landing at once, in any order, answers both with the one return", async () => {
+    const { p, id, b } = await sent();
+    const req = { dispatchId: id, bundleIds: [b(0)], returnedOn: DAY, reason: "Bent in transit", clientRequestId: "return-request-2" };
+    const res = await Promise.all(Array.from({ length: 5 }, () => p.owner.dispatch.returns.create(req)));
+    expect(new Set(res.map((r) => r.returnId)).size).toBe(1);
+    expect(res.filter((r) => !r.replayed)).toHaveLength(1);
+  }, SLOW);
+
+  test("a request whose twin lands between its replay read and its bundle read answers the twin's return", async () => {
+    const { p, id, b } = await sent();
+    const req = { dispatchId: id, bundleIds: [b(0)], returnedOn: DAY, reason: "Bent in transit", clientRequestId: "return-request-3" };
+    const reads = env.db.query.dispatch as unknown as { findFirst: (...a: unknown[]) => Promise<unknown> };
+    const real = reads.findFirst;
+    let twin: { returnId: string } | null = null;
+    reads.findFirst = async (...a) => {
+      reads.findFirst = real;
+      twin = await p.owner.dispatch.returns.create(req);
+      return real.apply(reads, a);
+    };
+    try {
+      const late = await p.owner.dispatch.returns.create(req);
+      expect(late).toMatchObject({ returnId: twin!.returnId, replayed: true });
+    } finally {
+      reads.findFirst = real;
+    }
   }, SLOW);
 
   test("a full load comes back in one go: more bundles than one statement holds", async () => {
@@ -352,6 +414,12 @@ describe("who, and whose", () => {
     ]);
   }, SLOW);
 
+  test("one bundle's serial that is another's party number, both on the load, is ambiguous", async () => {
+    const { p, id, serials, b } = await sent();
+    await env.db.update(bundle).set({ partyNo: serials[0]! }).where(eq(bundle.id, b(1)));
+    expect((await p.owner.dispatch.returns.match({ dispatchId: id, codes: [serials[0]!] })).map((r) => [r.outcome, r.bundleId])).toEqual([["ambiguous", null]]);
+  }, SLOW);
+
   test("a number sold FCMS history also has (migration 0065) finds the bundle that is on the load", async () => {
     const { p, id, serials, b } = await sent();
     await env.db.insert(bundle).values({ ...(await row(b(0))), id: crypto.randomUUID(), historical: true, status: "dispatched" });
@@ -375,6 +443,49 @@ describe("who, and whose", () => {
     expect(steps.filter((x) => x.fromStatus === "available" && x.toStatus === "dispatched").map((x) => x.reason)).toEqual(["Wrong one"]);
   }, SLOW);
 
+  test("a load of two orders: each order's timeline shows its own share, and an order nothing came back for shows none", async () => {
+    setClockForTests(NOON);
+    const p = await helpers.plant();
+    const orders: { id: string; serials: string[] }[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const o = await p.order([{ dieId: p.dieA, kg: 500 }]);
+      await confirmOrder(p.owner, o.id);
+      orders.push({ id: o.id, serials: await p.pack(p.dieA, [{ kg: 100 + i * 10 }], o.lineIds[0]) });
+    }
+    const id = await p.held(orders.flatMap((o) => o.serials));
+    await p.owner.dispatch.complete({ id });
+    const items = await helpers.itemsOf(id);
+    const of = (i: number) => items.find((it) => it.serial === orders[i]!.serials[0])!.bundleId;
+    const { returnId } = await p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [of(0), of(1)], returnedOn: DAY, reason: "Bent in transit" });
+    await p.owner.dispatch.returns.undo({ returnId, bundleIds: [of(1)], reason: "Wrong one" });
+    const told = async (i: number) =>
+      (await p.owner.orders.timeline({ id: orders[i]!.id })).events
+        .filter((e) => e.action.startsWith("dispatch.return"))
+        .map((e) => [e.action, (e.meta as { bundles: number }).bundles, (e.meta as { weightG: number }).weightG]);
+    expect(await told(0)).toEqual([["dispatch.return", 1, 100_000]]);
+    expect(await told(1)).toEqual([["dispatch.return", 1, 110_000], ["dispatch.return.undo", 1, 110_000]]);
+    expect(await told(2)).toEqual([]);
+  }, SLOW);
+
+  test("a scan resent after part of the load came back weighs the line without it", async () => {
+    setClockForTests(NOON);
+    const p = await helpers.plant();
+    const o = await p.order([{ dieId: p.dieA, kg: 100 }]);
+    await confirmOrder(p.owner, o.id);
+    const [serial] = await p.pack(p.dieA, [{ kg: 100 }], o.lineIds[0]);
+    const { id } = await p.owner.dispatch.create({ customerId: p.customerId, vehicleNo: "GJ05AB1234" });
+    const add = { id, serials: [serial!], clientRequestId: "scan-before-return" };
+    await p.owner.dispatch.scan(add);
+    await p.owner.dispatch.reserve({ id });
+    await p.owner.dispatch.complete({ id });
+    const item = (await helpers.itemsOf(id))[0]!;
+    await p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [item.bundleId], returnedOn: DAY, reason: "Bent in transit" });
+    const again = await p.held(await p.pack(p.dieA, [{ kg: 100 }], o.lineIds[0]));
+    await p.owner.dispatch.complete({ id: again });
+    const resent = await p.owner.dispatch.scan(add);
+    expect([resent.replayed, resent.overTolerance]).toEqual([true, []]);
+  }, SLOW);
+
   test("value: a dispatch with rates drops by the returned kg", async () => {
     const { p, lineId, id, b } = await sent({ settings: { priceOnSalesOrder: true } });
     await env.db.update(salesOrderLine).set({ ratePaise: 30_000 }).where(eq(salesOrderLine.id, lineId));
@@ -395,5 +506,35 @@ describe("packing lists after a return", () => {
     await p.owner.dispatch.complete({ id: second });
     const pl2 = await helpers.plRow(second);
     expect((await refusal(p.owner.packingList.combine({ ids: [next.id, pl2!.id] })))!.message).toContain("came back");
+  }, SLOW);
+
+  test("a return landing while two lists are being combined stops the combine, by name", async () => {
+    const { p, id, b } = await sent();
+    const second = await p.held(await p.pack(p.dieB, [{ kg: 60 }]));
+    await p.owner.dispatch.complete({ id: second });
+    const ids = [(await helpers.plRow(id))!.id, (await helpers.plRow(second))!.id];
+    const race = beforeBatch(/combined_into_id/, () => p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [b(0)], returnedOn: DAY, reason: "Bent in transit" }));
+    expect((await refusal(p.owner.packingList.combine({ ids })))!.message).toContain("came back");
+    race.restore();
+    expect(race.ran()).toBe(true);
+    expect((await helpers.plRow(id))!.combinedIntoId).toBeNull();
+  }, SLOW);
+
+  test("a bundle that left twice under two party numbers keeps each on its own dispatch's regenerated list", async () => {
+    const { p, id, b } = await sent();
+    const back = (dispatchId: string) => p.owner.dispatch.returns.create({ dispatchId, bundleIds: [b(0)], returnedOn: DAY, reason: "Bent in transit" });
+    const sentAs = async (dispatchId: string) => {
+      const next = await p.owner.packingList.regenerate({ id: (await helpers.plRow(dispatchId))!.id });
+      return JSON.stringify(next.snapshot);
+    };
+    await env.db.update(packingListLine).set({ partyNo: "A1" }).where(eq(packingListLine.bundleId, b(0)));
+    await back(id);
+    await env.db.update(bundle).set({ partyNo: "B1" }).where(eq(bundle.id, b(0)));
+    const second = await p.held([(await row(b(0))).serial]);
+    await p.owner.dispatch.complete({ id: second });
+    await back(second);
+    await env.db.update(bundle).set({ partyNo: "C1" }).where(eq(bundle.id, b(0)));
+    const [one, two] = [await sentAs(id), await sentAs(second)];
+    expect([one.includes('"A1"'), one.includes('"B1"'), two.includes('"B1"'), two.includes('"A1"')]).toEqual([true, false, true, false]);
   }, SLOW);
 });

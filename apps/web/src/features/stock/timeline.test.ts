@@ -73,6 +73,22 @@ describe("buildTimeline", () => {
     ]);
   });
 
+  test.each(["receipt", "legacy-import", "dispatch.late"])("%s typed as the reason of a return is the person's note, not a system word", (reason) => {
+    const [back] = buildTimeline([ev({ id: "2", fromStatus: "dispatched", toStatus: "available", reason, dispatchId: "d1", at: "2026-10-04T10:00:00.000Z" })], { createdAt: PACKED_AT });
+    expect(back).toMatchObject({ kind: "returned", note: reason });
+  });
+
+  test("a bundle imported as sold history still reads as imported, with no note", () => {
+    const entries = buildTimeline(
+      [
+        ev({ id: "2", fromStatus: "available", toStatus: "dispatched", reason: "legacy-import", dispatchId: null, at: "2026-10-02T10:00:00.000Z" }),
+        ev({ id: "1", fromStatus: null, toStatus: "available", reason: "legacy-import", dispatchId: null, at: PACKED_AT }),
+      ],
+      { createdAt: PACKED_AT },
+    );
+    expect(entries.map((e) => [e.kind, e.note])).toEqual([["imported", null], ["imported", null]]);
+  });
+
   test("bundles without a pack event (imports, old data) still start with Packed at their creation time", () => {
     const entries = buildTimeline(
       [ev({ id: "1", fromStatus: "available", toStatus: "void", reason: "Bent", at: "2026-10-02T10:00:00.000Z" })],

@@ -459,13 +459,13 @@ export default function DispatchDetailScreen() {
             ) : null}
             {returned.bundles > 0 ? (
               <View testID="dispatch-returned" className="gap-1 rounded-card bg-tone-amber-tint p-4">
-                <Text className="font-sans-semibold text-[15px] text-tone-amber-ink">
+                <Text selectable className="font-sans-semibold text-[15px] text-tone-amber-ink">
                   {t("dispatch.returns.section.back", { count: returned.bundles, kg: kgTotal(returned.weightG) })}
                 </Text>
                 {returns
                   .filter((r) => r.undoneAt === null)
                   .map((r) => (
-                    <Text key={r.id} className="font-sans text-[15px] leading-6 text-tone-amber-ink">
+                    <Text key={r.id} selectable className="font-sans text-[15px] leading-6 text-tone-amber-ink">
                       {`${format.day(r.returnedOn)}: ${r.reason}`}
                     </Text>
                   ))}

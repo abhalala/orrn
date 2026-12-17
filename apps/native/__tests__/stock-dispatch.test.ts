@@ -84,6 +84,11 @@ describe("bundle history", () => {
     expect(back).toMatchObject({ kind: "returned", note: "Scratched" });
   });
 
+  test.each(["receipt", "legacy-import"])("%s typed as the reason of a return is the person's note", (reason) => {
+    const [back] = buildTimeline([{ id: "1", fromStatus: "dispatched", toStatus: "available", reason, dispatchId: "d1", at: "2026-10-06T05:00:00Z" }], { createdAt: created });
+    expect(back).toMatchObject({ kind: "returned", note: reason });
+  });
+
   test("old data with no pack event still starts with Packed at creation", () => {
     const entries = buildTimeline([], { createdAt: created });
     expect(entries).toHaveLength(1);

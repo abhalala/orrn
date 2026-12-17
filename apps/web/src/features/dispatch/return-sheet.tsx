@@ -5,7 +5,7 @@ import { Checkbox } from "@orrn/ui/components/checkbox";
 import { Field, TextInput } from "@orrn/ui/components/field";
 import { Sheet } from "@orrn/ui/components/sheet";
 import { ScanLine } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { FieldTextArea } from "@/features/catalog/field-text-area";
@@ -121,8 +121,11 @@ export function ReturnSheet({
   const [busy, setBusy] = useState(false);
   const attempt = useRef<{ id: string; body: string } | null>(null);
   const scanField = useRef<HTMLInputElement>(null);
+  /** Goes up each time the sheet opens or closes: a scan still waiting on the server belongs to the sheet it was made in. */
+  const session = useRef(0);
 
   useEffect(() => {
+    session.current += 1;
     if (!open) return;
     setPicked(NONE);
     setReturnedOn(today);
@@ -140,7 +143,6 @@ export function ReturnSheet({
     setPicked((p) => ([...p.keys()].some((id) => back.has(id)) ? new Map([...p].filter(([id]) => !back.has(id))) : p));
   }, [back]);
 
-  const bySerial = useMemo(() => new Map(bundles.map((b) => [b.serial, b])), [bundles]);
   const change = (next: Picked) => {
     setPicked(next);
     setProblem((p) => (p?.field === "bundles" ? null : p));
@@ -155,14 +157,15 @@ export function ReturnSheet({
       setProblem((p) => (p?.field === "bundles" ? null : p));
       setScanLine({ ok: true, text: t(SCAN_KEY.on_dispatch, { code: b.serial }) });
     };
-    const listed = bySerial.get(code);
-    if (listed) return add(listed);
+    const mine = session.current;
     try {
-      // A party number, an old number or a label from before orrn: the server reads it as every scan does.
+      // Always the server: one bundle's serial can be another's party number, and only it sees both.
       const [hit] = await trpcClient.dispatch.returns.match.query({ dispatchId: dispatch.id, codes: [code] });
+      if (session.current !== mine) return;
       if (hit?.outcome === "on_dispatch" && hit.bundleId && hit.serial) return add({ bundleId: hit.bundleId, serial: hit.serial, weightG: hit.weightG ?? 0 });
       setScanLine({ ok: false, text: t(SCAN_KEY[(hit?.outcome ?? "not_found") as MatchOutcome], { code: hit?.serial ?? code }) });
     } catch (err) {
+      if (session.current !== mine) return;
       setScanLine({ ok: false, text: returnErrorText(t, err, (d) => bookDateText(fmt, d)) });
     }
   };

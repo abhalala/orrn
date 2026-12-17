@@ -119,6 +119,40 @@ for (const width of [375, 820, 1280] as const) {
   });
 }
 
+test("a scan answered after the sheet was closed and opened again ticks nothing in the new one", async ({ page }) => {
+  const { api, d, serials } = await sent(`late-${Date.now() % 100_000}`);
+  await api.dispose();
+  await start(page, "supervisor", 820);
+  await visit(page, `/dispatch/${d.id}`);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let asked = 0;
+  await page.route(/dispatch\.returns\.match/, async (route) => {
+    asked += 1;
+    if (asked === 1) await held;
+    await route.continue();
+  });
+  const sheet = page.getByRole("dialog", { name: `Record a return on ${d.code}` });
+  const scan = async (code: string) => {
+    await sheet.getByTestId("return-scan").click();
+    await sheet.getByLabel("Serial or label link").fill(code);
+    await sheet.getByLabel("Serial or label link").press("Enter");
+  };
+  await page.getByTestId("record-return").click();
+  await scan(serials[0]!);
+  await expect.poll(() => asked).toBe(1);
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet).toBeHidden();
+  await page.getByTestId("record-return").click();
+  const late = page.waitForResponse(/dispatch\.returns\.match/);
+  release();
+  await late;
+  // A scan of this sheet still counts, and it alone.
+  await scan(serials[1]!);
+  await expect(sheet.getByTestId("return-scan-line")).toHaveText(`${serials[1]} ticked`);
+  await expect(sheet.getByTestId("return-picked")).toContainText("1 bundle picked, 60.00 kg");
+});
+
 test("the office sees the return but has no button; the bundle's history names it", async ({ page }) => {
   const { api, d, serials } = await sent(`office-${Date.now() % 100_000}`);
   const [first] = (await api.query<{ items: { bundleId: string; serial: string }[] }>("dispatch.getDispatch", { id: d.id })).items.filter((i) => i.serial === serials[0]);

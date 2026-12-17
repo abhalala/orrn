@@ -615,7 +615,7 @@ export async function dispatchOverdraw(
       lineNo: salesOrderLine.lineNo,
       sectionCode: die.sectionCode,
       orderedG: salesOrderLine.kgG,
-      thisG: sql<number>`(select coalesce(sum(b.weight_g), 0) from dispatch_item x join bundle b on b.id = x.bundle_id and b.company_id = ${companyId} where x.company_id = ${companyId} and x.dispatch_id = ${dispatchId} and x.sales_order_line_id = ${salesOrderLine.id})`,
+      thisG: sql<number>`(select coalesce(sum(b.weight_g), 0) from dispatch_item x join bundle b on b.id = x.bundle_id and b.company_id = ${companyId} where x.company_id = ${companyId} and x.dispatch_id = ${dispatchId} and x.sales_order_line_id = ${salesOrderLine.id} and x.return_id is null)`,
       otherG: sql<number>`(select coalesce(sum(b.weight_g), 0) from dispatch_item x join dispatch dx on dx.id = x.dispatch_id and dx.company_id = ${companyId} join bundle b on b.id = x.bundle_id and b.company_id = ${companyId} where x.company_id = ${companyId} and x.sales_order_line_id = ${salesOrderLine.id} and x.return_id is null and dx.status = 'completed' and dx.deleted_at is null and dx.id <> ${dispatchId})`,
     })
     .from(salesOrderLine)

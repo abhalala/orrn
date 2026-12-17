@@ -25,6 +25,7 @@ import { z } from "zod";
 import { user } from "@orrn/db/schema/auth";
 import { dispatch, dispatchItem, dispatchReturn } from "@orrn/db/schema/dispatch";
 import { bundle, bundleStatusEvent } from "@orrn/db/schema/inventory";
+import { salesOrder, salesOrderLine } from "@orrn/db/schema/sales";
 import { location } from "@orrn/db/schema/stock";
 import { normalizeSerial } from "@orrn/domain";
 
@@ -59,6 +60,17 @@ const CHANGED = "These bundles changed meanwhile. Reload the dispatch and try ag
 
 const placeholders = (ids: readonly string[]) => sql.join(ids.map((i) => sql`${i}`), sql`, `);
 const list = (serials: readonly string[]) => `${serials.slice(0, 5).join(", ")}${serials.length > 5 ? ` and ${serials.length - 5} more` : ""}`;
+
+/** Each order's own share of a return, for its timeline: one load can carry several orders. */
+function byOrder(rows: readonly { orderId: string | null; orderNumber: string | null; weightG: number }[]) {
+  const orders = new Map<string, { id: string; number: string | null; bundles: number; weightG: number }>();
+  for (const r of rows) {
+    if (!r.orderId) continue;
+    const o = orders.get(r.orderId) ?? { id: r.orderId, number: r.orderNumber, bundles: 0, weightG: 0 };
+    orders.set(r.orderId, { ...o, bundles: o.bundles + 1, weightG: o.weightG + r.weightG });
+  }
+  return [...orders.values()];
+}
 
 async function completedDispatch(db: OrrnDb, companyId: string, dispatchId: string) {
   const row = await db.query.dispatch.findFirst({
@@ -192,13 +204,22 @@ export const dispatchReturnRouter = router({
             locationId: bundle.locationId,
             currentDispatchId: bundle.currentDispatchId,
             returnId: dispatchItem.returnId,
+            orderId: salesOrder.id,
+            orderNumber: salesOrder.number,
           })
           .from(dispatchItem)
           .innerJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, dispatchItem.companyId)))
+          .leftJoin(salesOrderLine, and(eq(salesOrderLine.id, dispatchItem.salesOrderLineId), eq(salesOrderLine.companyId, dispatchItem.companyId)))
+          .leftJoin(salesOrder, and(eq(salesOrder.id, salesOrderLine.salesOrderId), eq(salesOrder.companyId, dispatchItem.companyId)))
           .where(and(eq(dispatchItem.companyId, ctx.companyId), eq(dispatchItem.dispatchId, d.id), inArray(dispatchItem.bundleId, part))),
       );
       if (rows.length !== ids.length) throw bad("Some of these bundles are not on this dispatch");
       const gone = rows.filter((r) => r.returnId || r.status !== "dispatched" || r.currentDispatchId !== d.id);
+      if (gone.length > 0) {
+        // The same request may have landed since the replay was read: its bundles are back because of it.
+        const first = replay ? answered(await readReplay(ctx.db, ctx.companyId, replay)) : null;
+        if (first) return first;
+      }
       if (gone.length > 0) throw new TRPCError({ code: "CONFLICT", message: `Already returned: ${list(gone.map((r) => r.serial))}` });
 
       const yards = await ctx.db
@@ -207,7 +228,7 @@ export const dispatchReturnRouter = router({
         .where(and(eq(location.companyId, ctx.companyId), eq(location.active, true), eq(location.kind, "yard")));
       const yardIds = new Set(yards.map((y) => y.id));
       if (input.locationId && !yardIds.has(input.locationId)) throw bad("Pick a yard that is in use");
-      // A plant with no yards keeps its stock without a place; a yard retired since the load left needs a pick.
+      // A plant with no yard in use keeps its stock without a place (never in a retired one); a yard retired since the load left needs a pick.
       if (!input.locationId && yardIds.size > 0 && rows.some((r) => !r.locationId || !yardIds.has(r.locationId))) {
         throw bad("Pick the yard: some of these bundles left from a yard that is not in use now");
       }
@@ -241,7 +262,12 @@ export const dispatchReturnRouter = router({
             .where(and(eq(dispatchItem.companyId, ctx.companyId), eq(dispatchItem.dispatchId, d.id), inArray(dispatchItem.bundleId, part), isNull(dispatchItem.returnId), live)),
           ctx.db
             .update(bundle)
-            .set({ status: "available", currentDispatchId: null, serverSeq: seq, ...(input.locationId ? { locationId: input.locationId } : {}) })
+            .set({
+              status: "available",
+              currentDispatchId: null,
+              serverSeq: seq,
+              ...(input.locationId ? { locationId: input.locationId } : yardIds.size === 0 ? { locationId: null } : {}),
+            })
             .where(
               and(
                 eq(bundle.companyId, ctx.companyId),
@@ -249,12 +275,12 @@ export const dispatchReturnRouter = router({
                 eq(bundle.status, "dispatched"),
                 eq(bundle.currentDispatchId, d.id),
                 live,
-                // The yard is judged at write time: one retired since the read takes nothing.
+                // The yard is judged at write time: one retired, or first opened, since the read takes nothing.
                 input.locationId
                   ? activeYard(ctx.db, ctx.companyId, input.locationId)
                   : yardIds.size > 0
                     ? sql`exists (select 1 from location ry where ry.id = ${bundle.locationId} and ry.company_id = ${ctx.companyId} and ry.active = 1 and ry.kind = 'yard')`
-                    : undefined,
+                    : sql`not exists (select 1 from location ry where ry.company_id = ${ctx.companyId} and ry.active = 1 and ry.kind = 'yard')`,
               ),
             ),
         );
@@ -301,6 +327,7 @@ export const dispatchReturnRouter = router({
               reason: input.reason,
               bundles: rows.length,
               weightG,
+              byOrder: byOrder(rows),
               ...replayMeta(replay, clientRequestId, answer),
             },
           },
@@ -344,9 +371,13 @@ export const dispatchReturnRouter = router({
           heldForLineId: bundle.heldForLineId,
           bundleLineId: bundle.salesOrderLineId,
           itemLineId: dispatchItem.salesOrderLineId,
+          orderId: salesOrder.id,
+          orderNumber: salesOrder.number,
         })
         .from(dispatchItem)
         .innerJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, dispatchItem.companyId)))
+        .leftJoin(salesOrderLine, and(eq(salesOrderLine.id, dispatchItem.salesOrderLineId), eq(salesOrderLine.companyId, dispatchItem.companyId)))
+        .leftJoin(salesOrder, and(eq(salesOrder.id, salesOrderLine.salesOrderId), eq(salesOrder.companyId, dispatchItem.companyId)))
         .where(and(eq(dispatchItem.companyId, ctx.companyId), eq(dispatchItem.dispatchId, d.id), eq(dispatchItem.returnId, r.id)));
       if (all.length === 0) throw new TRPCError({ code: "CONFLICT", message: "This return was already undone" });
       const wanted = input.bundleIds ? new Set(input.bundleIds) : null;
@@ -445,7 +476,7 @@ export const dispatchReturnRouter = router({
             action: "dispatch.return.undo",
             subjectType: "dispatch",
             subjectId: d.id,
-            meta: { returnId: r.id, dispatchCode: d.code, reason: input.reason, bundles: rows.length, weightG, serials: rows.slice(0, 50).map((b) => b.serial) },
+            meta: { returnId: r.id, dispatchCode: d.code, reason: input.reason, bundles: rows.length, weightG, byOrder: byOrder(rows), serials: rows.slice(0, 50).map((b) => b.serial) },
           },
         ),
       );
