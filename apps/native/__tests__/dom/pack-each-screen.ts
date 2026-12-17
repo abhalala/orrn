@@ -25,6 +25,8 @@ const server = {
   byKey: new Map<string, unknown>(),
   bundles: [] as { id: string; serial: string; status: string; weightG: number; quantity: number; lengthMm: number; poNumber: string | null; stickerStale: boolean }[],
   printer: "active" as string,
+  /** orrn takes the read of a session and never answers it. */
+  readHangs: false,
 };
 /**
  * The phone's storage, as slow as a real one: a write empties the file first and fills it later. The real
@@ -71,7 +73,7 @@ const reads: Record<string, (input: any) => unknown> = {
   "spool.deploymentStatus": () => ({ status: server.printer }),
   "bundle.previewLine": () => verdict,
   "bundle.previewLines": (i) => ({ lines: i.lines.map(() => verdict) }),
-  "bundle.getGroup": () => ({ bundles: server.bundles }),
+  "bundle.getGroup": () => (server.readHangs ? new Promise(() => {}) : { bundles: server.bundles }),
   "scale.reading": () => ({ stable: false, reason: "off", configured: false, simulated: false, nodeId: null }),
   "press.reasons": () => [],
 };
@@ -156,7 +158,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   await closeApp();
-  Object.assign(server, { calls: [], next: {}, byKey: new Map(), bundles: [], printer: "active", held: [], stuck: new Set() });
+  Object.assign(server, { calls: [], next: {}, byKey: new Map(), bundles: [], printer: "active", held: [], stuck: new Set(), readHangs: false });
   asked.length = went.length = 0;
   await new Promise((r) => setTimeout(r, disk.writeMs * 4 + 20));
   Object.assign(disk, { ms: 2, writeMs: 2, locked: false, writes: 0 });
@@ -385,6 +387,24 @@ test("the older app's save with no reply, then a closed app: still saved once; o
   expect(button("Discard draft")).toBeUndefined();
   await tap(button("Continue with them"), 200);
   expect(server.bundles).toHaveLength(2);
+  expect(prints()).toEqual(["b2"]);
+}, 20_000);
+
+test("the app closes before the older session is read back: one made void since is never printed by itself", async () => {
+  disk.files.set(DRAFT, JSON.stringify(oldDraft()));
+  server.readHangs = true;
+  await openApp();
+  await tap(button("Continue with them"), 60);
+  await tap(byId("whole-save-go"), 100);
+  expect(server.bundles).toHaveLength(2);
+  await closeApp();
+  server.bundles[0]!.status = "void";
+  server.readHangs = false;
+  await openApp();
+  await tap(button("Continue with them"), 200);
+  expect(prints()).toEqual([]);
+  expect(text()).not.toContain("26L1");
+  await tap(button("Print label for 26L2"));
   expect(prints()).toEqual(["b2"]);
 }, 20_000);
 

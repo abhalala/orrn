@@ -144,7 +144,7 @@ export function usePackEach(a: {
   const refresh = async () => {
     const groupId = latest.current.groupId;
     if (!groupId) return;
-    const group = await queryClient.fetchQuery({ ...trpc.bundle.getGroup.queryOptions({ id: groupId }), staleTime: 0 });
+    const group = await inTime(queryClient.fetchQuery({ ...trpc.bundle.getGroup.queryOptions({ id: groupId }), staleTime: 0 }));
     update((s) => (s.groupId === groupId ? syncSaved(s, group.bundles, a.defaults) : s));
   };
 
@@ -169,11 +169,8 @@ export function usePackEach(a: {
         () => true,
         () => false,
       );
-      for (const b of latest.current.bundles) {
-        if (!canPrint || !b.saved || b.label) continue;
-        if (read) sendLabel(b.saved.id);
-        else update((s) => setLabel(s, b.saved!.id, { state: "failed" }));
-      }
+      // Not read: the labels stay "not printed", each with its own print button.
+      if (read && canPrint) for (const b of latest.current.bundles) if (b.saved) sendLabel(b.saved.id);
       return res;
     });
 

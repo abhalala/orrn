@@ -70,8 +70,9 @@ export function saveLanded(
     ...(canPrint ? {} : { label: { state: "none" as const } }),
   });
   if (pending.whole) {
-    // The numbers come in packing order, and the rejects went with the bundles.
-    const bundles = rest.bundles.map((x, i) => (res.bundles[i] ? savedRow(x, res.bundles[i]) : x));
+    // The numbers come in packing order, and the rejects went with the bundles. Labels stand as not printed until
+    // orrn says which bundles still count, so an app closed in between never prints one made void since.
+    const bundles = rest.bundles.map((x, i) => (res.bundles[i] ? { ...savedRow(x, res.bundles[i]), ...(canPrint ? { label: { state: "failed" as const } } : {}) } : x));
     return { ...rest, groupId: res.groupId, code: res.code, bundles, rejects: [] };
   }
   const row = savedRow(pending.bundle, b);
