@@ -145,6 +145,8 @@ for (const locale of ["hi", "gu"] as const) {
     await page.getByTestId("record-return").click();
     await expect(page.getByTestId("return-invoice-note")).toBeVisible();
     await expect(page.getByTestId("return-invoice-note")).not.toContainText("made separately");
+    // The packing list's button behind the sheet fades in once its revisions load; axe must not read it mid-fade.
+    await expect(page.getByTestId("regenerate")).toHaveCSS("opacity", "1");
     await expectNoHorizontalScroll(page);
     await expectNoClippedText(page);
     expect(await axeSerious(page)).toEqual([]);
