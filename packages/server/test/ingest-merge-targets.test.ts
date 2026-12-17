@@ -157,6 +157,24 @@ describe("vendors and vendor_aliases", () => {
 });
 
 describe("dies", () => {
+  test("a section with no known range: a new name lands without weights, and half a range never borrows the guess", async () => {
+    const { companyId } = await env.seedCompany();
+    const api = await adminApi(companyId);
+    const bare = await env.seedDie(companyId, { series: "R", sectionCode: "2301", weightMinG: 0, weightMaxG: 0, rangeDeclared: false });
+    await seedCandidate(env, companyId, "dies", [
+      { state: "ready_update", matchId: bare, values: { series: "R", sectionCode: "2301", name: "Angle" }, diff: { name: { live: null, file: "Angle" } } },
+    ]);
+    expect((await mergeAll(api)).state).toBe("done");
+    expect(await api.die.get({ id: bare })).toMatchObject({ name: "Angle", rangeDeclared: false, tiers: [] });
+
+    const guessed = await env.seedDie(companyId, { series: "R", sectionCode: "2302", weightMinG: 1, weightMaxG: 500_000, rangeDeclared: false });
+    await seedCandidate(env, companyId, "dies", [
+      { state: "ready_update", matchId: guessed, values: { series: "R", sectionCode: "2302", weightMinG: 2_100 }, diff: { weightMinG: { live: null, file: 2_100 } } },
+    ]);
+    await mergeAll(api);
+    expect(await api.die.get({ id: guessed })).toMatchObject({ rangeDeclared: false, tiers: [] });
+  });
+
   test("new and updated sections go through die.processImport in one call", async () => {
     const { companyId } = await env.seedCompany();
     const api = await adminApi(companyId);
@@ -207,6 +225,26 @@ describe("die_copies", () => {
     const audits = await auditRows(env, companyId, "die_instance.create");
     expect(audits).toHaveLength(2);
     for (const a of audits) expectSource(a.meta, seeded, res.runId);
+  });
+});
+
+describe("die_copies numbers", () => {
+  test("a plant that types its numbers gets the sheet's; one orrn numbers gets the next free", async () => {
+    for (const naming of ["typed", "oblique"] as const) {
+      const { companyId } = await env.seedCompany({ settings: { dieRoom: { naming } } });
+      const api = await adminApi(companyId);
+      const sectionId = await env.seedDie(companyId, { series: "R", sectionCode: "6100" });
+      await env.seedDie(companyId, { series: "R", sectionCode: "6100-1" });
+      const seeded = await seedCandidate(env, companyId, "die_copies", [
+        { values: { series: "R", sectionCode: "6100", ...(naming === "typed" ? { dieNo: "K7/1" } : {}), _ids: { sectionCode: sectionId } } },
+      ]);
+      expect((await mergeAll(api)).state).toBe("done");
+      const [row] = await stagedRows(env, seeded.candidateId);
+      const { dieInstance } = await import("@orrn/db/schema/dies");
+      const { eq } = await import("drizzle-orm");
+      const [made] = await env.db.select().from(dieInstance).where(eq(dieInstance.id, row!.committedId!));
+      expect(made!.code).toBe(naming === "typed" ? "K7-1" : "6100-2");
+    }
   });
 });
 

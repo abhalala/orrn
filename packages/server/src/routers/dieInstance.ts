@@ -6,16 +6,20 @@
  *   enforced here, the foreign key cannot).
  * - The oblique code `{sectionCode}-{n}` and `n` are allocated INSIDE the insert (one
  *   INSERT … SELECT), so two creates can never take the same number and a retired copy keeps its.
+ *   A plant may type its own die numbers instead (`settings.dieRoom.naming`). Both rules, and the check
+ *   that a number is free, are in `lib/dieNaming.ts`. Adding a copy changes no other copy.
  * - A tier is never written directly after creation: `proposeTier` opens an approval (kind
  *   die_rerank) and `approval.decide` applies it in the decision's own batch (lib/approvalApply).
  */
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { plantMaster, toolingItem } from "@orrn/db/schema/admin";
 import { approval } from "@orrn/db/schema/approval";
 import { user } from "@orrn/db/schema/auth";
 import { die } from "@orrn/db/schema/catalog";
+import { customer } from "@orrn/db/schema/customers";
 import {
   dieBand,
   dieFile,
@@ -23,6 +27,7 @@ import {
   dieMaker,
   dieMakerJob,
   dieInstanceStatuses,
+  diePartyReturn,
   dieTierChange,
   dieWeightReading,
   dieWork,
@@ -31,7 +36,9 @@ import {
 import { dieIssue, pressRun } from "@orrn/db/schema/press";
 import { reasonCode } from "@orrn/db/schema/reasons";
 import {
+  bolsterKey,
   canEditDieCard,
+  DIE_COPY_GONE,
   DIE_COPY_HAND_STATUSES,
   DIE_OWNER_OVERRIDE_PURPOSES,
   dieCopyNext,
@@ -61,7 +68,9 @@ import {
   dieRoomAbortUnless,
   effectiveBand,
   errorText,
+  includeReturnedInput,
   isDieRoomAbort,
+  lightestEarlierSql,
   loadDriftBands,
   loadFloorSettings,
   requireActiveBand,
@@ -69,7 +78,8 @@ import {
 } from "../lib/dieRoom";
 import { activeBands, ownRangeApplies, sectionTiers, shownRange, weightFit } from "../lib/weightTiers";
 import { signDieFileUrl } from "../lib/dieFiles";
-import { checkDieAllowed } from "../lib/dieOwner";
+import { dieCodeFreeSql, newDieCode, nextDieNoSql, nextObliqueCode } from "../lib/dieNaming";
+import { checkDieAllowed, customerOwnedSql, nextOwnerUnknown, ownershipFields } from "../lib/dieOwner";
 import { loadTrialRun, trialMoveStatements, trialRunCheck } from "../lib/dieTrial";
 import { can, type CompanyRole } from "../lib/permissions";
 import { kindsRoleMayDecide, loadApprovalRules } from "../lib/approverRules";
@@ -80,7 +90,9 @@ import { dieFileRouter } from "./dieFile";
 import { dieFloorRouter } from "./dieFloor";
 import { dieIssueRouter } from "./dieIssue";
 import { dieMakerRouter } from "./dieMaker";
+import { diePartyReturnRouter } from "./diePartyReturn";
 import { dieWorkRouter } from "./dieWork";
+import { findMasterOfKind } from "./plantMasters";
 
 /** kg/12ft in thousandths of a kg (= grams per 12 ft). 500 kg per 12 ft is far beyond any section. */
 const kgPer12ftMilli = z.number().int().min(1).max(500_000);
@@ -129,6 +141,8 @@ const dieCardFields = {
   notes: z.string().trim().max(500).nullable().optional(),
   // Die card (FP-DR-07/12). Owner: `masters.publish` only, and only the section owner (C2).
   ownerCustomerId: z.string().min(1).nullable().optional(),
+  /** A customer's die, the owner's name still to fill in. Naming the owner clears it. */
+  ownerUnknown: z.boolean().optional(),
   cavityCount: z.number().int().min(1).max(32).nullable().optional(),
   bolster: shortText(40),
   backerNo: shortText(40),
@@ -136,7 +150,18 @@ const dieCardFields = {
   rackNo: shortText(20),
   receivedAt: z.number().int().positive().nullable().optional(),
   dieMakerId: z.string().min(1).nullable().optional(),
+  /** From the plant's own list (Masters, kind `die_size`). */
+  dieSizeId: z.string().min(1).max(64).nullable().optional(),
+  /** Whether the die has a separate die plate; null = not recorded. */
+  diePlate: z.boolean().nullable().optional(),
 };
+
+/** A size that is on this plant's list now. A card that already has a retired size keeps it (checked by the caller). */
+async function requireDieSize(db: OrrnDb, companyId: string, id: string) {
+  if (!(await findMasterOfKind(db, companyId, "die_size", id))) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Pick a die size from the list" });
+  }
+}
 
 /** Copy owner rule (FP-DR-12, C2): `masters.publish` sets it; under an owned section it must be that owner. */
 async function checkCopyOwner(
@@ -144,8 +169,9 @@ async function checkCopyOwner(
   section: { ownerCustomerId: string | null },
   ownerCustomerId: string | null | undefined,
   current: string | null,
+  markChanged = false,
 ): Promise<void> {
-  if (ownerCustomerId === undefined || ownerCustomerId === current) return;
+  if ((ownerCustomerId === undefined || ownerCustomerId === current) && !markChanged) return;
   if (!can({ company: { role: ctx.role }, isPlatformAdmin: false, platformRole: null }, "masters.publish")) {
     throw new TRPCError({ code: "FORBIDDEN", message: "Only a manager or admin can set who owns a die" });
   }
@@ -168,6 +194,9 @@ async function requireActiveMaker(db: OrrnDb, companyId: string, id: string) {
   if (!row) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick an active die maker" });
 }
 
+
+/** `die` the same way: the section a new copy is inserted from. */
+const dieCol = (column: string) => sql`${sql.identifier("die")}.${sql.identifier(column)}`;
 
 /** `die_instance` as the statement sees it, table-qualified for use inside correlated subqueries. */
 const outer = (column: string) => sql`${sql.identifier("die_instance")}.${sql.identifier(column)}`;
@@ -211,9 +240,19 @@ function copyBusyMessage(instance: { code: string; status: string }, what: strin
     available: "is on the rack",
     on_trial: "is on trial",
     pending: "is pending catalogue review",
+    returned_to_party: "was returned to its party",
   };
   return `${instance.code} ${where[instance.status] ?? `is ${instance.status}`}; it cannot be ${what}`;
 }
+
+/** Why a die that is not here takes no reading, nitriding or tier change; null while it is here. */
+function goneMessage(instance: { code: string; status: string }, retired = "is retired"): string | null {
+  if (instance.status === "returned_to_party") return `${instance.code} was returned to its party`;
+  return instance.status === "retired" ? `${instance.code} ${retired}` : null;
+}
+
+/** `goneMessage` for the write itself. */
+const copyIsHere = notInArray(dieInstance.status, [...DIE_COPY_GONE]);
 
 /** FP-DR-08: one row of `dieInstance.runs` (contract for FP-PR). */
 export type DieRunRow = {
@@ -250,9 +289,13 @@ export const dieInstanceRouter = router({
           sectionId: z.string().min(1).optional(),
           status: z.enum(dieInstanceStatuses).optional(),
           /** Any of these statuses (the issue form lists copies on the rack and on trial). */
-          statuses: z.array(z.enum(dieInstanceStatuses)).min(1).max(7).optional(),
+          statuses: z.array(z.enum(dieInstanceStatuses)).min(1).max(dieInstanceStatuses.length).optional(),
           /** A copy code as the floor writes it: `12170-2`, or `12170/2`. Matches anywhere in the code. */
           search: z.string().trim().max(40).optional(),
+          /** `plant`: the plant's own dies; `customer`: a customer's, named or still to name. Left out: all. */
+          owner: z.enum(["plant", "customer"]).optional(),
+          /** Dies handed back to their party too. Left out unless asked: see `includeReturnedInput`. */
+          includeReturned: includeReturnedInput,
           limit: z.number().int().min(1).max(200).default(50),
           offset: z.number().int().min(0).default(0),
         })
@@ -260,11 +303,14 @@ export const dieInstanceRouter = router({
     )
     .query(async ({ ctx, input }) => {
       const where = and(
+        input.includeReturned || input.status || input.statuses ? undefined : ne(dieInstance.status, "returned_to_party"),
         eq(dieInstance.companyId, ctx.companyId),
         input.sectionId ? eq(dieInstance.sectionId, input.sectionId) : undefined,
         input.status ? eq(dieInstance.status, input.status) : undefined,
         input.statuses ? inArray(dieInstance.status, input.statuses) : undefined,
         input.search ? likeContains(dieInstance.code, normalizeDieCopySearch(input.search)) : undefined,
+        input.owner === "customer" ? customerOwnedSql("die_instance", "die") : undefined,
+        input.owner === "plant" ? sql`not ${customerOwnedSql("die_instance", "die")}` : undefined,
       );
       const [items, [totalRow]] = await Promise.all([
         ctx.db
@@ -288,6 +334,7 @@ export const dieInstanceRouter = router({
               where r.die_instance_id = ${dieInstance.id} and r.company_id = ${dieInstance.companyId}
               order by r.read_at desc limit 1
             )`,
+            lightestEarlierMilli: lightestEarlierSql(),
             /** When the latest reading was taken (ms), null for a copy never read. The phone's "no reading in 30 days". */
             latestReadAt: sql<number | null>`(
               select max(r.read_at) from die_weight_reading r
@@ -296,6 +343,10 @@ export const dieInstanceRouter = router({
             sectionWeightMinG: die.weightMinG,
             sectionWeightMaxG: die.weightMaxG,
             sectionRangeDeclared: die.rangeDeclared,
+            copyOwnerId: dieInstance.ownerCustomerId,
+            copyOwnerUnknown: dieInstance.ownerUnknown,
+            sectionOwnerId: die.ownerCustomerId,
+            sectionOwnerUnknown: die.ownerUnknown,
             band: {
               id: dieBand.id,
               wallTenthMm: dieBand.wallTenthMm,
@@ -313,22 +364,29 @@ export const dieInstanceRouter = router({
           .orderBy(asc(die.sectionCode), asc(dieInstance.seqNo))
           .limit(input.limit)
           .offset(input.offset),
-        ctx.db.select({ n: sql<number>`count(*)` }).from(dieInstance).where(where),
+        ctx.db
+          .select({ n: sql<number>`count(*)`, customer: sql<number>`coalesce(sum(${customerOwnedSql("die_instance", "die")}), 0)` })
+          .from(dieInstance)
+          .innerJoin(die, and(eq(die.id, dieInstance.sectionId), eq(die.companyId, dieInstance.companyId)))
+          .where(where),
       ]);
-      const [driftBands, sectionBands] = await Promise.all([
+      const [driftBands, sectionBands, names] = await Promise.all([
         loadDriftBands(ctx.db, ctx.companyId),
         activeBands(ctx.db, ctx.companyId, items.map((i) => i.sectionId)),
+        customerNames(ctx.db, ctx.companyId, items.flatMap((i) => [i.copyOwnerId, i.sectionOwnerId])),
       ]);
       const total = Number(totalRow?.n ?? 0);
+      const customerOwned = Number(totalRow?.customer ?? 0);
       const next = input.offset + items.length;
       return {
-        items: items.map(({ sectionWeightMinG, sectionWeightMaxG, sectionRangeDeclared, band: joined, ...item }) => {
+        items: items.map(({ sectionWeightMinG, sectionWeightMaxG, sectionRangeDeclared, lightestEarlierMilli, band: joined, copyOwnerId, copyOwnerUnknown, sectionOwnerId, sectionOwnerUnknown, ...item }) => {
           const section = { wallTenthMm: null, thicknessMm: null, weightMinG: sectionWeightMinG, weightMaxG: sectionWeightMaxG, rangeDeclared: sectionRangeDeclared };
           const tiers = sectionTiers(section, sectionBands.get(item.sectionId) ?? []);
           const band = effectiveBand(section, joined?.id ? joined : null, tiers);
-          const f = copyFigures(item.latestKgPer12ftMilli, band, driftBands, tiers);
+          const f = copyFigures(item.latestKgPer12ftMilli, band, driftBands, tiers, lightestEarlierMilli);
           return {
             ...item,
+            ...ownershipFields({ copyOwnerId, copyOwnerUnknown, sectionOwnerId, sectionOwnerUnknown }, names),
             latestMilli: f.currentMilli,
             percentTenths: f.pctTenth,
             tone: f.tone,
@@ -341,9 +399,13 @@ export const dieInstanceRouter = router({
             bandMaxG: band.weightMaxG,
             /** The tier its latest reading falls in (`count` 0 = no known weight range). */
             fit: weightFit(f.currentMilli, tiers),
+            wasTier: f.wasTier,
           };
         }),
+        /** Every row of the filter, for paging. The two counts under it are what a screen shows. */
         total,
+        companyCount: total - customerOwned,
+        customerOwnedCount: customerOwned,
         limit: input.limit,
         offset: input.offset,
         nextOffset: next < total ? next : null,
@@ -355,9 +417,13 @@ export const dieInstanceRouter = router({
    * percent / tone / band position / kg/m (server-computed), produced grams and life, files, open
    * issue, open maker job, pending tier change, recent readings, nitriding and tier history.
    */
-  get: companyProcedure.input(z.object({ id: z.string().min(1) })).query(async ({ ctx, input }) => {
+  get: companyProcedure.input(z.object({ id: z.string().min(1), includeReturned: includeReturnedInput })).query(async ({ ctx, input }) => {
     const instance = await loadInstance(ctx, input.id);
-    const [sectionRows, readings, nitriding, tierChanges, files, bandRows, openIssue, openMakerJob, produced, driftBands, work] = await Promise.all([
+    // An older phone app stops on a status it does not know: it reads a returned die as retired, the
+    // nearest it has (no press, maker or nitriding action). `partyReturns` still says where it went.
+    if (instance.status === "returned_to_party" && !input.includeReturned) instance.status = "retired";
+    const bolster = bolsterKey(instance.bolster);
+    const [sectionRows, readings, nitriding, tierChanges, files, bandRows, openIssue, openMakerJob, produced, driftBands, work, earlier, partyReturns, sizeRows, bolsterRows] = await Promise.all([
       ctx.db
         .select({
           id: die.id,
@@ -374,6 +440,7 @@ export const dieInstanceRouter = router({
           temper: die.temper,
           profileKind: die.profileKind,
           ownerCustomerId: die.ownerCustomerId,
+          ownerUnknown: die.ownerUnknown,
           cavityCount: die.cavityCount,
           drawingKey: die.drawingKey,
           deletedAt: die.deletedAt,
@@ -446,6 +513,42 @@ export const dieInstanceRouter = router({
         .where(and(eq(dieWork.companyId, ctx.companyId), eq(dieWork.dieInstanceId, instance.id)))
         .orderBy(desc(dieWork.workedAt), desc(dieWork.createdAt))
         .limit(30),
+      ctx.db.select({ milli: lightestEarlierSql() }).from(dieInstance).where(and(eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.id, instance.id))),
+      // Trips to the party that owns it, newest first (the open one, when there is one, is the first).
+      ctx.db
+        .select({
+          id: diePartyReturn.id,
+          customerId: diePartyReturn.customerId,
+          partyName: customer.name,
+          returnedAt: diePartyReturn.returnedAt,
+          fromStatus: diePartyReturn.fromStatus,
+          note: diePartyReturn.note,
+          backAt: diePartyReturn.backAt,
+          backNote: diePartyReturn.backNote,
+          actorName: user.name,
+        })
+        .from(diePartyReturn)
+        .leftJoin(customer, and(eq(customer.id, diePartyReturn.customerId), eq(customer.companyId, diePartyReturn.companyId)))
+        .leftJoin(user, eq(user.id, diePartyReturn.createdBy))
+        .where(and(eq(diePartyReturn.companyId, ctx.companyId), eq(diePartyReturn.dieInstanceId, instance.id)))
+        .orderBy(sql`${diePartyReturn.backAt} is not null`, desc(diePartyReturn.returnedAt), desc(diePartyReturn.createdAt))
+        .limit(30),
+      instance.dieSizeId
+        ? ctx.db
+            .select({ name: plantMaster.name })
+            .from(plantMaster)
+            .where(and(eq(plantMaster.id, instance.dieSizeId), eq(plantMaster.companyId, ctx.companyId)))
+            .limit(1)
+        : [],
+      // The bolster with this number, so the card can open it. The one in hand before a retired one.
+      bolster
+        ? ctx.db
+            .select({ id: toolingItem.id, code: toolingItem.code, size: toolingItem.size, status: toolingItem.status })
+            .from(toolingItem)
+            .where(and(eq(toolingItem.companyId, ctx.companyId), eq(toolingItem.type, "bolster"), sql`lower(trim(${toolingItem.code})) = ${bolster}`))
+            .orderBy(sql`${toolingItem.status} = 'retired'`, desc(toolingItem.createdAt))
+            .limit(1)
+        : [],
     ]);
     const sectionRow = sectionRows[0] ?? null;
     const tiers = sectionRow ? sectionTiers(sectionRow, bandRows.filter((b) => b.active)) : [];
@@ -455,7 +558,7 @@ export const dieInstanceRouter = router({
     const bandById = new Map(bandRows.map((b) => [b.id, b]));
     const band = sectionRow ? effectiveBand(sectionRow, instance.bandId ? bandById.get(instance.bandId) : null, tiers) : null;
     const latest = readings[0]?.kgPer12ftMilli ?? null;
-    const figures = copyFigures(band ? latest : null, band ?? { id: null, weightMinG: 1, weightMaxG: 1 }, driftBands, tiers);
+    const figures = copyFigures(band ? latest : null, band ?? { id: null, weightMinG: 1, weightMaxG: 1 }, driftBands, tiers, earlier[0]?.milli);
     const ownerId = effectiveDieOwner(instance.ownerCustomerId, sectionRow?.ownerCustomerId);
     const names = await customerNames(ctx.db, ctx.companyId, [ownerId]);
     const pendingTierChange = tierChanges.find((t) => t.status === "pending") ?? null;
@@ -483,6 +586,10 @@ export const dieInstanceRouter = router({
       owner: ownerId
         ? { customerId: ownerId, name: names.get(ownerId) ?? null, source: instance.ownerCustomerId ? ("copy" as const) : ("section" as const) }
         : null,
+      ...ownershipFields(
+        { copyOwnerId: instance.ownerCustomerId, copyOwnerUnknown: instance.ownerUnknown, sectionOwnerId: sectionRow?.ownerCustomerId, sectionOwnerUnknown: sectionRow?.ownerUnknown },
+        names,
+      ),
       cavityCount: instance.cavityCount ?? sectionRow?.cavityCount ?? null,
       ...figures,
       /** The tier its latest reading falls in (`count` 0 = no known weight range). */
@@ -499,7 +606,26 @@ export const dieInstanceRouter = router({
       nitriding,
       tierChanges,
       work,
+      partyReturns,
+      dieSizeName: sizeRows[0]?.name ?? null,
+      bolsterItem: bolsterRows[0] ?? null,
     };
+  }),
+
+  /**
+   * What the next die of this section will be called: `code` under oblique numbering (null when the plant
+   * types its numbers), and `clash` when that number is already a section's or another die's, so the form
+   * asks for a number instead.
+   */
+  nextCode: companyProcedure.input(z.object({ sectionId: z.string().min(1) })).query(async ({ ctx, input }) => {
+    const [section] = await ctx.db
+      .select({ id: die.id, sectionCode: die.sectionCode })
+      .from(die)
+      .where(and(eq(die.id, input.sectionId), eq(die.companyId, ctx.companyId), isNull(die.deletedAt)))
+      .limit(1);
+    if (!section) throw new TRPCError({ code: "NOT_FOUND", message: "Section not found" });
+    const naming = (await loadFloorSettings(ctx.db, ctx.companyId)).dieRoom.naming;
+    return { naming, code: naming === "typed" ? null : await nextObliqueCode(ctx, section) };
   }),
 
   /**
@@ -513,6 +639,11 @@ export const dieInstanceRouter = router({
         sectionId: z.string().min(1),
         tierRank: rank.optional(),
         bandId: z.string().min(1).nullable().optional(),
+        /**
+         * The die's number, typed: needed when the plant types its own numbers. Where orrn gives the number it
+         * may be left out, or name the next one (a sheet that lists them); any other is refused.
+         */
+        code: z.string().max(60).optional(),
         ...dieCardFields,
         /** Same id, same copy: a resend answers `replayed` with the copy the first call made (plan A5). */
         clientRequestId: clientRequestIdSchema.optional(),
@@ -534,7 +665,7 @@ export const dieInstanceRouter = router({
       const prior = await madeBefore();
       if (prior) return prior;
       const [section] = await ctx.db
-        .select({ id: die.id, status: die.status, ownerCustomerId: die.ownerCustomerId, cavityCount: die.cavityCount })
+        .select({ id: die.id, sectionCode: die.sectionCode, status: die.status, ownerCustomerId: die.ownerCustomerId, cavityCount: die.cavityCount })
         .from(die)
         .where(and(eq(die.id, input.sectionId), eq(die.companyId, ctx.companyId), isNull(die.deletedAt)))
         .limit(1);
@@ -554,8 +685,11 @@ export const dieInstanceRouter = router({
       if (input.bandId) {
         await requireActiveBand(ctx.db, ctx.companyId, section.id, input.bandId, "Pick a band of this section");
       }
-      await checkCopyOwner(ctx, section, input.ownerCustomerId, null);
+      const typedCode = await newDieCode(ctx, { section, naming: floor.dieRoom.naming, typed: input.code });
+      const ownerUnknown = nextOwnerUnknown(input, { ownerCustomerId: null, ownerUnknown: false });
+      await checkCopyOwner(ctx, section, input.ownerCustomerId, null, ownerUnknown);
       if (input.dieMakerId) await requireActiveMaker(ctx.db, ctx.companyId, input.dieMakerId);
+      if (input.dieSizeId) await requireDieSize(ctx.db, ctx.companyId, input.dieSizeId);
       // Cavities default from the section when the form leaves them out.
       const cavityCount = input.cavityCount === undefined ? section.cavityCount : input.cavityCount;
 
@@ -563,8 +697,8 @@ export const dieInstanceRouter = router({
       const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
       const at = clockNow();
       const userId = ctx.session.user.id;
-      const dieCol = (c: string) => sql`${sql.identifier("die")}.${sql.identifier(c)}`;
-      const nextNo = sql<number>`(coalesce((select max(i.seq_no) from die_instance i where i.company_id = ${dieCol("company_id")} and i.section_id = ${dieCol("id")}), 0) + 1)`;
+      const nextNo = nextDieNoSql(dieCol("company_id"), dieCol("id"), dieCol("section_code"));
+      const newCode = typedCode === null ? sql<string>`${dieCol("section_code")} || '-' || ${nextNo}` : sql<string>`${typedCode}`;
       const ranked = input.tierRank ?? null;
 
       const statements: SqliteBatchItem[] = [
@@ -577,7 +711,7 @@ export const dieInstanceRouter = router({
               serverSeq: sql<number>`${seq}`.as("server_seq"),
               sectionId: sql<string>`${dieCol("id")}`.as("section_id"),
               seqNo: nextNo.as("seq_no"),
-              code: sql<string>`${dieCol("section_code")} || '-' || ${nextNo}`.as("code"),
+              code: newCode.as("code"),
               supplier: sql<string | null>`${input.supplier ?? null}`.as("supplier"),
               trialKgPer12ftMilli: sql<number | null>`${input.trialKgPer12ftMilli ?? null}`.as("trial_kg_per_12ft_milli"),
               hardness: sql<number | null>`${input.hardness ?? null}`.as("hardness"),
@@ -598,6 +732,9 @@ export const dieInstanceRouter = router({
               dieMakerId: sql<string | null>`${input.dieMakerId ?? null}`.as("die_maker_id"),
               makerDieNo: sql<string | null>`${input.makerDieNo ?? null}`.as("maker_die_no"),
               makerProjectNo: sql<string | null>`${input.makerProjectNo ?? null}`.as("maker_project_no"),
+              dieSizeId: sql<string | null>`${input.dieSizeId ?? null}`.as("die_size_id"),
+              diePlate: sql<number | null>`${input.diePlate == null ? null : input.diePlate ? 1 : 0}`.as("die_plate"),
+              ownerUnknown: sql<number>`${ownerUnknown ? 1 : 0}`.as("owner_unknown"),
               createdBy: sql<string>`${userId}`.as("created_by"),
               createdAt: sql<number>`${at.getTime()}`.as("created_at"),
               updatedAt: sql<number>`${at.getTime()}`.as("updated_at"),
@@ -609,6 +746,8 @@ export const dieInstanceRouter = router({
                 eq(die.companyId, ctx.companyId),
                 isNull(die.deletedAt),
                 eq(die.status, "active"),
+                // The number is still free now, not only when it was read above.
+                dieCodeFreeSql(ctx.companyId, newCode),
               ),
             ),
         ),
@@ -652,11 +791,11 @@ export const dieInstanceRouter = router({
           { from: dieInstance, where: and(eq(dieInstance.id, id), eq(dieInstance.serverSeq, seq)) },
         ),
       );
-      if (input.ownerCustomerId) {
+      if (input.ownerCustomerId || ownerUnknown) {
         statements.push(
           auditInsertGuarded(
             auditCtx(ctx),
-            { action: "die_owner.set", subjectType: "die_instance", subjectId: id, meta: { from: null, to: input.ownerCustomerId, ...sourceMeta(ctx) } },
+            { action: "die_owner.set", subjectType: "die_instance", subjectId: id, meta: { from: null, to: input.ownerCustomerId ?? null, ...(ownerUnknown ? { nameToFillIn: true } : {}), ...sourceMeta(ctx) } },
             { from: dieInstance, where: and(eq(dieInstance.id, id), eq(dieInstance.serverSeq, seq)) },
           ),
         );
@@ -675,7 +814,8 @@ export const dieInstanceRouter = router({
         .from(dieInstance)
         .where(and(eq(dieInstance.id, id), eq(dieInstance.companyId, ctx.companyId)))
         .limit(1);
-      // The section was deleted or archived between the read and the write.
+      // The section was deleted or archived, or the number was taken, between the read and the write.
+      if (!created) await newDieCode(ctx, { section, naming: floor.dieRoom.naming, typed: input.code });
       if (!created) throw new TRPCError({ code: "CONFLICT", message: "The section changed; try again" });
       return { id, code: created.code, seqNo: created.seqNo, status: created.status, replayed: false as const };
     }),
@@ -722,7 +862,7 @@ export const dieInstanceRouter = router({
             message:
               existing.status === "retired"
                 ? `${existing.code} is retired`
-                : `${existing.code} is ${existing.status.replace("_", " ")}; it cannot be set to ${input.status.replace("_", " ")} from there`,
+                : `${existing.code} is ${existing.status.replaceAll("_", " ")}; it cannot be set to ${input.status.replaceAll("_", " ")} from there`,
           });
         }
       }
@@ -731,16 +871,23 @@ export const dieInstanceRouter = router({
         .from(die)
         .where(and(eq(die.id, existing.sectionId), eq(die.companyId, ctx.companyId)))
         .limit(1);
-      await checkCopyOwner(ctx, section ?? { ownerCustomerId: null }, input.ownerCustomerId, existing.ownerCustomerId);
+      const ownerUnknown = nextOwnerUnknown(input, existing);
+      const markChanged = ownerUnknown !== existing.ownerUnknown;
+      // Marked "name to fill in" over a named owner: the name comes off with it.
+      const ownerCustomerId = input.ownerUnknown ? null : input.ownerCustomerId;
+      await checkCopyOwner(ctx, section ?? { ownerCustomerId: null }, ownerCustomerId, existing.ownerCustomerId, markChanged);
       if (input.dieMakerId && input.dieMakerId !== existing.dieMakerId) await requireActiveMaker(ctx.db, ctx.companyId, input.dieMakerId);
+      if (input.dieSizeId && input.dieSizeId !== existing.dieSizeId) await requireDieSize(ctx.db, ctx.companyId, input.dieSizeId);
 
       const { id: _id, receivedAt, ...fields } = input;
       const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) as Partial<
         typeof dieInstance.$inferInsert
       >;
       if (receivedAt !== undefined) patch.receivedAt = receivedAt === null ? null : new Date(receivedAt);
+      if (ownerCustomerId !== undefined) patch.ownerCustomerId = ownerCustomerId;
+      if (markChanged) patch.ownerUnknown = ownerUnknown;
       if (Object.keys(patch).length === 0) return { success: true };
-      const ownerChanged = input.ownerCustomerId !== undefined && input.ownerCustomerId !== existing.ownerCustomerId;
+      const ownerChanged = markChanged || (ownerCustomerId !== undefined && ownerCustomerId !== existing.ownerCustomerId);
       const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
       const landed = and(eq(dieInstance.id, existing.id), eq(dieInstance.serverSeq, seq));
       await atomicBatch(ctx.db, [
@@ -767,7 +914,7 @@ export const dieInstanceRouter = router({
           ? [
               auditInsertGuarded(
                 auditCtx(ctx),
-                { action: "die_owner.set", subjectType: "die_instance", subjectId: existing.id, meta: { from: existing.ownerCustomerId, to: input.ownerCustomerId ?? null, ...sourceMeta(ctx) } },
+                { action: "die_owner.set", subjectType: "die_instance", subjectId: existing.id, meta: { from: existing.ownerCustomerId, to: ownerCustomerId === undefined ? existing.ownerCustomerId : ownerCustomerId, ...(ownerUnknown ? { nameToFillIn: true } : {}), ...sourceMeta(ctx) } },
                 { from: dieInstance, where: landed },
               ),
             ]
@@ -818,9 +965,8 @@ export const dieInstanceRouter = router({
       };
       if (replay?.prior) return await replayed(replay);
       const instance = await loadInstance(ctx, input.dieInstanceId);
-      if (instance.status === "retired") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `${instance.code} is retired; it takes no readings` });
-      }
+      const gone = goneMessage(instance, "is retired; it takes no readings");
+      if (gone) throw new TRPCError({ code: "BAD_REQUEST", message: gone });
       const id = crypto.randomUUID();
       const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
       const nowMs = clockNow().getTime();
@@ -848,7 +994,7 @@ export const dieInstanceRouter = router({
               and(
                 eq(dieInstance.id, instance.id),
                 eq(dieInstance.companyId, ctx.companyId),
-                ne(dieInstance.status, "retired"),
+                copyIsHere,
               ),
             ),
         ),
@@ -886,9 +1032,10 @@ export const dieInstanceRouter = router({
         .from(dieWeightReading)
         .where(and(eq(dieWeightReading.id, id), eq(dieWeightReading.companyId, ctx.companyId)))
         .limit(1);
-      // Retired between the read and the write.
+      // Retired or returned to its party between the read and the write.
       if (!row) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `${instance.code} is retired; it takes no readings` });
+        const now = await loadInstance(ctx, instance.id);
+        throw new TRPCError({ code: "BAD_REQUEST", message: goneMessage(now, "is retired; it takes no readings") ?? `${now.code} changed meanwhile; open the card again` });
       }
       return {
         id,
@@ -919,9 +1066,8 @@ export const dieInstanceRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const instance = await loadInstance(ctx, input.dieInstanceId);
-      if (instance.status === "retired") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `${instance.code} is retired` });
-      }
+      const gone = goneMessage(instance);
+      if (gone) throw new TRPCError({ code: "BAD_REQUEST", message: gone });
       const at = clockNow().getTime();
       // The paper sheet is often filled in later, never ahead of time (a day of clock slack).
       if (input.nitridedAt !== undefined && input.nitridedAt > at + 86_400_000) {
@@ -964,7 +1110,7 @@ export const dieInstanceRouter = router({
               and(
                 eq(dieInstance.id, instance.id),
                 eq(dieInstance.companyId, ctx.companyId),
-                ne(dieInstance.status, "retired"),
+                copyIsHere,
               ),
             ),
         ),
@@ -984,7 +1130,10 @@ export const dieInstanceRouter = router({
         .from(nitridingLog)
         .where(and(eq(nitridingLog.id, id), eq(nitridingLog.companyId, ctx.companyId)))
         .limit(1);
-      if (!row) throw new TRPCError({ code: "BAD_REQUEST", message: `${instance.code} is retired` });
+      if (!row) {
+        const now = await loadInstance(ctx, instance.id);
+        throw new TRPCError({ code: "BAD_REQUEST", message: goneMessage(now) ?? `${now.code} changed meanwhile; open the card again` });
+      }
       return { id };
     }),
 
@@ -1008,9 +1157,8 @@ export const dieInstanceRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const instance = await loadInstance(ctx, input.dieInstanceId);
-      if (instance.status === "retired") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `${instance.code} is retired` });
-      }
+      const gone = goneMessage(instance);
+      if (gone) throw new TRPCError({ code: "BAD_REQUEST", message: gone });
       if (!input.lift && input.toBandId != null) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "A band is only given with a lift" });
       }
@@ -1471,7 +1619,7 @@ export const dieInstanceRouter = router({
         customerId: input.customerId,
         purpose: input.purpose,
       });
-      if (!check.ownerCustomerId) {
+      if (!check.ownerCustomerId && !check.ownerUnknown) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `${copy.code} is plant-owned; no exception is needed` });
       }
       if (check.ownerCustomerId === input.customerId) {
@@ -1733,6 +1881,7 @@ export const dieInstanceRouter = router({
   maker: dieMakerRouter,
   files: dieFileRouter,
   work: dieWorkRouter,
+  party: diePartyReturnRouter,
 });
 
 /** Shared by `drift` and `suggestFirst`. */
@@ -1751,6 +1900,8 @@ async function driftOf(
       wallTenthMm: die.wallTenthMm,
       wallHundredthMm: die.wallHundredthMm,
       thicknessMm: die.thicknessMm,
+      ownerCustomerId: die.ownerCustomerId,
+      ownerUnknown: die.ownerUnknown,
     })
     .from(die)
     .where(and(eq(die.id, input.sectionId), eq(die.companyId, ctx.companyId), isNull(die.deletedAt)))
@@ -1774,13 +1925,15 @@ async function driftOf(
         status: dieInstance.status,
         tierRank: dieInstance.tierRank,
         bandId: dieInstance.bandId,
+        ownerCustomerId: dieInstance.ownerCustomerId,
+        ownerUnknown: dieInstance.ownerUnknown,
       })
       .from(dieInstance)
       .where(
         and(
           eq(dieInstance.companyId, ctx.companyId),
           eq(dieInstance.sectionId, section.id),
-          input.includeRetired ? undefined : ne(dieInstance.status, "retired"),
+          input.includeRetired ? undefined : notInArray(dieInstance.status, [...DIE_COPY_GONE]),
         ),
       )
       .orderBy(asc(dieInstance.seqNo))
@@ -1790,6 +1943,7 @@ async function driftOf(
   ]);
   const bandById = new Map(bandRows.map((b) => [b.id, b]));
   const tiers = sectionTiers(section, bandRows.filter((b) => b.active));
+  const names = await customerNames(ctx.db, ctx.companyId, [section.ownerCustomerId, ...instances.map((i) => i.ownerCustomerId)]);
 
   // Last N readings per copy (newest first), in id chunks to stay under the bound-parameter cap.
   const windowed = (ids: string[]) => {
@@ -1855,6 +2009,7 @@ async function driftOf(
       seqNo: i.seqNo,
       status: i.status,
       tierRank: i.tierRank,
+      ...ownershipFields({ copyOwnerId: i.ownerCustomerId, copyOwnerUnknown: i.ownerUnknown, sectionOwnerId: section.ownerCustomerId, sectionOwnerUnknown: section.ownerUnknown }, names),
       bandId: band.id,
       bandMinG: band.weightMinG,
       bandMaxG: band.weightMaxG,
@@ -1900,7 +2055,7 @@ async function driftOf(
     })),
   );
   return {
-    section,
+    section: { ...section, ...shownRange(section, tiers) },
     readings: input.readings,
     items,
     suggestFirst: pick ? { dieInstanceId: pick.id, code: pick.code, kgPer12ftMilli: pick.latestMilli! } : null,

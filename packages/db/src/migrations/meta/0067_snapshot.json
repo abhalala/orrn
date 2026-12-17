@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "9c0352e5-b09e-4ab8-8dec-b6e3f3e561bf",
-  "prevId": "c78259be-e91d-4868-8b07-24b228ff5f92",
+  "id": "e73cdc8e-70d8-4c3c-a29d-0d8b794fd705",
+  "prevId": "5fb5da31-9a6a-46ba-82fc-c8ae282b30e3",
   "tables": {
     "die_copy_extra": {
       "name": "die_copy_extra",
@@ -3510,6 +3510,89 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "user_pin": {
+      "name": "user_pin",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "username": {
+          "name": "username",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pin_hash": {
+          "name": "pin_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "failures": {
+          "name": "failures",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "wrong_total": {
+          "name": "wrong_total",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "set_at": {
+          "name": "set_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "user_pin_username_unique": {
+          "name": "user_pin_username_unique",
+          "columns": [
+            "username"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "user_pin_user_id_user_id_fk": {
+          "name": "user_pin_user_id_user_id_fk",
+          "tableFrom": "user_pin",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "verification": {
       "name": "verification",
       "columns": {
@@ -5990,21 +6073,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "wall_hundredth_mm": {
-          "name": "wall_hundredth_mm",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "range_declared": {
-          "name": "range_declared",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": true
         },
         "created_at": {
           "name": "created_at",
@@ -8994,13 +9062,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "wall_hundredth_mm": {
-          "name": "wall_hundredth_mm",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "weight_min_g": {
@@ -18085,13 +18146,22 @@
         }
       },
       "indexes": {
-        "bundle_company_serial_unique": {
-          "name": "bundle_company_serial_unique",
+        "bundle_company_live_serial_unique": {
+          "name": "bundle_company_live_serial_unique",
           "columns": [
             "company_id",
             "serial"
           ],
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"bundle\".\"historical\" = 0"
+        },
+        "bundle_company_serial_idx": {
+          "name": "bundle_company_serial_idx",
+          "columns": [
+            "company_id",
+            "serial"
+          ],
+          "isUnique": false
         },
         "bundle_company_status_idx": {
           "name": "bundle_company_status_idx",
@@ -32785,6 +32855,27 @@
         "customer_id": {
           "name": "customer_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claim_email": {
+          "name": "claim_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claim_at": {
+          "name": "claim_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claim_confirmed_at": {
+          "name": "claim_confirmed_at",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

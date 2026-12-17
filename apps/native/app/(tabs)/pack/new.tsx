@@ -168,7 +168,7 @@ export default function NewPackSessionScreen() {
       announce(`${text.title}. ${text.body}`, { shownInLiveRegion: true });
       setProblem(text);
       // A refusal about the Source step sends the packer back to it.
-      if (text.kind === "cast" || text.kind === "copy" || text.kind === "owned" || text.kind === "order" || text.kind === "pin" || text.kind === "retired") setStep(0);
+      if (text.kind === "cast" || text.kind === "copy" || text.kind === "owned" || text.kind === "order" || text.kind === "pin" || text.kind === "retired" || text.kind === "pending") setStep(0);
     }
   };
 

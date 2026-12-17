@@ -28,6 +28,8 @@ import { errorText } from "./pack";
  */
 export type ReplayKind =
   | "bundle.receipt"
+  // One more bundle for a packing session in progress (`bundle.addToReceipt`).
+  | "bundle.receipt.add"
   | "dispatch.add"
   | "stock.move"
   | "dispatch.create"

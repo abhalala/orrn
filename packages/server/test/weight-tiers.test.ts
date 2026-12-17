@@ -5,8 +5,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { die, dieBand, dieInstance, dieWeightReading } from "@orrn/db/schema";
-import { and, eq } from "drizzle-orm";
+import { auditLog, die, dieBand, dieInstance, dieWeightReading, pressLine, salesOrderLine } from "@orrn/db/schema";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
 
@@ -121,6 +121,20 @@ describe("a guessed range is never shown", () => {
     await expect(p.owner.die.update({ ...edit, weightMinG: 6_100 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
+  test("a range typed into the form that equals the hidden guess is stated", async () => {
+    const p = await plant();
+    await p.owner.die.update({ id: p.sectionId, series: "Demo", sectionCode: "90001", dimensions: {}, weightMinG: 5_000, weightMaxG: 9_000, rangeStated: true });
+    expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ rangeDeclared: true, tiers: [{ tier: 1, weightMinG: 5_000, weightMaxG: 9_000 }] });
+  });
+
+  test("an import may update a die without its weights; one weight alone is refused", async () => {
+    const p = await plant({ weightMinG: 0, weightMaxG: 0 });
+    const row = { existingId: p.sectionId, series: "Demo", sectionCode: "90001" };
+    await p.owner.die.processImport({ newRows: [], updatedRows: [{ ...row, name: "Only a name" }] });
+    expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ name: "Only a name", rangeDeclared: false, tiers: [] });
+    await expect(p.owner.die.processImport({ newRows: [], updatedRows: [{ ...row, weightMinG: 2_000 }] })).rejects.toThrow("Enter both the min and the max weight");
+  });
+
   test("a range a person imports is stated, even when it equals the guess", async () => {
     const p = await plant();
     const row = { existingId: p.sectionId, series: "Demo", sectionCode: "90001", weightMinG: 5_000, weightMaxG: 9_000 };
@@ -130,6 +144,55 @@ describe("a guessed range is never shown", () => {
     expect((await p.owner.die.get({ id: p.sectionId })).tiers).toMatchObject([{ tier: 1, weightMinG: 5_000, weightMaxG: 9_000 }]);
   });
 
+  test("an import row with the 1 to 500000 stand-in, or marked as not stated, is saved as not known", async () => {
+    const p = await plant();
+    const row = (sectionCode: string, weightMinG: number, weightMaxG: number, rangeStated?: boolean) => ({
+      series: "Demo", sectionCode, dimensions: {}, weightMinG, weightMaxG, ...(rangeStated === undefined ? {} : { rangeStated }),
+    });
+    const newRows = [row("90011", 1, 500_000), row("90012", 1, 500_000, true), row("90013", 3_000, 3_300, false), row("90014", 3_000, 3_300), row("90015", 3_000, 3_300, true)];
+    // The check hands the rows back for the import: the mark has to survive it.
+    const { validRows } = await p.owner.die.validateImport(newRows);
+    const { ids } = await p.owner.die.processImport({ newRows: validRows, updatedRows: [] });
+    const declared = async (id: string) => (await env.db.select({ d: die.rangeDeclared }).from(die).where(eq(die.id, id)))[0]!.d;
+    expect(await Promise.all(ids.map(declared))).toEqual([false, false, false, true, true]);
+    expect((await p.owner.die.get({ id: ids[0]! })).tiers).toEqual([]);
+
+    // The same stand-in brought in by an update takes the mark off a range that was stated.
+    const update = (over: object) => p.owner.die.processImport({ newRows: [], updatedRows: [{ existingId: ids[3]!, series: "Demo", sectionCode: "90014", weightMinG: 1, weightMaxG: 500_000, ...over }] });
+    await update({});
+    expect(await declared(ids[3]!)).toBe(false);
+    await update({ weightMinG: 3_000, weightMaxG: 3_300 });
+    expect(await declared(ids[3]!)).toBe(true);
+    await update({ rangeStated: false });
+    expect(await declared(ids[3]!)).toBe(false);
+  });
+
+  test("the stand-in typed on the die form is not a range either", async () => {
+    const p = await plant();
+    const base = { series: "Demo", sectionCode: "90021", dimensions: {}, weightMinG: 1, weightMaxG: 500_000 };
+    const { id } = await p.owner.die.create(base);
+    expect(await p.owner.die.get({ id })).toMatchObject({ rangeDeclared: false, tiers: [] });
+    await p.owner.die.update({ ...base, id, rangeStated: true });
+    expect(await p.owner.die.get({ id })).toMatchObject({ rangeDeclared: false, tiers: [] });
+  });
+
+  test("a range stated by mistake can be set back to not known; leaving the weights out alone changes nothing", async () => {
+    const p = await plant({ rangeDeclared: true });
+    const base = { id: p.sectionId, series: "Demo", sectionCode: "90001", dimensions: {} };
+    await p.owner.die.update(base);
+    expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ rangeDeclared: true, weightMinG: 5_000 });
+    await p.owner.die.update({ ...base, rangeStated: false });
+    expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ rangeDeclared: false, weightMinG: 0, weightMaxG: 0, tiers: [] });
+    const [last] = await env.db.select().from(auditLog).where(and(eq(auditLog.companyId, p.companyId), eq(auditLog.action, "die.update"))).orderBy(desc(auditLog.at), desc(sql`rowid`)).limit(1);
+    expect(last!.meta).toMatchObject({ rangeDeclared: false });
+  });
+
+  test("the drift answer never carries the guess", async () => {
+    const p = await plant();
+    await p.weigh(6_000, 1);
+    expect((await p.owner.dieInstance.drift({ sectionId: p.sectionId })).section).toMatchObject({ weightMinG: 0, weightMaxG: 0 });
+  });
+
   test("a die made by a bundle import has a guessed range", async () => {
     const p = await plant();
     await p.owner.bundle.bulkImport({ rows: [{ dieSeries: "Demo", dieSectionCode: "90009", quantity: 10, weightG: 20_000, lengthMm: 3_658 }] });
@@ -137,13 +200,127 @@ describe("a guessed range is never shown", () => {
     expect(made).toMatchObject({ rangeDeclared: false });
   });
 
-  test("an order line can still be entered, and the quote says its kg is only an estimate", async () => {
+  test("an order by pieces asks for the kg until a range is known, then starts from tier 1", async () => {
     const p = await plant();
     const ask = { sectionId: p.sectionId, cutLengthMm: 3_658, qtyBasis: "pcs" as const, pcs: 10 };
-    expect(await p.owner.orders.quote(ask)).toMatchObject({ rangeKnown: false });
+    await expect(p.owner.orders.quote(ask)).rejects.toThrow("No known weight for 90001; enter the kg");
     await p.range(75, 2_200, 2_500);
     await p.range(65, 2_000, 2_200);
     expect(await p.owner.orders.quote(ask)).toMatchObject({ rangeKnown: true, basisMilli: 2_000 }); // tier 1's start
+  });
+});
+
+describe("an order for a die with no known weight range", () => {
+  const FT12 = 3_658;
+  for (const [name, over] of [
+    ["nothing known (0/0)", { weightMinG: 0, weightMaxG: 0 }],
+    ["an import's stand-in (1 to 500000)", { weightMinG: 1, weightMaxG: 500_000 }],
+    ["a guess off packed bundles", { weightMinG: 5_000, weightMaxG: 9_000 }],
+    ["a stated 0/0", { weightMinG: 0, weightMaxG: 0, rangeDeclared: true }],
+  ] as const) {
+    test(`${name}: pieces ask for the kg; kg is saved with no pieces and no weight basis`, async () => {
+      const p = await plant(over);
+      const customerId = await env.seedCustomer(p.companyId);
+      const order = (line: Record<string, unknown>) =>
+        p.owner.orders.create({ customerId, poNumber: "P-9", orderDate: "2026-04-05", lines: [{ sectionId: p.sectionId, cutLengthMm: FT12, tierRank: 1, ...line }] } as never);
+      await expect(order({ qtyBasis: "pcs", pcs: 1_000 })).rejects.toThrow("No known weight for 90001; enter the kg");
+      expect(await p.owner.orders.quote({ sectionId: p.sectionId, cutLengthMm: FT12, qtyBasis: "kg", kgG: 500_000 })).toMatchObject({ kgG: 500_000, pcs: null, impliedG: null, basisMilli: null, weightBasis: null, rangeKnown: false });
+      const { id } = await order({ qtyBasis: "kg", kgG: 500_000 });
+      const [line] = await env.db.select().from(salesOrderLine).where(eq(salesOrderLine.salesOrderId, id));
+      expect(line).toMatchObject({ qtyBasis: "kg", kgG: 500_000, pcs: null, impliedG: null, kgPer12ftMilli: null, bandStartMilli: null, weightBasis: null });
+      // Nothing waits for the die to be weighed: the order is confirmed and edited by kg.
+      await p.owner.orders.confirm({ id });
+      const { order: o } = await p.owner.orders.get({ id });
+      expect(o.status).toBe("confirmed");
+      await p.owner.orders.update({ id, serverSeq: o.serverSeq, lines: [{ id: line!.id, sectionId: p.sectionId, cutLengthMm: FT12, qtyBasis: "kg", kgG: 600_000 }] } as never);
+      expect((await env.db.select().from(salesOrderLine).where(eq(salesOrderLine.salesOrderId, id)))[0]).toMatchObject({ kgG: 600_000, pcs: null, kgPer12ftMilli: null });
+    });
+  }
+
+  test("once the die is weighed or its range is known, the line reads its basis again", async () => {
+    const p = await plant({ weightMinG: 0, weightMaxG: 0 });
+    const customerId = await env.seedCustomer(p.companyId);
+    const { id } = await p.owner.orders.create({ customerId, poNumber: "P-1", orderDate: "2026-04-05", lines: [{ sectionId: p.sectionId, cutLengthMm: FT12, tierRank: 1, qtyBasis: "kg", kgG: 20_000 }] });
+    await p.owner.orders.confirm({ id }); // a line with no pieces and no weight basis is complete
+    const lineOf = async () => (await env.db.select().from(salesOrderLine).where(eq(salesOrderLine.salesOrderId, id)))[0]!;
+    const line = await lineOf();
+    const ask = { lineId: line.id, sectionId: p.sectionId, cutLengthMm: FT12, qtyBasis: "kg" as const, kgG: 20_000 };
+    await p.weigh(2_000, 1);
+    expect(await p.owner.orders.quote(ask)).toMatchObject({ locked: false, basisMilli: 2_000, weightBasis: "copy_current", pcs: 10 });
+    // A plan made meanwhile counts pieces from the weight known now.
+    const start = Date.now();
+    const plan = await p.owner.plans.create({ windowStart: start, windowEnd: start + 3_600_000, dies: [{ sectionId: p.sectionId, lines: [{ salesOrderLineId: line.id, kgG: 10_000 }] }] });
+    expect((await p.owner.plans.get({ id: plan.id })).lines[0]).toMatchObject({ pcs: 5 });
+    await p.owner.orders.repriceWeight({ lineId: line.id });
+    expect(await lineOf()).toMatchObject({ kgPer12ftMilli: 2_000, weightBasis: "copy_current", pcs: 10, kgG: 20_000 });
+  });
+
+  test("a basis of 0 saved before this is read again too, and an edit fills it in", async () => {
+    const p = await plant({ weightMinG: 0, weightMaxG: 0 });
+    const customerId = await env.seedCustomer(p.companyId);
+    const { id } = await p.owner.orders.create({ customerId, orderDate: "2026-04-05", lines: [{ sectionId: p.sectionId, cutLengthMm: FT12, qtyBasis: "kg", kgG: 20_000 }] });
+    await env.db.update(salesOrderLine).set({ kgPer12ftMilli: 0, bandStartMilli: 0, pcs: 0, impliedG: 0, weightBasis: "band_start" }).where(eq(salesOrderLine.salesOrderId, id));
+    await p.weigh(2_000, 1);
+    const order = await p.owner.orders.get({ id });
+    const line = order.lines[0]!;
+    await p.owner.orders.update({ id, serverSeq: order.order.serverSeq, lines: [{ id: line.lineId, sectionId: p.sectionId, cutLengthMm: FT12, qtyBasis: "kg", kgG: 30_000 }] } as never);
+    expect((await env.db.select().from(salesOrderLine).where(eq(salesOrderLine.salesOrderId, id)))[0]).toMatchObject({ kgPer12ftMilli: 2_000, pcs: 15, kgG: 30_000, weightBasis: "copy_current" });
+  });
+});
+
+describe("an order line saved on a stand-in range (a basis of 1) before this rule", () => {
+  const FT12 = 3_658;
+  async function oldLine(line: Partial<typeof salesOrderLine.$inferInsert>) {
+    const p = await plant({ weightMinG: 1, weightMaxG: 500_000 });
+    const customerId = await env.seedCustomer(p.companyId);
+    const { id } = await p.owner.orders.create({ customerId, poNumber: "P-1", orderDate: "2026-04-05", lines: [{ sectionId: p.sectionId, cutLengthMm: FT12, tierRank: 1, qtyBasis: "kg", kgG: 20_000 }] });
+    await p.owner.orders.confirm({ id });
+    await env.db.update(salesOrderLine).set({ kgPer12ftMilli: 1, bandStartMilli: 1, pcs: 20_000, impliedG: 20_000, weightBasis: "band_start", ...line }).where(eq(salesOrderLine.salesOrderId, id));
+    const lineOf = async () => (await env.db.select().from(salesOrderLine).where(eq(salesOrderLine.salesOrderId, id)))[0]!;
+    const save = async (fields: Record<string, unknown>) =>
+      p.owner.orders.update({ id, serverSeq: (await p.owner.orders.get({ id })).order.serverSeq, note: "Call first", lines: [{ id: (await lineOf()).id, sectionId: p.sectionId, cutLengthMm: FT12, ...fields }] } as never);
+    return { p, id, lineOf, save };
+  }
+  const start = Date.now();
+  const released = async (o: Awaited<ReturnType<typeof oldLine>>) => {
+    await env.db.insert(pressLine).values({ id: crypto.randomUUID(), companyId: o.p.companyId, code: "P1", name: "Press 1" });
+    const plan = await o.p.owner.plans.create({ windowStart: start, windowEnd: start + 3_600_000, dies: [{ sectionId: o.p.sectionId, lines: [{ salesOrderLineId: (await o.lineOf()).id, kgG: 10_000 }] }] });
+    await o.p.owner.plans.release({ id: plan.id });
+  };
+
+  test("a kg line on a released plan: another edit of its order is saved, and the made-up pieces go", async () => {
+    const o = await oldLine({});
+    await released(o);
+    await o.save({ qtyBasis: "kg", kgG: 20_000 });
+    expect(await o.lineOf()).toMatchObject({ kgG: 20_000, pcs: null, kgPer12ftMilli: null });
+    await expect(o.save({ qtyBasis: "kg", kgG: 25_000 })).rejects.toThrow("is on a released press plan");
+  });
+
+  test("a pieces line nobody touched stays as it was; a changed one asks for the kg", async () => {
+    const o = await oldLine({ qtyBasis: "pcs", pcs: 500, kgG: 500, impliedG: 500 });
+    await o.save({ qtyBasis: "pcs", pcs: 500, weightBasis: "copy_current" });
+    expect(await o.lineOf()).toMatchObject({ qtyBasis: "pcs", pcs: 500, kgG: 500, kgPer12ftMilli: 1 });
+    await expect(o.save({ qtyBasis: "pcs", pcs: 600 })).rejects.toThrow("No known weight for 90001; enter the kg");
+    await o.p.weigh(2_000, 1);
+    await o.save({ qtyBasis: "pcs", pcs: 500 });
+    expect(await o.lineOf()).toMatchObject({ pcs: 500, kgG: 1_000_109, kgPer12ftMilli: 2_000 });
+  });
+
+  test("the lines offered for a plan never count pieces from it", async () => {
+    const o = await oldLine({});
+    const offered = async () => (await o.p.owner.plans.openLinesForDies({ dieIds: [o.p.sectionId] })).lines[0];
+    expect(await offered()).toMatchObject({ planableG: 20_000, planablePcs: null });
+    await o.p.weigh(2_000, 1);
+    expect(await offered()).toMatchObject({ planablePcs: 10 });
+  });
+
+  test("a plan of a line whose section was deleted since is still read", async () => {
+    const o = await oldLine({});
+    const plan = await o.p.owner.plans.create({ windowStart: start, windowEnd: start + 3_600_000, dies: [{ sectionId: o.p.sectionId, lines: [{ salesOrderLineId: (await o.lineOf()).id, kgG: 10_000 }] }] });
+    await env.db.insert(pressLine).values({ id: crypto.randomUUID(), companyId: o.p.companyId, code: "P1", name: "Press 1" });
+    await env.db.update(die).set({ deletedAt: new Date() }).where(eq(die.id, o.p.sectionId));
+    const failed = await o.p.owner.plans.release({ id: plan.id }).then(() => "", (e: Error) => e.message);
+    expect(failed).not.toBe("Section not found");
   });
 });
 
@@ -222,6 +399,22 @@ describe("which tier a weight falls in", () => {
     expect((await p.owner.die.list({})).items[0]).toMatchObject({ worstTone: "red" });
   });
 
+  test("on an edge two ranges share, the heavier tier has it and no drift shows against the lighter one", async () => {
+    const p = await plant({ rangeDeclared: true, weightMinG: 2_000, weightMaxG: 2_200 });
+    const next = await p.range(75, 2_200, 2_500);
+    expect((await p.pack(2_200)).band).toMatchObject({ source: "tier", bandId: next.id, tone: "none", percentTenths: null, fit: { tiers: [2] }, wasTier: { tier: 1, seen: "range" } });
+    const id = await p.weigh(2_200, 1);
+    expect(await p.owner.dieInstance.get({ id })).toMatchObject({ tone: "none", pctTenth: null, position: "in", fit: { tiers: [2] } });
+  });
+
+  test("a die lighter than every known range says so, as its bundles do", async () => {
+    const p = await withTiers();
+    const id = await p.weigh(1_900, 1);
+    expect(await p.owner.dieInstance.get({ id })).toMatchObject({ position: "below", tone: "none", fit: { state: "below" } });
+    expect((await p.owner.dieInstance.drift({ sectionId: p.sectionId })).items[0]).toMatchObject({ band: "below", offBandMilli: -100 });
+    expect((await p.pack(1_900)).band).toMatchObject({ position: "below" });
+  });
+
   test("a section with one known range that nobody picked for the die: shown, with no drift", async () => {
     const p = await plant();
     await p.range(75, 2_200, 2_500);
@@ -238,6 +431,46 @@ describe("which tier a weight falls in", () => {
     await expect(p.owner.die.create({ series: "Demo", sectionCode: "90078", dimensions: {}, weightMinG: 1_000 })).rejects.toThrow("Enter both the min and the max weight");
     await p.owner.die.update({ id, series: "Demo", sectionCode: "90077", dimensions: {}, weightMinG: 1_000, weightMaxG: 1_200 });
     expect(await p.owner.die.get({ id })).toMatchObject({ rangeDeclared: true, tiers: [{ tier: 1, weightMinG: 1_000, weightMaxG: 1_200 }] });
+  });
+
+  test("a die that has worn from a lighter tier into a heavier one says so, with no warning colour", async () => {
+    const p = await plant({ rangeDeclared: true, weightMinG: 2_000, weightMaxG: 2_200 });
+    const heavy = await p.range(75, 2_300, 2_500);
+    const reading = (id: string, milli: number, at: number) =>
+      env.db.insert(dieWeightReading).values({ id: crypto.randomUUID(), companyId: p.companyId, dieInstanceId: id, kgPer12ftMilli: milli, readAt: new Date(at) });
+    const card = (id: string) => p.owner.dieInstance.get({ id });
+
+    // An earlier reading shows it.
+    const worn = await p.weigh(2_100, 1);
+    expect((await card(worn)).wasTier).toBeNull();
+    await reading(worn, 2_400, Date.now() + 5_000);
+    expect(await card(worn)).toMatchObject({ tone: "none", pctTenth: null, fit: { tiers: [2] }, wasTier: { tier: 1, seen: "reading" } });
+    expect((await p.owner.dieInstance.list({})).items.find((i) => i.id === worn)).toMatchObject({ tone: "none", wasTier: { tier: 1, seen: "reading" } });
+    expect((await p.owner.die.get({ id: p.sectionId })).copies.find((c) => c.id === worn)).toMatchObject({ wasTier: { tier: 1, seen: "reading" } });
+    const line = { dieId: p.sectionId, dieInstanceId: worn, pcs: 10, weightG: 24_000, lengthMm: 3_658 };
+    expect(await p.owner.bundle.previewLine(line)).toMatchObject({ driftTone: "none", fit: { tiers: [2] }, wasTier: { tier: 1 } });
+
+    // With no earlier reading, only the section's own range can be named: it is not said the die was there.
+    const fresh = await p.weigh(2_400, 2);
+    expect(await card(fresh)).toMatchObject({ wasTier: { tier: 1, seen: "range" }, tone: "none" });
+    expect((await p.pack(2_400)).band).toMatchObject({ tone: "none", wasTier: { tier: 1, seen: "range" } });
+
+    // Lighter than before, the same tier, or a range somebody picked (its drift shows instead): nothing to say.
+    const lighter = await p.weigh(2_400, 3);
+    await reading(lighter, 2_100, Date.now() + 5_000);
+    expect((await card(lighter)).wasTier).toBeNull();
+    const picked = await p.weigh(2_100, 4, { bandId: heavy.id });
+    await reading(picked, 2_700, Date.now() + 5_000);
+    expect(await card(picked)).toMatchObject({ tone: "red", wasTier: null });
+  });
+
+  test("where the section's own range is a guess, an earlier reading still shows the move; the guess is never named", async () => {
+    const p = await withTiers();
+    const id = await p.weigh(2_100, 1);
+    await env.db.insert(dieWeightReading).values({ id: crypto.randomUUID(), companyId: p.companyId, dieInstanceId: id, kgPer12ftMilli: 3_600, readAt: new Date(Date.now() + 5_000) });
+    expect(await p.owner.dieInstance.get({ id })).toMatchObject({ fit: { state: "above", tiers: [3] }, wasTier: { tier: 1, seen: "reading" } });
+    expect((await p.owner.dieInstance.get({ id: await p.weigh(2_400, 2) })).wasTier).toBeNull();
+    expect((await p.pack(2_400)).band.wasTier).toBeNull();
   });
 
   test("another plant's ranges never count", async () => {

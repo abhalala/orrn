@@ -19,9 +19,9 @@ export const RESET_LIMITED_MESSAGE = "Too many requests. Try again in a few minu
 
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 
-async function emailKey(email: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email.trim().toLowerCase()));
-  return `pwreset:e:${hex(digest)}`;
+/** What an email is counted under, so `auth_throttle` never holds the email itself. */
+export async function emailHash(email: string): Promise<string> {
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email.trim().toLowerCase())));
 }
 
 /** The client IP the platform reports (Cloudflare first), or null. */
@@ -31,8 +31,8 @@ export function clientIp(headers: Headers | undefined | null): string | null {
   return ip ? ip.slice(0, 64) : null;
 }
 
-/** Counts one call on `key`; true while it is within `max` for the current window. */
-export async function throttleHit(db: Db, key: string, nowMs: number, limit: { max: number; windowMs: number } = RESET_LIMIT): Promise<boolean> {
+/** Counts one call on `key` and answers its number in the current window, and which window that is. */
+export async function throttleCount(db: Db, key: string, nowMs: number, limit: { windowMs: number }): Promise<{ hits: number; windowStart: number }> {
   const expired = sql`${authThrottle.windowStart} <= ${nowMs - limit.windowMs}`;
   const [row] = await db
     .insert(authThrottle)
@@ -44,8 +44,13 @@ export async function throttleHit(db: Db, key: string, nowMs: number, limit: { m
         windowStart: sql`case when ${expired} then ${nowMs} else ${authThrottle.windowStart} end`,
       },
     })
-    .returning({ hits: authThrottle.hits });
-  return (row?.hits ?? 1) <= limit.max;
+    .returning({ hits: authThrottle.hits, windowStart: authThrottle.windowStart });
+  return row ?? { hits: 1, windowStart: nowMs };
+}
+
+/** Counts one call on `key`; true while it is within `max` for the current window. */
+export async function throttleHit(db: Db, key: string, nowMs: number, limit: { max: number; windowMs: number } = RESET_LIMIT): Promise<boolean> {
+  return (await throttleCount(db, key, nowMs, limit)).hits <= limit.max;
 }
 
 /** Counts the call against its address and its IP; throws the neutral 429 when either is over. */
@@ -58,7 +63,7 @@ export async function limitPasswordReset(
   await db.delete(authThrottle).where(lt(authThrottle.windowStart, nowMs - 2 * RESET_LIMIT.windowMs));
   const ip = clientIp(input.headers);
   const keys = [
-    ...(typeof input.email === "string" && input.email.trim() ? [await emailKey(input.email)] : []),
+    ...(typeof input.email === "string" && input.email.trim() ? [`pwreset:e:${await emailHash(input.email)}`] : []),
     ...(ip ? [`pwreset:i:${ip}`] : []),
   ];
   // Count every key (no short circuit), so one noisy address does not hide the IP's own count.

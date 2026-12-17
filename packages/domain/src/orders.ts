@@ -121,10 +121,13 @@ export type ConfirmLine = {
   temper: string | null;
   dieInstanceId: string | null;
   tierRank: number | null;
+  /** The line was entered by weight and its die has no known kg/12ft yet, so nobody can say the pieces. */
+  piecesUnknown?: boolean;
 };
 
 /**
- * What still blocks `booking -> confirmed` (OP §6): a PO, at least one line, and on each line pcs,
+ * What still blocks `booking -> confirmed` (OP §6): a PO, at least one line, and on each line pcs
+ * (not on a kg line whose die has no known weight: that would hold the order until the die is weighed),
  * kg, cut length, alloy, temper and, when `settings.dieRequiredOnSalesOrder`, a copy or a tier.
  * Codes are stable (`line_{n}_{field}`, 1-based) for the screen to word.
  */
@@ -134,7 +137,7 @@ export function confirmBlockers(input: { poNumber: string | null; lines: readonl
   if (input.lines.length === 0) out.push("no_lines");
   input.lines.forEach((l, i) => {
     const n = i + 1;
-    if (!(l.pcs && l.pcs > 0)) out.push(`line_${n}_pcs`);
+    if (!(l.pcs && l.pcs > 0) && !l.piecesUnknown) out.push(`line_${n}_pcs`);
     if (!(l.kgG && l.kgG > 0)) out.push(`line_${n}_kg`);
     if (!(l.cutLengthMm && l.cutLengthMm > 0)) out.push(`line_${n}_length`);
     if (!l.alloy || l.alloy.trim() === "") out.push(`line_${n}_alloy`);

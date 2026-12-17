@@ -66,6 +66,7 @@ describe("dieToDraft", () => {
       wall: "",
       ownerId: "",
       ownerName: "",
+      ownerUnknown: false,
     });
   });
 
@@ -158,9 +159,8 @@ describe("validateDieDraft", () => {
     expect(validateDieDraft(ok, "mm")).toEqual({});
   });
 
-  test("series and section code are required; the weight range may be left empty when nobody knows it", () => {
+  test("only the section code is required; a series is not, and the weight range may be left empty when nobody knows it", () => {
     expect(validateDieDraft(EMPTY_DIE_DRAFT, "mm")).toEqual({
-      series: "errors.required",
       sectionCode: "errors.required",
     });
     const unknown = { ...ok, weightMin: "", weightMax: " " };
@@ -175,14 +175,26 @@ describe("validateDieDraft", () => {
     expect(validateDieDraft({ ...ok, weightMin: "" }, "mm")).toEqual({ weightMin: "errors.required" });
   });
 
-  test("a stated range can't be emptied; a guessed one opens empty and stays untouched", () => {
+  test("emptying both weights of a stated range says it is not known; emptying one is refused", () => {
     const empty = { ...dieToDraft(DIE, "mm"), weightMin: "", weightMax: "" };
-    expect(validateDieDraft(empty, "mm", DIE)).toEqual({ weightMin: "errors.required", weightMax: "errors.required" });
+    expect(validateDieDraft(empty, "mm")).toEqual({});
+    const input = draftToDieInput(empty, "mm", DIE);
+    expect(input.rangeStated).toBe(false);
+    expect(input).not.toHaveProperty("weightMinG");
+    expect(validateDieDraft({ ...dieToDraft(DIE, "mm"), weightMax: "" }, "mm")).toEqual({ weightMax: "errors.required" });
+  });
+
+  test("a guessed range opens empty and stays untouched", () => {
     const guessed = { ...DIE, rangeDeclared: false };
     const draft = dieToDraft(guessed, "mm");
     expect([draft.weightMin, draft.weightMax]).toEqual(["", ""]);
-    expect(validateDieDraft(draft, "mm", guessed)).toEqual({});
+    expect(validateDieDraft(draft, "mm")).toEqual({});
     expect(draftToDieInput(draft, "mm", guessed)).not.toHaveProperty("weightMinG");
+    expect(draftToDieInput(draft, "mm", guessed)).not.toHaveProperty("rangeStated");
+    // Typed into the empty form, the figures are the person's own, even when they equal the guess.
+    const typed = { ...draft, weightMin: kgText(DIE.weightMinG), weightMax: kgText(DIE.weightMaxG) };
+    expect(draftToDieInput(typed, "mm", guessed)).toMatchObject({ weightMinG: DIE.weightMinG, weightMaxG: DIE.weightMaxG, rangeStated: true });
+    expect(draftToDieInput(dieToDraft(DIE, "mm"), "mm", DIE)).not.toHaveProperty("rangeStated");
   });
 
   test("weights must be above zero and max can't be below min", () => {

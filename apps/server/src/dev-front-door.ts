@@ -30,6 +30,8 @@ export const devInviteInput = z.object({
   companyId: z.string().trim().min(1).max(64).optional(),
   /** An invite whose week has already run out (the expired-link screen). */
   expired: z.boolean().optional(),
+  /** A different Google email waiting on the invite, as google-guard.ts notes it (local stacks have no Google). */
+  claimEmail: z.string().trim().max(320).email().optional(),
 });
 
 async function sha256Hex(text: string): Promise<string> {
@@ -75,6 +77,7 @@ export async function createDevInvite(db: Db, input: z.infer<typeof devInviteInp
       tokenHash: await sha256Hex(token),
       expiresAt: new Date(Date.now() + (input.expired ? -day : 7 * day)),
       invitedBy: owner.id,
+      ...(input.claimEmail ? { claimEmail: input.claimEmail.toLowerCase(), claimAt: new Date() } : {}),
     }),
   ]);
   return { token, path: `/invite/${token}`, companyName, companyId };

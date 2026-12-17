@@ -27,7 +27,7 @@ export const dispatchEn = {
     pasteReady: "{count} {count:serial|serials} ready to add",
     pasteChecking: "Checking",
     pastePartial: "{count} {count:serial|serials} not sent. Check the dispatch, then paste them again.",
-    pasteAmbiguous: "{serials} match more than one bundle. Type the full number.",
+    pasteAmbiguous: "{serials} match more than one bundle. Scan each label, or type the full number.",
     pasteAgain: "Paste more",
     doneMeta: "{customer}",
     noPackingList: "No packing list yet.",

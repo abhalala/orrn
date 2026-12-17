@@ -1,7 +1,8 @@
 /**
  * Load the weight ranges printed in a brochure as the tiers of a plant's sections (`die_band`), and mark
  * the section ranges an earlier import guessed as guesses (`die.range_declared = 0`), so a guess is never
- * shown as tier 1. DRY RUN unless --apply is given. Run it right after the deploy of migration 0071.
+ * shown as tier 1. DRY RUN unless --apply is given. Run it right after the deploy of the weight tiers migration
+ * (`*_weight_classes`).
  *
  *   bun weight-tiers-backfill.ts --tenant COMPANY_ID (--d1 DATABASE_ID | --sqlite FILE)
  *     --catalogue brochure.json --imported dies.json --reasons copies.json --decisions decisions.csv
@@ -315,7 +316,7 @@ const lit = (v: string | number | null) => (v === null ? "null" : typeof v === "
 const chunks = <T>(xs: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 const num = (v: unknown) => Number(v);
 
-/** Whether migration 0071 is on this database. A dry run works without it; a write does not. */
+/** Whether the weight tiers migration is on this database. A dry run works without it; a write does not. */
 async function migrated(t: Target): Promise<boolean> {
   return (await t.query("select name from pragma_table_info('die') where name = 'range_declared'")).length > 0;
 }
@@ -323,17 +324,17 @@ async function migrated(t: Target): Promise<boolean> {
 export async function readLive(t: Target, tenant: string): Promise<{ sections: LiveSection[]; bands: LiveBand[]; migrated: boolean }> {
   const co = lit(tenant);
   if ((await t.query(`select id from company where id = ${co}`)).length !== 1) throw new Stop("no such tenant in this database");
-  const has0071 = await migrated(t);
+  const hasTiers = await migrated(t);
   const dies = await t.query(
-    `select id, section_code, name, series, weight_min_g, weight_max_g, ${has0071 ? "range_declared" : "1"} as declared from die where company_id = ${co} and deleted_at is null order by section_code, id`,
+    `select id, section_code, name, series, weight_min_g, weight_max_g, ${hasTiers ? "range_declared" : "1"} as declared from die where company_id = ${co} and deleted_at is null order by section_code, id`,
   );
   const counts = await t.query(`select die_id, count(*) as n from bundle where company_id = ${co} and status <> 'void' group by die_id`);
   const bands = await t.query(
-    `select id, section_id, wall_tenth_mm, ${has0071 ? "wall_hundredth_mm" : "null"} as wall_hundredth, weight_min_g, weight_max_g, active from die_band where company_id = ${co}`,
+    `select id, section_id, wall_tenth_mm, ${hasTiers ? "wall_hundredth_mm" : "null"} as wall_hundredth, weight_min_g, weight_max_g, active from die_band where company_id = ${co}`,
   );
   const packed = new Map(counts.map((r) => [String(r.die_id), num(r.n)]));
   return {
-    migrated: has0071,
+    migrated: hasTiers,
     sections: dies.map((r) => ({
       id: String(r.id),
       code: String(r.section_code),
@@ -392,7 +393,7 @@ async function send(t: Target, label: string, statements: string[], landed: stri
 }
 
 export async function applyPlan(t: Target, tenant: string, plans: readonly SectionPlan[], undoPath: string, deps: WriteDeps): Promise<{ sections: number; bands: number; declared: number }> {
-  if (!(await migrated(t))) throw new Stop("migration 0071 is not on this database yet; deploy first");
+  if (!(await migrated(t))) throw new Stop("the weight tiers migration is not on this database yet; deploy first");
   const open = plans.filter((p) => p.ownRange === "unclassified");
   if (open.length) throw new Stop(`${open.length} section(s) are not classified: ${open.map((p) => p.section.code).slice(0, 20).join(", ")}. Settle them in the decisions file`);
   const todo = plans.filter((p) => p.add.length > 0 || p.undeclare);
@@ -582,7 +583,7 @@ export async function main(argv: readonly string[]): Promise<void> {
   const live = await readLive(target, tenant);
   const input: PlanInput = { tenant, ...loadInputs(args), sections: live.sections, bands: live.bands };
   const plans = planBackfill(input);
-  const text = reportText(plans, input, headline + (live.migrated ? "" : "\nmigration 0071 is not on this database yet: every range counts as stated until it is"));
+  const text = reportText(plans, input, headline + (live.migrated ? "" : "\nthe weight tiers migration is not on this database yet: every range counts as stated until it is"));
   writeFileSync(join(out, `${apply ? "apply" : "dry-run"}-report.txt`), text, { mode: 0o600 });
   writeFileSync(join(out, "dies-with-no-range.csv"), noRangeCsv(plans), { mode: 0o600 });
   console.log(text.split("\n\n")[0]);

@@ -10,6 +10,9 @@ import {
   wallTenth } from "./die-room-model";
 import { fitText } from "./tier-fit";
 import type { CardData } from "./types";
+import { dieLabel } from "@orrn/domain";
+
+import { dieOwnerText } from "@/shared/components/die-owner-tag";
 import { usePaperFmt } from "@/shared/lib/fmt";
 import { altSectionText, kgTrim, massUnit, paperT, sectionText, sectionUnit } from "@/shared/lib/fmt-text";
 
@@ -69,7 +72,9 @@ export function PrintCard({ card }: { card: CardData }) {
     [t("dieRoom.card.makerProjectNo"), instance.makerProjectNo],
     [t("dieRoom.card.supplier"), instance.supplier],
     [t("dieRoom.card.ftr"), instance.ftr],
-    [t("dieRoom.copies.owner"), card.owner?.name ?? null],
+    [t("dieRoom.card.dieSize"), card.dieSizeName],
+    [t("dieRoom.card.diePlate"), instance.diePlate == null ? null : t(instance.diePlate ? "dieRoom.card.diePlateYes" : "dieRoom.card.diePlateNo")],
+    [t("dieRoom.copies.owner"), card.owner?.name ?? dieOwnerText(t, card)],
     [t("dieRoom.card.lifeKg"), instance.lifeG == null ? null : `${kgTrim(fmt, card.producedG)} / ${kgTrim(fmt, instance.lifeG)} ${massUnit(fmt)}`],
   ];
   const cell = "border border-black px-2 py-1 text-left align-top";
@@ -79,7 +84,7 @@ export function PrintCard({ card }: { card: CardData }) {
       <style>{PRINT_CSS}</style>
       <div className="m-0 font-mono text-[26px] font-bold">{instance.code}</div>
       <p className="m-0 text-[14px]">
-        {section ? `${section.series} ${section.sectionCode}` : ""}
+        {section ? dieLabel(section.series, section.sectionCode) : ""}
         {shape ? ` · ${shape}` : ""}
       </p>
       {band ? (

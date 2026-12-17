@@ -38,15 +38,15 @@ const guidesEnBase: GuideBookBase = {
       {
         title: "Enter each bundle",
         // confirm: weight before pieces (owner question Q2).
-        body: "Type the weight in kg and press \"Next\". Type the pieces and press \"Next\" again. The bundle is added to the list and a new card opens.",
+        body: "Type the weight in kg and press \"Next\". Type the pieces and press \"Next\" again. Nothing is saved yet: orrn shows the bundle large, so you can check it.",
       },
       {
-        title: "Check the kg/12ft chip",
-        body: "Green means the bundle is in the die's range. Amber means it is below or above. Check the weight and pieces before you carry on.",
+        title: "Check it and print",
+        body: "Green means the bundle is in the die's range, amber means it is below or above. If it is right, tap \"Print label\": the bundle is saved with its number, its label prints and the card is empty for the next one. If not, tap \"Go back\".",
       },
       {
-        title: "Review and save",
-        body: "Tap \"Review\" and check the bundle count, pieces and kg. Then tap \"Save and print labels\". If label printing isn't set up, the button says \"Save session\".",
+        title: "Finish the session",
+        body: "When the pile is done, tap \"Review\", check the bundle count, pieces and kg, then tap \"Finish session\". The bundles are saved already. If label printing isn't set up, print them from \"Print label sheet\".",
       },
     ],
     problems: [
@@ -56,11 +56,11 @@ const guidesEnBase: GuideBookBase = {
       },
       {
         title: "I typed a wrong weight",
-        fix: "Before saving, tap the bundle's row to edit or remove it. After saving, open the bundle, tap \"Void bundle\", write the reason and pack it again.",
+        fix: "Tap the bundle's row, change it and tap \"Check bundle\". A new label prints: throw the old one away. To take the bundle out, tap \"Remove bundle\" and write why. If you don't see that button, ask a supervisor.",
       },
       {
         title: "Some labels didn't print",
-        fix: "The session is already saved. Tap \"Retry failed labels\", or open the session later and tap \"Reprint\" on each bundle. If it keeps failing, see \"The printer isn't printing\".",
+        fix: "The bundle is saved and its row says \"Not printed\". Tap \"Print label\" on that row, or open the session later and tap \"Reprint\". If it keeps failing, see \"The printer isn't printing\".",
       },
     ],
   },
@@ -221,7 +221,7 @@ const guidesEnBase: GuideBookBase = {
       },
       {
         title: "Get the packing list",
-        body: "The packing list opens. Tap \"Download PDF\" to print it, or \"Download Excel\" for the office. On the phone app, tap \"Share\" to send it.",
+        body: "The packing list opens. Tap \"Download PDF\" to print it, or \"Download Excel\" for the office. For a generic copy, first turn off \"Our company details\" and anything else under \"What to print\". On the phone app, tap \"Share\" to send it.",
       },
     ],
     problems: [
@@ -291,7 +291,7 @@ const guidesEnBase: GuideBookBase = {
       },
       {
         title: "Enter the code",
-        body: "Fill in the series, section code and name. The floor sees the section code when picking a die in Pack.",
+        body: "Fill in the section code and name, and the series if the die has one. The floor sees the section code when picking a die in Pack.",
       },
       {
         title: "Set the weight range",

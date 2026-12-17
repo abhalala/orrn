@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { normalizeSerial, parseBundleNo } from "@orrn/domain";
+import { dieCopyCode, normalizeSerial, parseBundleNo } from "@orrn/domain";
 import { die } from "@orrn/db/schema/catalog";
 import { dieInstance } from "@orrn/db/schema/dies";
 import { bundle, bundleGroup, bundleStatusEvent } from "@orrn/db/schema/inventory";
@@ -20,6 +20,7 @@ import { docPeriod } from "../lib/docNumber";
 import { clientRequestIdSchema, replayProbe, replayState, REQUEST_ID_CONFLICT, requestRowIds } from "../lib/importReplay";
 import { sourceMeta } from "../lib/ingest/merge/provenance";
 import { packRows } from "../lib/ledger";
+import { dieCodeClashes, nextDieNo } from "../lib/dieNaming";
 import { nextCompanySeq } from "../lib/sequence";
 
 const MAX_IMPORT_ROWS = 2000;
@@ -110,6 +111,30 @@ async function resolveLegacyDieIds(ctx: ImportContext, rows: readonly { dieSerie
   return dieByKey;
 }
 
+/**
+ * The number each row's die takes (`lib/dieNaming.ts`): its section's next one, up past every number that a
+ * section, another die or an earlier row of the sheet has (two series can share a section number).
+ */
+async function freeDieNumbers(ctx: ImportContext, rows: readonly { sectionCode: string; no: number }[]): Promise<number[]> {
+  const key = (r: { sectionCode: string; no: number }) => dieCopyCode(r.sectionCode, r.no).trim().toUpperCase();
+  const out = rows.map((r) => ({ ...r }));
+  const mine = new Map<string, number>();
+  let open = out.map((_, i) => i);
+  while (open.length > 0) {
+    const taken = await dieCodeClashes(ctx.db, ctx.companyId, open.map((i) => key(out[i]!)));
+    open = open.filter((i) => {
+      const k = key(out[i]!);
+      if (!taken.has(k) && !mine.has(k)) {
+        mine.set(k, i);
+        return false;
+      }
+      out[i]!.no += 1;
+      return true;
+    });
+  }
+  return out.map((r) => r.no);
+}
+
 async function importDieCopies(ctx: ImportContext, input: DieCopyInput) {
   const ids = await requestRowIds(ctx.companyId, "die_instance.create", input.clientRequestId, input.rows.length);
   const landed = async () =>
@@ -137,6 +162,8 @@ async function importDieCopies(ctx: ImportContext, input: DieCopyInput) {
       .groupBy(dieInstance.sectionId),
   );
   const maxBySection = new Map(maxRows.map((row) => [row.sectionId, Number(row.maxSeq)]));
+  const sectionOf = (row: (typeof input.rows)[number]) => dieByKey.get(dieKey(row.dieSeries, row.dieSectionCode))!;
+  const numbers = await freeDieNumbers(ctx, input.rows.map((row) => ({ sectionCode: row.dieSectionCode, no: nextDieNo(maxBySection.get(sectionOf(row))) })));
   const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
   const userId = ctx.session!.user.id;
   const now = clockNow();
@@ -145,19 +172,20 @@ async function importDieCopies(ctx: ImportContext, input: DieCopyInput) {
     statements,
     (rows) => ctx.db.insert(dieInstance).values(rows),
     input.rows.map((row, index) => {
-      const sectionId = dieByKey.get(dieKey(row.dieSeries, row.dieSectionCode))!;
-      const seqNo = (maxBySection.get(sectionId) ?? 0) + 1;
+      const sectionId = sectionOf(row);
+      const seqNo = numbers[index]!;
       return {
         id: ids[index]!,
         companyId: ctx.companyId,
         serverSeq: seq,
         sectionId,
         seqNo,
-        code: `${row.dieSectionCode}-${seqNo}`,
+        code: dieCopyCode(row.dieSectionCode, seqNo),
         status: "pending" as const,
         tierRank: null,
         trialKgPer12ftMilli: null,
         cavityCount: null,
+        ownerUnknown: false,
         notes: `${LEGACY_COPY_NOTES}; ${row.reviewReason} section band. Review actual copy weight, tier, cavities, supplier and rack before production.`,
         createdBy: userId,
         createdAt: now,
@@ -225,7 +253,9 @@ async function importLegacy(ctx: ImportContext, input: Input, mode: Mode) {
       ctx.db
         .select({ serial: bundle.serial })
         .from(bundle)
-        .where(and(eq(bundle.companyId, ctx.companyId), inArray(bundle.serial, part))),
+        // Sold history may share its number (FCMS gave some numbers out twice, and a label is never
+        // renumbered); a number a live bundle has is taken.
+        .where(and(eq(bundle.companyId, ctx.companyId), eq(bundle.historical, false), inArray(bundle.serial, part))),
     ),
   ]);
   // A resend whose first copy committed after the probe above (its answer was lost) finds its own rows here.

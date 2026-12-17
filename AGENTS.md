@@ -111,6 +111,9 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   this, and checks every plant action is a key of the matrix and has a procedure). One deliberate exception:
   `bundle.void` (and the legacy `bundle.transition`) is packer, supervisor, manager, admin (and owner); the floor
   `operator` was dropped from it (Q29, `plant-roles.test.ts`). `bundle.restore` leaves the packer out.
+- The manager runs the floor (owner decision 2026-12-17): `stock.move` and `stock.count` are held by operator, packer,
+  supervisor, office and manager (and owner), always the same holders. Admin does not hold them. A manager who asks to
+  void a count's phantoms still cannot approve that request.
 - Add new actions to that file (do not invent ad-hoc client-side booleans),
   then reuse them via `<Can do="…">` on web (`apps/web/src/shared/components/can.tsx`)
   and native (`apps/native/components/can.tsx`).
@@ -238,6 +241,14 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   years), legacy cuids (`legacy_bundle_map`) and BG serials. The signed-out QR page
   (`resolve.publicBundle`) returns only `{ number, section }`; kg, pcs and status need a membership
   in that company. Numbers are sequential and there is no rate limit, so never add more public fields.
+- **Shared legacy numbers (owner decision 2026-12-17, migration 0065).** A legacy bundle keeps the number
+  printed on its label, so a live bundle and sold history (`bundle.historical = 1`) may share one. The unique
+  index covers live bundles only; a number made in orrn is new to the whole plant (`lib/bundleNumbers.ts`).
+  Never look a bundle up by `(company_id, serial)` and take the first row: use `resolveCode` (answers
+  `ambiguous` with `choices`), `bundleBySerial` (refuses a shared number) or, for work only stock can take
+  (yard move, count), `liveMatch`. `bundleCodes` gives the code that opens or adds one bundle (`code` on
+  list and suggestion rows): send that, show `serial`. A label for such a bundle shows its number and its
+  QR carries the old FCMS id. A sold bundle never goes on a dispatch, whichever way it is picked.
 - Tests that depend on "now" must pin it with `setClockForTests` (`lib/clock.ts`); `createReceipt`
   reads that clock.
 
@@ -284,6 +295,13 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 - FCMS-seeded copies enter only through `legacy.importDieCopies` as `pending`: no tier, measured weight or
   cavities, no production transition and no bundle copy link. Sections can still pack without them. `releasePending`
   (masters.publish) requires an active section, measured kg/12ft, effective cavity count, approved tier and a review note.
+- **How a new die is numbered** (`settings.dieRoom.naming`, owner and admin; `lib/dieNaming.ts` is the one rule). `oblique`
+  (default): orrn gives the next number and passes over any number a live section or another die has, so nobody is
+  asked for one. `typed`: the person adding the die types it (`code` on `dieInstance.create`). Either way a die is never
+  renamed, and a new number may not equal a section number or another die's. Older rows may clash: `resolve.dieCode`
+  (`lib/dieLookup.ts`) returns every match and the person picks. The die copies sheet import has a `dieNo` column under
+  the same rule (`newDieNoCheck`); a row whose maker number names a die with another number here is refused
+  (`die_no_differs`).
 - The oblique code `{sectionCode}-{n}` and `n` are allocated inside the insert (`INSERT … SELECT`),
   unique per section, permanent, never reused; `update` cannot change them.
 - **A tier IS a weight range of one section (owner, 2026-12-17)**: a wall thickness plus kg per 12 ft. Tier 1 is the
@@ -293,17 +311,25 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   `die_band` rows (`lib/weightTiers.ts` `sectionTiers`). Only a range a brochure or a person stated counts:
   `range_declared = 0` marks a guess, which is never a tier, never sent to a client (0/0 instead) and never blocks a real
   range. Never derive a range from packed bundles. `die.create` takes no weights at all when nobody knows them (stored
-  0/0, not declared); never ask for a stand-in such as 1 to 500000. An import row that brings a range states it.
+  0/0, not declared); never ask for a stand-in such as 1 to 500000. An import row that brings a range states it, unless it
+  says `rangeStated: false` (the FCMS cutover import does, for a range guessed from bundles). The 1 to 500000 stand-in
+  (`isStandInRange`) is never stated, whoever sends it. Emptying both weights on the die form sets a stated range back to not known.
 - `tierOfWeight` says where a measured kg/12ft falls: in one tier, in several (overlapping ranges: all are named), lighter
   than tier 1, heavier than the last, or between two. It never picks the nearest, and a missing range ("No known weight
   range") never blocks a bundle. Words come from `tierFitWords` + `dieRoom.fit.*`, the same on web and phone.
-- Walls are hundredths of a mm (`wall_hundredth_mm`, migration 0071; 0.65 mm = 65); `wall_tenth_mm` stays beside it,
+- Walls are hundredths of a mm (`wall_hundredth_mm`; 0.65 mm = 65); `wall_tenth_mm` stays beside it,
   rounded, for older apps and the duplicate guard. Read them with `wallHundredthsOf`. 0 = the wall is not known.
 - On screen: "weight range" and "tier" for a range, never "band"; the hand-set `tier_rank` is "rank" / "die rank",
   never "tier". The table, column and procedure names (`die_band`, `tier_rank`, `proposeTier`) stay.
 - Brochure ranges are loaded by `packages/server/scripts/weight-tiers-backfill.ts` (dry run by default; inputs and
-  reports are files outside this public repo; `--undo`). Deploy 0071 and run it together on a plant whose section ranges
-  were guessed by an import: until it runs, those guesses still count as stated.
+  reports are files outside this public repo; `--undo`). The migration that added `range_declared` (`*_weight_classes`)
+  marks as guesses only what orrn made up itself: a die a bundle import created and nobody has saved since, and the
+  1 to 500000 stand-in. Any other guessed range counts as stated until a person or the backfill says otherwise, so
+  deploy both together on a plant whose section ranges were guessed by an import.
+- **A die that has grown heavier (`wasTier`, `lighterTierBefore`).** A die with no picked range that has moved past its own
+  range shows no drift, so the screens add one plain line: an earlier reading was in tier N (`seen: "reading"`), or, with
+  no such reading, the die's own stated range is tier N (`seen: "range"`; never worded as "was in"). It is never coloured,
+  never a warning and blocks nothing. It is null when a range was picked (the drift shows instead).
 - A rank (`tier_rank`, 1 = best, set by hand, several copies may share one) changes only through `die_tier_change`:
   `dieInstance.proposeTier` (die.rerank) opens an approval of kind `die_rerank` (subject = the tier
   change id), and `approval.decide` applies it in the decision's own batch through the per-kind hook
@@ -325,6 +351,13 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   on a copy that is back on the rack (`runIssueClose` asserts it).
 - Multi-row die room writes use `dieRoomAbortUnless(db, landedSql)` as the last guard of the batch
   (D1 has no transactions); catch with `isDieRoomAbort` and re-read to give the precise refusal.
+- **Back with the party.** `dieInstance.party.giveBack` / `cameBack` (`routers/diePartyReturn.ts`, table `die_party_return`)
+  move a customer's die to `returned_to_party` and back to the status it left from. `isDieCopyGone` (retired or returned)
+  is the one test for "not here". A phone in use may not know the status, so the server only sends it when asked:
+  `dieInstance.list` and `die.get` leave such copies out, and `dieInstance.get` says `retired`, unless the caller sends
+  `includeReturned: true` (a status filter also counts as asking). A screen that shows or names dies asks; one that
+  picks a die to press does not. A new copy status follows the same rule, and the phone shows a status it does not
+  know with a plain label and no action (`isKnownStatus`).
 - Copy status by hand: the card (`dieInstance.update`) can only retire a copy from the rack. Nitriding
   moves only through `nitridingOut` / `nitridingBack`, issue through `issues.*`, maker through
   `maker.jobs.*`.
@@ -340,7 +373,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   `lib/dieRoom.ts` on every read (`die.list`, `die.get`, `dieInstance.list`, `dieInstance.get`);
   clients show `latestMilli`, `percentTenths`, `tone`, `position`, `kgPerMetre`, `fit` as given. A copy whose range was
   picked (`band_id`) is judged against that range. With none picked, the section's own stated range is the yardstick only
-  until the weight reaches another tier (`ownRangeApplies`): a good die of a heavier tier names its tier and shows no drift.
+  until the weight reaches another tier (`ownRangeApplies`; an edge two ranges share belongs to the heavier one): a good die of a heavier tier names its tier and shows no drift.
 - Owner gate: `assertDieAllowed` (purpose `press`) on issue for every customer of the run; FORBIDDEN
   carries `meta`, read as `error.data.meta` (`TRPCMetaError`). An approved owner override lasts until
   its `meta.closedAt`.
@@ -399,6 +432,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 ## Die room rules that live elsewhere
 
 - Owner gate: `assertDieAllowed` (`lib/dieOwner.ts`) is called for purposes `plan`, `press`, `pack` and `dispatch`; a customer's own die never goes to another party's order, run, bundle or load unless an approved `die_owner_override` exists. A section grant in the portal never overrides another party's ownership (see Customer portal).
+- **A customer's die with no name yet** (`owner_unknown` on `die` and `die_instance`): `dieOwnership` in `@orrn/domain` decides whose die it is. Such a die is nobody's until the name is filled in: press, pack and dispatch refuse it for every customer without an approved `die_owner_override`. The refusal meta has `ownerUnknown: true` and `ownerName: null`, and screens say "a customer whose name is not filled in", never "belongs to" with a blank. Customers' dies are counted beside the plant's own, never inside them.
 - A press run's close reaches the copy through `applyTrialVerdictOnReturn` (see Press); drift on a reading is never stored (above); die life (`life_g` against logged runs) is a report (see Analytics).
 - Nitriding: maker send/receive (on trial) and nitriding out/back (server-derived close) are covered by `die-room-flows.spec.ts`.
 - Nitriding close is server-derived: the client sends `openG` and `usedG` and the server derives `closeG = open - used` (a `closeG` still sent must equal it; used above open is refused).
@@ -434,7 +468,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   is a CONFLICT. `orders.update` REQUIRES `serverSeq` (from `orders.get`): a save over a newer
   version answers CONFLICT, read and write time (review round 3).
 - **Order status.** booking → confirmed (`orders.confirm`) → dispatching (set by the first completed dispatch) → closed (`orders.close`); booking / confirmed → cancelled (`orders.cancel`). There is no reopen. These moves are the ONLY status moves (D11): `orders.create` makes a booking (a `status` other than booking is refused) and `orders.update` refuses any `status` other than the current one; an edit of a confirmed / dispatching order must still pass the confirm blockers and the owner check (purpose `plan`) on a changed pin.
-  - `orders.confirm` is the checked move (`confirmBlockers`): PO number present, at least one line, each line complete (pieces or kg, cut length, alloy, temper, a copy or a tier when `dieRequired` is on), owner check on a pinned copy. PO is unique per company + customer among non-cancelled orders (`assertPoFree` at read time, `poRepeatGuard` in the write).
+  - `orders.confirm` is the checked move (`confirmBlockers`): PO number present, at least one line, each line complete (pieces and kg, or kg alone while the die has no known weight, cut length, alloy, temper, a copy or a tier when `dieRequired` is on), owner check on a pinned copy. PO is unique per company + customer among non-cancelled orders (`assertPoFree` at read time, `poRepeatGuard` in the write).
   - `close` needs a reason while baki is left and is guarded by the order's `server_seq` (a kg raise meanwhile fails it); `cancel` needs a reason and nothing packed, planned or dispatched (also in the UPDATE's WHERE).
   - A line that has bundles or dispatch items cannot be removed or change section, and the order's customer cannot change once any line has links; these checks also sit in the UPDATE / DELETE WHERE with a `batchAbortUnless`, so an edit that loses a race fails whole (CONFLICT), never half-applies.
 - `dispatch_item.sales_order_line_id` and `bundle.sales_order_line_id` have no foreign key (SQLite
@@ -453,7 +487,11 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   basis = the pinned copy's latest reading, else the copy `suggestFirstCopy` picks, else band start
   (`die.weight_min_g`) with `basis_note`; `pcs` -> kg via `orderGrams`, kg -> pcs via `orderPieces`
   (`implied_g`), on the company's `lengthUnit` (inch companies use quarter-inch lengths, so 18 ft
-  is exactly 18 ft). Without `qtyBasis` PL-8 figures are stored as typed. Alloy / temper default
+  is exactly 18 ft). A die with no known weight range and no reading has NO basis (a guess, a stand-in or 0 is never
+  worked with): pieces are refused ("No known weight for X; enter the kg"), a kg line stores null pieces and basis
+  and still confirms and plans by kg (`piecesUnknown`), and every later quote, edit, plan and weight refresh reads the
+  basis again (`storedBasis` treats the 0 and 1 of older lines as none). A party's own order (`rangeOnly`, every save of a
+  `source: portal` order, the office's too) never falls back to a reading, which would show what a hidden copy weighs. Without `qtyBasis` PL-8 figures are stored as typed. Alloy / temper default
   from the die, else `defaultAlloy` / `defaultTemper`.
 - Line edits (`orders.update`, `lib/orderLines.ts resolveLineEdits`): a W1 line keeps the basis it was locked with and recomputes the uncommitted side from it (typed kg on a pieces line is ignored); a section, pin or basis-choice change re-bases it like `repriceWeight` and writes `order.weight.refresh` (`via: "order.update"`). kg / pcs / length / section of a line on a released plan are refused (read time and in the line UPDATE's WHERE); a W1 line can't go below its dispatched kg. A line on any press plan can't be removed.
 - Price: `ratePaise` exists only on lines whose caller holds `order.price` and only while `priceOnSalesOrder` is on. Rates reach no other surface: not the portal, not the order book unless `withRates`, not the packing list. Accounts stay outside ORRN (O1): a rate is operational data, never a tax invoice. `price_breakup` (XE-PRICE) follows exactly the same gate (`orders.get` `lineDetails[].priceBreakup`). Lead decision (fix round 1 of PR #15, the safe reading; the review leaves the other reading to the owner): every pricing procedure that returns or writes an order-line rate also needs `order.price`, whatever `price.view` / `price.manage` say: `pricing.rates.get` and `rates.history` on a `line` row, `pricing.lines.overrides`, `pricing.lines.requestOverride`, `pricing.proforma.create|list|get` for an order, and the money in the audit rows `price.override.request`, `proforma.create` and `order.rate.correct` (`audit.list` / `forSubject` drop `ratePaise`, `computedPaisePerKg`, `totalPaise`, `fromPaise`, `toPaise` for others; `lib/pricingKit.ts` `assertOrderPrice` / `holdsOrderPrice`). Admin keeps the master screens (`price.view` / `price.manage`) but not order-line rates; see "Pricing" below.
@@ -1086,6 +1124,15 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   calls `bundle.labelsPrinted`, `bundle.pack`). Web and native show "Sticker needs reprint"
   (`pack.stickerStale`) on the bundle page, the stock list and the pack session. A typed old party number
   no longer resolves; the QR carries the serial and still does.
+- **One bundle at a time (web `/pack/new`).** Every bundle goes through the popup (`confirm-bundle.tsx`), is saved at
+  once and its label prints at once; "Finish session" only saves the rejects and closes the draft. The first bundle is
+  `bundle.createReceipt` (opens the group), the next ones `bundle.addToReceipt` on that group; both run `packReceipt`, so
+  casts, trolley lines, scale weights, pins and the 200-bundle limit have one rule. The draft keeps the request key of
+  the bundle being saved (`pending`), so a lost reply or a reload sends the same save again (`use-pack-each.ts`). A label
+  is asked for only once the bundle has its id, in the order saved, and a printer problem never blocks the next bundle.
+  `bundle.correct` (`bundle.pack`) changes weight, pieces or length of a bundle still free in stock, with its ledger rows,
+  and marks the sticker stale; the next print of it is a new label. It takes no request key: the same figures sent twice
+  change nothing the second time. Only the person who packed it or a `bundle.restore` holder may change it. Removing one is the ordinary void (`bundle.void`).
 - **Plant stock (D20).** `createReceipt` with source Plant stock writes a `bundle_transfer` to plant
   and no ledger row, so the floor can scan it onto any load under D12's office rule. Imported legacy
   bundles stay unassigned until the office acts.
@@ -1106,7 +1153,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 ## Replay-safe floor writes (BACKLOG 50, 47)
 
 - Floor writes that a bad network retries take an optional
-  `clientRequestId` (`clientRequestIdSchema`): `bundle.createReceipt`, `dispatch.scan`,
+  `clientRequestId` (`clientRequestIdSchema`): `bundle.createReceipt`, `bundle.addToReceipt`, `dispatch.scan`,
   `dispatch.addBundlesBySerial`, `stock.move`, `orders.create`, `count.start`, the store's receive / issue / exchange, the
   foundry's `logs.receive`, `billets.cut`, `billets.issue`, `rejects.create` and `castPlan.accept` (XE FOUNDRY), and the
   `dispatch.create` / `dieInstance.addReading` pair below. The write's own audit row is the record
@@ -1134,7 +1181,9 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   matching is `ambiguous`, never a silent pick. `allowUnassigned: true` (office paths only, needs
   `order.manage`, audited `dispatch.add_unassigned`) lifts ONLY the unassigned block, because legacy
   stock has no order line; the scan path never lifts it. `wrong_customer` always blocks: moving a
-  bundle to another customer is `orders.reallocate`, not a dispatch add. Refusals reach clients as
+  bundle to another customer is `orders.reallocate`, not a dispatch add. `dispatch.scan` and
+  `addBundlesBySerial` answer the same whole report: `results` has one outcome per code sent (a screen may send a
+  bundle id, so `added`, which lists numbers, is not enough) and `refused` names shared numbers. Refusals reach clients as
   `ScanRefusal` (`lib/scanRefusal.ts`) with a code the web maps to its own words.
 - Scanning a bundle onto a dispatch links it (`lib/orders.ts suggestLines`): the line it was packed
   for if that line is open for this customer and section, else the oldest open line of this customer
@@ -1300,6 +1349,19 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   `settings.update`) adds a "kg/pc" column to the screen, the PDF, the v2 print and the Excel
   sheet (render-time option `kgPerPiece`; stored snapshots do not change). One rounding rule:
   grams per piece half up (`kgPerPieceG`).
+- What a packing list copy prints: staff may leave parts off ONE copy ("What to print" on the packing list): company
+  details, transit insurance policy, notes, transport, our own dispatch / order / invoice numbers, and the letters
+  before the PL number. `PL_PARTS` in `@orrn/documents/packing-list` `parts.ts` is the list, the render option is `hide`
+  (default none, so the default print never changes), and the choice is never stored and never a setting. Without the
+  company details the insurance policy always goes too (owner decision 2026-12-17, `plHidden`). Every renderer works from
+  `plCopy(snapshot, hide)` and `plCopyCode(code, hide)`, the ONE place parts are taken off, so nothing is left in the
+  header, footer, title, file name or PDF metadata; a part that is gone takes its label with it. A new renderer, or a new
+  snapshot field that names the plant, goes through them too (`parts.test.ts`, `packingListPdf.test.ts`). Screens draw the
+  choices from `plPartChoices` (a part the list does not have shows "Not on this copy"). The shortened PL number is print
+  only: the stored number stays, and the dispatch search finds it by any part of it. The screen previews the copy; the
+  party portal always shows the list as issued. The phone offers the same choices (`packing-list-section.tsx`). Its file is
+  the simpler layout, which has never printed insurance or transport, and it prints the dispatch code as "PL no"; a copy that
+  leaves our numbers or the letters out prints the real PL number there (`plShareCode`).
 - `reports.salesRegisterCsv({ month })` (reports.read or export.accounts): one CSV row per completed
   dispatch in the company calendar month, cells guarded against spreadsheet formulas.
 - Packing list print (BACKLOG 65, done): PDF and HTML print stay English. Both carry the tax and revision footer and "Page x of y", with HTML footers in `@page` margin boxes. The grand total stays with four signature lines: Packed by, Checked by, Driver, Receiver's signature. PDF footers keep the legal company name. Print-only group headings read optional ordered kg/12ft and PO date. PDF and HTML titles use the safe PL number and customer filename.
@@ -1506,6 +1568,13 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   Google (plan 2026-11-18, `packages/auth/src/google-guard.ts`) never creates an account for an email without a live
   invite (`GOOGLE_NOT_INVITED`), accepts every live invite when it does, is refused for Godseye staff
   (`GOOGLE_NOT_FOR_STAFF`), and proves the mailbox; each link writes `auth.google.link` (`auth-google.test.ts`).
+  A different Google account that started from a live member invite link is refused as well (`GOOGLE_INVITE_WAITING`,
+  no account made), but its verified email is noted on the invite (`invite.claim_email`, browser flow only). Nothing is noted when that
+  email already has an orrn account (it is signed in to it, and Join says the invite is for a different email). An admin
+  confirms it in Settings > Team (`invite.confirmEmail`, audit `member.invite.confirmEmail`), which moves the invite to
+  that email; only `invite.email` ever lets anyone in. The first mailbox still holds the link, so a confirmed invite
+  (`claim_confirmed_at`) makes no password account and needs a proven email to accept, until a resend replaces the link
+  (`invite-google-mismatch.test.ts`).
   Council round 1: Google never links itself at sign-in to an account found by email that has a passkey or the
   authenticator app on (`GOOGLE_LINK_FROM_SETTINGS`, A6); linking from Settings with `linkSocial` while signed in
   stays allowed, and only for the signed-in person's own account (the redirect's OAuth state carries
@@ -1566,6 +1635,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - **Motion.** The route cross-fade starts no view transition under `prefers-reduced-motion`.
 - **Plant switcher (FP-PF-17).** Shown when `auth.me.memberships` has more than one plant and never while impersonating; it calls `company.switch`, drops the old plant's cached queries, reloads `auth.me` and lands on /today. Phone: the plant name in the top bar is the trigger; side nav: name at lg, icon in the rail.
 - **Secure your sign-in and Settings > Sign-in (plan 2026-11-18, Task 5).** `SecureSignInStep` offers, in `secureSignInChoices` order, "Add a passkey" (only when `passkeySupport().available`), "Use an authenticator app" (`TwoFactorStep`, mounted only once picked because it makes a secret as soon as it has the password; alone it opens straight on it) and "Link Google" (only when `auth.methods.google`); any one finishes the step and the stepper only hears `onDone`. The welcome closing screen offers an optional, skippable "Add a passkey" (`offerPasskeyOnDone`: WebAuthn, no passkey, never while impersonating); nothing else prompts for one. Settings > Sign-in (`features/settings/sign-in-tab.tsx`, tab `sign-in`, no `requires`, hidden while impersonating via `ownAccount`) lists passkeys (name, "Added" date only: the plugin keeps no last use; add, rename, remove), Google (link, unlink), the password (set or change by the emailed reset link: there is no in-app change form, and a reset signs out everywhere) and the authenticator app (on with `TwoFactorStep`, off with the password). `canRemove` (`sign-in-model.ts`) mirrors the server rules (`signInRemovalBody`) to disable a button with its reason; the server stays the judge and its codes read through `signInChangeErrorKey`, never its text. Adding a passkey goes through `addPasskeyWith`, which first cancels any pending passkey request (`WebAuthnAbortService.cancelCeremony`); `SESSION_NOT_FRESH` (a session over a day old, for adding a passkey or unlinking) shows "Sign in again" (`MethodError`). Better Auth's own "last account row" unlink rule is off (`accountLinking.allowUnlinkingAll`), since a passkey is a way in without an account row: `LAST_SIGN_IN_METHOD` is the one rule (Google + passkey may unlink Google; Google alone may not). Linking Google to an unconfirmed email clears the other methods (google-guard.ts), so `GoogleLinkButton` asks first when `auth.signInMethods.emailVerified` is false, listing only what this account has (`linkRemovals`, council round 1, A9); a failed link comes back as `?error=` (`googleLinkErrorKey`). E2E: `sign-in-methods.spec.ts` (CDP virtual authenticator: register in Settings, sign out, passkey sign-in to Today with no code; the strict-plant member adding a passkey on the step).
+- **PIN sign-in (docs/PIN_LOGIN.md).** A username and a 6-digit PIN for floor roles (`PIN_ROLES` in `@orrn/domain`), off until an owner sets `company.settings.pinLogin`. `company.membersAddOperator` (`member.invite`) makes a login with no email (`noEmailFor`, a `.invalid` address; show the username instead, as `auth.me` and `company.membersList` do) and `company.membersSetPin` (`member.pin`: owner, admin, manager) sets or resets a PIN. `packages/auth/src/pin.ts` holds who may and the wrong-try limits. A PIN session (`sign_in_method` `pin`) is never strong, opens only the plant that set the PIN, ends after 24 hours (`createContext`), is refused by `companyProcedure` with `PIN_SIGN_IN_OFF`, and cannot change sign-in methods. Any new route that reads the session without `companyProcedure` must call `pinSessionRefused`. Tested in `auth-pin.test.ts`.
 - **Onboarding per plant and the plant picker (plan 2026-11-18, Task 9).** Onboarding lives on `membership.onboarded_at` (migration 0051, backfilled from `user.onboarding_completed`); `auth.me` says `company.setupPending` and `memberships[].setupPending`, and `auth.completeOnboarding` marks only the active plant (it still sets the user flag for old clients). A new membership (invite, approval) starts pending; the dev seed marks its memberships onboarded. Welcome steps (`welcomeSteps`): `password` (user-level: a forced change or no way in at all), `secureSignIn` (the plant's policy), `company` (owner or admin while this plant's setup is open), then done. `needsWelcome` in `shared/lib/home.ts` is the one rule for "go to /welcome" (`homeFor`, `requireCompanyMe`, `/b/$serial`), and `leaveWelcome` is its inverse (`welcome-steps.test.ts` checks every combination). A person with more than one active plant lands on `/choose-plant` after every sign-in (password, passkey, Google, invite): `needsPlantChoice(me, chosen)`, with `orrn.plantChosen` in sessionStorage, cleared by every sign-in (`useFinishSignIn`; "Continue with Google" also clears it before the browser leaves, `startGoogleSignIn`) and sign-out (`sign-out-core.ts`). Each plant shows its name, the role and "Setup pending"; picking follows the switcher's rules (`company.switch` on every pick, outbox paused and tenant queries dropped only when the plant changes, `auth.me` read again before navigating) and goes to /welcome when that plant's steps are open, else Today or the `?next=` the person signed in for. The header plant switch reads the new plant's `me` after landing on Today and goes on to /welcome when `needsWelcome` holds. /welcome offers "Choose another plant" to a person with several plants. Suspended plants are not listed. Native: `afterSignIn` owes a pick (`lib/plant-choice.ts`, in memory: a cold start is not a sign-in), the gate shows `app/choose-plant.tsx` (`company.switch`, then `auth.me`; "Setup pending" only where an owner or admin owes it, `phoneSetupPending`); a plant that requires secure sign-in without a strong method (any role), or whose setup an owner or admin still owes, goes to the "finish on the web" screen (`plantBlock`, `no-access.tsx`, with "Choose another plant"); a floor role's open setup never blocks the phone (T28-1). The web picker is a landing step, not a guard (Task 9 review): only the post-sign-in redirects (`homeFor` through `homeTarget`, `afterSignIn`) send a person to `/choose-plant`; the tenant guard `requireCompanyMe` checks `needsWelcome` and never `needsPlantChoice`. The pick is per tab (sessionStorage), so a new tab opened at `/` shows the picker again while a deep link into a tenant page opens in the session's active plant without it. That is by design (Task 9 review); no test pins the guard side yet, so do not turn the picker into a guard.
 - **Release notes (FP-PF-14).** `release.notes` (any member) returns the last eight published native builds with their notes, newest first (the update gate's own text); edge builds are left out. Settings > About shows them under "What changed".
 - **Audit.** `writeAudit` records the acting user, `impersonatorId` when impersonating, and the subject. Known gap (BACKLOG 55): floor writes do not yet record a `deviceId` / app version.
@@ -1851,6 +1921,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - Filter e2e with Playwright directly, after sourcing the worktree's ports: `cd apps/web && bunx playwright test --project=e2e tests/e2e/<spec>.spec.ts`. `bun run --cwd apps/web test:e2e -- <spec>` does NOT filter (bun passes the argument oddly) and runs the whole suite.
 - The full e2e suite (55 grouped spec files; `ingest-shots`, run by hand with `SHOTS=1`, and the three label specs `label-photo-import`, `label-studio` and `printing-labels` are in no group, and the script warns about them) runs in three groups A, B and C, one after another on one port pair: `bun run e2e:group A|B|C` (`apps/web/scripts/e2e-group.sh`, membership and historical durations in `apps/web/tests/e2e/GROUPS.md`). The script defaults to two workers and zero retries; diagnostic retries still fail the gate when a test is flaky. Add new specs to both places.
 - One bun process running many Miniflare D1 files can cascade a poisoned stub into later files. Use `bun run test:server:files` (one process and log per file, `JOBS=1`, `RETRY=0` by default, optional name filters and slowest-file summary). `RETRY=1` is diagnostic: both attempts stay in the log and FLAKY still exits non-zero; with parallel jobs the retry is not guaranteed to run alone. Timeout increases require measured work, not blanket load allowances.
+- `packages/server/test/keep-child-pipes.ts` (loaded by `env-mock.ts`) holds every child started with more than three pipes, workerd included, for the life of the test process. Bun 1.3.13 closes the extra pipe's number a second time when a dead child is collected, which cut live sockets and exit events and hung files that dispose one test database and keep working. `child-pipes.test.ts` pins it; drop both once CI's Bun passes that test without the import.
 - **Disk hygiene (rule 14).** Before finishing in a worktree delete `apps/server/.wrangler/logs`, `apps/web/test-results`, `apps/web/playwright-report` and `apps/web/dist` (wrangler logs alone reached 11 GB in the FP build and took the disk down once). A merger also retires a merged lane's worktree (`git worktree remove --force` once the branch is an ancestor of the integration branch and the tree is clean) and prunes `~/Library/Preferences/.wrangler/logs` files older than an hour. Never delete anything under the owner's `orrn/` checkout or another lane's uncommitted work.
 - **Never delete shared temp dirs (rule 15).** Do not sweep `/var/folders/*/T`, `/tmp` outside your own `/tmp/<lane>` paths or `~/Library/Caches`: live Miniflare and workerd processes of other lanes hold handles there and silently start failing. If the disk is short, clean your own worktree and report; the orchestrator owns anything shared. (FINAL-FIXES-2 once removed 3,257 stale `miniflare-*` dirs older than an hour under the system temp folder during the disk-full incident; that is the thing this rule forbids.)
 - A new worktree has no `apps/server/.dev.local-account.local` (gitignored): run `bun run --cwd apps/server scripts/write-local-accounts.ts`, copy it from another worktree, or export `ORRN_LOCAL_PASSWORD`, or the first e2e that signs in throws ENOENT (`docs/LOCAL_DEV.md`).

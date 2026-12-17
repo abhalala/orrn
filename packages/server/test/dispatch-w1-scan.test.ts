@@ -103,7 +103,8 @@ describe("dispatch.scan: one outcome per code in the §E6 order", () => {
     // The floor holds dispatch.addBundle too: the office procedure is no way around the scan gate.
     for (const role of ["owner", "packer", "operator"] as const) {
       const report = await p.as(role).dispatch.addBundlesBySerial({ id, serials: [plantS!, wrongS!, ownedS!] });
-      expect(Object.keys(report).sort()).toEqual(["added", "alreadyInDispatch", "linked", "notFound", "unavailable"]);
+      // The PL-8 fields older apps read, and what `dispatch.scan` says beside them.
+      expect(Object.keys(report).sort()).toEqual(["added", "alreadyInDispatch", "capacity", "linked", "notFound", "refused", "results", "unavailable", "warnings"]);
       expect(report.added).toEqual([]);
       expect(report.unavailable).toEqual([
         { serial: plantS!, code: "unassigned", reason: "Not assigned to a sales order", status: "available", heldBy: null },
@@ -151,6 +152,29 @@ describe("dispatch.scan: one outcome per code in the §E6 order", () => {
       .where(and(eq(auditLog.companyId, p.companyId), eq(auditLog.action, "dispatch.add_unassigned")));
     expect(after).toHaveLength(3);
     expect((await itemsOf(id)).map((i) => i.serial).sort()).toEqual([plant1!, plant2!, plant3!].sort());
+  }, SLOW);
+
+  // The scan sheet's "Add anyway" sends the bundle's id: without `results` it read its own add as "not found".
+  test("office add by bundle id says what became of that code, like the scan, also on a repeat", async () => {
+    setClock(NOON);
+    const p = await plant();
+    const [loose] = await p.pack(p.dieA, [{ kg: 10 }]);
+    const { id } = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+    const scanned = await p.as("office").dispatch.scan({ id, serials: [loose!] });
+    const bundleId = scanned.results[0]!.bundleId!;
+    expect(scanned.results[0]!.outcome).toBe("unassigned");
+
+    const input = { id, serials: [bundleId], allowUnassigned: true, clientRequestId: crypto.randomUUID() };
+    const report = await p.as("office").dispatch.addBundlesBySerial(input);
+    expect(report.added).toEqual([loose!]);
+    expect(report.results).toEqual([expect.objectContaining({ outcome: "added", bundleId, serial: loose! })]);
+    expect(report.capacity).toBeDefined();
+    expect(report.overTolerance).toEqual([]);
+
+    const again = await p.as("office").dispatch.addBundlesBySerial(input);
+    expect(again.replayed).toBe(true);
+    expect(again.results).toEqual(report.results);
+    expect(await itemsOf(id)).toHaveLength(1);
   }, SLOW);
 
   test("dispatch.addBundle refuses in the scan order with the scan sentence and a code on every refusal", async () => {

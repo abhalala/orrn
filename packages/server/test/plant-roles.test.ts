@@ -53,8 +53,8 @@ const MATRIX: Record<string, CompanyRole[]> = {
   // Owner decision 2026-12-17: the packer voids a wrong weight; only the supervisor and up restore.
   "bundle.void": ["packer", "supervisor", "manager", "admin"],
   "bundle.restore": ["supervisor", "manager", "admin"],
-  "stock.move": ["operator", "packer", "supervisor", "office"],
-  "stock.count": ["operator", "packer", "supervisor", "office"],
+  "stock.move": ["operator", "packer", "supervisor", "office", "manager"],
+  "stock.count": ["operator", "packer", "supervisor", "office", "manager"],
   // RP4: manager/admin hold dispatch.addBundle → also dispatch.scan.
   "dispatch.scan": ["operator", "packer", "supervisor", "office", "manager", "admin"],
   // Pre-existing action: legacy admin keeps it (old 5-role matrix is frozen).
@@ -74,6 +74,7 @@ const MATRIX: Record<string, CompanyRole[]> = {
   "masters.draft": ["office", "manager", "admin"],
   "masters.publish": ["manager", "admin"],
   "users.manage": ["admin"],
+  "member.pin": ["manager", "admin"],
   "export.accounts": ["office", "accountant"],
   "reports.read": ["supervisor", "office", "manager", "admin", "accountant", "viewer"],
   // QC / ageing / cut stations → press + supervisor (spec P9).

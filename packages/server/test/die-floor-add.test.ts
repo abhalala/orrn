@@ -44,7 +44,7 @@ async function plant(dieRoom: Record<string, unknown> = { floorOnboarding: true 
   const { companyId, users } = await env.seedCompany({ settings: { dieRoom } });
   no += 1;
   const sectionCode = `70${String(no).padStart(3, "0")}`;
-  const sectionId = await env.seedDie(companyId, { series: "Test", sectionCode, weightMinG: 2_200, weightMaxG: 2_500, wallHundredthMm: 120, ...section });
+  const sectionId = await env.seedDie(companyId, { series: "Test", sectionCode, weightMinG: 2_200, weightMaxG: 2_500, wallTenthMm: 12, wallHundredthMm: 120, ...section });
   const lineId = key();
   await env.db.insert(pressLine).values({ id: lineId, companyId, code: "P1", name: "Press 1" });
   const as = (role: CompanyRole) => env.caller({ role, companyId });
@@ -131,7 +131,7 @@ describe("one confirm", () => {
     expect(d).toMatchObject({ id: out.dieInstanceId, seqNo: 1, status: "in_use", tierRank: null, createdBy: p.users.press.id });
     expect(await runRow(runId)).toMatchObject({ status: "die_issued", dieInstanceId: out.dieInstanceId });
     const [issue] = await env.db.select().from(dieIssue).where(eq(dieIssue.dieInstanceId, out.dieInstanceId));
-    expect(issue).toMatchObject({ status: "issued", pressRunId: runId, issuedBy: p.users.press.id, trial: false });
+    expect(issue).toMatchObject({ status: "issued", pressRunId: runId, issuedBy: p.users.press.id, trial: 0 });
     expect(await floorRows(p)).toEqual([expect.objectContaining({ dieInstanceId: d!.id, pressRunId: runId, markedNo: null, tookPlaceholder: false, checkedAt: null })]);
     const [a] = await audits(p, "die_floor.add");
     expect(a).toMatchObject({ subjectType: "die_instance", subjectId: d!.id });
@@ -319,8 +319,8 @@ describe("the die room's rules still hold", () => {
     const trial = await p.press.dieInstance.floor.add({ pressRunId: await queuedRun(p, { planId }), clientRequestId: key() });
     const normal = await p.press.dieInstance.floor.add({ pressRunId: await queuedRun(p), clientRequestId: key() });
     const trialOf = async (id: string) => (await env.db.select().from(dieIssue).where(eq(dieIssue.dieInstanceId, id)))[0]!.trial;
-    expect(await trialOf(trial.dieInstanceId)).toBe(true);
-    expect(await trialOf(normal.dieInstanceId)).toBe(false);
+    expect(await trialOf(trial.dieInstanceId)).toBe(1);
+    expect(await trialOf(normal.dieInstanceId)).toBe(0);
   });
 
   test("the trial rule is untouched elsewhere: a die made in the die room still starts on trial and the press cannot take it", async () => {

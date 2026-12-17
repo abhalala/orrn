@@ -19,6 +19,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { FieldTextArea } from "@/features/catalog/field-text-area";
+import { OwnerUnknownBox } from "@/features/die-room/copy-fields";
 import { CustomerSearchPicker } from "@/features/die-room/pickers";
 import { Can } from "@/shared/components/can";
 import { can, useMe } from "@/shared/lib/me";
@@ -27,7 +28,6 @@ import { trpc } from "@/shared/utils/trpc";
 import {
   dieToDraft,
   draftToDieInput,
-  rangeStated,
   draftToExtrasInput,
   EMPTY_DIE_DRAFT,
   GEOMETRY_FIELDS,
@@ -105,7 +105,7 @@ export function DieForm({ formId, unit, die, onSaved, onPendingChange }: DieForm
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (pending) return;
-    const found = validateDieDraft(draft, unit, die);
+    const found = validateDieDraft(draft, unit);
     setErrors(found);
     const keys = Object.keys(found) as (keyof DieDraft)[];
     if (keys.length > 0) {
@@ -131,8 +131,8 @@ export function DieForm({ formId, unit, die, onSaved, onPendingChange }: DieForm
         {announce}
       </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label={t("dies.form.series")} error={err("series")} id={`${formId}-series`}>
-          <TextInput value={draft.series} onChangeText={set("series")} autoComplete="off" autoCapitalize="characters" required />
+        <Field label={t("dies.form.series")} hint={t("dies.form.seriesHint")} error={err("series")} id={`${formId}-series`}>
+          <TextInput value={draft.series} onChangeText={set("series")} autoComplete="off" autoCapitalize="characters" />
         </Field>
         <Field label={t("dies.form.sectionCode")} error={err("sectionCode")} id={`${formId}-sectionCode`}>
           <TextInput
@@ -152,10 +152,10 @@ export function DieForm({ formId, unit, die, onSaved, onPendingChange }: DieForm
         <legend className="sr-only">{t("dies.detail.band")}</legend>
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <Field label={t("dies.form.weightMin")} error={err("weightMin")} id={`${formId}-weightMin`}>
-            <PlantInput spec={SECTION_KG12} value={draft.weightMin} onValueChange={set("weightMin")} required={die !== undefined && rangeStated(die)} />
+            <PlantInput spec={SECTION_KG12} value={draft.weightMin} onValueChange={set("weightMin")} />
           </Field>
           <Field label={t("dies.form.weightMax")} error={err("weightMax")} id={`${formId}-weightMax`}>
-            <PlantInput spec={SECTION_KG12} value={draft.weightMax} onValueChange={set("weightMax")} required={die !== undefined && rangeStated(die)} />
+            <PlantInput spec={SECTION_KG12} value={draft.weightMax} onValueChange={set("weightMax")} />
           </Field>
         </div>
         <p className="m-0 text-[13px] leading-5 text-muted-foreground">{fmt.unitOf("linear_mass").id === "kg_12ft" ? t("dies.form.rangeHint", { massUnit: "kg" }) : t("dies.form.rangeHintUnit")}</p>
@@ -216,14 +216,16 @@ export function DieForm({ formId, unit, die, onSaved, onPendingChange }: DieForm
         </Field>
         <Can do="masters.publish">
           <div className="flex min-w-0 flex-col gap-2" data-testid="die-form-owner">
-            <CustomerSearchPicker
-              label={t("dieRoom.copies.owner")}
-              value={draft.ownerId || null}
-              valueLabel={draft.ownerName || undefined}
-              placeholder={t("dies.form.ownerSearch")}
-              hint={t("dies.form.ownerHint")}
-              onChange={(party) => setDraft((d) => ({ ...d, ownerId: party.id, ownerName: party.name }))}
-            />
+            {draft.ownerUnknown ? null : (
+              <CustomerSearchPicker
+                label={t("dieRoom.copies.owner")}
+                value={draft.ownerId || null}
+                valueLabel={draft.ownerName || undefined}
+                placeholder={t("dies.form.ownerSearch")}
+                hint={t("dies.form.ownerHint")}
+                onChange={(party) => setDraft((d) => ({ ...d, ownerId: party.id, ownerName: party.name, ownerUnknown: false }))}
+              />
+            )}
             {draft.ownerId ? (
               <Button
                 type="button"
@@ -233,7 +235,9 @@ export function DieForm({ formId, unit, die, onSaved, onPendingChange }: DieForm
               >
                 {t("dies.form.ownerClear")}
               </Button>
-            ) : null}
+            ) : (
+              <OwnerUnknownBox id={`${formId}-owner-unknown`} checked={draft.ownerUnknown} onChange={(ownerUnknown) => setDraft((d) => ({ ...d, ownerUnknown }))} />
+            )}
           </div>
         </Can>
       </section>

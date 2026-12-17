@@ -47,6 +47,7 @@ export const guDies = {
       titleNew: "નવી die",
       titleEdit: "Die {code}",
       series: "સિરીઝ",
+      seriesHint: "જરૂરી નથી. Die ની સિરીઝ ન હોય તો ખાલી રાખો.",
       sectionCode: "સેક્શન કોડ",
       name: "નામ",
       weightMin: "ઓછામાં ઓછું વજન ({sectionUnit})",

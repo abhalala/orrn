@@ -58,6 +58,7 @@ export async function contextFromGrant(
       companySlug: company.slug,
       companyStatus: company.status,
       strict: sql<number | null>`json_extract(${company.settings}, '$.requireStrongSignIn')`,
+      pin: sql<number | null>`json_extract(${company.settings}, '$.pinLogin')`,
     })
     .from(buddyGrant)
     .innerJoin(user, eq(user.id, buddyGrant.userId))
@@ -94,6 +95,7 @@ export async function contextFromGrant(
       role: row.role,
       companyStatus: row.companyStatus,
       requireStrongSignIn: Number(row.strict) === 1,
+      pinLogin: Number(row.pin) === 1,
     },
     companyId: row.companyId,
     role: row.role,

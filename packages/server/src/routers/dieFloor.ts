@@ -18,7 +18,7 @@ import { die } from "@orrn/db/schema/catalog";
 import { dieFloorAdd } from "@orrn/db/schema/dieFloor";
 import { dieInstance, dieWeightReading } from "@orrn/db/schema/dies";
 import { pressLine, pressRun } from "@orrn/db/schema/press";
-import { newCopyStatus } from "@orrn/domain";
+import { newCopyStatus, type DieNamingScheme } from "@orrn/domain";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, isNull, notInArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -27,7 +27,7 @@ import { actionProcedure, anyActionProcedure, companyProcedure, router } from ".
 import { atomicBatch, type OrrnDb, type SqliteBatchItem } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { now as clockNow } from "../lib/clock";
-import { dieCodeClash, dieCodeClashMessage, dieCodeFreeSql, nextDieNo, nextDieNoSql } from "../lib/dieNaming";
+import { dieCodeFreeSql, newDieCode, nextDieNoSql, nextObliqueCode } from "../lib/dieNaming";
 import { auditCtx, dieRoomAbortUnless, loadFloorSettings } from "../lib/dieRoom";
 import { runPurpose } from "../lib/dieTrial";
 import { clientRequestIdSchema } from "../lib/importReplay";
@@ -54,7 +54,7 @@ async function loadRun(db: OrrnDb, companyId: string, id: string) {
       dieCode: dieInstance.code,
       section: {
         id: die.id,
-        code: die.sectionCode,
+        sectionCode: die.sectionCode,
         series: die.series,
         name: die.name,
         cavityCount: die.cavityCount,
@@ -105,14 +105,11 @@ async function placeholderOf(db: OrrnDb, companyId: string, sectionId: string) {
   return row ?? null;
 }
 
-async function nextNumber(db: OrrnDb, companyId: string, section: { id: string; code: string }) {
-  const [row] = await db
-    .select({ max: sql<number | null>`max(${dieInstance.seqNo})` })
-    .from(dieInstance)
-    .where(and(eq(dieInstance.companyId, companyId), eq(dieInstance.sectionId, section.id)));
-  const code = `${section.code}-${nextDieNo(row?.max)}`;
-  return { code, clash: await dieCodeClash(db, companyId, code) };
-}
+type Section = Run["section"];
+
+/** The number a new die of the section gets now: the section's next free one, or the one read off the die in a plant that types its numbers. */
+const numberFor = async (ctx: IssueContext, section: Section, naming: DieNamingScheme, marked: string | undefined): Promise<string> =>
+  (await newDieCode(ctx, { section, naming, typed: naming === "typed" ? marked : undefined })) ?? (await nextObliqueCode(ctx, section));
 
 const norm = (v: SQL) => sql`upper(trim(${v}))`;
 
@@ -178,15 +175,16 @@ export const dieFloorRouter = router({
       run.pressLineId ? [] : activeLines(ctx.db, ctx.companyId),
     ]);
     const tiers = sectionTiers(section, bands.get(section.id) ?? []);
-    const next = placeholder ? { code: placeholder.code, clash: null } : await nextNumber(ctx.db, ctx.companyId, section);
+    const typed = !placeholder && floor.dieRoom.naming === "typed";
     const ideal = tiers[0] ?? null;
     return {
       enabled: floor.dieRoom.floorOnboarding,
       run: { id: run.id, number: run.number, waiting: run.status === "queued" && !run.dieInstanceId, dieCode: run.dieCode },
-      section: { id: section.id, code: section.code, series: section.series, name: section.name, hasDrawing: Boolean(section.drawingKey) },
+      section: { id: section.id, code: section.sectionCode, series: section.series, name: section.name, hasDrawing: Boolean(section.drawingKey) },
       ideal: ideal ? { tier: ideal.tier, wallHundredthMm: ideal.wallHundredthMm, weightMinG: ideal.weightMinG, weightMaxG: ideal.weightMaxG } : null,
       tierCount: tiers.length,
-      next: { code: next.code, takesPlaceholder: Boolean(placeholder), clash: next.clash },
+      /** `code` null: this plant types its numbers, so `add` needs the one on the die. */
+      next: { code: typed ? null : (placeholder?.code ?? (await nextObliqueCode(ctx, section))), takesPlaceholder: Boolean(placeholder) },
       dies: rows.map((r) => ({ ...r, usable: r.status === "available" || (r.status === "on_trial" && purpose === "die_trial") })),
       /** Only when the run has no press line yet: the lines to pick from. */
       lines,
@@ -216,7 +214,7 @@ export const dieFloorRouter = router({
         if (run.dieInstanceId) return await joinOrRefuse(ctx, run, input.markedNo);
         const pressLineId = await lineFor(ctx, run, input.pressLineId);
         await refuseTakenMark(ctx, run.section.id, input.markedNo);
-        const [making, answer] = await makeDie(ctx, run, { ...input, newStatus: newCopyStatus(floor), replay, clientRequestId });
+        const [making, answer] = await makeDie(ctx, run, { ...input, naming: floor.dieRoom.naming, newStatus: newCopyStatus(floor), replay, clientRequestId });
         try {
           await issueDieToRun(ctx, { dieInstanceId: making.copy.id, pressLineId, pressRunId: run.id }, making);
           return { ...answer, already: false, replayed: false };
@@ -224,7 +222,7 @@ export const dieFloorRouter = router({
           // Somebody was first: this very request, the other phone on this run, or another run of the section.
           replay = await readReplay(ctx.db, ctx.companyId, replay);
           if (replay.prior) return replayed(replay);
-          const lost = e instanceof TRPCError && e.code !== "CONFLICT" ? false : await raceLost(ctx, run, making, input.markedNo);
+          const lost = e instanceof TRPCError && e.code !== "CONFLICT" ? false : await raceLost(ctx, run, making, floor.dieRoom.naming, input.markedNo);
           if (!lost || attempt === 3) throw e;
         }
       }
@@ -315,31 +313,27 @@ export const dieFloorRouter = router({
 });
 
 /** Did the batch fail because the run, the imported entry, the number or the mark went to somebody else meanwhile? */
-async function raceLost(ctx: IssueContext, run: Run, making: IssueMaking, marked: string | undefined): Promise<boolean> {
+async function raceLost(ctx: IssueContext, run: Run, making: IssueMaking, naming: DieNamingScheme, marked: string | undefined): Promise<boolean> {
   if ((await loadRun(ctx.db, ctx.companyId, run.id)).dieInstanceId) return true;
   await refuseTakenMark(ctx, run.section.id, marked);
   const placeholder = await placeholderOf(ctx.db, ctx.companyId, run.section.id);
   if (!making.isNew) return placeholder?.id !== making.copy.id;
-  return (await nextNumber(ctx.db, ctx.companyId, run.section)).code !== making.copy.code;
+  return (await numberFor(ctx, run.section, naming, marked)) !== making.copy.code;
 }
 
 /** The statements that make the die: the imported entry confirmed, or a new row with the section's next number. */
 async function makeDie(
   ctx: IssueContext,
   run: Run,
-  input: { markedNo?: string; kgPer12ftMilli?: number; newStatus: "on_trial" | "available"; replay: Replay; clientRequestId: string },
+  input: { markedNo?: string; kgPer12ftMilli?: number; naming: DieNamingScheme; newStatus: "on_trial" | "available"; replay: Replay; clientRequestId: string },
 ): Promise<[IssueMaking, Omit<Added, "already" | "replayed">]> {
   const { db, companyId } = ctx;
   const { section } = run;
   const userId = ctx.session!.user.id;
   const status = (await runPurpose(db, companyId, run.id)) === "die_trial" ? input.newStatus : "available";
   const placeholder = await placeholderOf(db, companyId, section.id);
-  let code = placeholder?.code ?? "";
-  if (!placeholder) {
-    const next = await nextNumber(db, companyId, section);
-    if (next.clash) throw new TRPCError({ code: "CONFLICT", message: dieCodeClashMessage(next.code, next.clash) });
-    code = next.code;
-  }
+  const code = placeholder?.code ?? (await numberFor(ctx, section, input.naming, input.markedNo));
+  const nextNo = nextDieNoSql(sql`${companyId}`, sql`${section.id}`, sql`${section.sectionCode}`);
   const id = placeholder?.id ?? crypto.randomUUID();
   const answer = { dieInstanceId: id, code, runNumber: run.number, tookPlaceholder: Boolean(placeholder) };
   const dieRow = and(eq(dieInstance.id, id), eq(dieInstance.companyId, companyId));
@@ -352,17 +346,19 @@ async function makeDie(
           db.update(dieInstance).set({ status, serverSeq: seq, updatedAt: at }).where(and(dieRow, eq(dieInstance.status, "pending"))),
         ]
       : [
-          // The number is worked out again by the insert; it must still be the one the screen will name.
+          // Still the number the screen will name: free, and under orrn's own numbering still the section's next.
           dieRoomAbortUnless(
             db,
-            sql`${markFree} and ${dieCodeFreeSql(companyId, sql`${code}`)} and ${code} = ${section.code} || '-' || ${nextDieNoSql(sql`${companyId}`, sql`${section.id}`)}`,
+            input.naming === "typed"
+              ? sql`${markFree} and ${dieCodeFreeSql(companyId, sql`${code}`)}`
+              : sql`${markFree} and ${code} = ${section.sectionCode} || '-' || ${nextNo}`,
           ),
           db.insert(dieInstance).values({
             id,
             companyId,
             serverSeq: seq,
             sectionId: section.id,
-            seqNo: nextDieNoSql(sql`${companyId}`, sql`${section.id}`),
+            seqNo: nextNo,
             code,
             status,
             cavityCount: section.cavityCount,

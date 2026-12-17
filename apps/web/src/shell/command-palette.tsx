@@ -23,6 +23,8 @@ import {
 import { useScan } from "@/features/scan/scan-context";
 import { useTheme } from "@/shared/components/theme-provider";
 import { useMe } from "@/shared/lib/me";
+import { dieOwnerText } from "@/shared/components/die-owner-tag";
+import { bundleDetailPath } from "@/shared/lib/paths";
 import { trpc } from "@/shared/utils/trpc";
 
 import { useSignOut } from "./more-menu";
@@ -234,9 +236,9 @@ function moduleOn(me: Me | null | undefined, m: string): boolean {
 type RemoteGates = { bundles: boolean; dispatches: boolean; dies: boolean; customers: boolean };
 
 type RemoteData = {
-  bundles?: { items: readonly { id: string; serial: string; status: BundleStatus; dieSeries?: string | null; dieSectionCode?: string | null }[] };
+  bundles?: { items: readonly { id: string; serial: string; code?: string; status: BundleStatus; dieSeries?: string | null; dieSectionCode?: string | null }[] };
   dispatches?: { items: readonly { id: string; code: string; status: string; customerName?: string | null }[] };
-  dies?: { items: readonly { id: string; series: string; sectionCode?: string | null; name?: string | null }[] };
+  dies?: { items: readonly { id: string; series: string; sectionCode?: string | null; name?: string | null; customerOwned?: boolean; ownerName?: string | null }[] };
   customers?: { items: readonly { id: string; name: string }[] };
 };
 
@@ -244,7 +246,7 @@ type RemoteData = {
 export function remoteRows(data: RemoteData, on: RemoteGates, t: ReturnType<typeof useT>["t"]): Result[] {
   const out: Result[] = [];
   for (const b of on.bundles ? (data.bundles?.items ?? []) : []) {
-    const to = `/b/${encodeURIComponent(b.serial)}`;
+    const to = bundleDetailPath(b);
     const meta = [[b.dieSeries, b.dieSectionCode].filter(Boolean).join(" "), t(`status.bundle.${b.status}`)].join(" · ");
     out.push({
       id: `bundle-row-${b.id}`,
@@ -254,7 +256,7 @@ export function remoteRows(data: RemoteData, on: RemoteGates, t: ReturnType<type
       meta,
       icon: Package,
       action: { kind: "go", to },
-      recent: bundleRecent(b.serial),
+      recent: bundleRecent(b.serial, b.code),
     });
   }
   for (const d of on.dispatches ? (data.dispatches?.items ?? []) : []) {
@@ -275,7 +277,7 @@ export function remoteRows(data: RemoteData, on: RemoteGates, t: ReturnType<type
   for (const d of on.dies ? (data.dies?.items ?? []) : []) {
     const to = `/dies/${d.id}`;
     const label = d.sectionCode || d.series;
-    const meta = [d.series, d.name].filter((x) => x && x !== d.sectionCode).join(" · ");
+    const meta = [d.series, d.name, dieOwnerText(t, d)].filter((x) => x && x !== d.sectionCode).join(" · ");
     out.push({
       id: `die-${d.id}`,
       group: "dies",

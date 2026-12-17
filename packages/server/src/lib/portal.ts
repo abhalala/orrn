@@ -126,24 +126,25 @@ export async function hasLivePortalRow(db: OrrnDb, companyId: string, by: { user
 
 /**
  * Predicate on an outer `die` row aliased as `d`: visible to `customerId` in `companyId`.
- * Grant counts only when the section is not owned by another customer.
+ * Grant counts only when the section is not owned by another customer, and never while it is marked as a
+ * customer's die whose name is still to fill in: it may be somebody else's.
  */
 export function sectionVisibleSql(companyId: string, customerId: string): SQL {
   return sql`(d.company_id = ${companyId} and d.deleted_at is null and d.status = 'active' and (
     d.owner_customer_id = ${customerId}
-    or ((d.owner_customer_id is null or d.owner_customer_id = ${customerId}) and exists (
+    or (((d.owner_customer_id is null and d.owner_unknown = 0) or d.owner_customer_id = ${customerId}) and exists (
       select 1 from customer_portal_section g
       where g.company_id = d.company_id and g.customer_id = ${customerId} and g.die_id = d.id and g.revoked_at is null))
     or exists (
       select 1 from die_instance ci
-      where ci.company_id = d.company_id and ci.section_id = d.id and ci.status not in ('retired', 'pending')
+      where ci.company_id = d.company_id and ci.section_id = d.id and ci.status not in ('retired', 'pending', 'returned_to_party')
         and ci.owner_customer_id = ${customerId})
   ))`;
 }
 
-/** Predicate on a copy `ci` of section `d`: its effective owner is the plant or this customer. */
+/** Predicate on a copy `ci` of section `d`: its effective owner is the plant or this customer (never "name to fill in"). */
 export function copyVisibleSql(customerId: string): SQL {
-  return sql`(ci.status not in ('retired', 'pending') and (coalesce(ci.owner_customer_id, d.owner_customer_id) is null
+  return sql`(ci.status not in ('retired', 'pending', 'returned_to_party') and ((coalesce(ci.owner_customer_id, d.owner_customer_id) is null and ci.owner_unknown = 0 and d.owner_unknown = 0)
     or coalesce(ci.owner_customer_id, d.owner_customer_id) = ${customerId}))`;
 }
 
@@ -215,7 +216,7 @@ export async function visibleSections(
       exists (select 1 from customer_portal_section g where g.company_id = d.company_id and g.customer_id = ${customerId}
         and g.die_id = d.id and g.revoked_at is null) as granted,
       (d.owner_customer_id = ${customerId} or exists (select 1 from die_instance ci where ci.company_id = d.company_id
-        and ci.section_id = d.id and ci.status not in ('retired', 'pending') and ci.owner_customer_id = ${customerId})) as owned
+        and ci.section_id = d.id and ci.status not in ('retired', 'pending', 'returned_to_party') and ci.owner_customer_id = ${customerId})) as owned
     from die d
     where ${sectionVisibleSql(companyId, customerId)}${only}
     order by d.series, d.section_code

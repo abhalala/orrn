@@ -7,7 +7,7 @@ import type { Context } from "./context";
 import { errorMetaOf, TRPCMetaError } from "./lib/errorMeta";
 import { assertModule, moduleForPath } from "./lib/moduleGate";
 import { PORTAL_REFUSALS, resolvePortalAccess } from "./lib/portal";
-import { COMPANY_HEADER, IMPERSONATE_HEADER } from "./lib/tenantContext";
+import { COMPANY_HEADER, IMPERSONATE_HEADER, isPinSession, pinChangeDue, pinSessionRefused } from "./lib/tenantContext";
 import { can, canAny, type Action } from "./lib/permissions";
 import { ScanRefusalError } from "./lib/scanRefusal";
 
@@ -25,7 +25,12 @@ export const router = t.router;
 
 export const publicProcedure = t.procedure;
 
-export const authedProcedure = t.procedure.use(({ ctx, next }) => {
+/** The session was made with a temporary PIN and the person has not chosen their own yet. Clients go to /welcome. */
+export const PIN_CHANGE_NEEDED = "PIN_CHANGE_NEEDED";
+/** All such a session may call here. Signing out is Better Auth's own endpoint. */
+const PIN_CHANGE_PATHS: ReadonlySet<string> = new Set(["auth.me", "auth.changeInitialPin"]);
+
+export const authedProcedure = t.procedure.use(({ ctx, next, path }) => {
   if (!ctx.session) {
     throw new TRPCError({
       code: "UNAUTHORIZED",
@@ -44,6 +49,9 @@ export const authedProcedure = t.procedure.use(({ ctx, next }) => {
       code: "FORBIDDEN",
       message: "You don't have access to that plant",
     });
+  }
+  if (pinChangeDue(ctx) && !PIN_CHANGE_PATHS.has(path)) {
+    throw new TRPCMetaError({ code: "FORBIDDEN", message: "Choose your own PIN first.", meta: { reason: PIN_CHANGE_NEEDED } });
   }
   return next({
     ctx: {
@@ -65,6 +73,11 @@ export const protectedProcedure = authedProcedure;
  */
 export const STRONG_SIGN_IN_NEEDED = "STRONG_SIGN_IN_NEEDED";
 export const STRONG_METHOD_NEEDED = "STRONG_METHOD_NEEDED";
+
+/** The session was made with a PIN and this plant, or the person's role in it, does not take one. Clients sign out and say so. */
+export const PIN_SIGN_IN_OFF = "PIN_SIGN_IN_OFF";
+const pinRefusal = () =>
+  new TRPCMetaError({ code: "FORBIDDEN", message: "You can't use a PIN here. Sign in another way.", meta: { reason: PIN_SIGN_IN_OFF } });
 
 /**
  * "Require secure sign-in" is enforced here, for every tenant procedure. Only `auth.*` (authed, not
@@ -101,6 +114,7 @@ export const companyProcedure = authedProcedure.use(async ({ ctx, next, path, ty
   }
 
   await assertStrongSignIn({ ...ctx, companyId: ctx.companyId, membership: ctx.membership });
+  if (pinSessionRefused(ctx)) throw pinRefusal();
 
   // FP-PF-07: a mutation of a module that is off for this plant is refused at the router level
   // (lib/moduleGate ROUTER_MODULE), whatever the role allows. Reads are not gated.
@@ -175,6 +189,7 @@ export const platformProcedure = authedProcedure.use(({ ctx, next }) => {
       message: "Platform staff access required",
     });
   }
+  if (isPinSession(ctx)) throw pinRefusal();
 
   return next({
     ctx: {
@@ -229,6 +244,8 @@ export const portalProcedure = t.procedure.use(async ({ ctx, next }) => {
   if (!ctx.session) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: "Authentication required", cause: "No session" });
   }
+  // Only a plant a person works in takes PINs.
+  if (isPinSession(ctx)) throw pinRefusal();
   if (ctx.impersonation || ctx.impersonationHeaderRejected || ctx.request.headers.get(IMPERSONATE_HEADER)) {
     throw new TRPCError({ code: "FORBIDDEN", message: PORTAL_REFUSALS.impersonation });
   }

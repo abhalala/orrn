@@ -101,7 +101,7 @@ describe("D12 refusals: every code in ORRN wording, in en and hi", () => {
     expect(sayBlock({ reason: "x", code: "wrong_customer", customerName: "Anshu Aluminium" })).toBe("Packed for Anshu Aluminium");
     expect(sayBlock({ reason: "x", code: "wrong_customer", customerName: null })).toBe("Packed for another customer");
     expect(sayBlock({ reason: "x", code: "owned_die", customerName: "KD Extrusion" })).toBe("Die belongs to KD Extrusion");
-    expect(sayBlock({ reason: "x", code: "owned_die" })).toBe("This die belongs to another customer");
+    expect(sayBlock({ reason: "x", code: "owned_die" })).toBe("This die belongs to a customer whose name is not filled in");
   });
 
   test("ambiguous lists the numbers it could be", () => {

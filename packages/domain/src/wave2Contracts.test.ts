@@ -35,7 +35,7 @@ describe("cast numbers (month letter + seq; year stored, never printed)", () => 
 
 describe("floor settings (Wave 2 keys)", () => {
   test("defaults: new copies on trial, no cast book start", () => {
-    expect(FLOOR_SETTINGS_DEFAULTS.dieRoom).toEqual({ newCopyOnTrial: true, floorOnboarding: false });
+    expect(FLOOR_SETTINGS_DEFAULTS.dieRoom).toEqual({ newCopyOnTrial: true, naming: "oblique", floorOnboarding: false });
     expect(readFloorSettings({}).dieRoom.newCopyOnTrial).toBe(true);
     expect(readFloorSettings({}).castSeriesStart).toBeNull();
   });

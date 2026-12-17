@@ -15,6 +15,7 @@ import {
   portalDispatchDay,
   portalLocale,
   portalOrderErrorKey,
+  portalOrderErrorVars,
   portalOrderBody,
   ppmPercentText,
   requestIdFor,
@@ -168,6 +169,12 @@ describe("order errors in the party's words", () => {
     expect(portalOrderErrorKey(err("BAD_REQUEST", "Line: the plant picks this (copy). Leave it out."))).toBe("portal.orders.errors.plantPicks");
     expect(portalOrderErrorKey(err("BAD_REQUEST", "The plant sets the rate. Send the order without a rate."))).toBe("portal.orders.errors.plantPicks");
     expect(portalOrderErrorKey(err("BAD_REQUEST", JSON.stringify([{ code: "too_big", path: ["lines", 0, "cutLengthMm"], message: "Too big" }])))).toBe("portal.orders.errors.range");
+  });
+  test("pieces of a die with no known weight: order it in kg, and the die is named", () => {
+    const e = err("BAD_REQUEST", "No known weight for 90001; enter the kg");
+    expect(portalOrderErrorKey(e)).toBe("portal.orders.errors.enterKg");
+    expect(portalOrderErrorVars(e)).toEqual({ die: "90001" });
+    expect(portalOrderErrorVars(err("CONFLICT", "x"))).toEqual({ die: "" });
   });
   test("a PO already on another order and a reused save", () => {
     expect(portalOrderErrorKey(err("CONFLICT", "PO 77 is already on another order of this customer"))).toBe("portal.orders.errors.poUsed");

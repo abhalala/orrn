@@ -294,13 +294,13 @@ export function ImportSheet({ kind, open, onOpenChange, onImported }: ImportShee
       setStage({ name: "checking", ...loaded });
       if (kind === "dies") {
         const duplicates: DieCheck["duplicates"][number][] = [];
-        const errors: DieImportRow[] = [];
+        const errors: DieCheck["errors"][number][] = [];
         const run = await runChunks(
           parsed.ok as DieImportRow[],
           async (rows) => {
             const res = await dieValidate.mutateAsync(rows);
             duplicates.push(...(res.duplicates as DieCheck["duplicates"][number][]));
-            errors.push(...(res.errors as DieImportRow[]));
+            errors.push(...(res.errors as DieCheck["errors"][number][]));
           },
           { size: DIE_CHECK_CHUNK },
         );
@@ -313,11 +313,13 @@ export function ImportSheet({ kind, open, onOpenChange, onImported }: ImportShee
         return;
       }
       const deleted: DieRef[] = [];
+      const seriesNeeded: DieRef[] = [];
       const run = await runChunks(
         uniqueDies(parsed.ok as BundleImportRow[]),
         async (dies) => {
           const res = await bundleCheck.mutateAsync({ dies });
           deleted.push(...res.deleted);
+          seriesNeeded.push(...res.seriesNeeded);
         },
         { size: DIE_CHECK_CHUNK },
       );
@@ -326,7 +328,7 @@ export function ImportSheet({ kind, open, onOpenChange, onImported }: ImportShee
         setStage({ name: "pick", error: t(importFailure(run.error).message) });
         return;
       }
-      setStage({ name: "review", ...loaded, bundleCheck: { deleted } });
+      setStage({ name: "review", ...loaded, bundleCheck: { deleted, seriesNeeded } });
     },
     [kind, unit, t, dieValidate, bundleCheck, companyId],
   );
@@ -1049,7 +1051,7 @@ export function Preview({ kind, unit, ops }: { kind: ImportKind; unit: LengthUni
       const b = op.data as BundleImportRow;
       title = (
         <span className="font-mono">
-          {b.dieSeries} / {b.dieSectionCode}
+          {[b.dieSeries, b.dieSectionCode].filter(Boolean).join(" / ")}
         </span>
       );
       facts = [`${fmt(b.quantity)} ${t("units.pcs")}`, `${kgGrouped2(pf, b.weightG)} ${massUnit(pf)}`, formatLength(b.lengthMm, unit)];
@@ -1057,7 +1059,7 @@ export function Preview({ kind, unit, ops }: { kind: ImportKind; unit: LengthUni
       const d = op.data as DieImportRow;
       title = (
         <span className="font-mono">
-          {d.series} / {d.sectionCode}
+          {[d.series, d.sectionCode].filter(Boolean).join(" / ")}
         </span>
       );
       facts = [`${bandEndText(pf, d.weightMinG)}-${bandEndText(pf, d.weightMaxG)} ${sectionUnit(pf)}`];

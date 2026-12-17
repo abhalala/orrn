@@ -14,10 +14,12 @@ import { useEffect, useMemo, useState } from "react";
 import { lengthUnitOf } from "./pack-ui";
 import {
   SHEET_GRID,
+  onlyLabels,
   isSheetSize,
   paginateLabels,
   standardLine,
   stickerPartyNo,
+  stickerSection,
   type SheetSize,
   type StickerLabel } from "./label-sheet-model";
 import { useMe } from "@/shared/lib/me";
@@ -97,7 +99,7 @@ export function LabelSheet({ groupId, only }: { groupId: string; only?: string }
   const [size, setSizeState] = useState<SheetSize>(readSize);
   const [skip, setSkip] = useState("0");
   const labels = useMemo(
-    () => ((sheet.data?.labels ?? []) as StickerLabel[]).filter((l) => (only ? l.serial === only : true)),
+    () => onlyLabels((sheet.data?.labels ?? []) as StickerLabel[], only),
     [sheet.data, only],
   );
   const qr = useQrImages(labels);
@@ -260,7 +262,7 @@ export function Sticker({
           </span>
         ) : null}
         <span className={cn("min-w-0 truncate font-semibold", z.head)}>
-          {l.sectionCode} {l.series}
+          {stickerSection(l)}
         </span>
         <span data-slot="sticker-serial" className={cn("min-w-0 font-mono font-bold leading-none break-all", z.serial)}>
           {l.serial}

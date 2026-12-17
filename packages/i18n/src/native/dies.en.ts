@@ -20,6 +20,7 @@ export const diesEn = {
       stale_reading: "No reading in 30 days",
       never_read: "No reading yet",
     },
+    statusUnknown: "Update the app to see this status",
     pad: {
       point: "Decimal point",
     },

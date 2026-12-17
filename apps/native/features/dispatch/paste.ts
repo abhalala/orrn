@@ -28,6 +28,20 @@ export function mergeReports(...reports: AddBundlesReport[]): AddBundlesReport {
   return out;
 }
 
+/**
+ * A pasted number two bundles share is refused as `ambiguous` and, for older apps, also listed as not
+ * found. It is neither missing nor added: the person is told to scan the label.
+ */
+export function splitAsked(report: AddBundlesReport): { report: AddBundlesReport; ambiguous: string[] } {
+  const ambiguous = [...new Set((report.refused ?? []).filter((r) => r.code === "ambiguous").map((r) => r.serial))];
+  if (ambiguous.length === 0) return { report, ambiguous };
+  const asked = new Set(ambiguous);
+  return {
+    report: { ...report, notFound: report.notFound.filter((s) => !asked.has(s)), unavailable: report.unavailable.filter((u) => u.code !== "ambiguous") },
+    ambiguous,
+  };
+}
+
 export type PasteOutcome = {
   report: AddBundlesReport;
   /** Index of the first serial that was never sent (a chunk failed), else null. */

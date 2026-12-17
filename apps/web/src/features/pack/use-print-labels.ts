@@ -6,7 +6,7 @@ import { trpc, trpcClient } from "@/shared/utils/trpc";
 
 import { printQueueFor, type PrintItem, type PrintQueue, type PrintState } from "./print-labels";
 
-const printOne = (item: PrintItem) => trpcClient.spool.printBundleLabel.mutate({ bundleId: item.bundleId });
+const printOne = (item: PrintItem) => trpcClient.spool.printBundleLabel.mutate({ bundleId: item.bundleId, ...(item.reprint ? { reprint: true } : {}) });
 
 /** The print queue for one packing session, printing through `spool.printBundleLabel`. */
 export function sessionPrintQueue(groupId: string): PrintQueue {

@@ -14,7 +14,7 @@ export const guNative = {
     finishOnWebTitle: "સેટઅપ વેબ પર પૂરું કરો",
     finishOnWebBody: "{company} માં પહેલાં થોડું સેટઅપ બાકી છે. ફોનના બ્રાઉઝરમાં કે કમ્પ્યૂટર પર orrn.in ખોલો, સાઇન ઇન કરીને તે પૂરું કરો, પછી અહીં પાછા આવો.",
     secureOnWebBody: "{company} માં સુરક્ષિત સાઇન-ઇન ફરજિયાત છે. ફોનના બ્રાઉઝરમાં કે કમ્પ્યૂટર પર orrn.in ખોલો, સાઇન ઇન કરીને તે સેટ કરો, પછી અહીં પાછા આવો.",
-    tooManyTries: "ઘણી વાર પ્રયત્ન થઈ ગયો. એક મિનિટ રાહ જુઓ, પછી ફરી પ્રયત્ન કરો.",
+    tooManyTries: "ઘણી વાર પ્રયત્ન થઈ ગયો. 15 મિનિટ રાહ જુઓ, પછી ફરી પ્રયત્ન કરો.",
     codeTimedOut: "બહુ વાર લાગી. ફરી સાઇન ઇન કરો.",
     verifying: "કોડ તપાસીએ છીએ",
     signingOut: "સાઇન આઉટ થાય છે",
@@ -110,7 +110,7 @@ export const guNative = {
       pasteReady: "{count} serial ઉમેરવા તૈયાર",
       pasteChecking: "તપાસ ચાલે છે",
       pastePartial: "{count} serial મોકલાયા નથી. Dispatch જુઓ, પછી તેમને ફરી પેસ્ટ કરો.",
-      pasteAmbiguous: "{serials} એક કરતાં વધુ bundle સાથે મળે છે. પૂરો નંબર લખો.",
+      pasteAmbiguous: "{serials} એક કરતાં વધુ bundle સાથે મળે છે. દરેક લેબલ સ્કૅન કરો, અથવા પૂરો નંબર લખો.",
       pasteAgain: "વધુ પેસ્ટ કરો",
       doneMeta: "{customer}",
       noPackingList: "હજી packing list નથી.",
@@ -153,6 +153,7 @@ export const guNative = {
       checkAccount: "મારું અકાઉન્ટ તપાસો",
       tryAgain: "ફરી પ્રયત્ન કરો",
       signOutOther: "સાઇન આઉટ કરીને બીજું અકાઉન્ટ વાપરો",
+      googleOnly: "આ ઇનવાઇટ ફક્ત Google થી ચાલે છે. \"સાઇન આઉટ કરીને બીજું અકાઉન્ટ વાપરો\" દબાવો, પછી લિંક તમારા બ્રાઉઝરમાં ખોલો અને \"Google થી આગળ વધો\" દબાવો.",
     },
     dies: {
       searchLabel: "Copy શોધો",
@@ -174,6 +175,7 @@ export const guNative = {
         stale_reading: "30 દિવસથી રીડિંગ નથી",
         never_read: "હજી રીડિંગ નથી",
       },
+      statusUnknown: "આ સ્થિતિ જોવા ઍપ અપડેટ કરો",
       pad: {
         point: "દશાંશ ચિહ્ન",
       },

@@ -19,6 +19,8 @@ import { trpc } from "@/utils/trpc";
 
 import { ChoiceRow } from "./choice-row";
 import { milliKgText, issueLine, type PressLine, type QueuedRun } from "./copy-model";
+import { dieOwnerText } from "./owner";
+import { useDieOwners } from "./use-die-owners";
 import { dieErrorText } from "./errors";
 import { useRefreshDieRoom } from "./use-die-write";
 
@@ -36,6 +38,7 @@ export function PressDesk() {
   const { refreshing, onRefresh } = useRefresh([waiting.refetch, issued.refetch]);
   const [target, setTarget] = useState<QueuedRun | null>(null);
   const canIssue = can(me, "die.issue");
+  const ownerOf = useDieOwners({ copyIds: (issued.data?.items ?? []).map((r) => r.dieInstanceId) });
 
   const failed = (waiting.isError && waiting.data === undefined) || (issued.isError && issued.data === undefined);
   const loading = (waiting.isPending || issued.isPending) && !failed;
@@ -85,7 +88,7 @@ export function PressDesk() {
                 <ListRow
                   key={row.id}
                   title={row.code}
-                  subtitle={[row.pressLineCode, row.pressRunNumber].filter(Boolean).join(", ")}
+                  subtitle={[[row.pressLineCode, row.pressRunNumber].filter(Boolean).join(", "), dieOwnerText(t, ownerOf({ copyId: row.dieInstanceId }))].filter(Boolean).join("\n")}
                   onPress={() => router.push({ pathname: "/dies/[id]", params: { id: row.dieInstanceId } })}
                 />
               ))}
@@ -154,7 +157,7 @@ function IssueToRunSheet({ run, onClose }: { run: QueuedRun | null; onClose: () 
             <ChoiceRow
               key={c.id}
               label={c.code}
-              detail={[c.id === first ? t("dieRoom.copies.suggestFirst") : null, c.latestMilli != null ? `${milliKgText(c.latestMilli)} ${t("units.kgPer12ft")}` : t("dieRoom.drift.none")]
+              detail={[c.id === first ? t("dieRoom.copies.suggestFirst") : null, c.latestMilli != null ? `${milliKgText(c.latestMilli)} ${t("units.kgPer12ft")}` : t("dieRoom.drift.none"), dieOwnerText(t, c)]
                 .filter(Boolean)
                 .join(", ")}
               selected={choice === c.id}

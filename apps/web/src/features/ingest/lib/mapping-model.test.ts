@@ -48,7 +48,8 @@ describe("the mapping editor (M9)", () => {
     map = assignField(map, 1, "sectionCode", "dies", forMapping);
     const options = entries(map)[0]!.options;
     expect(options[0]).toMatchObject({ value: "", words: { key: "ingest.shape.notUsed" } });
-    expect(options.find((o) => o.value === "series")).toMatchObject({ required: true, words: { key: "ingest.shape.required", varKeys: { label: "ingest.field.series" } } });
+    expect(options.find((o) => o.value === "series")).toMatchObject({ words: { key: "ingest.field.series" } });
+    expect(options.find((o) => o.value === "weightMinG")).toMatchObject({ required: true, words: { key: "ingest.shape.required", varKeys: { label: "ingest.field.weightMinG" } } });
     expect(options.find((o) => o.value === "name")!.words).toEqual({ key: "ingest.field.name" });
     expect(options.find((o) => o.value === "sectionCode")).toMatchObject({ usedBy: 1, words: { key: "ingest.shape.usedBy", vars: { column: "Section code" } } });
   });
@@ -153,7 +154,7 @@ describe("the live line and Save", () => {
   test("still needed in amber is always on; all mapped in green once the required ones are", () => {
     expect(mappingStatus("dies", emptyColumnMap(block))).toEqual({
       state: "needed",
-      words: { key: "ingest.shape.missingRequired", varLists: { fields: ["ingest.field.series", "ingest.field.sectionCode", "ingest.field.weightMinG", "ingest.field.weightMaxG"] } },
+      words: { key: "ingest.shape.missingRequired", varLists: { fields: ["ingest.field.sectionCode", "ingest.field.weightMinG", "ingest.field.weightMaxG"] } },
     });
     expect(mappingStatus("dies", required())).toEqual({ state: "done", words: { key: "ingest.shape.allMapped" } });
     expect(mappingStatus(null, emptyColumnMap(block)).state).toBe("choose");

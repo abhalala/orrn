@@ -10,6 +10,7 @@ import { registeredAuthHooks } from "./auth-hooks";
 import { buddyRevokeStatements } from "./buddy-revoke";
 import { assertEnrolmentAllowed } from "./enrolment-guard";
 import { sessionOfRequest, upgradeSession } from "./session-method";
+import { sha256Hex } from "./sign-up-guard";
 import { writeUserAudit } from "./sign-in-methods";
 
 /**
@@ -20,6 +21,9 @@ import { writeUserAudit } from "./sign-in-methods";
  *   through `@orrn/server`'s `acceptLiveInvitesFor` (registered with `configureAuthHooks`).
  * - Godseye staff (a `platform_admin` row, the source `platformProcedure` reads) never sign in with
  *   Google: those accounts reach every plant. They use a passkey or a password and code.
+ * - A different Google account that came from a live member invite link is refused too, but its verified email
+ *   is noted on that invite (`noteInviteClaim`) for an admin to confirm (`invite.confirmEmail`). The note lets
+ *   nobody in: confirming moves the invite to that email, and then the rule above applies.
  * - Only a Google email Google itself verified (`email_verified`) counts.
  * - Google proves the mailbox. Linking it to an account whose email was never proven removes the
  *   old password and ends every other session (closes "an admin set a password on someone else's
@@ -34,6 +38,8 @@ import { writeUserAudit } from "./sign-in-methods";
  * Never log Google tokens, invite tokens or links, or the email: invite ids only.
  */
 export const GOOGLE_NOT_INVITED = "GOOGLE_NOT_INVITED";
+/** Not invited, but the email now waits on the invite the person opened, for an admin to confirm. */
+export const GOOGLE_INVITE_WAITING = "GOOGLE_INVITE_WAITING";
 export const GOOGLE_NOT_FOR_STAFF = "GOOGLE_NOT_FOR_STAFF";
 export const GOOGLE_EMAIL_NOT_VERIFIED = "GOOGLE_EMAIL_NOT_VERIFIED";
 /**
@@ -48,6 +54,7 @@ export const GOOGLE_LINK_FROM_SETTINGS = "GOOGLE_LINK_FROM_SETTINGS";
 
 const MESSAGES = {
   [GOOGLE_NOT_INVITED]: "This Google account has no ORRN invite. Ask your admin to invite this email.",
+  [GOOGLE_INVITE_WAITING]: "This invite is for a different email. Ask your admin to confirm this one, then try again.",
   [GOOGLE_NOT_FOR_STAFF]: "Godseye staff accounts sign in with a passkey or a password and code, not Google.",
   [GOOGLE_EMAIL_NOT_VERIFIED]: "Google has not verified this email. Sign in another way.",
   [GOOGLE_LINK_FROM_SETTINGS]:
@@ -70,6 +77,42 @@ export async function googleCreateAllowed(db: Db, email: string, now: Date = new
     .where(and(sql`lower(${invite.email}) = ${address}`, isNull(invite.acceptedAt), isNull(invite.revokedAt), gt(invite.expiresAt, now)))
     .get();
   return Boolean(row);
+}
+
+/** The invite link the browser flow started from: `next=/invite/<token>` in its callback URL (google-sign-in.ts). */
+async function inviteTokenOfFlow(): Promise<string | null> {
+  const state = await getOAuthState().catch(() => null);
+  if (!state?.callbackURL) return null;
+  try {
+    const next = new URL(state.callbackURL).searchParams.get("next") ?? "";
+    return /^\/invite\/([\w-]{1,200})$/.exec(next)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Notes a refused Google email on the live member invite whose link the person holds, for an admin to
+ * confirm. The last account to try is the one kept; `invite.confirmEmail` takes only the email the admin
+ * saw. True when it was noted.
+ */
+async function noteInviteClaim(db: Db, token: string, email: string, now: Date): Promise<boolean> {
+  const noted = await db
+    .update(invite)
+    .set({ claimEmail: email, claimAt: now })
+    .where(
+      and(
+        eq(invite.tokenHash, await sha256Hex(token)),
+        eq(invite.kind, "member"),
+        isNull(invite.acceptedAt),
+        isNull(invite.revokedAt),
+        // Already confirmed once: the first mailbox still holds this link and may not undo that.
+        isNull(invite.claimConfirmedAt),
+        gt(invite.expiresAt, now),
+      ),
+    )
+    .returning({ id: invite.id });
+  return noted.length > 0;
 }
 
 /** True when the user is Godseye staff (has a `platform_admin` row, as `platformProcedure` requires). */
@@ -130,7 +173,10 @@ export async function guardGoogleIdentity(
     if (byEmail && !ownLink && (await hasPasskeyOrAuthenticator(db, byEmail.id))) await refuse(GOOGLE_LINK_FROM_SETTINGS);
     return;
   }
-  if (!(await googleCreateAllowed(db, email, now))) await refuse(GOOGLE_NOT_INVITED);
+  if (await googleCreateAllowed(db, email, now)) return;
+  const token = email ? await inviteTokenOfFlow() : null;
+  if (token && (await noteInviteClaim(db, token, email, now))) await refuse(GOOGLE_INVITE_WAITING);
+  await refuse(GOOGLE_NOT_INVITED);
 }
 
 /**

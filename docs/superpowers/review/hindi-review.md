@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12641 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -293,7 +293,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `keepOrder` | Keep my order | मेरा क्रम रखें |
 | `arrangeHint` | Items above More stay at the top of the menu. Drag an item across the line to move it. | "और" वाली रेखा के ऊपर के आइटम मेन्यू में सबसे ऊपर रहते हैं। किसी आइटम को रेखा के पार खींचकर ले जाएं। |
 
-### auth (157)
+### auth (171)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -310,6 +310,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `login.showPasswordAgain` | Show repeated password | दोहराया पासवर्ड दिखाएं |
 | `login.forgot` | Forgot password? | पासवर्ड भूल गए? |
 | `login.or` | or | या |
+| `login.pin` | Sign in with a PIN | PIN से साइन इन करें |
 | `login.passkey` | Sign in with a passkey | पासकी से साइन इन करें |
 | `login.google` | Continue with Google | Google से जारी रखें |
 | `login.finishing` | Signing you in | साइन इन हो रहा है |
@@ -320,6 +321,16 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `login.strongSignInNeededPlant` | This plant needs a passkey, Google or your authenticator code. Sign in with one of them. | इस प्लांट के लिए पासकी, Google या आपका authenticator कोड चाहिए। इनमें से किसी एक से साइन इन करें। |
 | `login.strongSignInNeededPhone` | {plant} needs a passkey, Google or your authenticator code. If this phone can't use a passkey or Google, sign in on the web with your passkey or Google, then turn on the authenticator app in Settings > Sign-in. | {plant} के लिए पासकी, Google या आपका authenticator कोड चाहिए। अगर इस फ़ोन पर पासकी या Google नहीं चलता, तो वेब पर अपनी पासकी या Google से साइन इन करें, फिर सेटिंग्स > साइन इन में authenticator ऐप चालू करें। |
 | `login.strongSignInNeededPhonePlant` | This plant needs a passkey, Google or your authenticator code. If this phone can't use a passkey or Google, sign in on the web with your passkey or Google, then turn on the authenticator app in Settings > Sign-in. | इस प्लांट के लिए पासकी, Google या आपका authenticator कोड चाहिए। अगर इस फ़ोन पर पासकी या Google नहीं चलता, तो वेब पर अपनी पासकी या Google से साइन इन करें, फिर सेटिंग्स > साइन इन में authenticator ऐप चालू करें। |
+| `pin.title` | Sign in with your PIN | अपने PIN से साइन इन करें |
+| `pin.body` | Type the username and 6-digit PIN your manager gave you. | मैनेजर का दिया हुआ यूज़रनेम और 6 अंकों का PIN टाइप करें। |
+| `pin.username` | Username | यूज़रनेम |
+| `pin.usernameNeeded` | Type your username. | अपना यूज़रनेम टाइप करें। |
+| `pin.label` | PIN | PIN |
+| `pin.sixDigits` | Type all 6 digits. | पूरे 6 अंक टाइप करें। |
+| `pin.wrong` | Username or PIN is wrong, or the PIN has stopped working. Try again, or ask your manager for a new PIN. | यूज़रनेम या PIN गलत है, या PIN बंद हो गया है। फिर से कोशिश करें, या मैनेजर से नया PIN माँगें। |
+| `pin.off` | You can't use a PIN for this plant. Sign in another way. | इस प्लांट में आप PIN इस्तेमाल नहीं कर सकते। दूसरे तरीके से साइन इन करें। |
+| `pin.limited` | You signed in with a PIN. Sign in another way to change this. | आपने PIN से साइन इन किया है। इसे बदलने के लिए दूसरे तरीके से साइन इन करें। |
+| `pin.back` | Sign in another way | दूसरे तरीके से साइन इन करें |
 | `totp.title` | Enter your code | अपना कोड डालें |
 | `totp.body` | Open your authenticator app and type the 6-digit code for orrn. | अपना authenticator ऐप खोलें और orrn वाला 6 अंकों का कोड लिखें। |
 | `totp.code` | 6-digit code | 6 अंकों का कोड |
@@ -341,9 +352,12 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `validation.passwordShort` | Use at least 8 characters. | कम से कम 8 अक्षर रखें। |
 | `validation.name` | Enter your name. | अपना नाम डालें। |
 | `validation.company` | Enter your company's name. | अपनी कंपनी का नाम डालें। |
-| `errors.tooMany` | Too many tries. Wait a minute, then try again. | बहुत बार कोशिश हो गई। एक मिनट रुकें, फिर कोशिश करें। |
+| `errors.tooMany` | Too many tries. Wait 15 minutes, then try again. | बहुत बार कोशिश हो गई। 15 मिनट रुकें, फिर कोशिश करें। |
 | `errors.twoFactorExpired` | That took too long. Sign in again with your password. | बहुत देर हो गई। अपने पासवर्ड से फिर से साइन इन करें। |
 | `errors.googleNotInvited` | This Google account has no orrn invite. Ask your admin to invite this email, or sign in another way. | इस Google अकाउंट के लिए orrn का कोई इनवाइट नहीं है। अपने एडमिन से इस ईमेल को इनवाइट करने को कहें, या दूसरे तरीके से साइन इन करें। |
+| `errors.googleInviteWaiting` | This invite was sent to a different email. Your admin now has to confirm this one in Settings > Team. After that, tap Continue with Google again. | यह इनवाइट किसी दूसरे ईमेल पर भेजा गया था। अब आपके एडमिन को सेटिंग्स > टीम में इस ईमेल की पुष्टि करनी होगी। उसके बाद Google वाला बटन फिर दबाएं। |
+| `errors.inviteGoogleOnly` | This invite works with Google only. Open the link in your browser and tap "Continue with Google". | यह इनवाइट सिर्फ़ Google से चलता है। लिंक अपने ब्राउज़र में खोलें और "Google से जारी रखें" दबाएं। |
+| `errors.inviteGoogleOnlySignedIn` | This invite works with Google only. Tap "Use another account", then open the link in your browser and tap "Continue with Google". | यह इनवाइट सिर्फ़ Google से चलता है। "दूसरा अकाउंट इस्तेमाल करें" दबाएं, फिर लिंक अपने ब्राउज़र में खोलें और "Google से जारी रखें" दबाएं। |
 | `errors.googleNotForStaff` | Godseye staff accounts can't use Google. Sign in with a passkey, or with your password and code. | Godseye स्टाफ अकाउंट Google से साइन इन नहीं कर सकते। पासकी से, या अपने पासवर्ड और कोड से साइन इन करें। |
 | `errors.googleEmailNotVerified` | Google hasn't verified this email address. Sign in another way. | Google ने इस ईमेल की पुष्टि नहीं की है। दूसरे तरीके से साइन इन करें। |
 | `errors.googleLinkFromSettings` | This account already has a passkey or authenticator app. Sign in with it, then link Google in Settings > Sign-in. | इस अकाउंट में पहले से पासकी या ऑथेंटिकेटर ऐप है। उससे साइन इन करें, फिर सेटिंग्स > साइन इन में Google जोड़ें। |
@@ -455,14 +469,22 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `sessionExpired` | Your session ended. Sign in again. | आपका सेशन खत्म हो गया। फिर से साइन इन करें। |
 | `signOut` | Sign out | साइन आउट |
 
-### welcome (71)
+### welcome (79)
 
 | Key | English | हिंदी |
 |---|---|---|
 | `steps.password` | Password | पासवर्ड |
+| `steps.pin` | PIN | PIN |
 | `steps.secureSignIn` | Secure sign-in | सुरक्षित साइन-इन |
 | `steps.company` | Company details | कंपनी की जानकारी |
 | `steps.done` | Done | हो गया |
+| `pin.title` | Choose your own PIN | अपना PIN चुनें |
+| `pin.body` | The PIN you signed in with was temporary. Choose a new one, and don't tell anyone. | जिस PIN से आपने साइन इन किया, वह कुछ समय के लिए था। नया PIN चुनें और किसी को न बताएँ। |
+| `pin.again` | Type the new PIN again | नया PIN फिर से टाइप करें |
+| `pin.mismatch` | The two PINs don't match. Type it again. | दोनों PIN एक जैसे नहीं हैं। फिर से टाइप करें। |
+| `pin.same` | That's the temporary PIN. Choose a different one. | यह वही पुराना PIN है। दूसरा चुनें। |
+| `pin.replaced` | Your manager has set a new PIN. Sign out, then sign in with that one. | मैनेजर ने नया PIN रख दिया है। साइन आउट करें, फिर उसी से साइन इन करें। |
+| `pin.submit` | Save PIN | PIN सेव करें |
 | `password.title` | Set your password | अपना पासवर्ड बनाएं |
 | `password.body` | You'll use this with your email to sign in. | साइन इन करने के लिए आप ईमेल के साथ यही पासवर्ड डालेंगे। |
 | `password.forcedBody` | Your admin gave you a temporary password. Choose your own to continue. | आपके एडमिन ने आपको कुछ समय का पासवर्ड दिया था। आगे बढ़ने के लिए अपना पासवर्ड बनाएं। |
@@ -676,7 +698,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (227)
+### pack (265)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -795,6 +817,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `new.driftBasis` | against the start of the weight range | वज़न रेंज की शुरुआत से |
 | `new.saveCast` | Pick the cast these bundles came from, then save again. | जिस कास्ट से ये bundle बने वह चुनें, फिर से सेव करें। |
 | `new.saveCopy` | Pick the die copy, then save again. | Die की कॉपी चुनें, फिर से सेव करें। |
+| `new.saveCopyPending` | Die copy {code} is waiting for review, so it can't be packed from yet. In the first step pick No copy named, then save again. If the order is for this copy, ask the office. | Die कॉपी {code} की जाँच अभी बाकी है, इसलिए उससे पैक नहीं हो सकता। पहले स्टेप में "कॉपी नहीं चुनी" चुनें, फिर से सेव करें। अगर ऑर्डर इसी कॉपी का है, तो ऑफ़िस से कहें। |
 | `new.saveReason` | A typed weight needs a reason while the scale is connected. Add it on the bundle. | कांटा जुड़ा होने पर हाथ से डाले वज़न का कारण चाहिए। उसे bundle पर लिखें। |
 | `new.saveScale` | The scale is not connected now. Type the weights and say why. | अभी कांटा जुड़ा नहीं है। वज़न हाथ से डालें और कारण लिखें। |
 | `new.saveOrder` | That order is closed or is for another section. Pick the order again. | वह ऑर्डर बंद है या दूसरे सेक्शन का है। ऑर्डर फिर से चुनें। |
@@ -829,6 +852,43 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `print.noPrinterTitle` | No label printer is connected | कोई लेबल प्रिंटर जुड़ा नहीं है |
 | `print.noPrinterBody` | Print the labels on A4 stickers from this browser instead. Same QR, same figures. | इसी ब्राउज़र से A4 स्टिकर पर लेबल प्रिंट करें। वही QR, वही आंकड़े। |
 | `print.sheet` | Print label sheet | लेबल शीट प्रिंट करें |
+| `each.check` | Check bundle | Bundle जांचें |
+| `each.printTitle` | Print this label? | यह लेबल प्रिंट करें? |
+| `each.saveTitle` | Save this bundle? | यह bundle सेव करें? |
+| `each.changeTitle` | Change bundle {serial} | Bundle {serial} बदलें |
+| `each.print` | Print label | लेबल प्रिंट करें |
+| `each.printFor` | Print label for {serial} | {serial} का लेबल प्रिंट करें |
+| `each.printAgain` | Print label again | लेबल फिर से प्रिंट करें |
+| `each.goBack` | Go back | वापस जाएं |
+| `each.tryAgain` | Try again | फिर कोशिश करें |
+| `each.inside` | In range. The die's range is {band}. | रेंज में है। Die की रेंज {band} है। |
+| `each.below` | Below range. The die's range is {band}. Check the weight and pieces. | रेंज से कम है। Die की रेंज {band} है। वज़न और पीस जांचें। |
+| `each.above` | Above range. The die's range is {band}. Check the weight and pieces. | रेंज से ज़्यादा है। Die की रेंज {band} है। वज़न और पीस जांचें। |
+| `each.unchecked` | The die's range didn't load, so this bundle is not checked against it. | Die की रेंज लोड नहीं हुई, इसलिए यह bundle उससे जांचा नहीं गया। |
+| `each.saved` | Bundle {serial} saved | Bundle {serial} सेव हुआ |
+| `each.changed` | Bundle {serial} changed | Bundle {serial} बदला गया |
+| `each.removed` | Bundle {serial} removed | Bundle {serial} हटाया गया |
+| `each.failed` | The bundle didn't save and no label was printed. | Bundle सेव नहीं हुआ और लेबल प्रिंट नहीं हुआ। |
+| `each.unsure` | orrn didn't answer, so this may be saved already. Tap Try again. Nothing is saved twice. | orrn से जवाब नहीं आया, शायद यह सेव हो चुका है। फिर कोशिश करें दबाएं। कुछ भी दो बार सेव नहीं होता। |
+| `each.yardClosed` | This yard is closed now. Finish this session and start a new one. | यह यार्ड अब बंद है। यह सेशन पूरा करें और नया शुरू करें। |
+| `each.full` | This session has had {max} bundles, the most one session can hold. Finish it, then start another. | इस सेशन में {max} bundle हो चुके हैं, एक सेशन में इतने ही आते हैं। इसे पूरा करें, फिर दूसरा शुरू करें। |
+| `each.unsavedHint` | {count} {count:bundle is\|bundles are} not saved yet. Tap {count:it\|each one} to check and save it. | {count} bundle अभी सेव नहीं हुए। जांचने और सेव करने के लिए उन पर दबाएं। |
+| `each.sessionOpen` | Session {code} is still open. Its bundles are saved. Carry on, or finish it. | सेशन {code} अभी खुला है। इसके bundle सेव हैं। आगे पैक करें या सेशन पूरा करें। |
+| `each.openChip` | Open | खुला |
+| `each.openBody` | {count} {count:bundle\|bundles} saved in session {code}. | सेशन {code} में {count} bundle सेव हैं। |
+| `each.finish` | Finish session | सेशन पूरा करें |
+| `each.finished` | Session finished | सेशन पूरा हुआ |
+| `each.outOfRange` | {count} {count:bundle is\|bundles are} outside the die's range. To change one, go back and tap it. | {count} bundle die की रेंज से बाहर हैं। बदलने के लिए वापस जाकर उस पर दबाएं। |
+| `each.rejectsFailed` | The rejects didn't save. The bundles are saved. | रिजेक्ट सेव नहीं हुए। Bundle सेव हैं। |
+| `each.rejectsUnsure` | orrn didn't answer, so the rejects may be saved already. Tap Finish session again. Nothing is saved twice. | orrn से जवाब नहीं आया, शायद रिजेक्ट सेव हो चुके हैं। फिर से सेशन पूरा करें दबाएं। कुछ भी दो बार सेव नहीं होता। |
+| `each.removeTitle` | Remove bundle {serial}? | Bundle {serial} हटाएं? |
+| `each.removeBody` | The bundle is made void and leaves stock. Take its label off and throw it away. | Bundle रद्द हो जाएगा और स्टॉक से निकल जाएगा। उसका लेबल निकालकर फेंक दें। |
+| `each.label.sending` | Sending label | लेबल भेजा जा रहा है |
+| `each.label.sent` | Label sent | लेबल भेजा गया |
+| `each.label.printed` | Label printed | लेबल प्रिंट हुआ |
+| `each.label.failed` | Not printed | प्रिंट नहीं हुआ |
+| `each.label.unknown` | Check the printer | प्रिंटर देखें |
+| `each.label.none` | No label yet | अभी लेबल नहीं |
 | `partyNo` | Party no. | पार्टी नंबर |
 | `stickerStale` | Sticker needs reprint | स्टिकर फिर छापना है |
 | `stickerStaleHint` | The party number changed after this sticker was printed. Print the label again. | स्टिकर छपने के बाद पार्टी नंबर बदल गया। लेबल फिर छापें। |
@@ -868,7 +928,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `reject.noWeight` | no weight, so no {massUnit} row | वज़न नहीं, इसलिए {massUnit} की एंट्री नहीं |
 | `reject.unit` | pcs rejected | पीस रिजेक्ट |
 | `reject.piecesLabel` | Reject pieces | रिजेक्ट पीस |
-| `dieOwnedOther` | This die belongs to another customer | यह die किसी दूसरे ग्राहक की है |
+| `dieOwnedOther` | This die belongs to a customer whose name is not filled in | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया |
 | `partyNo1` | Party number {number} | पार्टी नंबर {number} |
 | `partyNos` | Party numbers {from} to {to} | पार्टी नंबर {from} से {to} |
 | `source.title` | Source | स्रोत |
@@ -908,7 +968,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `source.logoHint` | Off hides the logo on the label. The company name still prints. | बंद करने पर लेबल से लोगो हट जाता है। कंपनी का नाम फिर भी छपता है। |
 | `source.cannotContinue` | Fix the points above before you go on. | आगे जाने से पहले ऊपर की बातें ठीक करें। |
 
-### scan (61)
+### scan (65)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -927,6 +987,10 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `cameraOff` | Turn off camera | कैमरा बंद करें |
 | `ambiguous` | More than one bundle has this number. Pick the right one. | इस नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें। |
 | `madeIn` | Made in {year} | {year} में बना |
+| `choice.inStock` | In stock | स्टॉक में |
+| `choice.sold` | Sold | बिक गया |
+| `choice.pieces` | {count} pcs | {count} पीस |
+| `choice.packed` | packed {date} | {date} को पैक हुआ |
 | `recent` | Recent scans | हाल के स्कैन |
 | `torchOn` | Turn torch on | टॉर्च चालू करें |
 | `torchOff` | Turn torch off | टॉर्च बंद करें |
@@ -962,7 +1026,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `continuous.unassigned` | Not on a sales order | किसी सेल्स ऑर्डर पर नहीं |
 | `continuous.wrongCustomer` | Packed for {name} | {name} के लिए पैक हुआ |
 | `continuous.wrongCustomerOther` | Packed for another customer | किसी दूसरे ग्राहक के लिए पैक हुआ |
-| `continuous.dieOwnedOther` | This die belongs to another customer | यह die किसी दूसरे ग्राहक की है |
+| `continuous.dieOwnedOther` | This die belongs to a customer whose name is not filled in | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया |
 | `continuous.ambiguous` | More than one bundle has this number: {numbers} | इस नंबर के कई bundle हैं: {numbers} |
 | `continuous.ambiguousPlain` | More than one bundle has this number. Scan its label. | इस नंबर के कई bundle हैं। उसका लेबल स्कैन करें। |
 | `continuous.addAnyway` | Add anyway (not on a sales order) | फिर भी जोड़ें (सेल्स ऑर्डर पर नहीं) |
@@ -1215,7 +1279,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `restored` | Bundle restored | Bundle वापस आ गया |
 | `publicSignIn` | Sign in to see stock details | स्टॉक की जानकारी देखने के लिए साइन इन करें |
 | `ambiguousTitle` | Which bundle? | कौन सा bundle? |
-| `ambiguousBody` | More than one bundle has the number {code}. Pick the year it was packed. | {code} नंबर के एक से ज़्यादा bundle हैं। जिस साल पैक हुआ वह साल चुनें। |
+| `ambiguousBody` | More than one bundle has the number {code}. Pick the right one. | {code} नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें। |
 | `byActor` | by {name} | {name} ने |
 
 ### dispatch (252)
@@ -1475,7 +1539,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `header.invoiceNumber` | Tally invoice number | Tally इनवॉइस नंबर |
 | `header.invoiceDate` | Invoice date | इनवॉइस की तारीख |
 
-### packingList (100)
+### packingList (112)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1503,6 +1567,18 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `columns.originalSo` | Original order | मूल ऑर्डर |
 | `groupTotal` | Group total | ग्रुप का कुल |
 | `grandTotal` | Total | कुल |
+| `parts.title` | What to print | क्या प्रिंट करना है |
+| `parts.hint` | For this copy only: PDF, Excel and print. Next time everything is on again. | सिर्फ़ इस कॉपी के लिए: PDF, Excel और प्रिंट। अगली बार सब कुछ फिर चालू रहेगा। |
+| `parts.absent` | Not on this copy | इस कॉपी में नहीं है |
+| `parts.withCompany` | Goes with our company details | हमारी कंपनी की जानकारी के साथ हट जाती है |
+| `parts.companyDetails` | Our company details | हमारी कंपनी की जानकारी |
+| `parts.companyDetailsHint` | Name, GST number, address, phone and logo | नाम, GST नंबर, पता, फ़ोन और लोगो |
+| `parts.insurance` | Transit insurance policy | ट्रांजिट बीमा पॉलिसी |
+| `parts.notes` | Notes | नोट |
+| `parts.transport` | Vehicle, driver and transporter | गाड़ी, ड्राइवर और ट्रांसपोर्टर |
+| `parts.ourNumbers` | Our dispatch, order and invoice numbers | हमारे डिस्पैच, ऑर्डर और इनवॉइस नंबर |
+| `parts.numberPrefix` | Letters before the PL number | PL नंबर से पहले के अक्षर |
+| `parts.numberPrefixHint` | Without them {full} prints as {short} | इनके बिना {full} की जगह {short} छपेगा |
 | `downloadPdf` | Download PDF | PDF डाउनलोड करें |
 | `downloadExcel` | Download Excel | Excel डाउनलोड करें |
 | `share` | Share | शेयर करें |
@@ -1580,7 +1656,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `groupDetails.orderedKgPer12ft` | Ordered kg/12ft {kg} | ऑर्डर kg/12ft {kg} |
 | `groupDetails.poDate` | PO date {date} | PO तारीख {date} |
 
-### dies (68)
+### dies (69)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1622,6 +1698,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `form.titleNew` | New die | नया die |
 | `form.titleEdit` | Die {code} | Die {code} |
 | `form.series` | Series | सीरीज़ |
+| `form.seriesHint` | Optional. Leave it blank if the die has no series. | ज़रूरी नहीं। Die की सीरीज़ न हो तो खाली छोड़ें। |
 | `form.sectionCode` | Section code | सेक्शन कोड |
 | `form.name` | Name | नाम |
 | `form.weightMin` | Min weight ({sectionUnit}) | कम से कम वज़न ({sectionUnit}) |
@@ -2287,7 +2364,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `collectors.backlog` | {count} waiting to send | {count} भेजने बाकी |
 | `collectors.error` | Last problem: {message} | आखिरी दिक्कत: {message} |
 
-### settings (349)
+### settings (378)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2322,6 +2399,9 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `security.body` | How people in this plant sign in. | इस प्लांट के लोग कैसे साइन इन करते हैं। |
 | `security.require` | Require secure sign-in | सुरक्षित साइन-इन ज़रूरी करें |
 | `security.requireHint` | Everyone signs in to this plant with a passkey, Google or their authenticator code. A password alone no longer opens it: a person who signs in that way is signed out and asked for one of them. Anyone who has none is asked to add one the next time they open this plant. | इस प्लांट में हर कोई पासकी, Google या अपने authenticator कोड से साइन इन करता है। सिर्फ़ पासवर्ड से यह प्लांट अब नहीं खुलता: जो ऐसे साइन इन करता है, उसे साइन आउट करके इनमें से एक माँगा जाता है। जिसके पास इनमें से कोई नहीं है, उसे अगली बार यह प्लांट खोलने पर एक जोड़ने को कहा जाएगा। |
+| `security.pin` | Allow PIN sign-in | PIN से साइन इन चालू करें |
+| `security.pinHint` | Floor staff can sign in with a username and 6-digit PIN, with no email or Google account. An owner or admin adds them in Settings > Team. A manager can reset their PIN. | फ़्लोर स्टाफ़ यूज़रनेम और 6 अंकों के PIN से साइन इन कर सकता है। ईमेल या Google अकाउंट की ज़रूरत नहीं। मालिक या एडमिन उन्हें सेटिंग्स > टीम में जोड़ते हैं। मैनेजर उनका PIN रीसेट कर सकता है। |
+| `security.pinBlocked` | Secure sign-in is on, so PINs don't work in this plant. | सुरक्षित साइन इन चालू है, इसलिए इस प्लांट में PIN काम नहीं करता। |
 | `security.ownerOnly` | Only an owner can change this. | इसे सिर्फ़ मालिक बदल सकता है। |
 | `security.saved` | Secure sign-in saved. | सुरक्षित साइन-इन सेव हुआ। |
 | `security.saveFailed` | Could not save. Try again. | सेव नहीं हुआ। फिर कोशिश करें। |
@@ -2365,6 +2445,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `signIn.sendLink` | Email me the link | मुझे लिंक ईमेल करें |
 | `signIn.linkSent` | We sent a link to {email}. It works once, for an hour. | हमने {email} पर लिंक भेजा है। यह एक बार, एक घंटे तक चलेगा। |
 | `signIn.linkFailed` | Couldn't send the link. Try again in a few minutes. | लिंक नहीं भेजा जा सका। कुछ मिनट बाद फिर कोशिश करें। |
+| `signIn.pinSession` | You signed in with a PIN. Ask your manager to change it. | आपने PIN से साइन इन किया है। इसे बदलने के लिए मैनेजर से कहें। |
 | `signIn.authenticator` | Authenticator app | authenticator ऐप |
 | `signIn.authenticatorHint` | A 6-digit code from an app on your phone, asked after your password. | आपके फ़ोन के ऐप का 6 अंकों का कोड, पासवर्ड के बाद पूछा जाता है। |
 | `signIn.turnOn` | Turn on | चालू करें |
@@ -2435,6 +2516,23 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `company.letterheadSubmit` | Save letterhead | लेटरहेड सेव करें |
 | `company.letterheadSaved` | Letterhead saved | लेटरहेड सेव हो गया |
 | `company.gstinInvalid` | GSTIN is 15 letters and digits. | GSTIN में 15 अक्षर और अंक होते हैं। |
+| `team.pin.add` | Add operator | ऑपरेटर जोड़ें |
+| `team.pin.addTitle` | Add operator | ऑपरेटर जोड़ें |
+| `team.pin.set` | Set PIN | PIN रखें |
+| `team.pin.setTitle` | Set PIN for {name} | {name} का PIN रखें |
+| `team.pin.new` | New 6-digit PIN | नया 6 अंकों का PIN |
+| `team.pin.newHint` | Tell the person this PIN. It won't be shown again. | यह PIN उस व्यक्ति को बता दें। यह दोबारा नहीं दिखेगा। |
+| `team.pin.temporary` | Ask for a new PIN at the next sign-in | अगली बार साइन इन पर नया PIN माँगें |
+| `team.pin.temporaryHint` | They choose a PIN only they know before they can do anything else. | कुछ भी करने से पहले वे अपना PIN चुनेंगे, जो सिर्फ़ उन्हें पता होगा। |
+| `team.pin.only` | This person signs in with a PIN only. Invite them by email for this role. | यह व्यक्ति सिर्फ़ PIN से साइन इन करता है। इस रोल के लिए उन्हें ईमेल से बुलाएँ। |
+| `team.pin.usernameRule` | 3 to 32 letters, numbers, dots or dashes. Start with a letter. | 3 से 32 अंग्रेज़ी अक्षर, अंक, डॉट या डैश। पहला अक्षर अंग्रेज़ी का हो। |
+| `team.pin.nameNeeded` | Type a name. | नाम टाइप करें। |
+| `team.pin.weak` | That PIN is too easy to guess. Don't use a date, a pattern or repeated digits. | यह PIN आसानी से पता चल सकता है। तारीख, पैटर्न या एक जैसे अंक न रखें। |
+| `team.pin.taken` | That username is taken. Try another. | यह यूज़रनेम पहले से लिया हुआ है। दूसरा चुनें। |
+| `team.pin.cannot` | This person can't use a PIN here. | यह व्यक्ति यहाँ PIN इस्तेमाल नहीं कर सकता। |
+| `team.pin.saved` | PIN saved. | PIN सेव हो गया। |
+| `team.pin.added` | Operator added. | ऑपरेटर जुड़ गया। |
+| `team.pin.locked` | PIN stopped | PIN बंद |
 | `team.members` | Members | सदस्य |
 | `team.invite` | Invite member | सदस्य को इनवाइट करें |
 | `team.inviteTitle` | Invite a team member | टीम में किसी को इनवाइट करें |
@@ -2472,6 +2570,14 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `team.revoked` | Invite cancelled | इनवाइट कैंसल हो गया |
 | `team.resend` | Resend | फिर से भेजें |
 | `team.resendFailed` | Couldn't make a new link. Try again. | नया लिंक नहीं बन सका। फिर से कोशिश करें। |
+| `team.claim.waiting` | Opened with {email}. Waiting for you to confirm. | {email} से खोला गया। आपकी पुष्टि बाकी है। |
+| `team.claim.button` | Confirm email | ईमेल की पुष्टि करें |
+| `team.claim.title` | Let {email} use this invite? | {email} को यह इनवाइट इस्तेमाल करने दें? |
+| `team.claim.body` | The invite was sent to {invited}, but someone opened it with this Google account. Check with the person that it is theirs. | इनवाइट {invited} पर भेजा गया था, लेकिन किसी ने इसे इस Google अकाउंट से खोला। उस व्यक्ति से पूछ लें कि यह अकाउंट उन्हीं का है। |
+| `team.claim.effect` | They will join as {role}, and {invited} can no longer use the invite. | वे {role} के रूप में जुड़ेंगे, और {invited} से यह इनवाइट अब नहीं चलेगा। |
+| `team.claim.confirm` | Yes, it's theirs | हां, उन्हीं का है |
+| `team.claim.done` | Email confirmed. They can now tap Continue with Google again. | ईमेल की पुष्टि हो गई। अब वे Google वाला बटन फिर दबा सकते हैं। |
+| `team.claim.failed` | Couldn't confirm this email. It may have changed, or it is already in the team. | इस ईमेल की पुष्टि नहीं हो सकी। हो सकता है यह बदल गया हो या पहले से टीम में हो। |
 | `team.changeRole` | Change role | रोल बदलें |
 | `team.roleChanged` | Role changed | रोल बदल गया |
 | `team.remove` | Remove from team | टीम से हटाएं |
@@ -2641,7 +2747,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `data.customersBody` | Names, phone numbers, email and GSTIN. | नाम, फ़ोन नंबर, ईमेल और GSTIN। |
 | `data.noAccess` | Your role can't import data. Ask an owner or admin if you need it. | आपके रोल से डेटा इम्पोर्ट नहीं होता। ज़रूरत हो तो owner या admin से कहें। |
 
-### imports (122)
+### imports (123)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2764,11 +2870,12 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `reason.duplicate` | Same die as row {other}. | लाइन {other} वाली die ही है। |
 | `reason.deletedDie` | A deleted die already uses this section code. Use a different code for this die. | यह section code एक डिलीट की गई die का है। इस die के लिए दूसरा कोड लिखें। |
 | `reason.dieDeleted` | This die was deleted in orrn, so bundles can't be added to it. | यह die orrn में डिलीट हो चुकी है, इसलिए इसमें bundle नहीं जुड़ सकते। |
+| `reason.seriesNeeded` | This section number is already in orrn with a series. Fill in the series on this row. | यह section code orrn में एक series के साथ पहले से है। इस पंक्ति में series भरें। |
 | `reason.lengthRange` | {column} reads as {length}, too long or too short for a bundle. Check the unit in the column name. | {column} {length} पढ़ा गया, जो bundle के लिए बहुत लंबा या बहुत छोटा है। कॉलम के नाम में यूनिट जांचें। |
 | `reason.weightRange` | {column} reads as {weight}, too heavy to be right. Check the unit in the column name. | {column} {weight} पढ़ा गया, जो सही होने के लिए बहुत ज़्यादा है। कॉलम के नाम में यूनिट जांचें। |
 | `reason.alreadyImported` | This row was already imported from an earlier copy of this file. Its row number and values match, so orrn won't add it again. | यह लाइन (वही लाइन नंबर, वही वैल्यू) इस फ़ाइल की पहले की कॉपी से इम्पोर्ट हो चुकी है, इसलिए दोबारा नहीं जोड़ी गई। |
 
-### masters (256)
+### masters (257)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3000,6 +3107,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `dieCopies.status.on_trial` | On trial | ट्रायल पर |
 | `dieCopies.status.pending` | Pending review | समीक्षा बाकी |
 | `dieCopies.status.retired` | Retired | बंद |
+| `dieCopies.status.returned_to_party` | Returned to party | पार्टी को वापस दी |
 | `dieCopies.openSection` | Open section {code} | सेक्शन {code} खोलें |
 | `dieCopies.form.addTitle` | Add die copy | Die कॉपी जोड़ें |
 | `dieCopies.form.editTitle` | Edit {code} | {code} बदलें |
@@ -3763,7 +3871,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `terms.sections.availability.title` | Availability and termination | उपलब्धता और समाप्ति |
 | `terms.sections.availability.body` | The service is provided without a promise of uninterrupted availability. Planned maintenance, provider faults, and network failures can affect access. You may stop using orrn, and we may suspend access for breach or risk. Provisions about records and payment survive termination. | बिना रुकावट उपलब्धता का वादा नहीं किया जाता। Maintenance, प्रदाता की खराबी और network समस्या से उपयोग प्रभावित हो सकता है। आप orrn उपयोग बंद कर सकते हैं। उल्लंघन या जोखिम पर हम एक्सेस स्थगित कर सकते हैं। रिकॉर्ड और भुगतान की शर्तें समाप्ति के बाद भी लागू रहेंगी। |
 
-### refusal (182)
+### refusal (208)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3780,6 +3888,22 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `copyState` | {code} can't be used for this now. Status: {state}. | {code} अभी इसके लिए इस्तेमाल नहीं हो सकती। स्थिति: {state}। |
 | `retired` | {code} is retired. | {code} बंद की जा चुकी है। |
 | `retiredNoReadings` | {code} is retired. It takes no readings. | {code} बंद है। इसकी रीडिंग नहीं ली जाती। |
+| `returnedNoWork` | {code} was returned to its party. Record it back in before logging work. | {code} पार्टी को वापस दी जा चुकी है। काम लिखने से पहले उसकी वापसी दर्ज करें। |
+| `pickDieSize` | Pick a die size from the list. | सूची से die साइज़ चुनें। |
+| `ownerOrLater` | Pick the owner, or mark the name to fill in later. Not both. | मालिक चुनें, या नाम बाद में भरने का निशान लगाएं। दोनों नहीं। |
+| `dieNumbered` | orrn numbers the dies of this plant. The next one is {next}. | इस प्लांट की die का नंबर orrn देता है। अगला नंबर {next} है। |
+| `dieNumberNeeded` | Type a number for this die. | इस die का नंबर लिखें। |
+| `dieNumberShape` | A die number has letters, numbers, dots and hyphens, no spaces, up to 40. | Die नंबर में अक्षर, अंक, बिंदु और हाइफ़न होते हैं, खाली जगह नहीं, 40 तक। |
+| `dieNumberSection` | {code} is already a section number. Type another number for this die. | {code} पहले से एक सेक्शन नंबर है। इस die का दूसरा नंबर लिखें। |
+| `dieNumberTaken` | {code} is already the number of another die. Type another number for this die. | {code} पहले से दूसरी die का नंबर है। इस die का दूसरा नंबर लिखें। |
+| `onlyBolsterDies` | Only a bolster has a list of dies. | Die की सूची सिर्फ बोल्स्टर की होती है। |
+| `shareNeedsOwner` | This die belongs to a customer. Fill in the owner before sharing its drawing. | यह die किसी कस्टमर की है। ड्रॉइंग शेयर करने से पहले मालिक का नाम भरें। |
+| `notCustomerDie` | {code} is the plant's own die. Mark it as a customer's die first. | {code} प्लांट की अपनी die है। पहले उसे कस्टमर की die लिखें। |
+| `backToOwnerOnly` | This die belongs to another party. It goes back to its owner only. | यह die दूसरी पार्टी की है। यह सिर्फ अपने मालिक को वापस जाती है। |
+| `pickReturnParty` | Pick the party the die goes back to. | जिस पार्टी को die वापस जा रही है उसे चुनें। |
+| `dateFuture` | The date is in the future. | तारीख आगे की है। |
+| `notWithParty` | {code} is not with its party. | {code} पार्टी के पास नहीं है। |
+| `backBeforeReturn` | It cannot come back before it was returned. | लौटने की तारीख वापस देने की तारीख से पहले नहीं हो सकती। |
 | `sectionDeleted` | {code} belongs to a die that was deleted. It can't be issued. | {code} जिस die की है वह हटा दी गई है। इसे issue नहीं कर सकते। |
 | `alreadyIssued` | {code} is already issued to {line}. | {code} पहले से {line} को issue है। |
 | `copyFailedInspection` | {code} failed its receive inspection. It cannot be issued until it passes. | {code} आने की जांच में फेल हुई। पास होने तक इसे issue नहीं किया जा सकता। |
@@ -3838,7 +3962,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `trialNotClosed` | {run} is not closed yet. Close the trial first. | {run} अभी बंद नहीं हुआ। पहले ट्रायल बंद करें। |
 | `trialResult` | {run} has no matching trial result. Check the run. | {run} का ट्रायल नतीजा मेल नहीं खाता। रन देखें। |
 | `owned` | This die belongs to {name}. | यह die {name} की है। |
-| `ownedOther` | This die belongs to another customer. | यह die किसी दूसरे कस्टमर की है। |
+| `ownedOther` | This die belongs to a customer whose name is not filled in. | यह die एक कस्टमर की है जिसका नाम अभी भरा नहीं गया। |
 | `poOther` | PO {po} is already on another order of this customer. | PO {po} इस कस्टमर के दूसरे ऑर्डर पर पहले से है। |
 | `copyNotLive` | That copy is not a live copy of {section}. | वह कॉपी {section} की चालू कॉपी नहीं है। |
 | `onlyBookingConfirm` | Only a booking can be confirmed. This order is {status}. | सिर्फ बुकिंग कन्फर्म हो सकती है। यह ऑर्डर {status} है। |
@@ -3857,6 +3981,15 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `alreadyPlantStock` | {serial} is already plant stock. | {serial} पहले से प्लांट स्टॉक है। |
 | `bundleDispatched` | {serial} is already dispatched. | {serial} पहले ही dispatch हो चुका है। |
 | `bundleVoid` | {serial} is void. | {serial} रद्द (void) है। |
+| `packSessionMissing` | That packing session was not found. Start a new one. | वह पैकिंग सेशन नहीं मिला। नया शुरू करें। |
+| `packOtherSection` | This packing session is for another section. Start a new session. | यह पैकिंग सेशन दूसरे सेक्शन का है। नया सेशन शुरू करें। |
+| `packSessionFull` | This packing session is full ({n} bundles). Finish it and start a new one. | यह पैकिंग सेशन भर गया है ({n} bundle)। इसे पूरा करें और नया शुरू करें। |
+| `packSessionMoved` | This packing session was saved from another screen meanwhile. Try again. | इस बीच यह पैकिंग सेशन दूसरी स्क्रीन से सेव हुआ। फिर कोशिश करें। |
+| `correctNotYours` | Only the person who packed this bundle or a supervisor can change it. | यह bundle सिर्फ़ इसे पैक करने वाला या सुपरवाइज़र बदल सकता है। |
+| `bundleOnLoad` | {serial} is on a dispatch. Take it off the dispatch first. | {serial} एक dispatch पर है। पहले उसे dispatch से हटाएं। |
+| `bundleHeldForOrder` | {serial} is held for an order. Release the hold first. | {serial} एक ऑर्डर के लिए रोका गया है। पहले रोक हटाएं। |
+| `bundleMoved` | {serial} changed meanwhile. Open it again. | {serial} इस बीच बदल गया। फिर से खोलें। |
+| `bundleHeldBy` | This bundle is held by {code}. | यह bundle {code} के लिए रोका गया है। |
 | `onDispatchHeld` | {serial} is held on a dispatch. | {serial} एक dispatch पर रुका है। |
 | `onDispatch` | {serial} is on dispatch {code}. Take it off the dispatch first. | {serial} dispatch {code} पर है। पहले उसे dispatch से हटाएं। |
 | `diffDie` | {serial} is a different die from that line. | {serial} उस लाइन से अलग die का है। |
@@ -3879,6 +4012,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `stillNeeds` | This order is {status}. It still needs: | यह ऑर्डर {status} है। इसमें अभी ये बाकी हैं: |
 | `enterPieces` | Enter the pieces. | पीस लिखें। |
 | `weightMore` | Weight must be more than 0. | वज़न 0 से ज़्यादा होना चाहिए। |
+| `noKnownWeight` | The weight of die {die} is not known yet. Enter the weight instead of the pieces. | die {die} का वज़न अभी पता नहीं है। पीस की जगह वज़न लिखें। |
 | `ratesOff` | Rates on orders are turned off for this plant. | इस प्लांट में ऑर्डर पर रेट बंद हैं। |
 | `planWindow` | The plan must end after it starts and last at most 24 hours. | प्लान शुरू होने के बाद खत्म होना चाहिए और ज़्यादा से ज़्यादा 24 घंटे का हो। |
 | `thatPressRetired` | That press is retired. | वह press बंद है। |
@@ -3950,7 +4084,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `buddyConfirmBlocked` | This change cannot be undone and the card cannot show it plainly, so it cannot be confirmed here. Reject it, or make it on its own screen. | यह बदलाव वापस नहीं होता और कार्ड इसे साफ़ नहीं दिखा सकता, इसलिए यह यहां पक्का नहीं हो सकता। इसे नामंज़ूर करें, या इसकी अपनी स्क्रीन पर करें। |
 | `unknown` | orrn refused this. Check the details and try again. | orrn ने इसे मना किया। ब्योरा जांचकर फिर कोशिश करें। |
 
-### native (270)
+### native (272)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3965,7 +4099,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `finishOnWebBody` | {company} needs a few setup steps first. Open orrn.in in your phone's browser or on a computer, sign in and finish them, then come back here. | {company} में पहले कुछ सेटअप बाकी है। फ़ोन के ब्राउज़र में या कंप्यूटर पर orrn.in खोलें, साइन इन करके उसे पूरा करें, फिर यहाँ वापस आएं। |
 | `secureOnWebBody` | {company} requires secure sign-in. Open orrn.in in your phone's browser or on a computer, sign in and set it up, then come back here. | {company} में सुरक्षित साइन-इन ज़रूरी है। फ़ोन के ब्राउज़र में या कंप्यूटर पर orrn.in खोलें, साइन इन करके उसे सेट करें, फिर यहाँ वापस आएं। |
 | `checkAgain` | Check again | फिर से जांचें |
-| `tooManyTries` | Too many tries. Wait a minute, then try again. | बहुत बार कोशिश हो गई। एक मिनट रुकें, फिर कोशिश करें। |
+| `tooManyTries` | Too many tries. Wait 15 minutes, then try again. | बहुत बार कोशिश हो गई। 15 मिनट रुकें, फिर कोशिश करें। |
 | `codeTimedOut` | That took too long. Sign in again. | बहुत देर हो गई। फिर से साइन इन करें। |
 | `verifying` | Checking code | कोड जांच रहे हैं |
 | `signingOut` | Signing out | साइन आउट हो रहा है |
@@ -4073,7 +4207,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `dispatch.pasteReady` | {count} {count:serial\|serials} ready to add | {count} serial जोड़ने के लिए तैयार |
 | `dispatch.pasteChecking` | Checking | जांच हो रही है |
 | `dispatch.pastePartial` | {count} {count:serial\|serials} not sent. Check the dispatch, then paste them again. | {count} serial भेजे नहीं {count:गया\|गए}। Dispatch देखें, फिर इन्हें दोबारा पेस्ट करें। |
-| `dispatch.pasteAmbiguous` | {serials} match more than one bundle. Type the full number. | {serials} एक से ज़्यादा bundle से मिलते हैं। पूरा नंबर लिखें। |
+| `dispatch.pasteAmbiguous` | {serials} match more than one bundle. Scan each label, or type the full number. | {serials} एक से ज़्यादा bundle से मिलते हैं। हर लेबल स्कैन करें, या पूरा नंबर लिखें। |
 | `dispatch.pasteAgain` | Paste more | और पेस्ट करें |
 | `dispatch.doneMeta` | {customer} | {customer} |
 | `dispatch.noPackingList` | No packing list yet. | अभी पैकिंग लिस्ट नहीं है। |
@@ -4112,6 +4246,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `invite.checkAccount` | Check my account | मेरा अकाउंट जांचें |
 | `invite.tryAgain` | Try again | फिर कोशिश करें |
 | `invite.signOutOther` | Sign out and use another account | साइन आउट करें और दूसरा अकाउंट इस्तेमाल करें |
+| `invite.googleOnly` | This invite works with Google only. Tap "Sign out and use another account", then open the link in your browser and tap "Continue with Google". | यह इनवाइट सिर्फ़ Google से चलता है। "साइन आउट करें और दूसरा अकाउंट इस्तेमाल करें" दबाएं, फिर लिंक अपने ब्राउज़र में खोलें और "Google से जारी रखें" दबाएं। |
 | `dies.searchLabel` | Find a copy | कॉपी खोजें |
 | `dies.found` | {count} {count:copy\|copies} found | {count} कॉपी मिली |
 | `dies.noMatch` | No copy matches | कोई कॉपी नहीं मिली |
@@ -4129,6 +4264,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `dies.reason.open_issue` | On a press | प्रेस पर |
 | `dies.reason.stale_reading` | No reading in 30 days | 30 दिन से रीडिंग नहीं |
 | `dies.reason.never_read` | No reading yet | अभी रीडिंग नहीं |
+| `dies.statusUnknown` | Update the app to see this status | यह स्थिति देखने के लिए ऐप अपडेट करें |
 | `dies.pad.point` | Decimal point | दशमलव बिंदु |
 | `dies.saveReading` | Save reading | रीडिंग सेव करें |
 | `dies.chemicalsOnWeb` | Chemicals are written on the card on the web. | केमिकल वेब पर कार्ड में लिखे जाते हैं। |
@@ -4663,7 +4799,7 @@ Please check, Lalubhai:
 | `emptyBody` | Nothing matches this filter. | इस फ़िल्टर में कुछ नहीं मिला। |
 | `error` | The requests didn't load. Check the connection and try again. | रिक्वेस्ट लोड नहीं हुईं। कनेक्शन देखें और फिर से कोशिश करें। |
 
-### dieRoom (513)
+### dieRoom (572)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4750,6 +4886,7 @@ Please check, Lalubhai:
 | `status.at_maker` | At die maker | Die मेकर के पास |
 | `status.retired` | Retired | बंद |
 | `status.on_trial` | On trial | ट्रायल पर |
+| `status.returned_to_party` | Returned to party | पार्टी को वापस दी |
 | `status.pending` | Pending review | समीक्षा बाकी |
 | `fit.title` | Tier | टियर |
 | `fit.unknown` | No known weight range | वज़न रेंज पता नहीं |
@@ -4758,6 +4895,8 @@ Please check, Lalubhai:
 | `fit.below` | Lighter than tier {tier} | टियर {tier} से हल्का |
 | `fit.above` | Heavier than tier {tier} | टियर {tier} से भारी |
 | `fit.between` | Between tier {tier} and tier {next} | टियर {tier} और टियर {next} के बीच |
+| `fit.wasReading` | An earlier weight of this die was in tier {tier}. | इस die का पहले का एक वज़न टियर {tier} में था। |
+| `fit.wasRange` | The die's own weight range is tier {tier}. | die की अपनी वज़न रेंज टियर {tier} है। |
 | `bands.title` | Weight ranges | वज़न रेंज |
 | `bands.add` | Add weight range | वज़न रेंज जोड़ें |
 | `bands.wall` | Wall ({lengthUnit}) | दीवार ({lengthUnit}) |
@@ -4785,6 +4924,14 @@ Please check, Lalubhai:
 | `card.bolster` | Bolster | बोल्स्टर |
 | `card.backer` | Backer | बैकर |
 | `card.subBolster` | Sub bolster | सब बोल्स्टर |
+| `card.dieSize` | Die size | Die साइज़ |
+| `card.dieSizeHint` | Diameter and thickness, like 190-110. The plant keeps its own list. | व्यास और मोटाई, जैसे 190-110। प्लांट अपनी सूची रखता है। |
+| `card.diePlate` | Die plate | Die प्लेट |
+| `card.diePlateHint` | The front half of a die made in two parts. | दो हिस्सों में बनी die का आगे वाला हिस्सा। |
+| `card.diePlateYes` | Has a die plate | Die प्लेट है |
+| `card.diePlateNo` | No die plate | Die प्लेट नहीं है |
+| `card.diePlateUnset` | Not recorded | लिखा नहीं है |
+| `card.bolsterHint` | Pick one from the list, so the same bolster is always written the same way. | सूची से चुनें, ताकि एक ही बोल्स्टर हर बार एक जैसा लिखा जाए। |
 | `card.received` | Received | मिली |
 | `card.drawing` | Press drawing | प्रेस ड्रॉइंग |
 | `card.files` | Files | फ़ाइलें |
@@ -4890,6 +5037,12 @@ Please check, Lalubhai:
 | `maker.trialHint` | {sectionUnit}. This is not a drift reading. | {sectionUnit}। यह बढ़त की रीडिंग नहीं है। |
 | `maker.receivedToast` | {number}: {code} is back in the rack | {number}: {code} रैक में वापस |
 | `owner.title` | Owner | मालिक |
+| `owner.tag` | Proprietary, owned by {name} | ग्राहक की die, मालिक {name} |
+| `owner.tagUnknown` | Proprietary, owner to fill in | ग्राहक की die, मालिक का नाम भरना है |
+| `owner.count` | {count} customer-owned | {count} ग्राहक की |
+| `owner.split` | {own} plant {own:die\|dies}, {customers} customer-owned | प्लांट की {own} die, ग्राहकों की {customers} |
+| `owner.unknownLabel` | A customer's die, name to fill in later | ग्राहक की die है, नाम बाद में भरेंगे |
+| `owner.unknownHint` | It counts as a customer's die. Until the name is filled in, it stays out of the party portal and its drawing cannot be shared. | यह ग्राहक की die गिनी जाएगी। नाम भरने तक यह पार्टी पोर्टल में नहीं दिखेगी और इसकी ड्रॉइंग शेयर नहीं होगी। |
 | `owner.belongsTo` | This die belongs to {name} | यह die {name} की है |
 | `owner.pickCopy` | Pick the die copy | Die की कॉपी चुनें |
 | `owner.noCopies` | This section has no copies | इस सेक्शन की कोई कॉपी नहीं है |
@@ -4920,6 +5073,47 @@ Please check, Lalubhai:
 | `owner.closeTitle` | Close the exception on {code}? | {code} का अपवाद बंद करें? |
 | `owner.closeBody` | {name} can no longer use {code}. The next check says who owns it. | {name} अब {code} नहीं चला सकता। अगली जांच बताएगी कि यह किसकी है। |
 | `owner.closedToast` | Exception closed | अपवाद बंद हुआ |
+| `party.title` | Back to the party | पार्टी को वापसी |
+| `party.giveBack` | Return to party | पार्टी को वापस दें |
+| `party.giveBackTitle` | Return {code} to its party? | {code} को पार्टी को वापस दें? |
+| `party.giveBackBody` | It leaves the rack and is not offered for a press run. Its card, readings and runs stay here. | यह रैक से निकल जाएगी और प्रेस रन के लिए नहीं दिखेगी। इसका कार्ड, रीडिंग और रन यहीं रहेंगे। |
+| `party.who` | Returned to | किसे वापस दी |
+| `party.whoHint` | This die has no owner name yet. Pick the party it goes to. | इस die के मालिक का नाम अभी नहीं भरा है। जिस पार्टी को जा रही है उसे चुनें। |
+| `party.dateOut` | Returned on | वापस देने की तारीख |
+| `party.dateIn` | Came back on | लौटने की तारीख |
+| `party.note` | Note (optional) | नोट (ज़रूरी नहीं) |
+| `party.givenToast` | {code} returned to {name} | {code} {name} को वापस दी |
+| `party.cameBack` | It came back | लौट आई |
+| `party.cameBackTitle` | Record {code} back in | {code} की वापसी दर्ज करें |
+| `party.cameBackBody` | It goes back to where it was before: in the rack, on trial or pending review. | यह वहीं लौटेगी जहां पहले थी: रैक में, ट्रायल पर या समीक्षा बाकी में। |
+| `party.backToast` | {code} is back | {code} लौट आई |
+| `party.history` | Returned and came back | वापस देना और लौटना |
+| `party.out` | Returned to {name} | {name} को वापस दी |
+| `party.in` | Came back | लौट आई |
+| `party.stillOut` | Still with the party | अभी पार्टी के पास है |
+| `bolsterDies.title` | Dies on bolster {code} | बोल्स्टर {code} वाली die |
+| `bolsterDies.body` | Every die that uses this bolster. | इस बोल्स्टर पर चलने वाली हर die। |
+| `bolsterDies.none` | No die uses this bolster yet | अभी कोई die इस बोल्स्टर पर नहीं है |
+| `bolsterDies.open` | See the dies on bolster {code} | बोल्स्टर {code} वाली die देखें |
+| `bolsterDies.count` | {count} {count:die\|dies} | {count} die |
+| `bolsterDies.notListed` | Bolster {code} is not in the tooling list yet. Add it there to see every die that uses it. | बोल्स्टर {code} अभी टूलिंग सूची में नहीं है। वहां जोड़ें, फिर इस पर चलने वाली हर die दिखेगी। |
+| `naming.title` | How a new die is numbered | नई die का नंबर कैसे बने |
+| `naming.body` | This is for new dies only. Dies already here keep their number and their tier. | यह सिर्फ़ नई die के लिए है। जो die पहले से हैं उनका नंबर और टियर वही रहेगा। |
+| `naming.oblique` | Oblique: the next number | ऑब्लिक: अगला नंबर |
+| `naming.obliqueHint` | orrn gives the next number after the section, like 12170-3. It is never used again for another die. | orrn सेक्शन के बाद अगला नंबर देता है, जैसे 12170-3। वह नंबर फिर किसी और die को नहीं मिलता। |
+| `naming.typed` | The plant types the number | प्लांट नंबर खुद लिखे |
+| `naming.typedHint` | The person adding the die types its number, as it is marked on the die. | Die जोड़ने वाला उसका नंबर लिखता है, जैसा die पर लिखा है। |
+| `naming.saved` | Saved. New dies follow this from now on. | सेव हुआ। अब से नई die इसी तरह जुड़ेंगी। |
+| `naming.number` | Die number | Die नंबर |
+| `naming.numberHint` | As marked on the die. Letters, numbers, dots and hyphens, no spaces. | जैसा die पर लिखा है। अक्षर, अंक, बिंदु और हाइफ़न, खाली जगह नहीं। |
+| `naming.numberRequired` | Type a number for this die. | इस die का नंबर लिखें। |
+| `naming.numberInvalid` | Use letters, numbers, dots and hyphens, no spaces, up to 40. | अक्षर, अंक, बिंदु और हाइफ़न लिखें, खाली जगह नहीं, 40 तक। |
+| `naming.next` | This die will be {code} | इस die का नंबर {code} होगा |
+| `lookup.title` | {code} is more than one thing | {code} एक से ज़्यादा चीज़ों का नंबर है |
+| `lookup.body` | Pick the one you mean. | जो चाहिए उसे चुनें। |
+| `lookup.section` | Section {code} | सेक्शन {code} |
+| `lookup.die` | Die {code} | Die {code} |
+| `lookup.dieOf` | A die of section {section} | सेक्शन {section} की die |
 | `position.in` | In range | रेंज में |
 | `position.above` | Above range | रेंज से ऊपर |
 | `position.below` | Below range | रेंज से नीचे |
@@ -4989,7 +5183,7 @@ Please check, Lalubhai:
 | `bulk.notMatchedTitle` | Not attached ({count}) | नहीं जोड़ी गईं ({count}) |
 | `bulk.reason.unmatched` | No die or copy has this code. | इस कोड का कोई die या कॉपी नहीं है। |
 | `bulk.reason.unsupported` | orrn keeps images, PDF, CDR and DWG files only. | orrn सिर्फ़ फ़ोटो, PDF, CDR और DWG फ़ाइलें रखता है। |
-| `bulk.reason.ambiguous` | Two dies have this section code. Attach it from the die. | दो die का सेक्शन कोड यही है। उसे die के पन्ने से जोड़ें। |
+| `bulk.reason.ambiguous` | More than one die has this number. Attach it from the die itself. | यह नंबर एक से ज़्यादा die का है। फ़ाइल को die के पन्ने से जोड़ें। |
 | `bulk.state.saved` | Saved | सेव हुई |
 | `bulk.state.uploading` | Sending | भेज रहे हैं |
 | `bulk.state.error` | Failed | नहीं गई |
@@ -5014,6 +5208,7 @@ Please check, Lalubhai:
 | `board.tiles.in_use` | On press | प्रेस पर |
 | `board.tiles.at_nitriding` | At nitriding | नाइट्राइडिंग पर |
 | `board.tiles.at_maker` | At die maker | Die मेकर के पास |
+| `board.tiles.returned_to_party` | Returned to party | पार्टी को वापस दी |
 | `board.tiles.none` | Dies without copies | बिना कॉपी वाले die |
 | `board.trialSetting.title` | New copies start on trial | नई कॉपी ट्रायल से शुरू हो |
 | `board.trialSetting.body` | A new copy, and a copy back from the die maker, goes only to a die trial run until a trial passes or a manager releases it. | नई कॉपी और die मेकर से लौटी कॉपी तब तक सिर्फ़ die ट्रायल रन पर जाती है, जब तक ट्रायल पास न हो या मैनेजर उसे छोड़ न दे। |
@@ -5458,7 +5653,7 @@ Please check, Lalubhai:
 | `form.basisBandStart` | Start of the weight range | वज़न रेंज की शुरुआत |
 | `form.basisUsingCopy` | Using {milli} {sectionUnit}, the latest weight of copy {copy}. | {milli} {sectionUnit} ले रहे हैं, कॉपी {copy} का ताज़ा वज़न। |
 | `form.basisUsingBand` | Using {milli} {sectionUnit}, the start of the die's weight range. | {milli} {sectionUnit} ले रहे हैं, die की वज़न रेंज की शुरुआत। |
-| `form.rangeUnknown` | No known weight range for this die, so the weight is only an estimate. | इस die की वज़न रेंज पता नहीं, इसलिए वज़न सिर्फ़ अंदाज़ा है। |
+| `form.rangeUnknown` | No known weight for this die, so the pieces can't be worked out. The line is saved by weight. | इस die का वज़न पता नहीं, इसलिए पीस का हिसाब नहीं निकलता। लाइन वज़न से सेव होगी। |
 | `form.noReading` | The copy has no weight reading yet, so orrn uses the start of the weight range. | कॉपी का अभी कोई वज़न नहीं है; वज़न रेंज की शुरुआत ली गई। |
 | `form.quoteLine` | {pcs} pcs come to {kg} {massUnit}. | {pcs} पीस = {kg} {massUnit}। |
 | `form.impliedLine` | {pcs} pcs weigh {implied} {massUnit}. You typed {kg} {massUnit}. | {pcs} पीस का वज़न {implied} {massUnit} है। आपने {kg} {massUnit} डाला। |
@@ -7628,7 +7823,7 @@ Please check, Lalubhai:
 | `enquiries.form.save` | Save enquiry | पूछताछ सेव करें |
 | `enquiries.form.errors.party` | Pick a customer or type the buyer's name. | ग्राहक चुनें या खरीदार का नाम लिखें। |
 
-### ingest (679)
+### ingest (686)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -7847,6 +8042,7 @@ Please check, Lalubhai:
 | `enumValue.in_use` | In use | इस्तेमाल में |
 | `enumValue.at_maker` | At the maker | मेकर के पास |
 | `enumValue.on_trial` | On trial | ट्रायल पर |
+| `enumValue.returned_to_party` | Returned to party | पार्टी को वापस दी |
 | `row.state` | Row status | लाइन की स्थिति |
 | `row.entered` | File said | फ़ाइल में लिखा था |
 | `row.ready_create` | New | नया |
@@ -8187,6 +8383,7 @@ Please check, Lalubhai:
 | `field.legMm` | Leg | लेग |
 | `field.status` | Status | स्थिति |
 | `field.tierRank` | Die rank | Die रैंक |
+| `field.dieNo` | Die number | Die नंबर |
 | `field.makerDieNo` | Maker die number | मेकर का die नंबर |
 | `field.makerProjectNo` | Maker project number | मेकर का प्रोजेक्ट नंबर |
 | `field.supplier` | Supplier | सप्लायर |
@@ -8241,6 +8438,11 @@ Please check, Lalubhai:
 | `refuse.filtered` | Left out by this layout. | इस लेआउट ने छोड़ दी। |
 | `refuse.over_dispatched` | More was dispatched than was ordered. | ऑर्डर से ज़्यादा dispatch हो चुका है। |
 | `refuse.no_quantity` | This line has no weight and no pieces. | इस लाइन में न वज़न है, न पीस। |
+| `refuse.die_no_invalid` | {field} can have letters, numbers, dots and hyphens, no spaces, up to 40. Fix it in the file. | {field} में अक्षर, अंक, बिंदु और हाइफ़न ही हों, बिना स्पेस के, 40 तक। फ़ाइल में ठीक करें। |
+| `refuse.die_no_taken` | This number is already a section or another die. Give this die another number in the file. | यह नंबर पहले से किसी सेक्शन या दूसरी die का है। फ़ाइल में इस die को दूसरा नंबर दें। |
+| `refuse.die_no_by_orrn` | orrn numbers the dies of this plant. Leave {field} empty, or let the plant type its numbers in Settings. | इस प्लांट में die के नंबर orrn देता है। {field} खाली छोड़ें, या सेटिंग्स में प्लांट को नंबर लिखने दें। |
+| `refuse.die_no_not_next` | orrn numbers the dies of this plant, and this one would not be the next of its section. Put the rows in order with no gaps, or leave {field} empty. | इस प्लांट में die के नंबर orrn देता है, और यह अपने सेक्शन का अगला नंबर नहीं है। लाइनें क्रम में रखें, बीच में नंबर न छूटे, या {field} खाली छोड़ें। |
+| `refuse.die_no_differs` | orrn has this maker die number under another die number. A die keeps its number. Fix the file, or skip the row. | यह मेकर die नंबर orrn में दूसरे die नंबर पर है। Die का नंबर नहीं बदलता। फ़ाइल ठीक करें, या लाइन छोड़ दें। |
 | `refuse.magnitude` | This number looks too large or too small for its unit. | यह संख्या अपनी यूनिट के हिसाब से बहुत बड़ी या बहुत छोटी लगती है। |
 | `refuse.magnitude_unit` | Read again in the unit you gave. | आपकी बताई यूनिट में फिर से पढ़ा गया। |
 | `refuse.magnitude_confirmed` | You said this number is right. | आपने कहा कि यह संख्या सही है। |
@@ -8312,7 +8514,7 @@ Please check, Lalubhai:
 | `docTitle.page` | {name} \| Imports \| orrn | {name} \| इम्पोर्ट \| orrn |
 | `docTitle.review` | {target}, {file} \| Imports \| orrn | {target}, {file} \| इम्पोर्ट \| orrn |
 
-### adm (326)
+### adm (328)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -8323,10 +8525,12 @@ Please check, Lalubhai:
 | `kinds.designation` | Designations | पद |
 | `kinds.packing_mode` | Modes of packing | पैकिंग के तरीके |
 | `kinds.die_category` | Die categories | Die की श्रेणियां |
+| `kinds.die_size` | Die sizes | Die साइज़ |
 | `kindOne.department` | Department | विभाग |
 | `kindOne.designation` | Designation | पद |
 | `kindOne.packing_mode` | Mode of packing | पैकिंग का तरीका |
 | `kindOne.die_category` | Die category | Die की श्रेणी |
+| `kindOne.die_size` | Die size | Die साइज़ |
 | `tooling.bolster` | Bolster | बोल्स्टर |
 | `tooling.backer` | Backer | बैकर |
 | `tooling.die_ring` | Die ring | Die रिंग |
@@ -8350,7 +8554,7 @@ Please check, Lalubhai:
 | `masters.title` | Plant lists | प्लांट की सूचियां |
 | `masters.hub.group` | Plant | प्लांट |
 | `masters.hub.lists` | Plant lists | प्लांट की सूचियां |
-| `masters.hub.listsHint` | Departments, designations, modes of packing and die categories | विभाग, पद, पैकिंग का तरीका और die की श्रेणियां |
+| `masters.hub.listsHint` | Departments, designations, modes of packing, die categories and die sizes | विभाग, पद, पैकिंग का तरीका, die की श्रेणियां और die साइज़ |
 | `masters.hub.listsNoun` | {count:entry\|entries} | {count:नाम\|नाम} |
 | `masters.hub.bank` | Bank accounts | बैंक खाते |
 | `masters.hub.bankHint` | Where customers pay, and which account is the default | ग्राहक कहां पैसा भेजते हैं, और कौन सा खाता मुख्य है |
@@ -8643,7 +8847,7 @@ Please check, Lalubhai:
 | `floor.makers.noMaker` | No maker | मेकर नहीं |
 | `floor.makers.empty` | No copy has a cost yet | अभी किसी कॉपी की लागत दर्ज नहीं |
 
-### buddy (403)
+### buddy (407)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -8745,6 +8949,8 @@ Please check, Lalubhai:
 | `field.date` | Date | तारीख |
 | `field.days` | Days | दिन |
 | `field.dieInstanceId` | Die copy | Die कॉपी |
+| `field.diePlate` | Die plate | Die प्लेट |
+| `field.dieSizeId` | Die size | Die साइज़ |
 | `field.dieMakerId` | Die maker | Die मेकर |
 | `field.dieOwnerApprovalId` | Die owner's approval | Die मालिक की मंज़ूरी |
 | `field.dies` | Dies | Die |
@@ -8836,6 +9042,7 @@ Please check, Lalubhai:
 | `field.overdrawNote` | Note for going over the order | ऑर्डर से ज़्यादा भेजने का नोट |
 | `field.overridePin` | Override PIN | ओवरराइड PIN |
 | `field.ownerCustomerId` | Owner (customer) | मालिक (ग्राहक) |
+| `field.ownerUnknown` | Customer's die, owner to fill in | ग्राहक की die, मालिक का नाम बाकी |
 | `field.partyBillNo` | Party bill number | पार्टी का बिल नंबर |
 | `field.partyKgG` | Party's weight (g) | पार्टी का वज़न (g) |
 | `field.pcs` | Pieces | पीस |
@@ -8858,6 +9065,7 @@ Please check, Lalubhai:
 | `field.qtyOutMilli` | Quantity out (thousandths) | गई मात्रा (हज़ारवें भाग में) (check) |
 | `field.rackNo` | Rack number | रैक नंबर |
 | `field.rank` | Rank | रैंक |
+| `field.rangeStated` | Weight range typed in | वज़न रेंज हाथ से लिखी |
 | `field.ratePaise` | Rate (paise) | रेट (पैसे) |
 | `field.readAt` | Read at | रीडिंग का समय |
 | `field.readingsX10` | Readings (tenths) | रीडिंग (दसवें भाग में) (check) |
@@ -11573,7 +11781,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (484)
+### audit (494)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -11740,6 +11948,11 @@ Please check, Lalubhai:
 | `actions.auth__passkey__remove` | Passkey removed | पासकी हटाई |
 | `actions.auth__password_force_change` | Password change asked for | पासवर्ड बदलने को कहा |
 | `actions.auth__password_set` | Password set | पासवर्ड सेट किया |
+| `actions.auth__pin__change` | Own PIN chosen | अपना PIN चुना |
+| `actions.auth__pin__locked` | PIN stopped after wrong tries | बार-बार गलत डालने पर PIN बंद हुआ |
+| `actions.auth__pin__plantLimited` | PINs paused after many wrong tries | बहुत से गलत PIN के बाद PIN साइन इन रुका |
+| `actions.member__addOperator` | Operator added | ऑपरेटर जोड़ा |
+| `actions.member__setPin` | PIN set | PIN रखा |
 | `actions.backup__drill` | Backup drill run | बैकअप ड्रिल चलाई |
 | `actions.backup__drill__discard` | Backup drill thrown away | बैकअप ड्रिल हटाई |
 | `actions.backup__export` | Backup downloaded | बैकअप डाउनलोड किया |
@@ -11753,6 +11966,8 @@ Please check, Lalubhai:
 | `actions.buddy__grant__renew` | Hermes connection renewed | Hermes कनेक्शन बढ़ाया |
 | `actions.buddy__draft__report` | Buddy row check reported | Buddy की लाइन जांच का नतीजा दर्ज हुआ |
 | `actions.bundle__import` | Bundles imported | बंडल इंपोर्ट किए |
+| `actions.bundle__correct` | Packed bundle changed | पैक किया bundle बदला |
+| `actions.bundle__receipt__add` | Bundle added to a packing session | पैकिंग सेशन में bundle जोड़ा |
 | `actions.bundle__receipt__create` | Bundles packed | बंडल पैक किए |
 | `actions.bundle__receipt__pin_override` | Packed on another copy than the order pins | ऑर्डर की तय कॉपी के बजाय दूसरी कॉपी पर पैक किया |
 | `actions.bundle__transition` | Bundle status changed | बंडल का स्टेटस बदला |
@@ -11823,6 +12038,8 @@ Please check, Lalubhai:
 | `actions.die_owner__close` | Use of another customer's die closed | दूसरे ग्राहक की डाई की छूट बंद की |
 | `actions.die_owner__request` | Use of another customer's die asked | दूसरे ग्राहक की डाई चलाने को कहा |
 | `actions.die_owner__set` | Die owner set | डाई का मालिक तय किया |
+| `actions.die_party__back` | Die came back from its party | डाई पार्टी से लौट आई |
+| `actions.die_party__return` | Die returned to its party | डाई पार्टी को वापस दी |
 | `actions.die_reading__add` | Die weight reading added | डाई वज़न रीडिंग जोड़ी |
 | `actions.die_remark__add` | Die remark added | डाई टिप्पणी जोड़ी |
 | `actions.die_share__create` | Drawing share link made | ड्रॉइंग शेयर लिंक बनाया |
@@ -11916,6 +12133,7 @@ Please check, Lalubhai:
 | `actions.member__invite__accept` | Invite accepted | इनवाइट स्वीकार किया |
 | `actions.member__invite__revoke` | Invite cancelled | इनवाइट रद्द किया |
 | `actions.member__invite__resend` | Invite sent again | इनवाइट फिर से भेजा |
+| `actions.member__invite__confirmEmail` | Invite email confirmed | इनवाइट के ईमेल की पुष्टि की |
 | `actions.member__remove` | Team member removed | टीम मेंबर हटाया |
 | `actions.member__updateRole` | Team member's role changed | टीम मेंबर का रोल बदला |
 | `actions.nitriding__add` | Nitriding logged | नाइट्राइडिंग दर्ज की |
@@ -12062,7 +12280,7 @@ Please check, Lalubhai:
 | `actions.plant_document__update` | Document changed | दस्तावेज़ बदला |
 | `actions.plant_document__file` | Document file attached | दस्तावेज़ की फ़ाइल लगाई |
 
-### portal (187)
+### portal (188)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -12152,6 +12370,7 @@ Please check, Lalubhai:
 | `orders.errors.qty` | Enter a whole number of pieces, or the {massUnit}. | पीस की पूरी संख्या या {massUnit} भरें। |
 | `orders.errors.dieClosed` | That die is no longer open for you. Go back and pick another die. | यह Die अब आपके लिए खुला नहीं है। वापस जाकर दूसरा Die चुनें। |
 | `orders.errors.noLines` | Add at least one line. | कम से कम एक लाइन जोड़ें। |
+| `orders.errors.enterKg` | The plant does not know the weight of die {die} yet. Order it by weight instead of pieces. | प्लांट को die {die} का वज़न अभी पता नहीं है। इसे पीस की जगह वज़न से ऑर्डर करें। |
 | `orders.errors.tooManyLines` | An order can have at most 20 lines. Place the rest as a second order. | एक ऑर्डर में ज़्यादा से ज़्यादा 20 लाइन हो सकती हैं। बाकी दूसरे ऑर्डर में दें। |
 | `orders.errors.plantPicks` | The plant picks the die copy and sets the rate. Leave those out. | Die की कॉपी और रेट प्लांट तय करता है। इन्हें न भेजें। |
 | `orders.errors.range` | A length or quantity is outside what the plant can take. Check the numbers. | कोई लंबाई या मात्रा प्लांट की सीमा से बाहर है। संख्याएं जांचें। |
@@ -12800,17 +13019,17 @@ Please check, Lalubhai:
 | Step 3 | Set cut length and PO | कट लंबाई और PO डालें |
 | Step 3 text | Enter the cut length once for the whole session, and the PO if there is one. Every bundle uses these unless you change them on that bundle. | पूरे सेशन के लिए कट लंबाई एक बार डालें, और PO हो तो वो भी। हर bundle में यही लगेगा, जब तक आप उस bundle पर इसे न बदलें। |
 | Step 4 | Enter each bundle | हर bundle डालें |
-| Step 4 text | Type the weight in kg and press "Next". Type the pieces and press "Next" again. The bundle is added to the list and a new card opens. | kg में वज़न लिखें और "आगे" दबाएं। पीस लिखें और फिर "आगे" दबाएं। Bundle लिस्ट में जुड़ जाता है और नया कार्ड खुल जाता है। |
-| Step 5 | Check the kg/12ft chip | kg/12ft वाला निशान देखें |
-| Step 5 text | Green means the bundle is in the die's range. Amber means it is below or above. Check the weight and pieces before you carry on. | हरा मतलब bundle die की रेंज में है। पीला मतलब रेंज से कम या ज़्यादा है। आगे बढ़ने से पहले वज़न और पीस दोबारा जांचें। |
-| Step 6 | Review and save | जांचें और सेव करें |
-| Step 6 text | Tap "Review" and check the bundle count, pieces and kg. Then tap "Save and print labels". If label printing isn't set up, the button says "Save session". | "जांचें" दबाएं और bundle, पीस और kg का कुल देखें। फिर "सेव करें और लेबल प्रिंट करें" दबाएं। अगर लेबल प्रिंटिंग सेट नहीं है, तो बटन पर "सेशन सेव करें" लिखा होगा। |
+| Step 4 text | Type the weight in kg and press "Next". Type the pieces and press "Next" again. Nothing is saved yet: orrn shows the bundle large, so you can check it. | kg में वज़न लिखें और "आगे" दबाएं। पीस लिखें और फिर "आगे" दबाएं। अभी कुछ सेव नहीं हुआ: orrn bundle को बड़े अक्षरों में दिखाता है ताकि आप जांच सकें। |
+| Step 5 | Check it and print | जांचें और प्रिंट करें |
+| Step 5 text | Green means the bundle is in the die's range, amber means it is below or above. If it is right, tap "Print label": the bundle is saved with its number, its label prints and the card is empty for the next one. If not, tap "Go back". | हरा मतलब bundle die की रेंज में है, पीला मतलब रेंज से कम या ज़्यादा है। सही हो तो "लेबल प्रिंट करें" दबाएं: bundle अपने नंबर के साथ सेव होता है, लेबल प्रिंट होता है और कार्ड अगले के लिए खाली हो जाता है। गलत हो तो "वापस जाएं" दबाएं। |
+| Step 6 | Finish the session | सेशन पूरा करें |
+| Step 6 text | When the pile is done, tap "Review", check the bundle count, pieces and kg, then tap "Finish session". The bundles are saved already. If label printing isn't set up, print them from "Print label sheet". | ढेर पूरा होने पर "जांचें" दबाएं, bundle, पीस और kg का कुल देखें, फिर "सेशन पूरा करें" दबाएं। Bundle पहले ही सेव हैं। अगर लेबल प्रिंटिंग सेट नहीं है, तो उन्हें "लेबल शीट प्रिंट करें" से प्रिंट करें। |
 | Problem 1 | One bundle has a different length or PO | किसी एक bundle की लंबाई या PO अलग है |
 | Fix 1 | On that bundle's card, tap "Different length or PO" and enter it. The rest of the session keeps the defaults. | उस bundle के कार्ड पर "अलग लंबाई या PO" दबाएं और उसे डालें। बाकी सेशन में पहले वाली कट लंबाई और PO ही रहेंगे। |
 | Problem 2 | I typed a wrong weight | गलत वज़न डाल दिया |
-| Fix 2 | Before saving, tap the bundle's row to edit or remove it. After saving, open the bundle, tap "Void bundle", write the reason and pack it again. | सेव करने से पहले bundle की लाइन दबाकर उसे बदलें या हटाएं। सेव करने के बाद bundle खोलें, "Bundle रद्द करें" दबाएं, कारण लिखें और फिर से पैक करें। |
+| Fix 2 | Tap the bundle's row, change it and tap "Check bundle". A new label prints: throw the old one away. To take the bundle out, tap "Remove bundle" and write why. If you don't see that button, ask a supervisor. | Bundle की लाइन दबाएं, उसे बदलें और "Bundle जांचें" दबाएं। नया लेबल प्रिंट होगा: पुराना फेंक दें। Bundle हटाना हो तो "Bundle हटाएं" दबाएं और कारण लिखें। वह बटन न दिखे तो सुपरवाइज़र से कहें। |
 | Problem 3 | Some labels didn't print | कुछ लेबल प्रिंट नहीं हुए |
-| Fix 3 | The session is already saved. Tap "Retry failed labels", or open the session later and tap "Reprint" on each bundle. If it keeps failing, see "The printer isn't printing". | सेशन सेव हो चुका है। "फ़ेल हुए लेबल फिर से प्रिंट करें" दबाएं, या बाद में सेशन खोलकर हर bundle पर "फिर से प्रिंट करें" दबाएं। बार बार फ़ेल हो तो "प्रिंटर प्रिंट नहीं कर रहा" गाइड देखें। |
+| Fix 3 | The bundle is saved and its row says "Not printed". Tap "Print label" on that row, or open the session later and tap "Reprint". If it keeps failing, see "The printer isn't printing". | Bundle सेव है और उसकी लाइन पर "प्रिंट नहीं हुआ" लिखा है। उस लाइन पर "लेबल प्रिंट करें" दबाएं, या बाद में सेशन खोलकर "फिर से प्रिंट करें" दबाएं। बार बार फ़ेल हो तो "प्रिंटर प्रिंट नहीं कर रहा" गाइड देखें। |
 
 ### Reprint a label (`reprint-label`)
 
@@ -12896,7 +13115,7 @@ Please check, Lalubhai:
 | Step 4 | Dispatch | Dispatch करें |
 | Step 4 text | When the bundles are ready to leave, tap "Dispatch", check the totals and confirm. After this, bundles can't be added or removed. | जब bundle निकलने के लिए तैयार हों, "Dispatch करें" दबाएं, कुल जांचें और पक्का करें। इसके बाद bundle जोड़ या हटा नहीं सकते। |
 | Step 5 | Get the packing list | पैकिंग लिस्ट लें |
-| Step 5 text | The packing list opens. Tap "Download PDF" to print it, or "Download Excel" for the office. On the phone app, tap "Share" to send it. | पैकिंग लिस्ट खुल जाती है। प्रिंट के लिए "PDF डाउनलोड करें" दबाएं, या ऑफ़िस के लिए "Excel डाउनलोड करें"। फ़ोन ऐप में भेजने के लिए "शेयर करें" दबाएं। |
+| Step 5 text | The packing list opens. Tap "Download PDF" to print it, or "Download Excel" for the office. For a generic copy, first turn off "Our company details" and anything else under "What to print". On the phone app, tap "Share" to send it. | पैकिंग लिस्ट खुल जाती है। प्रिंट के लिए "PDF डाउनलोड करें" दबाएं, या ऑफ़िस के लिए "Excel डाउनलोड करें"। सामान्य कॉपी चाहिए तो पहले "क्या प्रिंट करना है" में "हमारी कंपनी की जानकारी" और जो भी न चाहिए, बंद करें। फ़ोन ऐप में भेजने के लिए "शेयर करें" दबाएं। |
 | Problem 1 | I don't see "Hold stock" or "Dispatch" | "स्टॉक होल्ड करें" या "Dispatch करें" नहीं दिख रहा |
 | Fix 1 | Only managers, admins and owners can hold and dispatch. Ask one of them. | होल्ड और dispatch सिर्फ़ मैनेजर, एडमिन और मालिक कर सकते हैं। उनमें से किसी से कहें। |
 | Problem 2 | The dispatch has to be stopped | Dispatch रोकना है |
@@ -12934,7 +13153,7 @@ Please check, Lalubhai:
 | Step 1 | Open Dies | Die खोलें |
 | Step 1 text | Open "More", then "Dies". Tap "New die". To change a die, open it and tap "Edit die". | "और" खोलें, फिर "Die"। "नया die" दबाएं। किसी die को बदलने के लिए उसे खोलें और "Die बदलें" दबाएं। |
 | Step 2 | Enter the code | कोड डालें |
-| Step 2 text | Fill in the series, section code and name. The floor sees the section code when picking a die in Pack. | सीरीज़, सेक्शन कोड और नाम भरें। पैकिंग में die चुनते समय फ़्लोर को सेक्शन कोड ही दिखता है। |
+| Step 2 text | Fill in the section code and name, and the series if the die has one. The floor sees the section code when picking a die in Pack. | सेक्शन कोड और नाम भरें, और die की सीरीज़ हो तो वह भी। पैकिंग में die चुनते समय फ़्लोर को सेक्शन कोड ही दिखता है। |
 | Step 3 | Set the weight range | वज़न रेंज डालें |
 | Step 3 text | Enter the min and max weight in kg for one 12 ft length. Pack uses this range for the green or amber kg/12ft chip. | 12 ft लंबाई का कम से कम और ज़्यादा से ज़्यादा वज़न kg में डालें। पैकिंग में kg/12ft का हरा या पीला निशान इसी रेंज से आता है। |
 | Step 4 | Set the status | स्टेटस चुनें |
@@ -13531,7 +13750,7 @@ Please check, Lalubhai:
 | Step 3 | Move what was found | जो मिला उसे मूव करें |
 | Step 3 text | For bundles found in another yard, use the move button. They go to the yard where they were seen, and the move is on the ledger. | दूसरे यार्ड में मिले bundle के लिए मूव बटन इस्तेमाल करें। वो उस यार्ड में चले जाते हैं जहां दिखे थे, और मूव लेजर में दर्ज होता है। |
 | Step 4 | Ask to void what is really gone | जो सच में गया उसे रद्द करवाएं |
-| Step 4 text | Look again in the nearby yards. For bundles that are truly missing, ask to void them. A manager is asked to approve. Until then they stay in stock. | आस-पास के यार्ड फिर देखें। जो bundle सच में गुम हैं उन्हें रद्द करने के लिए कहें। मैनेजर से मंज़ूरी मांगी जाती है। तब तक वो स्टॉक में रहते हैं। |
+| Step 4 text | Look again in the nearby yards. For bundles that are truly missing, ask to void them. A manager is asked to approve. A manager who asks cannot approve their own request: another manager, an admin or the owner does. Until then the bundles stay in stock. | आस-पास के यार्ड फिर देखें। जो bundle सच में गुम हैं उन्हें रद्द करने के लिए कहें। मैनेजर से मंज़ूरी मांगी जाती है। जो मैनेजर खुद कहे वो अपनी ही मांग मंज़ूर नहीं कर सकता: दूसरा मैनेजर, एडमिन या मालिक करता है। तब तक bundle स्टॉक में रहते हैं। |
 | Step 5 | Check the number | आंकड़ा जांचें |
 | Step 5 text | The missing figure on Today and on "Stock count" falls as bundles are voided, found or cleared. | Today पर और "स्टॉक की गिनती" में गुम का आंकड़ा तब घटता है जब bundle रद्द होते हैं, मिलते हैं या साफ किए जाते हैं। |
 | Problem 1 | The bundle was seen in another count | Bundle किसी दूसरी गिनती में दिखा था |

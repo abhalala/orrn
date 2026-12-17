@@ -27,7 +27,7 @@ import {
   type Recipe,
   type UnitId,
 } from "@orrn/ingest";
-import { isModuleOn, type CompanyModule } from "@orrn/domain";
+import { isModuleOn, normalizeDieCode, type CompanyModule } from "@orrn/domain";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 
@@ -45,6 +45,8 @@ import {
 
 import { chunk, IN_LIST_CHUNK, mapInChunks, pushChunkedInserts, type SqliteBatchItem } from "../atomic";
 import { now } from "../clock";
+import { dieCodeClashes } from "../dieNaming";
+import { loadFloorSettings } from "../dieRoom";
 import { createId } from "../id";
 import { companyModules } from "../moduleGate";
 import { can } from "../permissions";
@@ -59,7 +61,10 @@ import {
   nameIndexFor,
   loadOrderLineSchema,
   newCopyCheck,
+  dieNumbersNotNext,
+  newDieNoCheck,
   orderLineCheck,
+  type DieNumbers,
   type NameOwner,
 } from "./merge/rowchecks";
 import { companyNotIndexed } from "./merge/shared";
@@ -100,6 +105,7 @@ import {
 } from "./core";
 import {
   loadCopies,
+  loadCopiesByNo,
   loadLegacyBundles,
   loadSections,
   resolveCopy,
@@ -107,6 +113,7 @@ import {
   resolveSection,
   sectionCodeIn,
   sectionKeys,
+  type CopyRow,
   type NameIndex,
   type Resolution,
 } from "./resolvers";
@@ -311,7 +318,12 @@ type PageLive = {
   liveCustomers?: Map<string, Values>;
   liveVendors?: Map<string, Values>;
   liveDies?: Map<string, Values & { id: string }>;
+  /** Section numbers (upper case) of `liveDies` that have a series. */
+  codesUnderASeries?: Set<string>;
   liveCopies?: Map<string, Values>;
+  /** Die copies by the plant's own number (upper case), and which numbers a new die may not take. */
+  copiesByNo?: Map<string, CopyRow[]>;
+  dieNumbers?: DieNumbers;
   customerAliasKeys?: Map<string, string>;
   vendorAliasKeys?: Map<string, string>;
   /** Alias targets: the live customer or vendor each name key belongs to (B13). */
@@ -323,6 +335,12 @@ type PageLive = {
 };
 
 const str = (v: unknown) => (typeof v === "string" ? v : v === null || v === undefined ? "" : String(v));
+
+/** The reason of a row whose die number would not be the next of its section (`dieNoPassStatements`). */
+const DIE_NO_NOT_NEXT = checkReason({ code: "die_no_not_next", field: "dieNo" });
+
+/** A die copies row's die number as two numbers are compared, or null when it has none orrn can use. */
+const dieNoKey = (v: Values) => normalizeDieCode(str(v.dieNo))?.toUpperCase() ?? null;
 
 async function loadPageLive(ctx: IngestCtx, target: IngestTarget, rows: readonly Values[]): Promise<PageLive> {
   const live: PageLive = {};
@@ -338,7 +356,18 @@ async function loadPageLive(ctx: IngestCtx, target: IngestTarget, rows: readonly
     const known = new Set((live.sections ?? []).map((x) => x.sectionCode.trim().toUpperCase()));
     live.pendingSections = await loadPendingSections(ctx, sectionKeys(codes).filter((k) => !known.has(k)));
   }
-  if (target === "die_copies") live.copies = await loadCopies(ctx, rows.map((v) => str(v.makerDieNo)));
+  if (target === "die_copies") {
+    const nos = [...new Set(rows.map((v) => dieNoKey(v)).filter((k): k is string => !!k))];
+    const [byMaker, byNo, taken, floor] = await Promise.all([
+      loadCopies(ctx, rows.map((v) => str(v.makerDieNo))),
+      loadCopiesByNo(ctx, nos),
+      dieCodeClashes(ctx.db, ctx.companyId, nos),
+      loadFloorSettings(ctx.db, ctx.companyId),
+    ]);
+    live.copies = [...new Map([...byMaker, ...byNo].map((c) => [c.id, c])).values()];
+    live.copiesByNo = Map.groupBy(byNo, (c) => c.code.trim().toUpperCase());
+    live.dieNumbers = { naming: floor.dieRoom.naming, taken };
+  }
   if (target === "bundles") live.legacy = await loadLegacyBundles(ctx, rows.map((v) => str(v.legacyId)));
   if (target === "customers") {
     // The customers the page's names found, by primary key (`+company_id`, S5-4).
@@ -371,6 +400,7 @@ async function loadPageLive(ctx: IngestCtx, target: IngestTarget, rows: readonly
         .from(die)
         .where(and(eq(die.companyId, ctx.companyId), isNull(die.deletedAt), sectionCodeIn(part))),
     );
+    live.codesUnderASeries = new Set(recs.filter((d) => d.series.trim()).map((d) => d.sectionCode.trim().toUpperCase()));
     live.liveDies = new Map(
       recs.map((d) => {
         const dims = (d.dimensions ?? {}) as Record<string, unknown>;
@@ -401,6 +431,7 @@ async function loadPageLive(ctx: IngestCtx, target: IngestTarget, rows: readonly
       recs.map((c) => [
         c.id,
         {
+          makerDieNo: c.makerDieNo,
           supplier: c.supplier,
           makerProjectNo: c.makerProjectNo,
           trialKgPer12ft: c.trialKgPer12ftMilli,
@@ -866,7 +897,7 @@ export function dupKeyOf(target: IngestTarget, v: Values): string | null {
     case "dies":
       return `${str(v.series).trim().toUpperCase()}|${str(v.sectionCode).trim().toUpperCase()}`;
     case "die_copies":
-      return str(v.makerDieNo).trim() || null;
+      return dieNoKey(v) ?? (str(v.makerDieNo).trim() || null);
     case "bundles":
       return str(v.legacyId).trim() || null;
     default:
@@ -929,6 +960,13 @@ function sectionOf(values: Values, ids: Record<string, string>, reasons: string[
   return { state: "ambiguous", values, reasons: [...reasons, `${Q_SECTION_UNKNOWN}:${code}`], matchId: null, diff: null };
 }
 
+/** A row that would make a die: its number as the merge will check it. Run again after a person's decision. */
+function dieNoCheck(out: RowOutcome, live: PageLive): RowOutcome {
+  if (out.state !== "ready_create" || !live.dieNumbers) return out;
+  const bad = newDieNoCheck(out.values?.dieNo, out.values?.sectionCode, live.dieNumbers);
+  return bad ? { ...out, state: "refused", reasons: [...out.reasons, checkReason(bad)] } : out;
+}
+
 /** Classify one applied row against live data (plan B7). Pure given the loaded page data. */
 export function classifyRow(values: Values, cx: ClassifyCtx): RowOutcome {
   const reasons: string[] = [];
@@ -972,6 +1010,10 @@ export function classifyRow(values: Values, cx: ClassifyCtx): RowOutcome {
   if (t === "dies") {
     const key = `${str(values.series).trim().toUpperCase()}|${str(values.sectionCode).trim().toUpperCase()}`;
     const liveRec = cx.live.liveDies?.get(key);
+    // No series on the row, but the section is in orrn under one: adding it would make the section twice.
+    if (!liveRec && !str(values.series).trim() && cx.live.codesUnderASeries?.has(str(values.sectionCode).trim().toUpperCase())) {
+      return { state: "refused", values, reasons: [...reasons, "blank_required:series"], matchId: null, diff: null };
+    }
     if (!liveRec) return { state: "ready_create", values, reasons, matchId: null, diff: null };
     const { id, ...fields } = liveRec;
     const { state, diff } = compareLive(values, fields, cx.recipe.onExisting);
@@ -981,12 +1023,23 @@ export function classifyRow(values: Values, cx: ClassifyCtx): RowOutcome {
   if (t === "die_copies") {
     const sec = sectionOf(values, ids, reasons, cx);
     if (sec) return sec;
+    const create = () => dieNoCheck({ state: "ready_create", values, reasons, matchId: null, diff: null }, cx.live);
+    // The plant's own number names one die of the section, whatever the maker calls it.
+    const no = dieNoKey(values);
+    const own = no ? cx.live.copiesByNo?.get(no)?.find((c) => c.sectionId === ids.sectionCode) : undefined;
+    if (own) {
+      const { state, diff } = compareLive(values, cx.live.liveCopies?.get(own.id) ?? {}, cx.recipe.onExisting);
+      return { state, values, reasons, matchId: own.id, diff };
+    }
     const code = str(values.makerDieNo).trim();
-    if (!code) return { state: "ready_create", values, reasons, matchId: null, diff: null };
+    if (!code) return create();
     const r = pick(resolveCopy(cx.live.copies ?? [], code), cx);
     if (r.kind === "ambiguous") return amb(values, "makerDieNo", r.options, reasons, "ambiguous");
-    if (r.kind === "none") return { state: "ready_create", values, reasons, matchId: null, diff: null };
-    const { state, diff } = compareLive(values, cx.live.liveCopies?.get(r.id) ?? {}, cx.recipe.onExisting);
+    if (r.kind === "none") return create();
+    // The maker's number is a die that has another number here. A die keeps its number, so a person looks.
+    if (str(values.dieNo).trim()) return { state: "refused", values, reasons: [...reasons, "die_no_differs:dieNo"], matchId: null, diff: null };
+    // It matched on the maker's number (or on orrn's, typed in that column), so that field is no difference.
+    const { state, diff } = compareLive({ ...values, makerDieNo: null }, cx.live.liveCopies?.get(r.id) ?? {}, cx.recipe.onExisting);
     return { state, values, reasons, matchId: r.id, diff };
   }
 
@@ -1855,7 +1908,7 @@ export async function dryRunStep(ctx: IngestCtx, input: { candidateId: string; e
       });
       out = applyDecision(out, r, c.target);
       out = holdForMagnitude(out, waiting, entered);
-      if (c.target === "die_copies") out = copyStatusCheck(out, live.sections ?? []);
+      if (c.target === "die_copies") out = dieNoCheck(copyStatusCheck(out, live.sections ?? []), live);
       out.reasons = [...keep, ...out.reasons, ...notes, ...(filled.get(r.id)?.notes ?? [])];
       // Rule 10.1: a line filled from above in a run of two values waits on the file's question.
       if (filled.get(r.id)?.ask && (out.state === "ready_create" || out.state === "ambiguous")) {
@@ -2023,7 +2076,12 @@ export async function dryRunStep(ctx: IngestCtx, input: { candidateId: string; e
   if (done) {
     // Whole old orders (rule 1), checked as the merge planner checks them (X-new-3). They land
     // first, so the questions and choices counted below see them.
-    const groups = c.target === "orders" ? await orderPassStatements(ctx, c, { fileName: artifact.fileName, sheetName: block.sheetName }, answers, at) : [];
+    const groups =
+      c.target === "orders"
+        ? await orderPassStatements(ctx, c, { fileName: artifact.fileName, sheetName: block.sheetName }, answers, at)
+        : c.target === "die_copies" && recipe.fields.some((f) => f.field === "dieNo")
+          ? await dieNoPassStatements(ctx, c, at)
+          : [];
     // At most ORDER_PASS_BATCH statements a batch (rule 4.4), each batch behind the same guard. A
     // person who changes the candidate in between stops the rest; the pass runs again from its rows.
     const parts = chunk(groups, ORDER_PASS_BATCH);
@@ -2060,8 +2118,8 @@ export async function dryRunStep(ctx: IngestCtx, input: { candidateId: string; e
             ),
           ),
         ingestAbortUnlessChanged(ctx.db),
-        // An order book's counts, once, after its last page and its whole-order pass.
-        ...(c.target === "orders" ? [recountStatement(ctx, c.id)] : []),
+        // The counts, once, after a pass over the whole sheet; an order book's are counted only here.
+        ...(c.target === "orders" || groups.length > 0 ? [recountStatement(ctx, c.id)] : []),
       ]);
     } catch (e) {
       const now2 = await loadCandidate(ctx, c.id);
@@ -2715,6 +2773,42 @@ async function orderPassStatements(
     );
   }
   return out;
+}
+
+/**
+ * Where orrn gives the die numbers, the numbers a die copies sheet names must be the next ones of their
+ * section, in row order (`dieNumbersNotNext`). Only the whole sheet shows that, so it is checked once, after
+ * the last page: a row that would stop the merge is refused here, before anything is written. A row marked
+ * by an earlier run is checked afresh, because a person may have skipped a row before it.
+ */
+async function dieNoPassStatements(ctx: IngestCtx, c: CandidateRow, at: Date): Promise<SqliteBatchItem[]> {
+  if ((await loadFloorSettings(ctx.db, ctx.companyId)).dieRoom.naming !== "oblique") return [];
+  const R = ingestStagedRow;
+  const marked = sql`${R.reasons} like ${`%"${DIE_NO_NOT_NEXT}"%`}`;
+  const value = (path: string) => sql<string | null>`json_extract(${R.values}, ${path})`;
+  const rows = await ctx.db
+    .select({ id: R.id, state: R.state, section: value("$._ids.sectionCode"), sectionCode: value("$.sectionCode"), dieNo: value("$.dieNo") })
+    .from(R)
+    .where(and(eq(R.candidateId, c.id), inArray(R.state, ["ready_create", "refused"]), eq(R.mergeState, "open"), or(eq(R.state, "ready_create"), marked)))
+    .orderBy(asc(R.rowIndex));
+  if (!rows.some((r) => str(r.dieNo).trim())) return [];
+  const news = rows.map((r) => ({ id: r.id, section: str(r.section) || str(r.sectionCode), sectionCode: str(r.sectionCode), dieNo: r.dieNo === null ? null : str(r.dieNo) }));
+  const last = await mapInChunks([...new Set(news.map((r) => r.section))], (part) =>
+    ctx.db
+      .select({ section: dieInstance.sectionId, no: sql<number>`max(${dieInstance.seqNo})` })
+      .from(dieInstance)
+      .where(and(eq(dieInstance.companyId, ctx.companyId), inArray(dieInstance.sectionId, part)))
+      .groupBy(dieInstance.sectionId),
+  );
+  const bad = await dieNumbersNotNext(news, new Map(last.map((x) => [x.section, Number(x.no)])), (codes) => dieCodeClashes(ctx.db, ctx.companyId, codes));
+  const refuse = rows.filter((r) => r.state === "ready_create" && bad.has(r.id)).map((r) => r.id);
+  const reopen = rows.filter((r) => r.state === "refused" && !bad.has(r.id)).map((r) => r.id);
+  const set = (ids: string[], state: "refused" | "ready_create", reasons: SQL) =>
+    chunk(ids, 90).map((part) => ctx.db.update(R).set({ state, reasons, updatedAt: at }).where(and(inArray(R.id, part), sql`+${R.candidateId} = ${c.id}`, sql`+${R.mergeState} = 'open'`)));
+  return [
+    ...set(refuse, "refused", sql`json_insert(coalesce(${R.reasons}, '[]'), '$[#]', ${DIE_NO_NOT_NEXT})`),
+    ...set(reopen, "ready_create", sql`(select nullif(json_group_array(j.value), '[]') from json_each(${R.reasons}) j where j.value <> ${DIE_NO_NOT_NEXT})`),
+  ];
 }
 
 /**

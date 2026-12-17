@@ -619,14 +619,18 @@ const dies: Adapter = async (args) => {
           status: was.status,
           notes: was.notes,
         });
-        // Only the fields the dry run marked change; the weights stay as orrn has them otherwise.
+        // Only the fields the dry run marked change; the weights stay as orrn has them otherwise. One end
+        // alone keeps the other end only where that one was stated: a guess never becomes half a real range.
+        const oneEnd = (k: "weightMinG" | "weightMaxG") => (has(k) ? num(p[k]) : null) ?? (was.rangeDeclared ? was[k] : num(v[k]));
+        const range = has("weightMinG") || has("weightMaxG") ? { weightMinG: oneEnd("weightMinG"), weightMaxG: oneEnd("weightMaxG") } : null;
+        if (range && (!range.weightMinG || !range.weightMaxG)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Section ${text(v.sectionCode)}: enter both the min and the max weight` });
+        }
         return {
           existingId: row.matchId!,
           series: text(v.series) ?? "",
           sectionCode: text(v.sectionCode) ?? "",
-          weightMinG: has("weightMinG") ? (num(p.weightMinG) ?? was.weightMinG) : was.weightMinG,
-          weightMaxG: has("weightMaxG") ? (num(p.weightMaxG) ?? was.weightMaxG) : was.weightMaxG,
-          rangeStated: has("weightMinG") || has("weightMaxG"),
+          ...(range ? { weightMinG: range.weightMinG!, weightMaxG: range.weightMaxG! } : {}),
           ...(has("name") ? { name: nullable(p.name) } : {}),
           ...(has("widthMm") ? { widthMm: num(p.widthMm) } : {}),
           ...(has("thicknessMm") ? { thicknessMm: num(p.thicknessMm) } : {}),
@@ -692,6 +696,7 @@ const dieCopies: Adapter = async (args) => {
           .limit(1);
         if (!c) throw new TRPCError({ code: "NOT_FOUND", message: `File row ${row.rowIndex + 1}: that die copy is no longer in orrn` });
         assertNotStale(row, {
+          makerDieNo: c.makerDieNo,
           supplier: c.supplier,
           makerProjectNo: c.makerProjectNo,
           trialKgPer12ft: c.trialKgPer12ftMilli,
@@ -723,6 +728,7 @@ const dieCopies: Adapter = async (args) => {
     const res = await caller.dieInstance.create({
       clientRequestId: await rowKey(row),
       sectionId,
+      ...(text(v.dieNo) ? { code: text(v.dieNo)! } : {}),
       ...(num(v.tierRank) !== null ? { tierRank: num(v.tierRank)! } : {}),
       ...copyFields(v),
       ...(status ? { status: status as "available" | "at_nitriding" | "retired" } : {}),

@@ -23,6 +23,7 @@ import { auditInsertGuarded } from "../lib/audit";
 import { auditCtx, decodeListCursor, dieRoomAbortUnless, encodeListCursor, isDieRoomAbort, listCursorInput } from "../lib/dieRoom";
 import { issueDieToRun } from "../lib/issueDie";
 import { issueReturnStatements, loggedVerdict } from "../lib/dieTrial";
+import { now as clockNow } from "../lib/clock";
 import { nextCompanySeq } from "../lib/sequence";
 
 async function loadIssue(db: OrrnDb, companyId: string, id: string) {

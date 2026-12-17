@@ -31,6 +31,7 @@ export type ImportReplayKind =
   | "die.import"
   // BACKLOG 50: floor writes, recorded by `lib/requestReplay.ts`.
   | "bundle.receipt"
+  | "bundle.receipt.add"
   | "dispatch.add"
   | "stock.move"
   // BACKLOG 47.
@@ -40,6 +41,7 @@ export type ImportReplayKind =
   | "cast.close"
   | "melt.lock"
   | "melt.correct"
+  | "die_floor.add"
   // W3-AG-S: the oven phone (lib/requestReplay.ts ReplayKind).
   | "ageing.load"
   | "ageing.start"

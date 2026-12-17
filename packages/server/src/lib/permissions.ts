@@ -98,7 +98,8 @@ export const PLANT_ACTIONS = [
   "invoice.link", // tax invoice number on a dispatch (Tally is the invoice of record, P12)
   "masters.draft", // propose customers, vendors, sections, prices
   "masters.publish", // publish masters
-  "users.manage", // users, PINs, phones, printers
+  "users.manage", // users, phones, printers
+  "member.pin", // a floor member's username and PIN (docs/PIN_LOGIN.md)
   "export.accounts", // GST returns JSON, Tally export
   "reports.read",
   "qc.enter", // QC station (P9: press + supervisor)
@@ -271,8 +272,10 @@ const PLANT_ACTION_ROLES: Record<PlantAction | "dispatch.complete", readonly Com
   // audited). Bringing a void bundle back stays with the supervisor and up (`bundle.restore`).
   "bundle.void": ["packer", "supervisor", "manager", "admin"],
   "bundle.restore": ["supervisor", "manager", "admin"],
-  "stock.move": ["operator", "packer", "supervisor", "office"],
-  "stock.count": ["operator", "packer", "supervisor", "office"],
+  // Owner decision 2026-12-17: a manager runs the floor too, so counting and moving stock join their packing
+  // and dispatch rights. The two keys keep the same holders (count.resolve's move_found needs both).
+  "stock.move": ["operator", "packer", "supervisor", "office", "manager"],
+  "stock.count": ["operator", "packer", "supervisor", "office", "manager"],
   // RP4: manager/admin hold dispatch.addBundle → also dispatch.scan.
   "dispatch.scan": ["operator", "packer", "supervisor", "office", "manager", "admin"],
   "dispatch.complete": ["supervisor", "office", "manager"],
@@ -291,6 +294,7 @@ const PLANT_ACTION_ROLES: Record<PlantAction | "dispatch.complete", readonly Com
   "masters.draft": ["office", "manager", "admin"],
   "masters.publish": ["manager", "admin"],
   "users.manage": ["admin"],
+  "member.pin": ["manager", "admin"],
   "export.accounts": ["office", "accountant"],
   "reports.read": ["supervisor", "office", "manager", "admin", "accountant", "viewer"],
   "qc.enter": ["press", "supervisor"],
@@ -577,6 +581,10 @@ export type Me = {
     hasPasskey?: boolean;
     /** A Google account is linked (plan 2026-11-18). */
     hasGoogle?: boolean;
+    /** Signed in with a username and PIN (docs/PIN_LOGIN.md). */
+    pinSession?: boolean;
+    /** That PIN was temporary, and they have not chosen their own yet. */
+    mustChangePin?: boolean;
   };
   company: {
     id: string;

@@ -17,7 +17,7 @@ export function columnGuide(kind: ImportKind, unit: LengthUnit): GuideColumn[] {
   switch (kind) {
     case "bundles":
       return [
-        { field: "dieSeries", header: "Die series", required: true },
+        { field: "dieSeries", header: "Die series", required: false },
         { field: "dieSectionCode", header: "Section code", required: true },
         { field: "quantity", header: "Pieces", required: true },
         { field: "weight", header: "Weight (kg)", required: true },
@@ -26,7 +26,7 @@ export function columnGuide(kind: ImportKind, unit: LengthUnit): GuideColumn[] {
       ];
     case "dies":
       return [
-        { field: "series", header: "Series", required: true },
+        { field: "series", header: "Series", required: false },
         { field: "sectionCode", header: "Section code", required: true },
         { field: "weightMin", header: "Min weight (kg/12ft)", required: true },
         { field: "weightMax", header: "Max weight (kg/12ft)", required: true },

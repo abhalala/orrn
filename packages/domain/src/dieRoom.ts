@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 
 /** Die copy (`die_instance`) status. `in_use` and `at_maker` are written only by issue and maker jobs. */
-export const DIE_COPY_STATUSES = ["available", "in_use", "at_nitriding", "at_maker", "retired", "on_trial", "pending"] as const;
+export const DIE_COPY_STATUSES = ["available", "in_use", "at_nitriding", "at_maker", "retired", "on_trial", "pending", "returned_to_party"] as const;
 export type DieCopyStatus = (typeof DIE_COPY_STATUSES)[number];
 
 export const DIE_COPY_EVENTS = [
@@ -85,9 +85,64 @@ export function canEditDieCard(status: DieCopyStatus): boolean {
 /** Statuses the card form may set by hand (never `in_use` / `at_maker`). */
 export const DIE_COPY_HAND_STATUSES = ["available", "at_nitriding", "retired"] as const satisfies readonly DieCopyStatus[];
 
+/**
+ * Copies that are not in the plant: retired, or handed back to the party that owns them. Left out of
+ * copy counts, press and order pickers, the party portal and the dies-due list.
+ */
+export const DIE_COPY_GONE = ["retired", "returned_to_party"] as const satisfies readonly DieCopyStatus[];
+
+export function isDieCopyGone(status: DieCopyStatus): boolean {
+  return (DIE_COPY_GONE as readonly DieCopyStatus[]).includes(status);
+}
+
+/**
+ * Where a copy may be when it is handed back to its party. Never from a press, nitriding or the maker:
+ * it has to come back to the die room first. `pending` is an imported copy nobody has reviewed yet.
+ */
+export const DIE_RETURN_FROM = ["available", "on_trial", "pending", "retired"] as const satisfies readonly DieCopyStatus[];
+
+export function canReturnToParty(status: DieCopyStatus): boolean {
+  return (DIE_RETURN_FROM as readonly DieCopyStatus[]).includes(status);
+}
+
+/** The status a copy takes when the party sends it in again: where it was when it left. */
+export function partyReturnBackStatus(fromStatus: string): (typeof DIE_RETURN_FROM)[number] {
+  return DIE_RETURN_FROM.find((s) => s === fromStatus) ?? "available";
+}
+
+/** A die's name for people: "ALPHA 90001", or "90001" when the die has no series. */
+export function dieLabel(series: string | null | undefined, sectionCode: string): string {
+  return `${series?.trim() ?? ""} ${sectionCode}`.trim();
+}
+
+/** The bolster number as it is compared ("B-3" = " b-3 "), the same as the SQL `lower(trim(bolster))`. Null when empty. */
+export function bolsterKey(text: string | null | undefined): string | null {
+  const key = text?.trim().toLowerCase() ?? "";
+  return key === "" ? null : key;
+}
+
 /** Permanent copy code `{sectionCode}-{seqNo}` (hyphen; a typed slash matches in search). */
 export function dieCopyCode(sectionCode: string, seqNo: number): string {
   return `${sectionCode}-${seqNo}`;
+}
+
+/** The number a section's first die takes. Change it here only; dies already numbered keep their number. */
+export const DIE_FIRST_NO = 1;
+
+/**
+ * How a new die is named (`settings.dieRoom.naming`): `oblique` = the section's next number, `typed` = the
+ * plant types it. A die keeps its number for good in both, and adding one changes no other die.
+ */
+export const DIE_NAMING_SCHEMES = ["oblique", "typed"] as const;
+export type DieNamingScheme = (typeof DIE_NAMING_SCHEMES)[number];
+
+/**
+ * A typed die number as it is stored: trimmed, a slash read as a hyphen (the search does the same). Null
+ * when it is empty, too long, or has a space or a sign that a label, a scan or a search could not carry.
+ */
+export function normalizeDieCode(text: string): string | null {
+  const code = normalizeDieCopySearch(text);
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(code) ? code : null;
 }
 
 /** Search text: `12170/2` and `12170-2` find the same copy. */
@@ -167,6 +222,34 @@ export function effectiveDieOwner(copyOwnerId: string | null | undefined, sectio
   return copyOwnerId ?? sectionOwnerId ?? null;
 }
 
+/** What ownership is read from: the copy's own owner or mark, else the section's. Leave the copy out for a section. */
+export type DieOwnershipFacts = {
+  copyOwnerId?: string | null;
+  copyOwnerUnknown?: boolean | null;
+  sectionOwnerId: string | null | undefined;
+  sectionOwnerUnknown: boolean | null | undefined;
+};
+
+/**
+ * Is this die proprietary (a customer's), and whose? The one rule behind every tag and every count. A die
+ * marked as a customer's with the name still to fill in is proprietary too (`ownerUnknown`).
+ * `customerOwnedSql` in the server's `lib/dieOwner.ts` is the same rule in SQL; a test holds them together.
+ */
+export function dieOwnership(f: DieOwnershipFacts): { customerOwned: boolean; ownerId: string | null; ownerUnknown: boolean } {
+  const ownerId = effectiveDieOwner(f.copyOwnerId, f.sectionOwnerId);
+  const ownerUnknown = ownerId === null && Boolean(f.copyOwnerUnknown || f.sectionOwnerUnknown);
+  return { customerOwned: ownerId !== null || ownerUnknown, ownerId, ownerUnknown };
+}
+
+/** The tag a customer's die carries on every screen, as a dictionary key; null for the plant's own die. */
+export function dieOwnerTag(
+  die: { customerOwned?: boolean | null; ownerName?: string | null },
+): { key: "dieRoom.owner.tag"; vars: { name: string } } | { key: "dieRoom.owner.tagUnknown"; vars?: undefined } | null {
+  if (!die.customerOwned) return null;
+  const name = die.ownerName?.trim();
+  return name ? { key: "dieRoom.owner.tag", vars: { name } } : { key: "dieRoom.owner.tagUnknown" };
+}
+
 /**
  * Why a die may not be used for a customer. `pick_copy`: the section is owned and no copy is
  * chosen. `no_copies`: owned section without copies. `owned`: the effective owner is someone else
@@ -181,26 +264,35 @@ export type DieOwnerDecision =
 /**
  * The ownership gate shared by plan, press, pack and dispatch (`lib/dieOwner.ts` reads the rows,
  * this decides). `customerId` null = plant stock, which an owned die never passes without a grant.
+ * A die whose owner is still to name (`dieOwnership`) passes for no customer until it is named or granted.
  * A grant is an approved `die_owner_override` on this copy for this customer that is not closed.
  */
 export function decideDieOwner(input: {
   sectionOwnerId: string | null;
+  /** The section is a customer's and the name is still to fill in. */
+  sectionOwnerUnknown?: boolean;
   sectionCopyCount: number;
-  /** Some copy of the section has its own owner (a copy-level owner under an unowned section). */
+  /** Some copy of the section is a customer's by its own owner or mark, under a section that is the plant's. */
   anyCopyOwned?: boolean;
-  copy: { ownerCustomerId: string | null } | null;
+  copy: { ownerCustomerId: string | null; ownerUnknown?: boolean } | null;
   customerId: string | null;
   hasLiveGrant: boolean;
 }): DieOwnerDecision {
-  const sectionOwned = input.sectionOwnerId !== null;
+  const sectionOwned = input.sectionOwnerId !== null || Boolean(input.sectionOwnerUnknown);
   if (!input.copy) {
     // Spec PK §4 step 3: an owned die needs a named copy, whoever the customer is.
     if (!sectionOwned && !input.anyCopyOwned) return { ok: true, ownerCustomerId: null, viaGrant: false };
     if (input.sectionCopyCount === 0) return { ok: false, block: "no_copies", ownerCustomerId: input.sectionOwnerId };
     return { ok: false, block: "pick_copy", ownerCustomerId: input.sectionOwnerId };
   }
-  const owner = effectiveDieOwner(input.copy.ownerCustomerId, input.sectionOwnerId);
-  if (owner === null || owner === input.customerId) return { ok: true, ownerCustomerId: owner, viaGrant: false };
+  const { customerOwned, ownerId: owner } = dieOwnership({
+    copyOwnerId: input.copy.ownerCustomerId,
+    copyOwnerUnknown: input.copy.ownerUnknown,
+    sectionOwnerId: input.sectionOwnerId,
+    sectionOwnerUnknown: input.sectionOwnerUnknown,
+  });
+  // An owner still to name is nobody's customer: it needs the name, or a grant, like any other party.
+  if (!customerOwned || (owner !== null && owner === input.customerId)) return { ok: true, ownerCustomerId: owner, viaGrant: false };
   if (input.hasLiveGrant && input.customerId !== null) return { ok: true, ownerCustomerId: owner, viaGrant: true };
   return { ok: false, block: "owned", ownerCustomerId: owner };
 }
@@ -293,7 +385,7 @@ export function issueAfterLog(input: { copyId: string; nextQueuedRunCopyId: stri
  * on an available copy it moves it to `on_trial` (event `workCorrect`); a copy already on trial
  * stays there. No stock moves.
  */
-export type DieWorkRefusal = "copy_in_use" | "copy_at_maker" | "copy_at_nitriding" | "copy_retired" | "copy_pending" | "trial_needs_correct";
+export type DieWorkRefusal = "copy_in_use" | "copy_at_maker" | "copy_at_nitriding" | "copy_retired" | "copy_pending" | "copy_returned" | "trial_needs_correct";
 
 export const DIE_WORK_STATUSES = ["available", "on_trial"] as const satisfies readonly DieCopyStatus[];
 
@@ -311,6 +403,8 @@ export function dieWorkCheck(input: { status: DieCopyStatus; code: string; setOn
       return { ok: false, refusal: "copy_retired" };
     case "pending":
       return { ok: false, refusal: "copy_pending" };
+    case "returned_to_party":
+      return { ok: false, refusal: "copy_returned" };
     default:
       break;
   }

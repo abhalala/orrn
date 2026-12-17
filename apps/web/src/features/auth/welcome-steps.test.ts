@@ -114,6 +114,14 @@ describe("welcomeSteps: edges", () => {
     }
   });
 
+  test("a temporary PIN: choose a new one, and never a password", () => {
+    const hand = me({ company: { role: "packer" }, user: { pinSession: true, mustChangePin: true, hasPassword: false } });
+    expect(welcomeSteps(hand)).toEqual(["pin"]);
+    expect(needsWelcome(hand)).toBe(true);
+    expect(leaveWelcome(hand, welcomeSteps(hand))).toBe(false);
+    expect(welcomeSteps({ ...hand, user: { ...hand.user, mustChangePin: false } })).toEqual([]);
+  });
+
   test("a non-owner without a password sets one and nothing else", () => {
     const operator = me({ company: { role: "operator" }, user: { onboardingCompleted: false, hasPassword: false } });
     expect(welcomeSteps(operator)).toEqual(["password"]);

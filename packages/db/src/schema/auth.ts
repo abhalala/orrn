@@ -160,6 +160,28 @@ export const passkey = sqliteTable(
   ],
 );
 
+/**
+ * The username and PIN a person signs in with (`@orrn/auth` pin.ts): one per person, for the one plant whose manager
+ * set it. Only a hash is kept. `company_id` has no foreign key here (tenant.ts imports this file); removing the
+ * member deletes the row.
+ * `failures` counts wrong tries in a row and `wrongTotal` every wrong try since it was set; at `PIN_TRIES` or
+ * `PIN_LIFETIME_TRIES` the PIN stops working until a new one is set.
+ */
+export const userPin = sqliteTable("user_pin", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  companyId: text("company_id").notNull(),
+  /** Lower case, unique across the stage: the sign-in page does not know the plant. */
+  username: text("username").notNull().unique(),
+  pinHash: text("pin_hash").notNull(),
+  failures: integer("failures").notNull().default(0),
+  wrongTotal: integer("wrong_total").notNull().default(0),
+  setAt: integer("set_at", { mode: "timestamp_ms" }).notNull(),
+  /** Set by somebody else for the first sign-in only: a session made with it may do nothing but choose a new one. */
+  temporary: integer("temporary", { mode: "boolean" }).notNull().default(false),
+});
+
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),

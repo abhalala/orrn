@@ -314,6 +314,11 @@ on top of the new head; the SQL header of a renumbered file says what it was cal
 | 0062 | xe_maint | XE parity lane MAINT: `maint_asset`, `maint_plan`, `maint_work_order`, `maint_wo_spare`, `maint_reading_kind`, `maint_reading`, `maint_setting` (0055 to 0059 belong to other XE lanes) |
 | 0063 | xe_foundry | XE parity lane FOUNDRY (number reserved by CONTRACTS-W2; renumbered at merge, D30): `homog_batch`, `homog_line`, `homog_reading`, `log_receipt`, `billet_cut`, `billet_issue`, `foundry_reject`, `cast_plan_line`, `charge_chemistry`; `cast.source`, `furnace.kind`, `location.press_line_id` |
 | 0064 | fcms_cutover_historical | `bundle.historical`: sold legacy bundles remain scannable without entering operational stock |
+| 0065 | shared_legacy_numbers | `bundle.serial` is unique among live bundles only: an imported old bundle may share a live one's number |
+| 0066 | google_invite_confirm | `invite.claim_email`, `claim_at`, `claim_confirmed_at`: a different Google account that opened an invite waits for an admin (additive) |
+| 0067 | pin_login | `user_pin`: a floor member's username, PIN hash and wrong-try counters ([PIN_LOGIN.md](PIN_LOGIN.md)) (additive) |
+| 0068 | die_fields | `die_party_return`; `die_instance.die_size_id`, `die_plate`; `owner_unknown` on `die` and `die_instance`; die number and bolster lookup indexes (additive) |
+| 0070 | weight_classes | `die.range_declared` and `wall_hundredth_mm`, `die_band.wall_hundredth_mm`; **data step**: marks as not stated the weight ranges orrn made up itself (a die a bundle import created and nobody saved since, and the 1 to 500000 stand-in); the figures stay |
 
 The two data steps and the 0028 refusal are what [DEPLOY_PROMOTION.md](DEPLOY_PROMOTION.md) checks before a real database
 gets them. If you need a number before a lane merges, take the next one after the highest merged and tell whoever is merging.

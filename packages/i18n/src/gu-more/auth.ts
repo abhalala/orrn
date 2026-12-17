@@ -18,6 +18,7 @@ export const guAuth = {
       showPasswordAgain: "ફરી લખેલો પાસવર્ડ બતાવો",
       forgot: "પાસવર્ડ ભૂલી ગયા?",
       or: "અથવા",
+      pin: "PIN થી સાઇન ઇન કરો",
       passkey: "પાસકીથી સાઇન ઇન કરો",
       google: "Google થી આગળ વધો",
       finishing: "સાઇન ઇન થાય છે",
@@ -31,6 +32,18 @@ export const guAuth = {
       // (from a strong web session: a password session may not add a second strong method, N-C1).
       strongSignInNeededPhone: "{plant} માટે પાસકી, Google કે તમારો authenticator કોડ જોઈએ. જો આ ફોન પર પાસકી કે Google ન ચાલે, તો વેબ પર તમારી પાસકી કે Googleથી સાઇન ઇન કરો, પછી સેટિંગ્સ > સાઇન ઇનમાં authenticator ઍપ ચાલુ કરો.",
       strongSignInNeededPhonePlant: "આ પ્લાન્ટ માટે પાસકી, Google કે તમારો authenticator કોડ જોઈએ. જો આ ફોન પર પાસકી કે Google ન ચાલે, તો વેબ પર તમારી પાસકી કે Googleથી સાઇન ઇન કરો, પછી સેટિંગ્સ > સાઇન ઇનમાં authenticator ઍપ ચાલુ કરો.",
+    },
+    pin: {
+      title: "તમારા PIN થી સાઇન ઇન કરો",
+      body: "મેનેજરે આપેલું યુઝરનેમ અને 6 અંકનો PIN ટાઇપ કરો.",
+      username: "યુઝરનેમ",
+      usernameNeeded: "તમારું યુઝરનેમ ટાઇપ કરો.",
+      label: "PIN",
+      sixDigits: "પૂરા 6 અંક ટાઇપ કરો.",
+      wrong: "યુઝરનેમ અથવા PIN ખોટો છે, અથવા PIN બંધ થઈ ગયો છે. ફરી પ્રયત્ન કરો, અથવા મેનેજર પાસે નવો PIN માંગો.",
+      off: "આ પ્લાન્ટમાં તમે PIN વાપરી શકતા નથી. બીજી રીતે સાઇન ઇન કરો.",
+      limited: "તમે PIN થી સાઇન ઇન કર્યું છે. આ બદલવા બીજી રીતે સાઇન ઇન કરો.",
+      back: "બીજી રીતે સાઇન ઇન કરો",
     },
     totp: {
       title: "તમારો કોડ લખો",
@@ -58,9 +71,12 @@ export const guAuth = {
       company: "તમારી કંપનીનું નામ લખો.",
     },
     errors: {
-      tooMany: "ઘણી વાર પ્રયત્ન થઈ ગયો. એક મિનિટ રાહ જુઓ, પછી ફરી પ્રયત્ન કરો.",
+      tooMany: "ઘણી વાર પ્રયત્ન થઈ ગયો. 15 મિનિટ રાહ જુઓ, પછી ફરી પ્રયત્ન કરો.",
       twoFactorExpired: "બહુ વાર લાગી. તમારા પાસવર્ડથી ફરી સાઇન ઇન કરો.",
       googleNotInvited: "આ Google અકાઉન્ટ માટે orrn નું કોઈ ઇનવાઇટ નથી. તમારા એડમિનને આ ઇમેઇલને ઇનવાઇટ કરવા કહો, અથવા બીજી રીતે સાઇન ઇન કરો.",
+      googleInviteWaiting: "આ ઇનવાઇટ બીજા ઇમેઇલ પર મોકલ્યું હતું. હવે તમારા એડમિને સેટિંગ્સ > ટીમમાં આ ઇમેઇલ કન્ફર્મ કરવો પડશે. પછી Google વાળું બટન ફરી દબાવો.",
+      inviteGoogleOnly: "આ ઇનવાઇટ ફક્ત Google થી ચાલે છે. લિંક તમારા બ્રાઉઝરમાં ખોલો અને \"Google થી આગળ વધો\" દબાવો.",
+      inviteGoogleOnlySignedIn: "આ ઇનવાઇટ ફક્ત Google થી ચાલે છે. \"બીજું અકાઉન્ટ વાપરો\" દબાવો, પછી લિંક તમારા બ્રાઉઝરમાં ખોલો અને \"Google થી આગળ વધો\" દબાવો.",
       googleNotForStaff: "Godseye સ્ટાફ અકાઉન્ટ Google થી સાઇન ઇન કરી શકતા નથી. પાસકીથી, અથવા તમારા પાસવર્ડ અને કોડથી સાઇન ઇન કરો.",
       googleEmailNotVerified: "Google એ આ ઇમેઇલની ખાતરી કરી નથી. બીજી રીતે સાઇન ઇન કરો.",
       // Council r1 Lane A (2026-11-18): Google never links itself at sign-in to an account with a passkey or code.
@@ -131,7 +147,18 @@ export const guAuth = {
   // Plan 2026-11-18, Tasks 9 and 5: "Secure your sign-in" and the closing screen's passkey offer (the rest of welcome falls back to English).
   welcome: {
     steps: {
+      pin: "PIN",
       secureSignIn: "સુરક્ષિત સાઇન-ઇન",
+    },
+    /** After signing in with a temporary PIN. */
+    pin: {
+      title: "તમારો પોતાનો PIN પસંદ કરો",
+      body: "તમે જે PIN થી સાઇન ઇન કર્યું તે થોડા સમય માટે હતો. નવો PIN પસંદ કરો અને કોઈને કહેશો નહીં.",
+      again: "નવો PIN ફરી ટાઇપ કરો",
+      mismatch: "બંને PIN સરખા નથી. ફરી ટાઇપ કરો.",
+      same: "આ એ જ જૂનો PIN છે. બીજો પસંદ કરો.",
+      replaced: "મેનેજરે નવો PIN રાખ્યો છે. સાઇન આઉટ કરો, પછી તેનાથી સાઇન ઇન કરો.",
+      submit: "PIN સેવ કરો",
     },
     secure: {
       title: "તમારું સાઇન-ઇન સુરક્ષિત કરો",
@@ -163,7 +190,13 @@ export const guAuth = {
       auth__google__link: "Google સાઇન-ઇન જોડ્યું",
       auth__passkey__add: "પાસકી ઉમેરી",
       auth__passkey__remove: "પાસકી કાઢી",
+      auth__pin__change: "પોતાનો PIN પસંદ કર્યો",
+      auth__pin__locked: "વારંવાર ખોટો નાખવાથી PIN બંધ થયો",
+      auth__pin__plantLimited: "ઘણા ખોટા PIN પછી PIN સાઇન ઇન અટક્યું",
+      member__addOperator: "ઓપરેટર ઉમેર્યો",
+      member__setPin: "PIN રાખ્યો",
       member__invite__resend: "ઇનવાઇટ ફરી મોકલ્યું",
+      member__invite__confirmEmail: "ઇનવાઇટનો ઇમેઇલ કન્ફર્મ કર્યો",
     },
   },
 } as const satisfies DeepPartial<Messages>;

@@ -1,4 +1,4 @@
-import { tierFitWords, usableRange, wallMmText, type TierFit, type WeightTier } from "@orrn/domain";
+import { tierFitWords, usableRange, wallMmText, type TierFit, type WasTier, type WeightTier } from "@orrn/domain";
 import { useT, type Translate } from "@orrn/i18n";
 import { Text, View } from "react-native";
 
@@ -20,8 +20,13 @@ export function rangeLine(t: Translate, r: { wallHundredthMm?: number | null; we
   return [wall ? `${wall} ${t("units.mm")}` : null, `${bandRangeText(r.weightMinG, r.weightMaxG)} ${t("units.kgPer12ft")}`].filter(Boolean).join(" · ");
 }
 
+/** "An earlier weight of this die was in tier 1.": a plain line, never a warning; the web's words. Empty when nothing shows it. */
+export function wasTierText(t: Translate, was: WasTier | null | undefined): string {
+  return was ? t(was.seen === "reading" ? "dieRoom.fit.wasReading" : "dieRoom.fit.wasRange", { tier: was.tier }) : "";
+}
+
 /** The tier in words; `detail` names the wall and kg of every tier the weight matches. Words only, never a gate. */
-export function TierFitText({ fit, detail = false }: { fit: Fit | null | undefined; detail?: boolean }) {
+export function TierFitText({ fit, was, detail = false }: { fit: Fit | null | undefined; was?: WasTier | null; detail?: boolean }) {
   const { t } = useT();
   const text = fitText(t, fit);
   if (!text) return null;
@@ -34,6 +39,7 @@ export function TierFitText({ fit, detail = false }: { fit: Fit | null | undefin
           {rangeLine(t, r)}
         </Text>
       ))}
+      {was ? <Text className="font-sans text-[13px] text-ink-muted">{wasTierText(t, was)}</Text> : null}
     </View>
   );
 }

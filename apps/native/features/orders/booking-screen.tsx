@@ -1,4 +1,5 @@
-import { useT } from "@orrn/i18n";
+import { dieLabel, isDieCopyGone } from "@orrn/domain";
+import { useT, type Translate } from "@orrn/i18n";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
@@ -16,10 +17,12 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { LoadingBlock } from "@/components/ui/state";
 import { CustomerPicker } from "@/features/dispatch/customer-picker";
 import { ChoiceRow } from "@/features/dies/choice-row";
+import { dieOwnerText } from "@/features/dies/owner";
 import { useDebounced } from "@/features/more/use-debounced";
 import { announce } from "@/lib/a11y";
 import { feedback } from "@/lib/feedback";
 import { randomId } from "@/lib/random-id";
+import { mapSentence } from "@/lib/server-refusal";
 import { useLengthUnit } from "@/utils/length";
 import { can, useMe } from "@/utils/me";
 import { queryClient, trpc } from "@/utils/trpc";
@@ -48,7 +51,7 @@ import {
 } from "./booking-form";
 import { dieTitle, milliText, orderErrorLines, orderKgText, pcsText } from "./order-model";
 
-type DieOption = { id: string; series: string; sectionCode: string; name: string | null };
+type DieOption = { id: string; series: string; sectionCode: string; name: string | null; customerOwned: boolean; ownerName: string | null };
 
 /**
  * Book an order on the phone, one line at a time (spec E2 "Native"): customer and PO, then each line
@@ -228,7 +231,7 @@ function DiePicker({ line, error, onPick, onClear }: { line: LineDraft; error: s
       {dies.isError ? <Text className="font-sans text-[15px] text-destructive">{t("errors.network")}</Text> : null}
       {dies.isSuccess && rows.length === 0 ? <Text className="font-sans text-[15px] text-ink-muted">{t("common.noResults", { query: search })}</Text> : null}
       {rows.map((d) => (
-        <ListRow key={d.id} title={`${d.series} ${d.sectionCode}`} subtitle={d.name ?? undefined} onPress={() => onPick({ id: d.id, label: dieTitle({ sectionCode: `${d.series} ${d.sectionCode}`, name: d.name }) })} />
+        <ListRow key={d.id} title={dieLabel(d.series, d.sectionCode)} subtitle={[d.name, dieOwnerText(t, d)].filter(Boolean).join("\n") || undefined} onPress={() => onPick({ id: d.id, label: dieTitle({ sectionCode: dieLabel(d.series, d.sectionCode), name: d.name }) })} />
       ))}
     </View>
   );
@@ -238,7 +241,7 @@ function DiePicker({ line, error, onPick, onClear }: { line: LineDraft; error: s
 function CopyChoice({ sectionId, value, onChange }: { sectionId: string; value: string; onChange: (v: string) => void }) {
   const { t } = useT();
   const copies = useQuery(trpc.dieInstance.list.queryOptions({ sectionId, limit: 100 }));
-  const live = (copies.data?.items ?? []).filter((c) => c.status !== "retired");
+  const live = (copies.data?.items ?? []).filter((c) => !isDieCopyGone(c.status));
   const ranks = [...new Set(live.map((c) => c.tierRank).filter((r): r is number => r != null))].sort((a, b) => a - b);
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={t("orders.line.copy")} className="gap-2">
@@ -311,6 +314,12 @@ function QtyInputs({ line, error, onChange }: { line: LineDraft; error: string |
   );
 }
 
+/** Why the other side can't be worked out: the server's reason in the person's language, else the general line. */
+function quoteProblem(t: Translate, message: string | undefined): string {
+  const hit = message ? mapSentence(message, t) : null;
+  return hit ? t(hit.key, hit.vars) : t("orders.form.quoteFailed");
+}
+
 /** The server's other side of the line, shown while the person types. Nothing here is worked out on the phone. */
 function QuoteView({ line, onChange }: { line: LineDraft; onChange: (patch: Partial<LineDraft>) => void }) {
   const { t } = useT();
@@ -321,21 +330,26 @@ function QuoteView({ line, onChange }: { line: LineDraft; onChange: (patch: Part
   const quote = useQuery({ ...trpc.orders.quote.queryOptions(settled!), enabled: settled !== null, retry: false });
   if (!args) return null;
   if (settled === null || key !== JSON.stringify(args) || quote.isFetching) return <Text className="font-sans text-[15px] text-ink-muted">{t("orders.form.quoting")}</Text>;
-  if (quote.isError || !quote.data) return <Text accessibilityLiveRegion="polite" className="font-sans text-[15px] text-destructive">{t("orders.form.quoteFailed")}</Text>;
+  if (quote.isError || !quote.data) return <Text accessibilityLiveRegion="polite" className="font-sans text-[15px] text-destructive">{quoteProblem(t, quote.error?.message)}</Text>;
   const q = quote.data;
+  const { pcs, impliedG, basisMilli } = q;
   const typedKg = line.basis === "kg" ? orderKgText(q.kgG) : null;
-  const basisLine = q.basisNote
-    ? t("orders.form.noReading")
-    : q.weightBasis === "copy_current"
-      ? t("orders.form.basisUsingCopy", { milli: milliText(q.basisMilli), copy: q.copyCode ?? "" })
-      : t("orders.form.basisUsingBand", { milli: milliText(q.basisMilli) });
+  const basisLine =
+    basisMilli == null
+      ? t("orders.form.rangeUnknown")
+      : q.basisNote
+        ? t("orders.form.noReading")
+        : q.weightBasis === "copy_current"
+          ? t("orders.form.basisUsingCopy", { milli: milliText(basisMilli), copy: q.copyCode ?? "" })
+          : t("orders.form.basisUsingBand", { milli: milliText(basisMilli) });
   return (
     <View accessibilityLiveRegion="polite" className="gap-2 rounded-card border border-hairline bg-surface p-4">
-      <Text className="font-sans-semibold text-base text-ink">
-        {typedKg ? t("orders.form.impliedLine", { pcs: pcsText(q.pcs), implied: orderKgText(q.impliedG), kg: typedKg }) : t("orders.form.quoteLine", { pcs: pcsText(q.pcs), kg: orderKgText(q.kgG) })}
-      </Text>
+      {pcs == null || impliedG == null ? null : (
+        <Text className="font-sans-semibold text-base text-ink">
+          {typedKg ? t("orders.form.impliedLine", { pcs: pcsText(pcs), implied: orderKgText(impliedG), kg: typedKg }) : t("orders.form.quoteLine", { pcs: pcsText(pcs), kg: orderKgText(q.kgG) })}
+        </Text>
+      )}
       <Text className="font-sans text-sm text-ink-muted">{basisLine}</Text>
-      {!q.locked && q.weightBasis === "band_start" && !q.rangeKnown ? <Text className="font-sans text-sm text-ink-muted">{t("orders.form.rangeUnknown")}</Text> : null}
       {q.copyMilli != null ? (
         <SegmentedControl<WeightBasis>
           label={t("orders.form.weightBasis")}

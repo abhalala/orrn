@@ -391,7 +391,7 @@ describe("review r1 I-1: totals and shares come from the server", () => {
     const a2 = by.get("a2")!.quote!;
     const blockA = res.blocks.find((b) => b.block === "A")!;
     const blockB = res.blocks.find((b) => b.block === "B")!;
-    expect(blockA).toMatchObject({ lines: 2, pcs: 30 + a2.pcs, kgG: 540_000 + a2.kgG });
+    expect(blockA).toMatchObject({ lines: 2, pcs: 30 + a2.pcs!, kgG: 540_000 + a2.kgG });
     expect(blockB).toMatchObject({ lines: 1, pcs: 30, kgG: 553_500 });
     expect(res.order).toMatchObject({ lines: 3, pcs: blockA.pcs + blockB.pcs, kgG: blockA.kgG + blockB.kgG, failed: 1 });
     const half = (n: number, d: number) => Math.floor((n * 10_000 * 2 + d) / (d * 2));

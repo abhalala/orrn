@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { SHEET_GRID, isSheetSize, pageCount, paginateLabels, standardLine, stickerPartyNo } from "./label-sheet-model";
+import { SHEET_GRID, isSheetSize, onlyLabels, pageCount, paginateLabels, standardLine, stickerPartyNo } from "./label-sheet-model";
 
 describe("A4 sticker sheet layout", () => {
   test("ten stickers a page: 2 columns by 5 rows; 21 a page: 3 by 7", () => {
@@ -38,5 +38,16 @@ describe("A4 sticker sheet layout", () => {
     expect(standardLine({ standard: "", cml: "" })).toBe("");
     expect(stickerPartyNo({ serial: "26J4086", partyNo: "26J12" })).toBe("26J12");
     expect(stickerPartyNo({ serial: "26J4086", partyNo: "26J4086" })).toBeNull();
+  });
+});
+
+describe("onlyLabels", () => {
+  const labels = [{ bundleId: "live", serial: "26A7" }, { bundleId: "sold", serial: "26A7" }, { bundleId: "x", serial: "26A8" }];
+  test("one bundle by its id prints one sticker, even when a sold bundle in the group has its number", () => {
+    expect(onlyLabels(labels, "live")).toEqual([labels[0]!]);
+  });
+  test("an old link by number, and no limit", () => {
+    expect(onlyLabels(labels, "26A8")).toEqual([labels[2]!]);
+    expect(onlyLabels(labels)).toHaveLength(3);
   });
 });

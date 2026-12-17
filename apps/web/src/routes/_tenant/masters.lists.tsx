@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { parseListsSearch } from "@/features/masters/adm-search";
 import { PlantListsPage } from "@/features/masters/plant-lists-page";
 
-/** `?kind=designation|packing_mode|die_category` (departments when missing or unknown). */
+/** `?kind=designation|packing_mode|die_category|die_size` (departments when missing or unknown). */
 export const Route = createFileRoute("/_tenant/masters/lists")({
   validateSearch: parseListsSearch,
   component: ListsRoute,

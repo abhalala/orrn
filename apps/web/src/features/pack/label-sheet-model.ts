@@ -57,6 +57,13 @@ export type StickerLabel = {
   poNumber: string | null;
 };
 
+/** The section as printed: number, then series. A series that is only the number again prints once, as on the label printer. */
+export function stickerSection(l: Pick<StickerLabel, "sectionCode" | "series">): string {
+  const code = l.sectionCode.trim();
+  const series = l.series.trim();
+  return series.toLowerCase() === code.toLowerCase() ? code : [code, series].filter(Boolean).join(" ");
+}
+
 /** The standard line as printed: "IS 733 · CM/L 123" (either part may be missing). */
 export function standardLine(l: Pick<StickerLabel, "standard" | "cml">): string {
   return [l.standard, l.cml ? `CM/L ${l.cml}` : ""].filter(Boolean).join(" · ");
@@ -65,4 +72,11 @@ export function standardLine(l: Pick<StickerLabel, "standard" | "cml">): string 
 /** The party number on a sticker: only when it differs from the serial. */
 export function stickerPartyNo(l: Pick<StickerLabel, "serial" | "partyNo">): string | null {
   return l.partyNo && l.partyNo !== l.serial ? l.partyNo : null;
+}
+
+/** The stickers of one bundle, named by its id (an old link: by its number), or all of them. */
+export function onlyLabels<T extends Pick<StickerLabel, "bundleId" | "serial">>(labels: readonly T[], only?: string): T[] {
+  if (!only) return [...labels];
+  const own = labels.filter((l) => l.bundleId === only);
+  return own.length > 0 ? own : labels.filter((l) => l.serial === only);
 }

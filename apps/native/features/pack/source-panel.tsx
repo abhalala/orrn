@@ -7,9 +7,12 @@ import { Can } from "@/components/can";
 import { Chip } from "@/components/ui/chip";
 import { LoadingBlock } from "@/components/ui/state";
 
+import { statusKey } from "@/features/dies/copy-row";
+import { dieOwnerText } from "@/features/dies/owner";
+
 import { ChoiceList, type Choice } from "./choice-list";
 import { kg12Text } from "./line-preview";
-import { castRequired, copyLocked, packableCopy, sourceBlockers, withCast, withCopy, withPinOverride, withPinnedLine, type SourceBlocker, type SourceChoice } from "./source-gate";
+import { castRequired, copyLocked, dropUnpackableCopy, packableCopy, sourceBlockers, withCast, withCopy, withPinOverride, withPinnedLine, type SourceBlocker, type SourceChoice } from "./source-gate";
 import { useCasts, useDieCopies, useOpenLines, useOwnerCheck } from "./use-pack-server";
 
 const NONE = "";
@@ -47,6 +50,13 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
   useEffect(() => {
     if (pinnedCopyId && !choice.overridePin && choice.dieInstanceId !== pinnedCopyId) onChange(withCopy(choice, pinnedCopyId));
   }, [pinnedCopyId, choice, onChange]);
+  // A kept draft may name a copy that cannot be packed from any more (it is not in the list below either).
+  const copyItems = gate.copies.data?.items;
+  useEffect(() => {
+    if (pinnedCopyId && !choice.overridePin) return;
+    const next = dropUnpackableCopy(choice, copyItems);
+    if (next !== choice) onChange(next);
+  }, [pinnedCopyId, choice, copyItems, onChange]);
 
   const lineChoices: Choice[] = [
     // D20: a deliberate choice; the server writes these bundles as plant stock.
@@ -68,11 +78,13 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
         value: c.id,
         disabled: locked && c.id !== pinnedCopyId,
         label: c.code,
-        tag: c.status === "at_nitriding" ? <Chip tone="amber" label={t("dieRoom.status.at_nitriding")} /> : undefined,
+        tag:
+          c.status === "at_nitriding" || c.status === "returned_to_party" ? <Chip tone={c.status === "at_nitriding" ? "amber" : "neutral"} label={t(statusKey(c.status))} /> : undefined,
         detail: [
           c.tierRank != null ? t("dieRoom.copies.tier", { rank: c.tierRank }) : null,
-          t(`dieRoom.status.${c.status}`),
+          t(statusKey(c.status)),
           c.latestMilli != null ? t("pack.source.latest", { kg: kg12Text(c.latestMilli) ?? "" }) : null,
+          dieOwnerText(t, c),
         ]
           .filter(Boolean)
           .join(", "),

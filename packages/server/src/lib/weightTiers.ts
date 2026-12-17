@@ -78,13 +78,17 @@ export function weightFit(latestMilli: number | null | undefined, tiers: readonl
  * Whether a weight may be judged against the section's own range when nobody picked a range for the
  * die. Not once it has reached another tier (or gone past one): a good die of the next tier is not a
  * worn one, so there is no drift to warn about and the screen names the tier (`fit`). Just outside the
- * own range, short of the next tier, the drift against that range still shows.
+ * own range, short of the next tier, the drift against that range still shows. On an edge two ranges
+ * share, the heavier tier has it (`tierOfWeight`), here too. An own range nobody stated (0/0) never applies.
  */
 export function ownRangeApplies(latestMilli: number | null | undefined, own: ShownRange, tiers: readonly WeightTier[]): boolean {
   if (latestMilli == null) return true;
+  if (!usableRange(own.weightMinG, own.weightMaxG)) return false;
   if (latestMilli > own.weightMaxG) return !tiers.some((t) => t.weightMaxG > own.weightMaxG && t.weightMinG <= latestMilli);
   if (latestMilli < own.weightMinG) return !tiers.some((t) => t.weightMinG < own.weightMinG && t.weightMaxG >= latestMilli);
-  return true;
+  const fit = tierOfWeight(latestMilli, tiers);
+  const self = tiers.find((t) => t.id === null);
+  return !self || fit.state !== "in" || fit.tiers.includes(self.tier);
 }
 
 /** below / in / above over all the tiers; null in a gap between two, or with nothing to compare. */
@@ -127,6 +131,9 @@ export function copyDefaultRangeSql(alias = "die"): { min: SQL<number>; max: SQL
   ), 0) end)`;
   return { min: side("weight_min_g"), max: side("weight_max_g") };
 }
+
+/** 1 to 500000 g: what an import writes when nobody knew the range. Never a stated one, whoever sends it. */
+export const isStandInRange = (weightMinG: number, weightMaxG: number): boolean => weightMinG === 1 && weightMaxG === 500_000;
 
 /** SQL for an UPDATE of `die`: a different range is a stated one; the same figures change nothing. */
 export function declaredWhenChanged(weightMinG: number, weightMaxG: number): SQL<boolean> {

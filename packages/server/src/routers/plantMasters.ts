@@ -102,20 +102,24 @@ function nameClash(e: unknown, label: string): void {
   if (/plant_master_live_name_unique|plant_master\.company_id, plant_master\.kind/i.test(text)) bad(`"${label.trim()}" is already on this list`);
 }
 
-/** A die category write needs the die room module; the other lists are plant-wide. */
+/** A die category or die size write needs the die room module; the other lists are plant-wide. */
 async function assertKindModule(ctx: { db: OrrnDb; companyId: string }, k: string) {
-  if (k === "die_category") await assertModule(ctx, "dies");
+  if (k === "die_category" || k === "die_size") await assertModule(ctx, "dies");
 }
 
-/** Check that an id names a live entry of this kind in this plant (or null = clear). */
-export async function assertMasterOfKind(db: OrrnDb, companyId: string, k: (typeof plantMasterKinds)[number], masterId: string | null): Promise<void> {
-  if (masterId === null) return;
+/** The live entry of this kind with this id in this plant, or null. */
+export async function findMasterOfKind(db: OrrnDb, companyId: string, k: (typeof plantMasterKinds)[number], masterId: string): Promise<{ id: string } | null> {
   const [row] = await db
     .select({ id: plantMaster.id })
     .from(plantMaster)
     .where(and(eq(plantMaster.id, masterId), eq(plantMaster.companyId, companyId), eq(plantMaster.kind, k), eq(plantMaster.active, true)))
     .limit(1);
-  if (!row) notFound();
+  return row ?? null;
+}
+
+/** Check that an id names a live entry of this kind in this plant (or null = clear). */
+export async function assertMasterOfKind(db: OrrnDb, companyId: string, k: (typeof plantMasterKinds)[number], masterId: string | null): Promise<void> {
+  if (masterId !== null && !(await findMasterOfKind(db, companyId, k, masterId))) notFound();
 }
 
 const bankInput = z.object({

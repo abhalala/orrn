@@ -14,7 +14,8 @@ import { Screen } from "@/components/ui/screen";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state";
 import { StatusBlock } from "@/components/ui/status-block";
 import { BundleAgeing } from "@/features/ageing/bundle-ageing";
-import { needsResolve } from "@/features/scan/scan-flow";
+import { CandidateList } from "@/features/scan/bundle-choice";
+import { bundleHref, needsResolve } from "@/features/scan/scan-flow";
 import { useRefresh } from "@/features/stock/use-refresh";
 import { announce } from "@/lib/a11y";
 import { feedback } from "@/lib/feedback";
@@ -30,36 +31,41 @@ import { buildTimeline } from "./timeline";
 import { BundleTimeline } from "./timeline-view";
 import { TransitionSheet } from "./transition-sheet";
 
-function useBundleDetail(serial: string, enabled: boolean) {
+function useBundleBySerial(serial: string, enabled: boolean) {
   return useQuery({ ...trpc.bundle.getBySerial.queryOptions({ serial }), enabled });
 }
 
-function isNotFound(error: unknown): boolean {
-  return (error as { data?: { code?: unknown } } | null)?.data?.code === "NOT_FOUND";
+function errorCode(error: unknown): unknown {
+  return (error as { data?: { code?: unknown } } | null)?.data?.code;
 }
 
 /**
  * `/b/<serial>`: what a label QR and a scan open. The code can be any printed
  * format (plant number `26I4086`, old month-only `J540`, legacy id, `BG-`
  * serial): a stored number is read straight away; the others are resolved
- * first (`resolve.byCode`), and a number that fits several years asks which.
+ * first (`resolve.byCode`), and a number that fits several bundles asks which.
+ * A list in the app that knows the bundle passes its `id`, so a shared number never asks there.
  */
 export function BundleScreen() {
   const { t } = useT();
   const router = useRouter();
-  const raw = useLocalSearchParams<{ serial: string }>();
+  const raw = useLocalSearchParams<{ serial: string; id?: string }>();
   const serial = Array.isArray(raw.serial) ? raw.serial[0]! : raw.serial;
-  const needs = needsResolve(serial);
+  const linkedId = (Array.isArray(raw.id) ? raw.id[0] : raw.id) || undefined;
+  const old = linkedId === undefined && needsResolve(serial);
+  const stored = useBundleBySerial(serial, linkedId === undefined && !old);
+  // The server refuses a stored number two bundles share: ask which, like an old number.
+  const needs = old || (linkedId === undefined && stored.isError && errorCode(stored.error) === "BAD_REQUEST");
 
   const resolved = useQuery({ ...trpc.resolve.byCode.queryOptions({ code: serial }), enabled: needs });
   const hit = resolved.data;
-  const number = !needs ? serial : hit?.kind === "bundle" ? hit.number : undefined;
-
-  const detail = useBundleDetail(number ?? serial, number !== undefined);
+  const id = linkedId ?? (needs && hit?.kind === "bundle" ? hit.bundleId : undefined);
+  const byId = useQuery({ ...trpc.bundle.getBundle.queryOptions({ id: id ?? "" }), enabled: id !== undefined });
+  const detail = id === undefined ? stored : byId;
   const { refreshing, onRefresh } = useRefresh([resolved.refetch, detail.refetch]);
   const [notice, setNotice] = useState<BundleNotice | null>(null);
 
-  const title = <Stack.Screen options={{ title: t("bundle.title", { serial: number ?? serial }) }} />;
+  const title = <Stack.Screen options={{ title: t("bundle.title", { serial }) }} />;
 
   if (needs && resolved.isPending) return <Screen>{title}<LoadingBlock /></Screen>;
   if (needs && resolved.isError) {
@@ -70,20 +76,16 @@ export function BundleScreen() {
       </Screen>
     );
   }
-  if (hit?.kind === "ambiguous") {
+  if (needs && hit?.kind === "ambiguous") {
     return (
       <Screen>
         {title}
         <PageHeader title={t("bundle.ambiguousTitle")} subtitle={t("bundle.ambiguousBody", { code: serial })} />
-        <View className="gap-2">
-          {hit.candidates.map((c) => (
-            <ListRow key={c.bundleId} title={c.number} subtitle={t("scan.madeIn", { year: c.year })} onPress={() => router.replace(`/b/${encodeURIComponent(c.number)}`)} />
-          ))}
-        </View>
+        <CandidateList label={t("bundle.ambiguousTitle")} candidates={hit.candidates} onPick={(c) => router.replace(bundleHref({ id: c.bundleId, serial: c.serial ?? c.number }))} />
       </Screen>
     );
   }
-  const notFound = hit?.kind === "not_found" || (detail.isError && isNotFound(detail.error));
+  const notFound = (needs && hit?.kind === "not_found") || (detail.isError && errorCode(detail.error) === "NOT_FOUND");
   if (notFound) {
     return (
       <Screen>
@@ -114,7 +116,7 @@ export function BundleScreen() {
   );
 }
 
-type DetailData = NonNullable<ReturnType<typeof useBundleDetail>["data"]>;
+type DetailData = NonNullable<ReturnType<typeof useBundleBySerial>["data"]>;
 
 function BundleDetail({
   data,
@@ -219,7 +221,7 @@ function BundleDetail({
         <HowToButton slug="void-bundle" label={t("bundle.howToVoid")} />
       </View>
 
-      {canAdd ? <AddToDispatchSheet visible={addOpen} onClose={() => setAddOpen(false)} serial={bundle.serial} onDone={done} /> : null}
+      {canAdd ? <AddToDispatchSheet visible={addOpen} onClose={() => setAddOpen(false)} bundleId={bundle.id} serial={bundle.serial} onDone={done} /> : null}
       {canTransition && transitionTo ? (
         <TransitionSheet visible={transitionOpen} onClose={() => setTransitionOpen(false)} bundleId={bundle.id} to={transitionTo} onDone={done} />
       ) : null}

@@ -26,6 +26,7 @@ import { closeEmptyStatements, remainingOf } from "./ageing";
 import { ageingRefusal } from "./ageingRefusals";
 import { mapInChunks, type OrrnDb, type SqliteBatchItem } from "./atomic";
 import { buildPackLabelVariables, type PackLabelVariables } from "./bundle-label";
+import { bundleCodes } from "./codeResolver";
 import { sqlUuid } from "./ledger";
 import { batchAbortUnless, isBatchAbort } from "./orders";
 import { nameKey } from "./purchase";
@@ -179,6 +180,25 @@ export function drawAgeingRowStatements(
   // Review m3: the draw is audited (`ageing.draw`) in the receipt's own batch, so it lands with it or not at all.
   if (opts.audit) out.push(auditInsert(opts.audit, { action: "ageing.draw", subjectType: "ageing_row", subjectId: rowId, meta: { kind: "pack", pcs, batchId: opts.batchId ?? null, groupId: opts.groupId ?? null } }));
   return out;
+}
+
+/**
+ * Pieces of a corrected bundle that were never in it go back on its trolley line, while the line's batch
+ * is open (Q60-A: a closed batch is a record and stays as it is). A line its draw had closed reopens.
+ */
+export function returnPiecesStatements(db: OrrnDb, companyId: string, rowId: string, pcs: number, seq: number): SqliteBatchItem[] {
+  const where = and(eq(ageingRow.id, rowId), eq(ageingRow.companyId, companyId), ne(ageingRow.source, "bundle"));
+  const batchOpen = sql`exists (select 1 from ageing_batch ab where ab.company_id = ${companyId} and ab.id = "ageing_row"."batch_id" and ab.status in ${OPEN_FOR_PACK})`;
+  return [
+    db
+      .update(ageingRow)
+      .set({ packedPcs: sql`${ageingRow.packedPcs} - ${pcs}`, serverSeq: seq })
+      .where(and(where, ne(ageingRow.status, "void"), batchOpen)),
+    db
+      .update(ageingRow)
+      .set({ status: "released", serverSeq: seq })
+      .where(and(where, eq(ageingRow.status, "closed"), sql`${remainingOf("ageing_row")} > 0`, batchOpen)),
+  ];
 }
 
 /** Who writes the audit rows of a draw, a give-back or a write-off (`auditInsertGuarded`). */
@@ -454,11 +474,13 @@ export async function loadPackLabelVariablesMany(
   );
   const castById = new Map(casts.map((c) => [c.id, c.number]));
   const lineById = new Map(lines.map((l) => [l.id, l]));
+  // The QR carries the number, or the bundle's old FCMS id when another bundle has the same number.
+  const codes = await bundleCodes(db, companyId, rows);
   return rows.map((bundleRow) => {
     const lineRow = lineById.get(bundleRow.packedSalesOrderLineId ?? bundleRow.salesOrderLineId ?? "");
     return buildPackLabelVariables({
       bundleRow,
-      qrUrl: bundleQrUrl({ origin: webBaseUrl(), number: bundleRow.serial, companySlug: co?.slug ?? "" }),
+      qrUrl: bundleQrUrl({ origin: webBaseUrl(), number: codes.get(bundleRow.id)!, companySlug: co?.slug ?? "" }),
       castNumber: bundleRow.castId ? (castById.get(bundleRow.castId) ?? null) : null,
       salesOrderCode: lineRow ? salesOrderLineCode(lineRow.number, Number(lineRow.lineNo)) : null,
     });

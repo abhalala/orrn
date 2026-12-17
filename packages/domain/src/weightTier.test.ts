@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { tierOfWeight, tiersOf, wallHundredthsOf, wallMmText, wallTenthsOf, tierFitWords } from "./weightTier";
+import { lighterTierBefore, tierOfWeight, tiersOf, wallHundredthsOf, wallMmText, wallTenthsOf, tierFitWords } from "./weightTier";
 
 const c = (wallHundredthMm: number, weightMinG: number, weightMaxG: number) => ({ wallHundredthMm, weightMinG, weightMaxG });
 
@@ -66,6 +66,37 @@ describe("tiers are the weight ranges of a section, lightest first", () => {
     expect(tierOfWeight(1000, [])).toEqual({ state: "unknown", tiers: [] });
     expect(tierOfWeight(null, tiers)).toEqual({ state: "unknown", tiers: [] });
     expect(tierOfWeight(0, tiers)).toEqual({ state: "unknown", tiers: [] });
+  });
+});
+
+describe("a die that was lighter before", () => {
+  // Tier 1 is the section's own stated range (no id), tier 2 and 3 are its others.
+  const t = [
+    { id: null, tier: 1, weightMinG: 2_000, weightMaxG: 2_200 },
+    { id: "b", tier: 2, weightMinG: 2_300, weightMaxG: 2_500 },
+    { id: "c", tier: 3, weightMinG: 2_900, weightMaxG: 3_100 },
+  ];
+  const was = (now: number | null, earlier: number | null, tiers: typeof t | { id: string; tier: number; weightMinG: number; weightMaxG: number }[] = t) =>
+    lighterTierBefore(tierOfWeight(now, tiers), tiers, earlier);
+  const noOwn = t.map((x) => ({ ...x, id: x.id ?? "a" }));
+
+  test("an earlier reading in a lighter tier is named first", () => {
+    expect(was(2_400, 2_100)).toEqual({ tier: 1, seen: "reading" });
+    expect(was(3_000, 2_400)).toEqual({ tier: 2, seen: "reading" });
+    expect(was(2_700, 2_400)).toEqual({ tier: 2, seen: "reading" }); // between 2 and 3
+    expect(was(3_500, 3_000, noOwn)).toEqual({ tier: 3, seen: "reading" }); // past the last one
+  });
+  test("with no such reading, only the section's own stated range is named", () => {
+    expect(was(2_400, null)).toEqual({ tier: 1, seen: "range" });
+    expect(was(2_400, 2_350)).toEqual({ tier: 1, seen: "range" });
+    expect(was(2_400, null, noOwn)).toBeNull();
+  });
+  test("the same tier, a lighter weight, no weight or no tier says nothing", () => {
+    expect(was(2_100, 2_050)).toBeNull();
+    expect(was(2_100, 2_400)).toBeNull();
+    expect(was(1_500, 2_100)).toBeNull();
+    expect(was(null, 2_100)).toBeNull();
+    expect(lighterTierBefore(tierOfWeight(2_400, []), [], 2_100)).toBeNull();
   });
 });
 

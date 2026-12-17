@@ -246,7 +246,7 @@ describe("the command", () => {
     const rows = old.query("select * from die").all();
     const out = join(work, "out-old");
     await main(args(path, out));
-    expect(readFileSync(join(out, "dry-run-report.txt"), "utf8")).toContain("migration 0071 is not on this database yet");
+    expect(readFileSync(join(out, "dry-run-report.txt"), "utf8")).toContain("the weight tiers migration is not on this database yet");
     await expect(main([...args(path, out), "--apply"])).rejects.toThrow("deploy first");
     expect(old.query("select * from die").all()).toEqual(rows);
     old.close();

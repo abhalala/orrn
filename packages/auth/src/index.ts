@@ -8,6 +8,8 @@ import { trustedOriginsFor } from "./origins";
 import { passkeyConfigForEnv } from "./passkey-config";
 import { expoProxyGuard } from "./expo-proxy-guard";
 import { limitPasskeyOptions } from "./passkey-throttle";
+import { hasNoEmail } from "./pin-roles";
+import { pinSessionGuard, pinSignIn } from "./pin-sign-in";
 import { forgetGoogleLinkToken, googleDatabaseHooks, googleProviderFor, noteGoogleLinkToken, webLoginUrl } from "./google-guard";
 import { createAuthMiddleware } from "better-auth/api";
 import { magicLinkGuardBody } from "./magic-link-guard";
@@ -17,6 +19,7 @@ import { signInAuditAfter } from "./sign-in-methods";
 import { signInRemovalBody } from "./sign-in-removal";
 import { sessionMethodAfter, sessionOfRequest, stampSession } from "./session-method";
 import { limitPasswordReset, RESET_REQUEST_PATH } from "./reset-throttle";
+import { forgetPasswordTries, signInTriesAfter, takeSignInTries, withSignInTries } from "./sign-in-throttle";
 import { buddyRevokeAfter, buddyRevokeBefore, revokeBuddyGrants } from "./buddy-revoke";
 import { writeAuthLog } from "./logger";
 import { betterAuth } from "better-auth";
@@ -140,16 +143,20 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         // Council round 1, A5: the Expo proxy follows only Google's authorization URL (expo-proxy-guard.ts).
-        expoProxyGuard(ctx);
+        await expoProxyGuard(db, ctx);
+        await pinSessionGuard(db, ctx);
         await signUpGuardBody(db, ctx);
         // Council round 2 (Claude N-C1): a weak session in a strict plant may not enrol a strong method
         // when the person already has one (enrolment-guard.ts).
         await enrolmentGuardBody(db, ctx);
         await noteGoogleLinkToken(db, ctx);
+        // Wrong passwords and codes, per account, person and address (sign-in-throttle.ts). After the guards: a request
+        // they refuse checks neither. Tested in packages/server/test/auth-sign-in-limits.test.ts.
+        await takeSignInTries(db, ctx as never);
         // Council round 2 (GPT I1): removals are done here, each as one conditional write that holds
         // LAST_SIGN_IN_METHOD and COMPANY_REQUIRES_STRONG_METHOD; the answer ends the request
         // (sign-in-removal.ts).
-        const removed = await signInRemovalBody(db, ctx);
+        const removed = await withSignInTries(db, ctx, () => signInRemovalBody(db, ctx));
         if (removed) return removed;
         // Council round 1, A10: the public passkey sign-in options, per IP (passkey-throttle.ts).
         await limitPasskeyOptions(db, ctx);
@@ -162,6 +169,7 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
         return magicLinkGuardBody(db, ctx);
       }),
       after: createAuthMiddleware(async (ctx) => {
+        await signInTriesAfter(db, ctx);
         await signInAuditAfter(db, ctx);
         await sessionMethodAfter(db, ctx, () => sessionOfRequest(db, ctx));
         await buddyRevokeAfter(db, ctx);
@@ -222,8 +230,11 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
         await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, user.id));
         // orrn buddy (security M4): a reset ends the person's buddy grants, like their sessions (buddy-revoke.ts).
         await revokeBuddyGrants(db, { userId: user.id }, "password_reset");
+        await forgetPasswordTries(db, user.email);
       },
       sendResetPassword: async ({ user, url }) => {
+        // An operator without an email: a live link must not travel to an address nobody owns, or back in a bounce.
+        if (hasNoEmail(user.email)) return;
         // The answer must be the same whether or not the address has an account, so a failed send
         // (Purelymail refused or unreachable, password unset) is swallowed here: it must never turn into a 500 that only a real
         // account gets. The log names the recipient domain only, never the link or the address.
@@ -277,6 +288,9 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
     plugins: [
       expo(),
       twoFactor(),
+      // A username and a PIN: refused unless the person's plant takes PINs (pin.ts).
+      // Tested in packages/server/test/auth-pin.test.ts.
+      pinSignIn(db, environment.BETTER_AUTH_SECRET),
       // Passkeys (plan 2026-11-18). The relying party is the web app's host, not the API's, and only
       // the web origin (plus the Android app's key hash when set) may answer; see passkey-config.ts.
       // A passkey must live on the device (resident key) so sign-in needs no email first.
