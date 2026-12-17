@@ -106,7 +106,8 @@ export function bundleLengthText(lengthMm: number, unit: string): string {
     if (Number.isInteger(feet)) return formatUnit(feet, "ft");
   }
   if (unit === "inch" || unit === "in") return formatUnit(typedIn("inch", lengthMm), "inch");
-  return formatUnit(lengthMm, unit || "mm");
+  // The column is free text: some old sessions hold "pcs", which is no length.
+  return formatUnit(lengthMm, "mm");
 }
 
 export function buildBundleLabelVariables({

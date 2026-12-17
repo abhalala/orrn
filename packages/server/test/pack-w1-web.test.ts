@@ -166,7 +166,8 @@ describe("previewLines and the label sheet", () => {
       weightG: kg(30),
       pieces: 10,
       lengthMm: 3_658,
-      length: "12 ft",
+      // This session's unit is "pcs": no length unit, so the label says mm.
+      length: "3658 mm",
       kgPer12ftMilli: first.kgPer12ftMilli,
       salesOrder: `${o.number}/1`,
     });
