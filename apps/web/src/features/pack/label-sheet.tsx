@@ -1,4 +1,3 @@
-import { type LengthUnit } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { Button } from "@orrn/ui/components/button";
 import { EmptyState } from "@orrn/ui/components/empty-state";
@@ -11,7 +10,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { lengthUnitOf } from "./pack-ui";
 import {
   SHEET_GRID,
   onlyLabels,
@@ -22,11 +20,10 @@ import {
   stickerSection,
   type SheetSize,
   type StickerLabel } from "./label-sheet-model";
-import { useMe } from "@/shared/lib/me";
 import { isNotFound } from "@/shared/lib/session-errors";
 import { trpc } from "@/shared/utils/trpc";
 import { usePaperFmt } from "@/shared/lib/fmt";
-import { kgGrouped2, massUnit, paperT, sectionOrNull, sectionUnit } from "@/shared/lib/fmt-text";
+import { kgGrouped2, massUnit, paperT, sectionOrNull } from "@/shared/lib/fmt-text";
 
 const SIZE_KEY = "orrn.labelSheetSize";
 
@@ -86,8 +83,6 @@ const PRINT_CSS = `
  */
 export function LabelSheet({ groupId, only }: { groupId: string; only?: string }) {
   const { t } = useT();
-  const { data: me } = useMe();
-  const unit: LengthUnit = lengthUnitOf(me?.company?.settings);
   const sheet = useQuery(trpc.bundle.labelSheet.queryOptions({ groupId }));
   const queryClient = useQueryClient();
   // Final explore round 1 (I3): once the stickers are printed, "Sticker needs reprint" clears. Nothing here
@@ -198,7 +193,7 @@ export function LabelSheet({ groupId, only }: { groupId: string; only?: string }
               >
                 {page.map((l, i) =>
                   l ? (
-                    <Sticker key={l.bundleId} label={l} company={sheet.data?.company.name ?? ""} unit={unit} qr={qr.get(l.qr)} dense={size === 21} />
+                    <Sticker key={l.bundleId} label={l} company={sheet.data?.company.name ?? ""} qr={qr.get(l.qr)} dense={size === 21} />
                   ) : (
                     <div key={`empty-${i}`} aria-hidden="true" className="rounded-[0.6cqw] border border-dashed border-black/15" />
                   ),
@@ -225,13 +220,11 @@ const STICKER = {
 export function Sticker({
   label: l,
   company,
-  unit,
   qr,
   dense,
 }: {
   label: StickerLabel;
   company: string;
-  unit: LengthUnit;
   qr: string | undefined;
   dense: boolean;
 }) {
@@ -274,8 +267,8 @@ export function Sticker({
           {kgGrouped2(fmt, (l.weightG))} {massUnit(fmt)}
         </span>
         <span className={cn("min-w-0 font-mono tabular-nums [overflow-wrap:anywhere]", z.small)}>
-          {l.pieces} {t("units.pcs")} · {fmt.q("bundle.length", l.lengthMm)}
-          {k12 ? ` · ${k12} ${sectionUnit(fmt)}` : ""}
+          {l.pieces} {t("units.pcs")} · {l.length}
+          {k12 ? ` · ${k12} kg per 12 ft` : ""}
         </span>
         {extra ? <span className={cn("min-w-0 truncate", z.small)}>{extra}</span> : null}
       </div>

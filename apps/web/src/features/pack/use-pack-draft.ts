@@ -110,6 +110,8 @@ export type PackDraft = {
   rejectsSent?: boolean;
 };
 
+export type TypedLengthUnit = "ft" | "in" | "mm";
+
 /**
  * Session-wide choices of the Source step. `dieInstanceId` is the die copy that made the bundles,
  * `castId` the cast they came from, `salesOrderLineId` the order line they are packed for (none =
@@ -117,6 +119,8 @@ export type PackDraft = {
  */
 export type PackDefaults = {
   lengthMm: number;
+  /** The unit the cut length was typed in: the label prints it back. Left out when nobody typed it (trolley line). */
+  lengthUnit?: TypedLengthUnit;
   po?: string;
   locationId?: string;
   dieInstanceId?: string;
@@ -227,6 +231,7 @@ function parseDraft(raw: string): PackDraft | null {
     typeof defaults !== "object" ||
     typeof defaults.lengthMm !== "number" ||
     !(defaults.lengthMm >= 0) ||
+    !(defaults.lengthUnit === undefined || ["ft", "in", "mm"].includes(defaults.lengthUnit as string)) ||
     !(defaults.po === undefined || typeof defaults.po === "string") ||
     !(defaults.locationId === undefined || typeof defaults.locationId === "string") ||
     !optionalString(defaults.dieInstanceId) ||
@@ -494,7 +499,7 @@ export function toReceiptInput(d: PackDraft, unit: LengthUnit, yards?: YardConte
   const rejects = d.rejects ?? [];
   return {
     dieId: d.dieId,
-    unit,
+    unit: d.defaults.lengthUnit ?? unit,
     purchaseOrderRef: cleanPo(d.defaults.po),
     ...(locationId ? { locationId } : {}),
     ...(dieInstanceId ? { dieInstanceId } : {}),

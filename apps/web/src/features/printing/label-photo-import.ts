@@ -78,7 +78,7 @@ const CAPTIONS: Array<[LabelVariable, RegExp]> = [
   ["weight12ft", /^(weight|wt)\.?\s*(\/|per)?\s*12\s*('|ft|feet)\.?$|^12\s*(ft|feet)\s*(weight|wt)\.?$/],
   ["weight_each", /^(weight|wt)\.?\s*(\/|per)?\s*(cut|each|pc|pcs|piece)\.?$|^(each|unit|cut)\s*(weight|wt)\.?$|^weight\s*each$/],
   ["weight", /^(total|net|gross)\s*(weight|wt)\.?$|^(weight|wt)\.?$/],
-  ["quantity", /^(qty|quantity|pcs|pieces|nos|no\.?\s*of\s*(pcs|pieces))\.?$/],
+  ["quantity", /^((qty|quantity)\.?(\s*\(?(pcs|pieces|nos)\.?\)?)?|pcs|pieces|nos|no\.?\s*of\s*(pcs|pieces))\.?$/],
   ["length", /^(cut\s*)?(length|len)\.?$/],
   ["poNumber", /^(p\.?\s*o\.?(\s*(no|number|#)\.?)?|purchase\s*order(\s*no\.?)?)$/],
   ["salesOrder", /^(sales\s*order(\s*no\.?)?|s\.?\s*o\.?(\s*(no|number|#)\.?)?)$/],
@@ -92,10 +92,10 @@ const CAPTIONS: Array<[LabelVariable, RegExp]> = [
 
 /** Value patterns for text with no caption, checked in order. */
 const VALUE_PATTERNS: Array<[LabelVariable, RegExp]> = [
-  ["weight12ft", /^\d+(\.\d+)?\s*kg\s*\/\s*12\s*(ft|')$/i],
+  ["weight12ft", /^\d+(\.\d+)?\s*kg\s*(\/|per)\s*12\s*(ft|')$/i],
   ["weight", /^\d+(\.\d+)?\s*kgs?$/i],
   ["quantity", /^\d+\s*(pcs|pc|nos|pieces)$/i],
-  ["length", /^\d+(\.\d+)?\s*(ft|feet|mm)$/i],
+  ["length", /^\d+(\.\d+)?\s*(ft|feet|inch|in|mm)$/i],
   ["standard", /^IS\s*:?\s*\d{2,5}\b/i],
   ["cml", /^CML[\s:-]*\d{4,}/i],
   ["poNumber", /^PO[\s:-]*\d[\w/-]*$/i],

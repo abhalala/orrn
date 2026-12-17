@@ -495,6 +495,8 @@ function DefaultsForm({
   const fmt = useFmt();
   // The cut length is typed in one of three boxes (feet, inch, mm); a default from the order line or draft is mm.
   const [len, setLen] = useState(() => lengthTypedFromMm(draft.defaults.lengthMm));
+  // The box the packer typed in; the label prints the length back in that unit.
+  const [lenUnit, setLenUnit] = useState(draft.defaults.lengthUnit);
   const [po, setPo] = useState(draft.defaults.po ?? "");
   const [lengthError, setLengthError] = useState<string | undefined>();
   // The yard tapped here; until then the draft's yard, else this device's last yard (chooseYard).
@@ -592,6 +594,7 @@ function DefaultsForm({
         : undefined;
     onSubmit({
       lengthMm,
+      ...(lenUnit ? { lengthUnit: lenUnit } : {}),
       ...(trimmed ? { po: trimmed } : {}),
       ...(yardId ? { locationId: yardId } : {}),
       ...(choice.dieInstanceId ? { dieInstanceId: choice.dieInstanceId } : {}),
@@ -617,7 +620,10 @@ function DefaultsForm({
           </legend>
           <LengthThreeBoxes
             value={len}
-            onChange={setLen}
+            onChange={(v) => {
+              setLen(v);
+              setLenUnit(v.typed);
+            }}
             idPrefix={`${legendId}-len`}
             invalid={Boolean(lengthError)}
             describedBy={describedBy}
@@ -680,6 +686,7 @@ function DefaultsForm({
               // The cut length of the trolley line, unless the packer already typed one.
               if (!row || lengthTyped(len)) return;
               setLen(lengthTypedFromMm(row.cutLengthMm));
+              setLenUnit(undefined);
             }}
           />
         ) : null}

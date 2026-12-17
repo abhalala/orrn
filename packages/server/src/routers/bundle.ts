@@ -74,6 +74,7 @@ import { correctionOutRow, packRows, restoreRows, voidRows, type PostingCtx } fr
 import { openBundleRows } from "../lib/ageing";
 import { ageingRefusal } from "../lib/ageingRefusals";
 import { releaseOnVoidStatements } from "../lib/orderHold";
+import { bundleLengthText } from "../lib/bundle-label";
 import { batchAbortUnless, batchAbortUnlessOn, isBatchAbort, isBatchAbortOn } from "../lib/orders";
 import { nextCompanySeq } from "../lib/sequence";
 import { foldKindTotals, stockFilterConditions, stockFilterShape, stockPosition, type StockSum } from "../lib/stockFilters";
@@ -1433,6 +1434,13 @@ export const bundleRouter = router({
           .where(and(eq(die.companyId, ctx.companyId), inArray(die.id, ids))),
       );
       const dieById = new Map(dies.map((d) => [d.id, d]));
+      const groups = await mapInChunks([...new Set(live.map((b) => b.groupId))], (ids) =>
+        ctx.db
+          .select({ id: bundleGroup.id, unit: bundleGroup.unit })
+          .from(bundleGroup)
+          .where(and(eq(bundleGroup.companyId, ctx.companyId), inArray(bundleGroup.id, ids))),
+      );
+      const unitOfGroup = new Map(groups.map((g) => [g.id, g.unit]));
       const [co] = await ctx.db.select({ name: company.name, settings: company.settings }).from(company).where(eq(company.id, ctx.companyId)).limit(1);
       const letterhead = readFloorSettings(co?.settings).letterhead;
       const sorted = live.sort((a, c) => a.serial.localeCompare(c.serial, "en", { numeric: true }));
@@ -1457,6 +1465,7 @@ export const bundleRouter = router({
           weightG: b.weightG,
           pieces: b.quantity,
           lengthMm: b.lengthMm,
+          length: bundleLengthText(b.lengthMm, unitOfGroup.get(b.groupId) ?? "mm"),
           kgPer12ftMilli: b.kgPer12ftMilli ?? kgPer12ftMilli(b),
           poNumber: b.poNumber,
           packedAt: b.createdAt,

@@ -1,4 +1,4 @@
-import { typedFeetMm, kgPer12ft } from "@orrn/domain";
+import { kgPer12ft } from "@orrn/domain";
 import type { bundle, bundleGroup } from "@orrn/db/schema/inventory";
 import type { die } from "@orrn/db/schema/catalog";
 
@@ -28,12 +28,7 @@ type DieRow = typeof die.$inferSelect;
 
 function formatUnit(value: number, unit: string): string {
   if (!Number.isFinite(value)) return unit ? `— ${unit}` : "—";
-  const formatted = Number.isInteger(value)
-    ? String(value)
-    : value
-        .toFixed(3)
-        .replace(/\.0+$/, "")
-        .replace(/(\.[1-9]*)0+$/, "$1");
+  const formatted = String(Number(value.toFixed(3)));
   return unit ? `${formatted} ${unit}` : formatted;
 }
 
@@ -74,11 +69,6 @@ export function buildPackLabelVariables(input: {
   };
 }
 
-function mmToInches(mm: number): number {
-  // 12 ft is stored as 3658 mm; the sticker says 144 inch, not 144.016.
-  return typedFeetMm(mm) / 25.4;
-}
-
 /**
  * The section number must be on the sticker: a series alone does not say which profile it is. A section
  * with no series of its own carries its number as the series too; that prints once.
@@ -90,14 +80,33 @@ function sectionText(dieRow: DieRow | null): string {
   return [series, code].filter(Boolean).join(" ");
 }
 
-function labelLength(bundleRow: BundleRow, groupRow: BundleGroupRow): { value: number; unit: string } {
-  const unit = groupRow.unit || "mm";
-  // FCMS imports carry the unit "legacy"; their lengths were typed in feet.
-  if (unit === "legacy") return { value: mmToInches(bundleRow.lengthMm), unit: "inch" };
-  if (unit === "inch" || unit === "in") {
-    return { value: mmToInches(bundleRow.lengthMm), unit: "inch" };
+const MM_PER = { ft: 304.8, inch: 25.4 } as const;
+/** The steps people type a length in, the likeliest first. */
+const TYPED_STEPS = { ft: [1 / 10, 1 / 100, 1 / 48], inch: [1 / 4, 1 / 8, 1 / 10, 1 / 100] } as const;
+
+/** The stored whole mm as the number that was typed: 3658 mm is 12 ft, not 12.001. */
+function typedIn(unit: "ft" | "inch", mm: number): number {
+  for (const step of TYPED_STEPS[unit]) {
+    const value = Math.round(mm / MM_PER[unit] / step) * step;
+    if (Math.round(value * MM_PER[unit]) === mm) return value;
   }
-  return { value: bundleRow.lengthMm, unit };
+  return mm / MM_PER[unit];
+}
+
+/**
+ * The cut length in the unit it was typed in. `bundle_group.unit` is `ft`, `in` or `mm` when the pack
+ * screen knows which box was typed in. `inch` only says the plant works in feet and inches (the phone,
+ * and every session from before the typed unit was kept): whole feet print as feet, the rest as inches.
+ * FCMS imports carry `legacy`; their lengths were typed in feet.
+ */
+export function bundleLengthText(lengthMm: number, unit: string): string {
+  if (unit === "ft" || unit === "legacy") return formatUnit(typedIn("ft", lengthMm), "ft");
+  if (unit === "inch") {
+    const feet = typedIn("ft", lengthMm);
+    if (Number.isInteger(feet)) return formatUnit(feet, "ft");
+  }
+  if (unit === "inch" || unit === "in") return formatUnit(typedIn("inch", lengthMm), "inch");
+  return formatUnit(lengthMm, unit || "mm");
 }
 
 export function buildBundleLabelVariables({
@@ -114,7 +123,6 @@ export function buildBundleLabelVariables({
   /** The bundle's cast, looked up in the same company by the caller; null when none. */
   castRow?: { number: string } | null;
 }): BundleLabelVariables {
-  const { value: lengthValue, unit: lengthUnit } = labelLength(bundleRow, groupRow);
   const weightKg = bundleRow.weightG / 1000;
   const quantity = bundleRow.quantity;
   const weightEach = quantity > 0 ? weightKg / quantity : Number.NaN;
@@ -123,13 +131,13 @@ export function buildBundleLabelVariables({
   const bundlePo = "poNumber" in bundleRow ? bundleRow.poNumber : null;
 
   return {
-    length: formatUnit(lengthValue, lengthUnit),
+    length: bundleLengthText(bundleRow.lengthMm, groupRow.unit),
     poNumber: bundlePo || groupRow.purchaseOrderRef || "",
     quantity: String(quantity),
     serialNumber: bundleRow.serial,
     seriesName: sectionText(dieRow),
     weight: formatUnit(weightKg, "kg"),
-    weight12ft: formatUnit(weight12ft, "kg/12ft"),
+    weight12ft: formatUnit(weight12ft, "kg per 12 ft"),
     weight_each: formatUnit(weightEach, ""),
     layout,
     cast: castRow?.number ?? "",

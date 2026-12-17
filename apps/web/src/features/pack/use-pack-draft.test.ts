@@ -191,6 +191,12 @@ describe("toReceiptInput (bundle.createReceipt payload)", () => {
     });
   });
 
+  test("the session carries the unit its cut length was typed in, else the plant's", () => {
+    const d = addBundle(draftWith({ defaults: { lengthMm: 3658, lengthUnit: "ft" } }), { weightG: 1000, pieces: 1 });
+    expect(toReceiptInput(d, "inch")?.unit).toBe("ft");
+    expect(toReceiptInput(addBundle(draftWith(), { weightG: 1000, pieces: 1 }), "inch")?.unit).toBe("inch");
+  });
+
   test("D20 / D15: an order line sends source order; overridePin only with a line and a copy", () => {
     const base = { lengthMm: 3505, salesOrderLineId: "line-1", dieInstanceId: "copy-2" };
     const withLine = addBundle(draftWith({ defaults: base }), { weightG: 1000, pieces: 1 });

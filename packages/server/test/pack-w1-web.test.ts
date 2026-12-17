@@ -166,6 +166,7 @@ describe("previewLines and the label sheet", () => {
       weightG: kg(30),
       pieces: 10,
       lengthMm: 3_658,
+      length: "12 ft",
       kgPer12ftMilli: first.kgPer12ftMilli,
       salesOrder: `${o.number}/1`,
     });

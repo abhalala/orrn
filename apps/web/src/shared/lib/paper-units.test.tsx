@@ -50,19 +50,19 @@ const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " "
 describe("the pack sticker", () => {
   const label = {
     bundleId: "b1", serial: "26J9", partyNo: "", qr: "q", cast: "K31", salesOrder: "SO-4", standard: "", cml: "", showLogo: false,
-    sectionCode: "12170", series: "Domal", dieName: null, weightG: 52_440, pieces: 24, lengthMm: 3_658, kgPer12ftMilli: 2_450, poNumber: null,
+    sectionCode: "12170", series: "Domal", dieName: null, weightG: 52_440, pieces: 24, lengthMm: 3_658, length: "12 ft", kgPer12ftMilli: 2_450, poNumber: null,
   };
-  const render = (prefs: ReturnType<typeof screenPrefs>) => page(prefs, <Sticker label={label} company="Four Cubes" unit="mm" qr={undefined} dense={false} />);
+  const render = (prefs: ReturnType<typeof screenPrefs>) => page(prefs, <Sticker label={label} company="Four Cubes" qr={undefined} dense={false} />);
   test("today's weight, length and section weight with today's words on a plant of pounds, metres and pounds per foot", () => {
     const t = text(render(FAR));
     expect(t).toContain("52.44 kg");
     expect(t).toContain("24 pcs");
-    expect(t).toContain("3658");
-    expect(t).toContain("2.450 kg/12ft");
+    expect(t).toContain("12 ft");
+    expect(t).toContain("2.450 kg per 12 ft");
     expect(t).not.toMatch(/\blb\b|lb\/ft| m\b/);
     expect(render(FAR)).toBe(render(DEFAULT));
   });
-  test("a plant that wrote lengths in feet and inches keeps them, whatever else it chose", () => {
+  test("the length is the one the server sends, whatever units the plant chose", () => {
     expect(text(render(LEGACY_INCH))).toContain("12 ft");
     expect(render(FAR_FT_IN)).toBe(render(LEGACY_INCH));
     expect(text(render(FAR_FT_IN))).toContain("52.44 kg");
