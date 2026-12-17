@@ -632,6 +632,12 @@ const guBase = {
     cameraOff: "કૅમેરા બંધ કરો",
     ambiguous: "આ નંબરના એકથી વધુ bundle છે. સાચું પસંદ કરો.",
     madeIn: "{year} માં બન્યું",
+    choice: {
+      inStock: "સ્ટોકમાં",
+      sold: "વેચાઈ ગયું",
+      pieces: "{count} પીસ",
+      packed: "{date} ના પૅક થયું",
+    },
     recent: "હમણાંના સ્કૅન",
     torchOn: "ટૉર્ચ ચાલુ કરો",
     torchOff: "ટૉર્ચ બંધ કરો",

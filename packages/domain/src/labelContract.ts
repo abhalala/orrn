@@ -6,7 +6,9 @@
  * 1. The QR holds the bundle NUMBER only: `{origin}/b/{number}?c={companySlug}` (`bundleQrUrl`). Weight,
  *    section, tier and the bundle's database id are never encoded. Scanners read the number from the
  *    path (`parseScan` / `classifyCode`), so `{tenant}.orrn.in/b/{number}`, a bare number, an old
- *    month-only number (`J540`), a legacy FCMS cuid and a `BG-…` serial all keep resolving.
+ *    month-only number (`J540`), a legacy FCMS cuid and a `BG-…` serial all keep resolving. One
+ *    exception: an imported bundle whose number a sold bundle also has carries its legacy FCMS id in
+ *    the QR, as its old label does, and the printed number stays the same.
  * 2. The variables a spool label template may use are exactly `LABEL_VARIABLES`. No id-like variable
  *    (`uuid`, `id`, `bundleId`) is ever offered: a template could put it in the QR, and an id is not
  *    what a person or the rebuild can look up.

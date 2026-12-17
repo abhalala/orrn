@@ -4,7 +4,6 @@ import { z } from "zod";
 
 import {
   castRequiredOnBundle,
-  normalizeSerial,
   readFloorSettings,
   resolveStandard,
   weightNeedsReason,
@@ -43,10 +42,12 @@ import { assertFirstPiece } from "../lib/qa";
 import { formatBundleSerial, formatGroupCode } from "../lib/bundleSerial";
 import { bundleBandTone, bundleBandTones } from "../lib/bundleBand";
 import { kgPer12ftMilli } from "../lib/bundleWeight";
+import { isNumberTaken, newNumbersGuard, newPlantBundleNumbers, numberTaken } from "../lib/bundleNumbers";
 import { now as clockNow } from "../lib/clock";
+import { bundleBySerial, bundleCodes } from "../lib/codeResolver";
 import { can } from "../lib/permissions";
 import { assertDieAllowed } from "../lib/dieOwner";
-import { allocateDocNumbers, allocatePartyBundleNumbers } from "../lib/docNumber";
+import { allocatePartyBundleNumbers } from "../lib/docNumber";
 import { clientRequestIdSchema, replayProbe, replayState, REQUEST_ID_CONFLICT, requestRowIds } from "../lib/importReplay";
 import { lostReplayRace, openReplay, readReplay, replayMeta, type Replay } from "../lib/requestReplay";
 import { resolvePlantScrap } from "../lib/foundry";
@@ -495,7 +496,7 @@ async function receiptReplay(db: OrrnDb, companyId: string, groupId: string) {
 /**
  * The last bundle number of an old (legacy) group the import appends to. Only `bulkImport` makes
  * bundles in such a group, numbered 1, 2, 3 with no gaps, and bundles are never deleted, so the
- * last number is found by looking up serials on bundle_company_serial_unique: powers of two first,
+ * last number is found by looking up serials on bundle_company_serial_idx: powers of two first,
  * then 16 probes a round between the last one found and the first one missing. About 30 rows read
  * for a group of 5,000, where reading every bundle of the group grew with each chunk (S4-3). A
  * group that does not start at 1 falls back to reading its serials.
@@ -703,7 +704,7 @@ export const bundleRouter = router({
       // keeps BG-000001-B001. The block is reserved in one atomic statement before the batch.
       const plantNumbers =
         co?.settings?.bundleNumbering === "plant"
-          ? (await allocateDocNumbers(ctx.db, ctx.companyId, "bundle", now, input.rows.length, userId)).numbers
+          ? await newPlantBundleNumbers(ctx.db, ctx.companyId, now, input.rows.length, userId)
           : null;
       const serials = input.rows.map((_, idx) => (plantNumbers ? plantNumbers[idx]! : formatBundleSerial(code, idx + 1)));
       // FP-PK-07 (C25): the customer's own series when it has a policy, else the company serial.
@@ -825,6 +826,7 @@ export const bundleRouter = router({
           : ctx.db.insert(bundleGroup).values(groupValues),
       ];
       pushChunkedInserts(statements, (rows) => ctx.db.insert(bundle).values(rows), bundleRows);
+      statements.push(newNumbersGuard(ctx.db, ctx.companyId, seq));
       if (salesOrderLineId) {
         // Write-time: the order line still exists, is for this section and its order is still open
         // (closed, cancelled or the line removed after the read above rolls the whole pack back).
@@ -949,6 +951,7 @@ export const bundleRouter = router({
           replay = await readReplay(ctx.db, ctx.companyId, replay!);
           if (replay.priorSubjectId) return receiptReplay(ctx.db, ctx.companyId, replay.priorSubjectId);
         }
+        if (isNumberTaken(e)) throw numberTaken();
         if (salesOrderLineId && isBatchAbort(e, "sales_order_line")) {
           throw new TRPCError({
             code: "CONFLICT",
@@ -1264,8 +1267,10 @@ export const bundleRouter = router({
         (acc, st) => ({ bundles: acc.bundles + byStatus[st].bundles, pcs: acc.pcs + byStatus[st].pcs, weightG: acc.weightG + byStatus[st].weightG }),
         { bundles: 0, pcs: 0, weightG: 0 },
       );
+      const codes = await bundleCodes(ctx.db, ctx.companyId, items);
       return {
-        items: items.map((b, i) => ({ ...b, plantStock: Number(b.plantStock) === 1, band: bands[i]! })),
+        // `code` opens this bundle: its number, or its own address when another bundle has the same number.
+        items: items.map((b, i) => ({ ...b, code: codes.get(b.id)!, plantStock: Number(b.plantStock) === 1, band: bands[i]! })),
         total: totalRow[0]?.count ?? 0,
         /** Σ of the listed bundles (every status the filter shows). */
         totals: listed,
@@ -1382,10 +1387,9 @@ export const bundleRouter = router({
   getBySerial: companyProcedure
     .input(z.object({ serial: z.string().min(1).max(200) }))
     .query(async ({ ctx, input }) => {
-      const row = await ctx.db.query.bundle.findFirst({
-        where: and(eq(bundle.serial, normalizeSerial(input.serial)), eq(bundle.companyId, ctx.companyId)),
-      });
-      return loadBundleDetail(ctx.db, ctx.companyId, row);
+      // Never a silent pick: a number two bundles share is refused, and each has its own address.
+      const row = await bundleBySerial(ctx.db, ctx.companyId, input.serial);
+      return loadBundleDetail(ctx.db, ctx.companyId, row ?? undefined);
     }),
 
   transitionStatus: actionProcedure("bundle.void")
@@ -1871,6 +1875,7 @@ export const bundleRouter = router({
       //    ledger with an opening voucher; its place is unknown until it is moved.
       const openingVoucherId = crypto.randomUUID();
       pushChunkedInserts(statements, (rows) => ctx.db.insert(bundle).values(rows), bundleRows);
+      statements.push(newNumbersGuard(ctx.db, ctx.companyId, seq));
       pushChunkedInserts(statements, (rows) => ctx.db.insert(bundleStatusEvent).values(rows), eventRows);
       pushChunkedInserts(
         statements,
@@ -1915,6 +1920,7 @@ export const bundleRouter = router({
         // An identical request that landed a moment earlier: its bundle ids are taken, so this
         // whole batch rolled back. Answer as a replay; anything else is a real failure.
         if (rowIds && (await landed(rowIds)) === "replayed") return replayed;
+        if (isNumberTaken(error)) throw numberTaken();
         throw error;
       }
 

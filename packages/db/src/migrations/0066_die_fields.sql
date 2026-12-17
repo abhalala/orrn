@@ -22,9 +22,9 @@ CREATE TABLE `die_party_return` (
 CREATE UNIQUE INDEX `die_party_return_open_unique` ON `die_party_return` (`die_instance_id`) WHERE "die_party_return"."back_at" is null;--> statement-breakpoint
 CREATE INDEX `die_party_return_company_instance_idx` ON `die_party_return` (`company_id`,`die_instance_id`,`returned_at`);--> statement-breakpoint
 CREATE INDEX `die_party_return_company_server_seq_idx` ON `die_party_return` (`company_id`,`server_seq`);--> statement-breakpoint
+ALTER TABLE `die` ADD `owner_unknown` integer DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE `die_instance` ADD `die_size_id` text;--> statement-breakpoint
 ALTER TABLE `die_instance` ADD `die_plate` integer;--> statement-breakpoint
-CREATE INDEX `die_instance_company_bolster_idx` ON `die_instance` (`company_id`,lower(trim("bolster"))) WHERE "die_instance"."bolster" is not null;--> statement-breakpoint
-ALTER TABLE `die` ADD `owner_unknown` integer DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE `die_instance` ADD `owner_unknown` integer DEFAULT false NOT NULL;--> statement-breakpoint
-CREATE INDEX `die_instance_company_code_norm_idx` ON `die_instance` (`company_id`,upper(trim("code")));
+CREATE INDEX `die_instance_company_code_norm_idx` ON `die_instance` (`company_id`,upper(trim("code")));--> statement-breakpoint
+CREATE INDEX `die_instance_company_bolster_idx` ON `die_instance` (`company_id`,lower(trim("bolster"))) WHERE "die_instance"."bolster" is not null;
