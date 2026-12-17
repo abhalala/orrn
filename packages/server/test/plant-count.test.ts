@@ -11,12 +11,15 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 
-import { approval, auditLog, bundle, bundleStatusEvent, company, countLine, countLocation, countSeen, countSession, countTally, legacyBundleMap, salesOrder, salesOrderLine, stockLedger } from "@orrn/db/schema";
+import { approval, auditLog, bundle, bundleStatusEvent, company, countLine, countLocation, countSeen, countSession, countTally, labelTemplate, legacyBundleMap, printerProfile, salesOrder, salesOrderLine, stockLedger } from "@orrn/db/schema";
+import { spoolDeployment } from "@orrn/db/schema/spool";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
 
 import { APPROVAL_APPLIERS } from "../src/lib/approvalApply";
 import { atomicBatch } from "../src/lib/atomic";
+import { createEdgeEnrollmentNode, pollEdgeCommands } from "../src/lib/edge-v1";
 import { can as canMe, type Action } from "../src/lib/permissions";
+import { DEV_MASTER_KEY } from "./env-mock";
 import { createTestEnv, type CompanyRole, type TestEnv } from "./harness";
 import { precreateDevSeedUsers } from "./dev-seed-fixture";
 
@@ -726,6 +729,23 @@ describe("count.resolve void_phantom", () => {
     await expect(
       p.supervisor.count.resolve({ sessionId: s.id, action: "void_phantom", bundleIds: [phantoms[0]!.id] }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  test("approval calls back the labels the print computer still holds for the voided bundles, and no others", async () => {
+    const { p, s, phantoms, seen } = await closedWithPhantoms(1);
+    const { companyId } = p;
+    const { deploymentId } = await createEdgeEnrollmentNode(env.db, { companyId, nodeName: "Edge", siteLabel: "Main", masterKey: DEV_MASTER_KEY });
+    await env.db.update(spoolDeployment).set({ installId: crypto.randomUUID(), status: "active" }).where(eq(spoolDeployment.id, deploymentId));
+    const [templateId, profileId] = [crypto.randomUUID(), crypto.randomUUID()];
+    await env.db.insert(labelTemplate).values({ id: templateId, companyId, name: "Label", kind: "bundle", schema: {}, version: 1 });
+    await env.db.insert(printerProfile).values({ id: profileId, companyId, name: "Printer", spoolPrinterId: "tsc", deploymentId, templateId });
+    const job = await p.owner.spool.printBundleLabel({ bundleId: phantoms[0]!.id });
+    await p.owner.spool.printBundleLabel({ bundleId: seen.id });
+    await pollEdgeCommands(env.db, { companyId, deploymentId });
+    const res = voided(await p.supervisor.count.resolve({ sessionId: s.id, action: "void_phantom", bundleIds: [phantoms[0]!.id] }));
+    await p.manager.approval.decide({ id: res.approvalId, decision: "approved" });
+    const cancels = (await pollEdgeCommands(env.db, { companyId, deploymentId })).commands;
+    expect(cancels).toMatchObject([{ kind: "cancel_job", payload: { printLogId: job.id } }]);
   });
 
   test("approval releases a phantom bundle's order hold and leaves an unheld bundle without a release audit", async () => {
