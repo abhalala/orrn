@@ -1,5 +1,6 @@
 import type { LengthUnit } from "@orrn/server/lib/length";
 
+import { plCopy, plCopyCode, plFooterText, plHidden } from "./parts";
 import { packingListModel, type PackingListModelOptions } from "./rows";
 import {
   formatPlKg,
@@ -62,6 +63,9 @@ const V1_COLGROUP = `<colgroup><col style="width:5%"><col style="width:15%"><col
 /** v2: the plant's PL — letterhead, bill-to / ship-to, transport, refs, 11 columns grouped by order line. */
 function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = {}): string {
   const h = pl.header;
+  const hidden = plHidden(opts.hide);
+  const transport = !hidden.has("transport");
+  const transportBox = transport || Boolean(h.packingMode || h.transitInsurance);
   const e = (v: string | null | undefined) => escapeHtml(v ?? "");
   const party = (label: string, p: { name: string; gstin: string | null; address: string | null }) => `
     <div class="box">
@@ -109,7 +113,8 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
   const brand = pl.issue?.branding;
   const profiles = plProfileLines(pl);
   const revision = plRevisionText(pl);
-  const footer = `${h.company.legalName ?? h.company.name} · ${plLockedSnapshotFooter(h.plNumber, pl.issue?.revision ?? 1)}`;
+  const companyName = h.company.legalName ?? h.company.name;
+  const footer = plFooterText(companyName, plLockedSnapshotFooter(h.plNumber, pl.issue?.revision ?? 1));
 
   return `<!DOCTYPE html>
 <html>
@@ -129,7 +134,7 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
     .top { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #111; padding-bottom: 8px; }
     .doc { text-align: right; }
     .doc .title { font-size: 14px; font-weight: bold; letter-spacing: 1px; }
-    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+    .grid { display: grid; grid-template-columns: repeat(${transportBox ? 4 : 3}, 1fr); gap: 8px; margin: 10px 0; }
     .box { border: 1px solid #ddd; padding: 6px; }
     .label { font-size: 8px; color: #666; text-transform: uppercase; margin-bottom: 2px; }
     table { width: 100%; border-collapse: collapse; }
@@ -152,34 +157,34 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
   <div class="top">
     <div>
       ${brand?.show && brand.logoUrl ? `<img class="logo" src="${e(brand.logoUrl)}" alt="" />` : ""}
-      <h1>${e(h.company.legalName ?? h.company.name)}</h1>
+      <h1>${companyName ? e(companyName) : "Packing list"}</h1>
       ${brand?.show && brand.tagline ? `<div class="muted">${e(brand.tagline)}</div>` : ""}
       ${h.company.address ? `<div>${e(h.company.address)}</div>` : ""}
       ${h.company.gstin ? `<div>GSTIN ${e(h.company.gstin)}</div>` : ""}
       ${h.company.phone ? `<div class="muted">${e(h.company.phone)}</div>` : ""}
     </div>
     <div class="doc">
-      <div class="title">PACKING LIST</div>
+      ${companyName ? `<div class="title">PACKING LIST</div>` : ""}
       <div><strong>${e(h.plNumber)}</strong>${revision ? ` · ${escapeHtml(revision)}` : ""}</div>
       <div>${escapeHtml(ddMmmYyyy(h.date))}</div>
-      <div class="muted">Dispatch ${e(plDispatchCodesText(pl))}</div>
+      ${hidden.has("ourNumbers") ? "" : `<div class="muted">Dispatch ${e(plDispatchCodesText(pl))}</div>`}
     </div>
   </div>
   <div class="grid">
     ${party("Bill to", h.billTo)}
     ${party("Ship to", h.shipTo)}
-    <div class="box">
-      <div class="label">Transport</div>
-      <div>Vehicle <strong>${e(h.vehicleNo ?? "—")}</strong></div>
+    ${transportBox ? `<div class="box">
+      <div class="label">${transport ? "Transport" : "Packing"}</div>
+      ${transport ? `<div>Vehicle <strong>${e(h.vehicleNo ?? "—")}</strong></div>` : ""}
       ${h.driverName || h.driverPhone ? `<div>Driver ${e([h.driverName, h.driverPhone].filter(Boolean).join(" · "))}</div>` : ""}
       ${h.transporter ? `<div>${e(h.transporter)}</div>` : ""}
       ${h.packingMode ? `<div>Packing ${e(h.packingMode)}</div>` : ""}
       ${h.transitInsurance ? `<div>Transit insurance ${e(`${h.transitInsurance.policyNo}, ${h.transitInsurance.insurer}`)}</div>` : ""}
-    </div>
+    </div>` : ""}
     <div class="box">
       <div class="label">References</div>
       <div>PO ${e(h.poNumbers.length ? h.poNumbers.join(", ") : "—")}</div>
-      <div>Invoice ${e(h.invoiceNumber ?? "—")}${h.invoiceDate ? ` · ${escapeHtml(ddMmmYyyy(h.invoiceDate))}` : ""}</div>
+      ${hidden.has("ourNumbers") ? "" : `<div>Invoice ${e(h.invoiceNumber ?? "—")}${h.invoiceDate ? ` · ${escapeHtml(ddMmmYyyy(h.invoiceDate))}` : ""}</div>`}
       ${shipDate ? `<div>Ship date ${e(shipDate)}</div>` : ""}
     </div>
   </div>
@@ -204,16 +209,18 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
  * callers and ignored: the plant's PL always shows feet and inches.
  */
 export function buildPackingListHtml(
-  pl: PackingListSnapshot,
-  code: string,
+  stored: PackingListSnapshot,
+  listCode: string,
   _lengthUnit?: LengthUnit,
   opts: PackingListModelOptions = {},
 ): string {
+  const pl = plCopy(stored, opts.hide);
+  const code = plCopyCode(listCode, opts.hide);
   if (isPlSnapshotV2(pl)) return buildPackingListHtmlV2(pl, opts);
   const { header, groups, totals } = packingListModel(pl, opts);
   const meta = [
     ["PL no", code],
-    ["Dispatch", header.dispatchCode],
+    ...(header.dispatchCode === null ? [] : [["Dispatch", header.dispatchCode]]),
     ["Customer", header.customerName],
     ...(header.customerTaxId ? [["GSTIN", header.customerTaxId]] : []),
     ["Date", header.date ?? ""],
@@ -242,7 +249,7 @@ export function buildPackingListHtml(
       return head + rows + sub;
     })
     .join("");
-  const footer = `${header.companyName} · ${plLockedSnapshotFooter(code, 1)}`;
+  const footer = plFooterText(header.companyName, plLockedSnapshotFooter(code, 1));
 
   return `<!DOCTYPE html>
 <html>
@@ -280,8 +287,8 @@ export function buildPackingListHtml(
 <body>
   <div class="header">
     <div>
-      <h1>${escapeHtml(header.companyName)}</h1>
-      <h2>Packing list</h2>
+      ${header.companyName ? `<h1>${escapeHtml(header.companyName)}</h1>
+      <h2>Packing list</h2>` : "<h1>Packing list</h1>"}
     </div>
     <dl>${meta.map(([k, v]) => `<dt>${escapeHtml(k ?? "")}</dt><dd>${escapeHtml(v ?? "")}</dd>`).join("")}</dl>
   </div>

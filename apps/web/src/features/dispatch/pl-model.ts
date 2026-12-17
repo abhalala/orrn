@@ -2,12 +2,15 @@ import {
   isPlSnapshotV2,
   plDispatchCodesText,
   plExtraColumns,
+  plCopy,
   plGroupTitle,
+  plHidden,
   plRowExtras,
   plSectionSubtotalAfter,
   plShipDateText,
   type PackingListSnapshot,
   type PlGroupPrintDetails,
+  type PlPart,
 } from "@orrn/documents/packing-list/model";
 
 /**
@@ -52,7 +55,8 @@ export type PlView = {
   date: string;
   dispatchCodes: string;
   shipDate: string | null;
-  company: { name: string; legalName: string | null; gstin: string | null; address: string | null; phone: string | null };
+  /** null on a copy that leaves the plant's details out (`plCopy`). */
+  company: { name: string; legalName: string | null; gstin: string | null; address: string | null; phone: string | null } | null;
   /** Branding off hides the logo and tagline; the legal name always prints. */
   branding: { show: boolean; tagline: string | null };
   billTo: PlParty;
@@ -73,10 +77,13 @@ export type PlView = {
   profile: { kind: "hollow" | "solid" | "semi"; bundles: number; pcs: number; weightG: number }[];
   total: PlSubtotal;
   summaryText: string;
+  /** The parts left off this copy: their labels go too, so no empty line is left behind. */
+  hidden: ReadonlySet<PlPart>;
 };
 
 /** The v2 view of a parsed snapshot, or null for a list stored before v2 (the old view shows those). */
-export function plViewOf(pl: PackingListSnapshot): PlView | null {
+export function plViewOf(stored: PackingListSnapshot, hide?: readonly PlPart[]): PlView | null {
+  const pl = plCopy(stored, hide);
   if (!isPlSnapshotV2(pl)) return null;
   const extra = plExtraColumns(pl);
   const sectionAfter = plSectionSubtotalAfter(pl);
@@ -87,7 +94,7 @@ export function plViewOf(pl: PackingListSnapshot): PlView | null {
     date: h.date,
     dispatchCodes: plDispatchCodesText(pl),
     shipDate: plShipDateText(pl.dispatch.shipDate, h.shipDate ?? null),
-    company: h.company,
+    company: h.company.name || h.company.legalName ? h.company : null,
     branding: { show: pl.print?.showBranding ?? pl.issue?.branding.show ?? true, tagline: pl.issue?.branding.tagline ?? null },
     billTo: h.billTo,
     shipTo: h.shipTo,
@@ -130,5 +137,6 @@ export function plViewOf(pl: PackingListSnapshot): PlView | null {
     profile: (pl.profileSummary ?? []).map((k) => ({ kind: k.kind, bundles: k.bundles, pcs: k.pcs, weightG: k.weightG })),
     total: { bundles: pl.summary.bundles, pcs: pl.summary.pcs, weightG: pl.summary.weightG },
     summaryText: pl.summary.text,
+    hidden: plHidden(hide),
   };
 }
