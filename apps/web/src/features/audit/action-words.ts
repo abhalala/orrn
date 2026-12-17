@@ -188,6 +188,8 @@ export const AUDIT_ACTION_WORDS: ReadonlySet<string> = new Set([
   "dispatch.relink",
   "dispatch.removeBundle",
   "dispatch.reserve",
+  "dispatch.return",
+  "dispatch.return.undo",
   "dispatch.setPackingGroup",
   "dispatch.unreserve",
   "dispatch.update",

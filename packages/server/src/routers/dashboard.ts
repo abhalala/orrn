@@ -88,7 +88,7 @@ export const dashboardRouter = router({
         .from(dispatch)
         .leftJoin(
           dispatchItem,
-          and(eq(dispatchItem.dispatchId, dispatch.id), eq(dispatchItem.companyId, dispatch.companyId)),
+          and(eq(dispatchItem.dispatchId, dispatch.id), eq(dispatchItem.companyId, dispatch.companyId), isNull(dispatchItem.returnId)),
         )
         .leftJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, dispatch.companyId)))
         .where(
@@ -165,7 +165,7 @@ export const dashboardRouter = router({
         ? ctx.db
             .select({ paise: sql<number>`coalesce(sum(${bundle.weightG} * ${salesOrderLine.ratePaise} / 1000.0), 0)`, priced: sql<number>`count(${salesOrderLine.ratePaise})` })
             .from(dispatch)
-            .innerJoin(dispatchItem, and(eq(dispatchItem.dispatchId, dispatch.id), eq(dispatchItem.companyId, dispatch.companyId)))
+            .innerJoin(dispatchItem, and(eq(dispatchItem.dispatchId, dispatch.id), eq(dispatchItem.companyId, dispatch.companyId), isNull(dispatchItem.returnId)))
             .innerJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, dispatch.companyId)))
             .leftJoin(
               salesOrderLine,

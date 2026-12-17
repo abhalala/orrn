@@ -117,7 +117,7 @@ export const producedExpr = sql<number>`(select coalesce(sum(b.weight_g), 0) fro
 
 export function dispatchedExpr(what: "g" | "pcs") {
   const agg = what === "g" ? sql`sum(b.weight_g)` : sql`sum(b.quantity)`;
-  return sql<number>`(select coalesce(${agg}, 0) from dispatch_item di join dispatch d on d.id = di.dispatch_id and d.company_id = di.company_id join bundle b on b.id = di.bundle_id and b.company_id = di.company_id where di.company_id = ${LC} and di.sales_order_line_id = ${LI} and d.status = 'completed' and d.deleted_at is null)`;
+  return sql<number>`(select coalesce(${agg}, 0) from dispatch_item di join dispatch d on d.id = di.dispatch_id and d.company_id = di.company_id join bundle b on b.id = di.bundle_id and b.company_id = di.company_id where di.company_id = ${LC} and di.sales_order_line_id = ${LI} and di.return_id is null and d.status = 'completed' and d.deleted_at is null)`;
 }
 
 /** EXISTS: the line (`lineIdSql`) is on a released press plan (its figures are fixed). */

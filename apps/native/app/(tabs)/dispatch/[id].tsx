@@ -197,7 +197,9 @@ export default function DispatchDetailScreen() {
   const live = items.filter((i) => i.status !== "void");
   const voided = items.filter((i) => i.status === "void");
   const groups = groupItems(items);
-  const totals = dispatchTotals(items);
+  // Once it has left, the server's whole-load figures (the list's own): bundles that came back are not in them.
+  const totals = d.status === "completed" ? detail.data.totals : dispatchTotals(items);
+  const { returned, returns } = detail.data;
   const editable = (d.status === "draft" || d.status === "reserved") && can(me, "dispatch.addBundle");
   const step = nextStep(d.status, live.length, stepPerms(me, d.status));
   const pl = plQuery.data ?? null;
@@ -453,6 +455,20 @@ export default function DispatchDetailScreen() {
               <View className="flex-row gap-2">
                 <Button className="flex-1" variant="secondary" label={t("dispatch.build.scanBundles")} onPress={scan} />
                 <Button className="flex-1" variant="secondary" label={t("dispatch.build.pasteSerials")} onPress={() => openSheet("paste")} />
+              </View>
+            ) : null}
+            {returned.bundles > 0 ? (
+              <View testID="dispatch-returned" className="gap-1 rounded-card bg-tone-amber-tint p-4">
+                <Text className="font-sans-semibold text-[15px] text-tone-amber-ink">
+                  {t("dispatch.returns.section.back", { count: returned.bundles, kg: kgTotal(returned.weightG) })}
+                </Text>
+                {returns
+                  .filter((r) => r.undoneAt === null)
+                  .map((r) => (
+                    <Text key={r.id} className="font-sans text-[15px] leading-6 text-tone-amber-ink">
+                      {`${format.day(r.returnedOn)}: ${r.reason}`}
+                    </Text>
+                  ))}
               </View>
             ) : null}
             {live.length === 0 && voided.length === 0 ? <EmptyState title={t("dispatch.build.empty")} /> : null}

@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 
@@ -96,6 +96,7 @@ export async function loadPlInput(
           bundlePo: bundle.poNumber,
           bundleGroupId: bundle.groupId,
           partyNo: bundle.partyNo,
+          returnId: dispatchItem.returnId,
           groupLabel: dispatchItem.groupLabel,
           dieId: die.id,
           series: die.series,
@@ -124,6 +125,24 @@ export async function loadPlInput(
         .where(and(inArray(dispatchItem.dispatchId, ids), eq(dispatchItem.companyId, companyId))),
     ),
   ]);
+
+  // The list says what left that day, returned bundles included. A bundle that came back may have been
+  // given to another customer since, with that customer's number: print the number it was sent under.
+  const back = items.filter((i) => i.returnId).map((i) => i.bundleId);
+  if (back.length > 0) {
+    const sentAs = await mapInChunks(back, (ids) =>
+      db
+        .select({ bundleId: packingListLine.bundleId, partyNo: packingListLine.partyNo })
+        .from(packingListLine)
+        .innerJoin(packingList, and(eq(packingList.id, packingListLine.packingListId), eq(packingList.companyId, companyId)))
+        .innerJoin(dispatchItem, and(eq(dispatchItem.companyId, companyId), eq(dispatchItem.dispatchId, packingList.dispatchId), eq(dispatchItem.bundleId, packingListLine.bundleId), isNotNull(dispatchItem.returnId)))
+        .where(and(eq(packingListLine.companyId, companyId), inArray(packingListLine.bundleId, ids)))
+        .orderBy(asc(packingList.createdAt)),
+    );
+    const first = new Map<string, string | null>();
+    for (const l of sentAs) if (!first.has(l.bundleId)) first.set(l.bundleId, l.partyNo);
+    for (const i of items) if (i.returnId && first.has(i.bundleId)) i.partyNo = first.get(i.bundleId) ?? i.partyNo;
+  }
 
   const tz = companyTimezone(co?.settings);
   const completed = all.map((d) => d.completedAt?.getTime() ?? 0);
@@ -690,6 +709,17 @@ export const packingListRouter = router({
       }
       if (new Set(rows.map((r) => r.customerId)).size > 1) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Only packing lists of one customer can be combined" });
+      }
+      // A bundle that came back may be on one of the other loads by now: the combined list would carry it twice.
+      const withReturn = await mapInChunks(dispatchIds, (part) =>
+        ctx.db
+          .selectDistinct({ dispatchId: dispatchItem.dispatchId })
+          .from(dispatchItem)
+          .where(and(eq(dispatchItem.companyId, ctx.companyId), inArray(dispatchItem.dispatchId, part), isNotNull(dispatchItem.returnId))),
+      );
+      if (withReturn.length > 0) {
+        const code = rows.find((r) => r.id === withReturn[0]!.dispatchId)?.code ?? "";
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Bundles of ${code} came back; keep its packing list on its own` });
       }
       rows.sort((a, b) => (a.completedAt?.getTime() ?? 0) - (b.completedAt?.getTime() ?? 0) || a.code.localeCompare(b.code));
       const primary = rows[0]!;

@@ -12,7 +12,7 @@ export type StatusEvent = {
   actorName?: string | null;
 };
 
-export type TimelineKind = "packed" | "imported" | "held" | "released" | "dispatched" | "voided" | "restored" | "changed";
+export type TimelineKind = "packed" | "imported" | "held" | "released" | "dispatched" | "returned" | "voided" | "restored" | "changed";
 
 export type TimelineEntry = {
   id: string;
@@ -40,6 +40,7 @@ function kindOf(e: StatusEvent): TimelineKind {
   if (e.toStatus === "void") return "voided";
   if (e.fromStatus === "void" && e.toStatus === "available") return "restored";
   if (e.fromStatus === "reserved" && e.toStatus === "available") return "released";
+  if (e.fromStatus === "dispatched" && e.toStatus === "available") return "returned";
   return "changed";
 }
 

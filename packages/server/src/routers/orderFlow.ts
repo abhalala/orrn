@@ -701,7 +701,7 @@ export const orderFlowProcedures = {
   /**
    * Order timeline (FP-OP-06): audit rows about the order, its lines, its plans and reallocations,
    * the packs of bundles packed for its lines (`bundle.receipt.create`) and the completions of
-   * dispatches carrying them (`dispatch.complete`, `dispatch.overdraw.request`), oldest first.
+   * dispatches carrying them (`dispatch.complete`, `dispatch.overdraw.request`, and returns from them), oldest first.
    */
   timeline: companyProcedure
     .input(z.object({ id, limit: z.number().int().min(1).max(200).default(100), offset: z.number().int().min(0).default(0) }))
@@ -716,7 +716,7 @@ export const orderFlowProcedures = {
         // Packs of bundles packed for the order's lines (moved-away bundles included) …
         sql`(${auditLog.action} = 'bundle.receipt.create' and ${auditLog.subjectType} = 'bundle_group' and ${auditLog.subjectId} in (select tb.group_id from bundle tb where tb.company_id = ${ctx.companyId} and coalesce(tb.packed_sales_order_line_id, tb.sales_order_line_id) in ${lines}))`,
         // … and completions (and overdraw asks) of dispatches that carry them.
-        sql`(${auditLog.subjectType} = 'dispatch' and ${auditLog.action} in ('dispatch.complete', 'dispatch.overdraw.request') and ${auditLog.subjectId} in (select tdi.dispatch_id from dispatch_item tdi where tdi.company_id = ${ctx.companyId} and tdi.sales_order_line_id in ${lines}))`,
+        sql`(${auditLog.subjectType} = 'dispatch' and ${auditLog.action} in ('dispatch.complete', 'dispatch.overdraw.request', 'dispatch.return', 'dispatch.return.undo') and ${auditLog.subjectId} in (select tdi.dispatch_id from dispatch_item tdi where tdi.company_id = ${ctx.companyId} and tdi.sales_order_line_id in ${lines}))`,
       );
       const rows = await ctx.db
         .select({

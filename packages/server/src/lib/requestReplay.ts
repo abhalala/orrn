@@ -29,6 +29,7 @@ import { errorText } from "./pack";
 export type ReplayKind =
   | "bundle.receipt"
   | "dispatch.add"
+  | "dispatch.return"
   | "stock.move"
   | "dispatch.create"
   | "die_reading.add"

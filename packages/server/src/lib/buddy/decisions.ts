@@ -145,6 +145,9 @@ export const BUDDY_DECISIONS = {
     "maint.readings.makeWorkOrder": deny("Raising a work order is a person's act on the maintenance screen."),
     "maint.settings.set": deny("The labour rate is money; a person sets it on the maintenance screen."),
     "die.share.create": deny("Mints a public share link, which would leave orrn through the chat; the person makes it on the die screen."),
+    // Bundles that come back: a person counts them in the yard and records it on the dispatch screen.
+    "dispatch.returns.create": deny("A return is recorded by the person who counted the bundles back in, on the dispatch screen."),
+    "dispatch.returns.undo": deny("Undoing a return is a person's act on the dispatch screen."),
     // XE parity lane REG: a complaint's words go to the customer; a person writes them on the complaint screen.
     "complaints.open": deny("Raising a complaint is a person's act on the bundle or complaint screen."),
     "complaints.investigate": deny("The investigation is a person's record on the complaint screen."),

@@ -230,8 +230,9 @@ function completedDispatches(companyId: string): SQL {
   return and(eq(dispatch.companyId, companyId), eq(dispatch.status, "completed"), isNull(dispatch.deletedAt))!;
 }
 
+/** A dispatch's items that stayed with the customer (a returned bundle is not dispatched weight). */
 const itemsOfDispatch = (companyId: string) =>
-  and(eq(dispatchItem.dispatchId, dispatch.id), eq(dispatchItem.companyId, companyId));
+  and(eq(dispatchItem.dispatchId, dispatch.id), eq(dispatchItem.companyId, companyId), isNull(dispatchItem.returnId));
 const bundleOfItem = (companyId: string) => and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, companyId));
 const dieOfBundle = (companyId: string) => and(eq(die.id, bundle.dieId), eq(die.companyId, companyId));
 
@@ -328,7 +329,7 @@ export const analyticsRouter = router({
           plNumber: sql<string | null>`coalesce(${recent.plNumber}, (select pl.code from ${packingList} pl where pl.company_id = ${companyId} and (pl.dispatch_id = ${recent.id} or exists (select 1 from packing_list_dispatch pd where pd.company_id = ${companyId} and pd.packing_list_id = pl.id and pd.dispatch_id = ${recent.id})) and pl.combined_into_id is null and not exists (select 1 from ${packingList} pn where pn.company_id = ${companyId} and pn.supersedes_id = pl.id) order by pl.created_at desc limit 1))`,
         })
         .from(recent)
-        .leftJoin(dispatchItem, and(eq(dispatchItem.dispatchId, recent.id), eq(dispatchItem.companyId, companyId)))
+        .leftJoin(dispatchItem, and(eq(dispatchItem.dispatchId, recent.id), eq(dispatchItem.companyId, companyId), isNull(dispatchItem.returnId)))
         .leftJoin(bundle, bundleOfItem(companyId))
         .groupBy(recent.id, recent.code, recent.completedAt, recent.plNumber)
         .orderBy(desc(recent.completedAt), desc(recent.id)),

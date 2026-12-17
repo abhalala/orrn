@@ -3,7 +3,7 @@ import { atomicBatch } from "@orrn/db";
 import { authThrottle, user } from "@orrn/db/schema/auth";
 import { die } from "@orrn/db/schema/catalog";
 import { customer } from "@orrn/db/schema/customers";
-import { dispatch, dispatchItem, transporter, type DispatchStatus } from "@orrn/db/schema/dispatch";
+import { dispatch, dispatchItem, dispatchReturn, transporter, type DispatchStatus } from "@orrn/db/schema/dispatch";
 import {
   bundle,
   bundleGroup,
@@ -1813,6 +1813,7 @@ export async function seedDevData(db: Db, opts: { password: string; now?: number
     db.delete(bundleTransfer).where(eq(bundleTransfer.companyId, COMPANY_ID)),
     db.delete(packReject).where(eq(packReject.companyId, COMPANY_ID)),
     db.delete(dispatchItem).where(eq(dispatchItem.companyId, COMPANY_ID)),
+    db.delete(dispatchReturn).where(eq(dispatchReturn.companyId, COMPANY_ID)),
     db.delete(bundleStatusEvent).where(eq(bundleStatusEvent.companyId, COMPANY_ID)),
     // Dev reset of the demo company only: the one place ledger rows are ever deleted (the
     // append-only grep test in plant-ledger.test.ts allows exactly this file).

@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12410 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12472 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -1153,7 +1153,7 @@ Counts: 12410 screen strings in 60 groups, 45 guides with 866 strings.
 | `count.foundReason.elsewhere` | Other yard | दूसरा यार्ड |
 | `count.notFound` | This count wasn't found. | यह गिनती नहीं मिली। |
 
-### bundle (60)
+### bundle (61)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1180,6 +1180,7 @@ Counts: 12410 screen strings in 60 groups, 45 guides with 866 strings.
 | `historyHeld` | Held for a dispatch | Dispatch के लिए होल्ड हुआ |
 | `historyReleased` | Released from a dispatch | Dispatch से हटा |
 | `historyDispatched` | Dispatched | Dispatch हो गया |
+| `historyReturned` | Came back from the customer | ग्राहक से वापस आया |
 | `historyVoided` | Voided | रद्द हुआ |
 | `historyRestored` | Restored | वापस आया |
 | `openDispatch` | Open dispatch {code} | Dispatch {code} खोलें |
@@ -1218,10 +1219,66 @@ Counts: 12410 screen strings in 60 groups, 45 guides with 866 strings.
 | `ambiguousBody` | More than one bundle has the number {code}. Pick the year it was packed. | {code} नंबर के एक से ज़्यादा bundle हैं। जिस साल पैक हुआ वह साल चुनें। |
 | `byActor` | by {name} | {name} ने |
 
-### dispatch (252)
+### dispatch (308)
 
 | Key | English | हिंदी |
 |---|---|---|
+| `returns.button` | Record a return | वापसी दर्ज करें |
+| `returns.title` | Record a return on {code} | {code} की वापसी दर्ज करें |
+| `returns.intro` | Tick or scan the bundles that came back. They go back into stock. The packing list stays as it was printed. | जो bundle वापस आए, उन पर निशान लगाएं या स्कैन करें। वे फिर स्टॉक में आ जाएंगे। Packing list जैसी छपी थी वैसी ही रहेगी। |
+| `returns.invoiceNote` | This does not change the invoice or GST. The credit note is made separately. | इससे इनवॉइस या GST नहीं बदलता। क्रेडिट नोट अलग से बनता है। |
+| `returns.openScan` | Scan bundles | Bundle स्कैन करें |
+| `returns.closeScan` | Stop scanning | स्कैन बंद करें |
+| `returns.list` | Bundles on this dispatch | इस dispatch के bundle |
+| `returns.selectAll` | Select all | सब चुनें |
+| `returns.clearAll` | Clear | हटाएं |
+| `returns.picked` | {count} {count:bundle\|bundles} picked, {kg} {massUnit} | {count} bundle चुने, {kg} {massUnit} |
+| `returns.date` | Day they came back | किस दिन वापस आए |
+| `returns.reason` | Why did they come back? | वापस क्यों आए? |
+| `returns.reasonHint` | For example: wrong length, bent pieces, customer refused. | जैसे: गलत लंबाई, मुड़े हुए पीस, ग्राहक ने नहीं लिया। |
+| `returns.yard` | Yard they go into | किस यार्ड में रखने हैं |
+| `returns.yardSame` | Same yard as before | वही यार्ड जहां से गए थे |
+| `returns.submit` | Put back in stock | स्टॉक में वापस रखें |
+| `returns.done` | {count} {count:bundle\|bundles} back in stock | {count} bundle स्टॉक में वापस |
+| `returns.chip` | Came back | वापस आया |
+| `returns.scan.picked` | {code} ticked | {code} पर निशान लगा |
+| `returns.scan.already` | {code} came back already | {code} पहले ही वापस आ चुका है |
+| `returns.scan.notHere` | {code} is not on this dispatch | {code} इस dispatch में नहीं है |
+| `returns.scan.notFound` | {code} was not found | {code} नहीं मिला |
+| `returns.scan.ambiguous` | {code} fits more than one bundle. Tick it in the list. | {code} एक से ज़्यादा bundle से मिलता है। लिस्ट में निशान लगाएं। |
+| `returns.section.title` | Returns | वापसी |
+| `returns.section.sent` | {count} {count:bundle\|bundles}, {kg} {massUnit}, left on the truck | {count} bundle, {kg} {massUnit}, ट्रक में गए |
+| `returns.section.back` | {count} {count:bundle\|bundles}, {kg} {massUnit}, came back | {count} bundle, {kg} {massUnit}, वापस आए |
+| `returns.section.row` | {count} {count:bundle\|bundles}, {kg} {massUnit}, came back on {date} | {count} bundle, {kg} {massUnit}, {date} को वापस आए |
+| `returns.section.by` | Recorded by {name} | {name} ने दर्ज किया |
+| `returns.section.undoneBy` | Undone by {name}: {reason} | {name} ने वापसी रद्द की: {reason} |
+| `returns.section.undone` | Undone: {reason} | वापसी रद्द हुई: {reason} |
+| `returns.section.partly` | {count} of these {count:was\|were} put back on the dispatch | इनमें से {count} फिर dispatch पर रखे गए |
+| `returns.undo.button` | Undo | वापसी रद्द करें |
+| `returns.undo.title` | Undo this return? | यह वापसी रद्द करें? |
+| `returns.undo.body` | The ticked bundles go back on the dispatch as sent. If the return was wrong, undo it and record the right one. | निशान वाले bundle फिर dispatch पर भेजे हुए दिखेंगे। वापसी गलत दर्ज हुई हो तो रद्द करके सही दर्ज करें। |
+| `returns.undo.reason` | Why undo it? | रद्द क्यों करनी है? |
+| `returns.undo.submit` | Undo return | रद्द करें |
+| `returns.undo.done` | {count} {count:bundle\|bundles} back on the dispatch | {count} bundle फिर dispatch पर |
+| `returns.errors.pick` | Pick at least one bundle. | कम से कम एक bundle चुनें। |
+| `returns.errors.tooMany` | Record at most {max} bundles at a time. | एक बार में ज़्यादा से ज़्यादा {max} bundle दर्ज करें। |
+| `returns.errors.noReason` | Write why, in a few words. | कुछ शब्दों में कारण लिखें। |
+| `returns.errors.noDate` | Pick the day the bundles came back. | Bundle किस दिन वापस आए, वह दिन चुनें। |
+| `returns.errors.future` | That day is in the future. | यह दिन अभी आया नहीं है। |
+| `returns.errors.beforeLeft` | The truck left on {date}. The return can't be before that. | ट्रक {date} को निकला था। वापसी उससे पहले की नहीं हो सकती। |
+| `returns.errors.already` | Some of these bundles came back already. Check the list and try again. | इनमें से कुछ bundle पहले ही वापस आ चुके हैं। लिस्ट देखकर फिर कोशिश करें। |
+| `returns.errors.yard` | Pick the yard. The yard some of these bundles left from is not in use now. | यार्ड चुनें। कुछ bundle जिस यार्ड से गए थे, वह अब इस्तेमाल में नहीं है। |
+| `returns.errors.yardRetired` | That yard is not in use now. Pick another one. | यह यार्ड अब इस्तेमाल में नहीं है। दूसरा चुनें। |
+| `returns.errors.changed` | These bundles changed meanwhile. Check the list and try again. | इस बीच ये bundle बदल गए। लिस्ट देखकर फिर कोशिश करें। |
+| `returns.errors.undoneAlready` | This return was undone already. | यह वापसी पहले ही रद्द हो चुकी है। |
+| `returns.errors.notCompleted` | Only bundles of a completed dispatch can come back. | सिर्फ़ पूरे हो चुके dispatch के bundle वापस आ सकते हैं। |
+| `returns.blocked.void` | Can't undo. Cancelled in stock, restore first: {serials} | रद्द नहीं हो सकती। स्टॉक में रद्द हैं, पहले वापस लाएं: {serials} |
+| `returns.blocked.onDispatch` | Can't undo. On another dispatch since: {serials} | रद्द नहीं हो सकती। अब दूसरे dispatch पर हैं: {serials} |
+| `returns.blocked.held` | Can't undo. Held for an order, release first: {serials} | रद्द नहीं हो सकती। ऑर्डर के लिए होल्ड हैं, पहले होल्ड हटाएं: {serials} |
+| `returns.blocked.moved` | Can't undo. Moved to another order: {serials} | रद्द नहीं हो सकती। दूसरे ऑर्डर में जा चुके हैं: {serials} |
+| `returns.blocked.movePending` | Can't undo. Asked to move to another order: {serials} | रद्द नहीं हो सकती। दूसरे ऑर्डर में डालने की मांग बाकी है: {serials} |
+| `returns.blocked.qaHold` | Can't undo. On quality hold, release first: {serials} | रद्द नहीं हो सकती। क्वालिटी होल्ड पर हैं, पहले होल्ड हटाएं: {serials} |
+| `returns.blocked.ageing` | Can't undo. On an ageing trolley: {serials} | रद्द नहीं हो सकती। Ageing ट्रॉली पर हैं: {serials} |
 | `scope.one_so` | This plant sends one sales order per packing list. | यह प्लांट एक packing list में एक सेल्स ऑर्डर भेजता है। |
 | `scope.one_customer` | This plant sends one customer per packing list. | यह प्लांट एक packing list में एक ग्राहक भेजता है। |
 | `scope.per_truck` | This plant can put several customers on one truck, each with its own packing list. | यह प्लांट एक ट्रक में कई ग्राहक भेज सकता है, हर एक की अपनी packing list। |
@@ -5171,7 +5228,7 @@ Please check, Lalubhai:
 | `makers.nameRequired` | Write the name. | नाम लिखें। |
 | `makers.added` | Die maker added | Die मेकर जुड़ गया |
 
-### orders (400)
+### orders (402)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -5502,6 +5559,8 @@ Please check, Lalubhai:
 | `timeline.packed` | Bundles packed for this order | इस ऑर्डर के लिए bundle पैक हुए |
 | `timeline.dispatched` | Dispatch completed | Dispatch पूरा हुआ |
 | `timeline.overdraw` | More than ordered was asked for on a dispatch | Dispatch पर ऑर्डर से ज़्यादा मांगा गया |
+| `timeline.returned` | {count} {count:bundle\|bundles}, {kg} {massUnit}, came back from {code} | {count} bundle, {kg} {massUnit}, {code} से वापस आए |
+| `timeline.returnUndone` | Return undone: {count} {count:bundle\|bundles}, {kg} {massUnit}, back on {code} | वापसी रद्द: {count} bundle, {kg} {massUnit}, फिर {code} पर |
 | `timeline.other` | {action} | {action} |
 | `plan.view.label` | View | देखें |
 | `plan.view.die` | By die | Die के हिसाब से |
@@ -11561,7 +11620,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (484)
+### audit (486)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -11836,6 +11895,8 @@ Please check, Lalubhai:
 | `actions.dispatch__relink` | Dispatch bundles moved to another line | Dispatch के बंडल दूसरी लाइन पर रखे |
 | `actions.dispatch__removeBundle` | Bundle taken off a dispatch | बंडल dispatch से हटाया |
 | `actions.dispatch__reserve` | Dispatch reserved | Dispatch रिज़र्व किया |
+| `actions.dispatch__return` | Bundles came back from a dispatch | Dispatch से bundle वापस आए |
+| `actions.dispatch__return__undo` | Return undone | वापसी रद्द की |
 | `actions.dispatch__setPackingGroup` | Packing list group set | पैकिंग लिस्ट ग्रुप तय किया |
 | `actions.dispatch__unreserve` | Dispatch back to draft | Dispatch फिर ड्राफ़्ट में |
 | `actions.dispatch__update` | Dispatch details changed | Dispatch की जानकारी बदली |
@@ -12050,7 +12111,7 @@ Please check, Lalubhai:
 | `actions.plant_document__update` | Document changed | दस्तावेज़ बदला |
 | `actions.plant_document__file` | Document file attached | दस्तावेज़ की फ़ाइल लगाई |
 
-### portal (187)
+### portal (188)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -12158,6 +12219,7 @@ Please check, Lalubhai:
 | `dispatches.weight` | {massUnit} | {massUnit} |
 | `dispatches.totals` | {bundles} bundles, {pcs} pcs, {kg} {massUnit} | {bundles} बंडल, {pcs} पीस, {kg} {massUnit} |
 | `dispatches.noPl` | The packing list is not ready yet. | पैकिंग लिस्ट अभी तैयार नहीं है। |
+| `dispatches.returned` | {count} {count:bundle\|bundles}, {kg} {massUnit}, came back later. The packing list shows what left. | {count} bundle, {kg} {massUnit}, बाद में वापस आए। Packing list में वही है जो गया था। |
 | `dispatches.downloadPl` | Download packing list | पैकिंग लिस्ट डाउनलोड करें |
 | `dispatches.print` | Print | प्रिंट |
 | `dispatches.viewCertificate` | Test certificate | टेस्ट सर्टिफिकेट |

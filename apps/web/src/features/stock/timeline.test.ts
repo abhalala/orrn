@@ -55,6 +55,24 @@ describe("buildTimeline", () => {
     expect(cancelled).toMatchObject({ kind: "released", note: "Customer changed the order" });
   });
 
+  test("a bundle back from the customer reads as returned, with its reason and its dispatch; undone, it reads as dispatched again", () => {
+    const entries = buildTimeline(
+      [
+        ev({ id: "4", fromStatus: "available", toStatus: "dispatched", reason: "Wrong bundle picked", dispatchId: "d1", at: "2026-10-05T10:00:00.000Z" }),
+        ev({ id: "3", fromStatus: "dispatched", toStatus: "available", reason: "Scratched", dispatchId: "d1", at: "2026-10-04T10:00:00.000Z" }),
+        ev({ id: "2", fromStatus: "reserved", toStatus: "dispatched", reason: "dispatch.complete", dispatchId: "d1", at: "2026-10-03T10:00:00.000Z" }),
+        ev({ id: "1", toStatus: "available", reason: "receipt", at: PACKED_AT }),
+      ],
+      { createdAt: PACKED_AT },
+    );
+    expect(entries.map((e) => [e.kind, e.note, e.dispatchId])).toEqual([
+      ["dispatched", "Wrong bundle picked", "d1"],
+      ["returned", "Scratched", "d1"],
+      ["dispatched", null, "d1"],
+      ["packed", null, null],
+    ]);
+  });
+
   test("bundles without a pack event (imports, old data) still start with Packed at their creation time", () => {
     const entries = buildTimeline(
       [ev({ id: "1", fromStatus: "available", toStatus: "void", reason: "Bent", at: "2026-10-02T10:00:00.000Z" })],

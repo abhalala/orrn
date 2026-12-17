@@ -110,7 +110,7 @@ function useCoarsePointer() {
  * screen shows the result without scrolling while the camera runs; under the
  * field on laptops, where a wedge scanner types into it.
  */
-function ScanInputs({
+export function ScanInputs({
   onScan,
   active,
   fieldRef,

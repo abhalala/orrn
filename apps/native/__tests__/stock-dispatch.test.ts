@@ -76,6 +76,14 @@ describe("bundle history", () => {
     ]);
   });
 
+  test("a bundle back from the customer reads as returned, with its reason", () => {
+    const [back] = buildTimeline(
+      [{ id: "1", fromStatus: "dispatched", toStatus: "available", reason: "Scratched", dispatchId: "d1", at: "2026-10-06T05:00:00Z" }],
+      { createdAt: created },
+    );
+    expect(back).toMatchObject({ kind: "returned", note: "Scratched" });
+  });
+
   test("old data with no pack event still starts with Packed at creation", () => {
     const entries = buildTimeline([], { createdAt: created });
     expect(entries).toHaveLength(1);

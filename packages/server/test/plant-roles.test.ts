@@ -59,6 +59,8 @@ const MATRIX: Record<string, CompanyRole[]> = {
   "dispatch.scan": ["operator", "packer", "supervisor", "office", "manager", "admin"],
   // Pre-existing action: legacy admin keeps it (old 5-role matrix is frozen).
   "dispatch.complete": ["supervisor", "office", "manager", "admin"],
+  // Bundles back from a completed dispatch: the people who receive them in the yard, not the office.
+  "dispatch.return": ["supervisor", "manager", "admin"],
   "cast.enter": ["foundry", "supervisor"],
   // W2-FD-S: manager and up (admin) close a cast; the supervisor keeps it (spec E4).
   "cast.close": ["supervisor", "manager", "admin"],

@@ -107,10 +107,10 @@ function producedExpr(what: "g" | "pcs" | "n") {
   return sql<number>`(select coalesce(${agg}, 0) from bundle b where b.company_id = ${salesOrderLine.companyId} and b.sales_order_line_id = ${salesOrderLine.id} and b.status <> 'void')`;
 }
 
-/** Bundles of completed, live dispatches whose item is linked to the outer line. */
+/** Bundles of completed, live dispatches whose item is linked to the outer line. Returned bundles are not dispatched. */
 function dispatchedExpr(what: "g" | "pcs" | "n") {
   const agg = what === "g" ? sql`sum(b.weight_g)` : what === "pcs" ? sql`sum(b.quantity)` : sql`count(*)`;
-  return sql<number>`(select coalesce(${agg}, 0) from dispatch_item di join dispatch d on d.id = di.dispatch_id and d.company_id = di.company_id join bundle b on b.id = di.bundle_id and b.company_id = di.company_id where di.company_id = ${salesOrderLine.companyId} and di.sales_order_line_id = ${salesOrderLine.id} and d.status = 'completed' and d.deleted_at is null)`;
+  return sql<number>`(select coalesce(${agg}, 0) from dispatch_item di join dispatch d on d.id = di.dispatch_id and d.company_id = di.company_id join bundle b on b.id = di.bundle_id and b.company_id = di.company_id where di.company_id = ${salesOrderLine.companyId} and di.sales_order_line_id = ${salesOrderLine.id} and di.return_id is null and d.status = 'completed' and d.deleted_at is null)`;
 }
 
 export type LineFilter = {
@@ -585,7 +585,7 @@ export type OverdrawLine = {
 
 /** Bundle kg on dispatch items of `dispatchId` (or of completed dispatches) linked to the outer line `l`. */
 function lineTotalSql(companyId: string, dispatchId: string) {
-  return sql`(select coalesce(sum(b.weight_g), 0) from dispatch_item x join dispatch dx on dx.id = x.dispatch_id and dx.company_id = ${companyId} join bundle b on b.id = x.bundle_id and b.company_id = ${companyId} where x.company_id = ${companyId} and x.sales_order_line_id = l.id and ((dx.status = 'completed' and dx.deleted_at is null) or dx.id = ${dispatchId}))`;
+  return sql`(select coalesce(sum(b.weight_g), 0) from dispatch_item x join dispatch dx on dx.id = x.dispatch_id and dx.company_id = ${companyId} join bundle b on b.id = x.bundle_id and b.company_id = ${companyId} where x.company_id = ${companyId} and x.sales_order_line_id = l.id and x.return_id is null and ((dx.status = 'completed' and dx.deleted_at is null) or dx.id = ${dispatchId}))`;
 }
 
 /**
@@ -616,7 +616,7 @@ export async function dispatchOverdraw(
       sectionCode: die.sectionCode,
       orderedG: salesOrderLine.kgG,
       thisG: sql<number>`(select coalesce(sum(b.weight_g), 0) from dispatch_item x join bundle b on b.id = x.bundle_id and b.company_id = ${companyId} where x.company_id = ${companyId} and x.dispatch_id = ${dispatchId} and x.sales_order_line_id = ${salesOrderLine.id})`,
-      otherG: sql<number>`(select coalesce(sum(b.weight_g), 0) from dispatch_item x join dispatch dx on dx.id = x.dispatch_id and dx.company_id = ${companyId} join bundle b on b.id = x.bundle_id and b.company_id = ${companyId} where x.company_id = ${companyId} and x.sales_order_line_id = ${salesOrderLine.id} and dx.status = 'completed' and dx.deleted_at is null and dx.id <> ${dispatchId})`,
+      otherG: sql<number>`(select coalesce(sum(b.weight_g), 0) from dispatch_item x join dispatch dx on dx.id = x.dispatch_id and dx.company_id = ${companyId} join bundle b on b.id = x.bundle_id and b.company_id = ${companyId} where x.company_id = ${companyId} and x.sales_order_line_id = ${salesOrderLine.id} and x.return_id is null and dx.status = 'completed' and dx.deleted_at is null and dx.id <> ${dispatchId})`,
     })
     .from(salesOrderLine)
     .innerJoin(salesOrder, and(eq(salesOrder.id, salesOrderLine.salesOrderId), eq(salesOrder.companyId, companyId)))
