@@ -18,6 +18,7 @@ import { DieStep, type DieOption } from "@/features/pack/die-step";
 import { lengthUnitOf, type RangeState } from "@/features/pack/pack-ui";
 import { ReviewStep } from "@/features/pack/review-step";
 import { dropUnpackableCopy, isSettingUp } from "@/features/pack/source-gate";
+import { VoidedNotice } from "@/features/pack/voided-notice";
 import { LeaveDialog, type Leaving } from "@/features/pack/ways-out";
 import { WholeSave } from "@/features/pack/whole-save";
 import { reachableStep, sessionOpen, usePackDraft, type PackStep } from "@/features/pack/use-pack-draft";
@@ -220,6 +221,8 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
           </div>
         </div>
       ) : null}
+
+      {each.voided.length > 0 ? <VoidedNotice serials={each.voided} onClose={each.clearVoided} /> : null}
 
       <Stepper steps={steps} current={step} />
 

@@ -424,11 +424,15 @@ export function syncSaved(d: PackDraft, server: readonly ServerBundle[]): PackDr
   const byId = new Map(server.map((b) => [b.id, b]));
   let gone = 0;
   let changed = false;
-  const bundles = d.bundles.flatMap((b) => {
+  // A row typed earlier and being saved now keeps its place when rows above it go.
+  let goneAbove = 0;
+  const at = d.pending?.at ?? null;
+  const bundles = d.bundles.flatMap((b, i) => {
     const s = b.saved ? byId.get(b.saved.id) : undefined;
     if (!s) return [b];
     if (s.status === "void") {
       gone += 1;
+      if (at !== null && i < at) goneAbove += 1;
       return [];
     }
     const po = s.poNumber ?? "";
@@ -448,7 +452,12 @@ export function syncSaved(d: PackDraft, server: readonly ServerBundle[]): PackDr
     ];
   });
   if (gone === 0 && !changed) return d;
-  return { ...d, bundles, ...(gone > 0 ? { removed: (d.removed ?? 0) + gone } : {}) };
+  return { ...d, bundles, ...(d.pending && at !== null && goneAbove > 0 ? { pending: { ...d.pending, at: at - goneAbove } } : {}), ...(gone > 0 ? { removed: (d.removed ?? 0) + gone } : {}) };
+}
+
+/** A saved bundle was made void: its row goes, and it still counts towards the session's 200. */
+export function dropVoid(d: PackDraft, id: string): PackDraft {
+  return syncSaved(d, [{ id, status: "void", weightG: 0, quantity: 0, lengthMm: 0, poNumber: null, stickerStale: false }]);
 }
 
 export function addReject(d: PackDraft, r: DraftReject): PackDraft {

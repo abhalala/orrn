@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { formatAgo } from "@/features/admin/format";
 import { useCompanyWhen } from "@/features/stock/use-company-when";
 import { Can } from "@/shared/components/can";
+import { isVoidBundle } from "@/features/pack/print-labels";
 import { can, useMe } from "@/shared/lib/me";
 import { bundleDetailPath } from "@/shared/lib/paths";
 import { trpc } from "@/shared/utils/trpc";
@@ -83,7 +84,7 @@ export function QueueTab({
         toast.success(t("printing.queue.retried"));
         refresh();
       },
-      onError: () => toast.error(t("printing.queue.retryFailed")),
+      onError: (error) => toast.error(t(isVoidBundle(error) ? "pack.print.errors.void" : "printing.queue.retryFailed")),
     }),
   );
   const cancel = useMutation(
