@@ -9,6 +9,7 @@ import type { MessageKey } from "@orrn/i18n";
 import { Can } from "@/shared/components/can";
 
 import type { QueueCard, QueueLine } from "./types";
+import { DieOwnerTag, type OwnedDie } from "@/shared/components/die-owner-tag";
 import { useFmt } from "@/shared/lib/fmt";
 import { kgGrouped1, massUnit } from "@/shared/lib/fmt-text";
 
@@ -65,6 +66,7 @@ export function JobCard({
   onMove,
   onUrgent,
   onPullBack,
+  owner,
 }: {
   card: QueueCard;
   formatLength: (mm: number) => string;
@@ -75,6 +77,8 @@ export function JobCard({
   onMove?: (dir: "up" | "down") => void;
   onUrgent?: (urgent: boolean) => void;
   onPullBack?: (line: QueueLine) => void;
+  /** Whose die it is, when it is a customer's. */
+  owner?: OwnedDie;
 }) {
   const fmt = useFmt();
   const { t } = useT();
@@ -99,6 +103,7 @@ export function JobCard({
             {card.sectionCode}
             <span className="font-normal text-muted-foreground"> {card.sectionName}</span>
           </p>
+          {owner ? <DieOwnerTag die={owner} className="mt-1.5" /> : null}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {position !== null ? <span className="text-[13px] text-muted-foreground">{t("press.console.queuePosition", { n: position })}</span> : null}

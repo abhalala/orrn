@@ -1,5 +1,6 @@
 import { classifyCode, parseScan } from "@orrn/domain";
 import type { MessageKey } from "@orrn/i18n";
+import type { BundleChoice } from "@orrn/server/lib/codeResolver";
 
 /**
  * True when the code may be an old month-only number (`J540`) or a legacy id:
@@ -12,14 +13,37 @@ export function needsResolve(serial: string): boolean {
   return kind !== "plant" && kind !== "serial";
 }
 
+/**
+ * One bundle a code could be. `number` opens it and `serial` is what its label says: they differ when a
+ * sold bundle and one in stock have the same number. An older server sends no facts.
+ */
+export type Candidate = Pick<BundleChoice, "bundleId" | "number" | "year"> & Partial<BundleChoice>;
+
+/** In stock or Sold, the two a shared number is usually split by; anything else in the bundle's own status word. */
+export function choiceStatus(status: BundleChoice["status"]): { key: MessageKey; tone: "green" | "neutral" | "red" | "amber" } {
+  if (status === "available") return { key: "scan.choice.inStock", tone: "green" };
+  if (status === "dispatched") return { key: "scan.choice.sold", tone: "neutral" };
+  return { key: `status.bundle.${status}`, tone: status === "void" ? "red" : "amber" };
+}
+
+/** The code that names a picked bundle alone: never the typed one again, which would ask the same question. */
+export function choiceCode(c: Pick<Candidate, "bundleId" | "number">, typed: string): string {
+  return c.number.toUpperCase() === typed.trim().toUpperCase() ? c.bundleId : c.number;
+}
+
+/** A bundle's page by its id, under its printed number: the number alone may name two bundles. */
+export function bundleHref(b: { id: string; serial: string }): `/b/${string}` {
+  return `/b/${encodeURIComponent(b.serial)}?id=${encodeURIComponent(b.id)}`;
+}
+
 export type ResolveHit =
   | { kind: "bundle"; number: string; bundleId?: string }
-  | { kind: "ambiguous"; candidates: { bundleId: string; number: string; year: number }[] }
+  | { kind: "ambiguous"; candidates: Candidate[] }
   | { kind: "not_found" };
 
 export type LookupTarget =
   | { kind: "open"; href: `/b/${string}` }
-  | { kind: "choose"; candidates: { bundleId: string; number: string; year: number }[] }
+  | { kind: "choose"; candidates: Candidate[] }
   | { kind: "message"; key: MessageKey };
 
 /** Lookup mode: what a resolved read does. */
@@ -27,6 +51,24 @@ export function lookupTarget(hit: ResolveHit): LookupTarget {
   if (hit.kind === "bundle") return { kind: "open", href: `/b/${encodeURIComponent(hit.number)}` };
   if (hit.kind === "ambiguous") return { kind: "choose", candidates: hit.candidates };
   return { kind: "message", key: "scan.notFound" };
+}
+
+/** The bundles a resolved number names, ready to list. */
+export function bundlesOf(hit: ResolveHit): Candidate[] {
+  if (hit.kind === "ambiguous") return hit.candidates;
+  return hit.kind === "bundle" ? [{ bundleId: hit.bundleId ?? hit.number, number: hit.number, year: 0 }] : [];
+}
+
+/**
+ * What to ask when a number is more than one thing. The same number can be on two bundles AND be a section
+ * and its die: both lists are shown, so neither question hides the other.
+ */
+export function numberQuestion<D>(bundles: readonly Candidate[], dies: readonly D[]): { key: MessageKey; dies: readonly D[] | null; bundles: Candidate[] | null } {
+  return {
+    key: dies.length > 0 ? "dieRoom.lookup.title" : "scan.ambiguous",
+    dies: dies.length > 0 ? dies : null,
+    bundles: bundles.length > 0 ? [...bundles] : null,
+  };
 }
 
 export type ScanLogKind = "added" | "already" | "rejected" | "notFound" | "opened" | "error";

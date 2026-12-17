@@ -26,6 +26,13 @@ import { mapInChunks, type OrrnDb, type SqliteBatchItem } from "./atomic";
 import { auditInsert } from "./audit";
 import type { Context } from "../context";
 
+/**
+ * The flag a screen sends to be told about dies handed back to their party (`returned_to_party`). Phones in
+ * use were made before that status and stop on one they do not know, so a read leaves those dies out, or
+ * words one that was opened as retired, unless this is sent. A new copy status needs the same.
+ */
+export const includeReturnedInput = z.boolean().optional();
+
 export type DieRoomCtx = {
   db: OrrnDb;
   companyId: string;

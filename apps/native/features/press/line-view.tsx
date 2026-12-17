@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Screen } from "@/components/ui/screen";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state";
+import { useDieOwners } from "@/features/dies/use-die-owners";
 import { useRefresh } from "@/features/stock/use-refresh";
 import { trpc } from "@/utils/trpc";
 
@@ -33,6 +34,7 @@ export function PressLineView() {
   const [handoverFor, setHandoverFor] = useState<string | null>(null);
 
   const cards = (queue.data?.cards ?? []) as JobCard[];
+  const ownerOf = useDieOwners({ copyIds: cards.map((c) => c.dieInstanceId), sectionIds: cards.map((c) => c.sectionId) });
   const { onLine, closing, waiting } = splitQueue(cards);
   const handoverRun = [...onLine, ...closing, ...waiting].find((c) => canHandover(c.status));
   const open = (card: JobCard) => router.push({ pathname: "/press/run/[id]", params: { id: card.id } } as never);
@@ -67,7 +69,7 @@ export function PressLineView() {
                   {t("native.press.onTheLine")}
                 </Text>
                 {onLine.map((c) => (
-                  <JobCardView key={c.id} card={c} onOpen={() => open(c)} />
+                  <JobCardView key={c.id} card={c} owner={ownerOf({ copyId: c.dieInstanceId, sectionId: c.sectionId })} onOpen={() => open(c)} />
                 ))}
               </View>
             ) : null}
@@ -78,7 +80,7 @@ export function PressLineView() {
                   {t("native.press.toLog")}
                 </Text>
                 {closing.map((c) => (
-                  <JobCardView key={c.id} card={c} onOpen={() => open(c)} />
+                  <JobCardView key={c.id} card={c} owner={ownerOf({ copyId: c.dieInstanceId, sectionId: c.sectionId })} onOpen={() => open(c)} />
                 ))}
               </View>
             ) : null}
@@ -89,7 +91,7 @@ export function PressLineView() {
               </Text>
               {waiting.length === 0 ? <Text className="font-sans text-[15px] text-ink-muted">{t("press.console.noRuns")}</Text> : null}
               {waiting.map((c) => (
-                <JobCardView key={c.id} card={c} onOpen={() => open(c)} />
+                <JobCardView key={c.id} card={c} owner={ownerOf({ copyId: c.dieInstanceId, sectionId: c.sectionId })} onOpen={() => open(c)} />
               ))}
             </View>
           </>

@@ -4,7 +4,7 @@ export const admMastersHi = {
   hub: {
     group: "प्लांट",
     lists: "प्लांट की सूचियां",
-    listsHint: "विभाग, पद, पैकिंग का तरीका और die की श्रेणियां",
+    listsHint: "विभाग, पद, पैकिंग का तरीका, die की श्रेणियां और die साइज़",
     listsNoun: "{count:नाम|नाम}",
     bank: "बैंक खाते",
     bankHint: "ग्राहक कहां पैसा भेजते हैं, और कौन सा खाता मुख्य है",

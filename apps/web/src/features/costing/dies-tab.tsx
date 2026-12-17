@@ -4,6 +4,7 @@ import { Chip } from "@orrn/ui/components/chip";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { CustomerDieCount, DieOwnerTag } from "@/shared/components/die-owner-tag";
 import { INLINE_ERROR_META } from "@/shared/lib/query-errors";
 import { trpc } from "@/shared/utils/trpc";
 
@@ -52,6 +53,7 @@ function DiesPage({ show, offset, first, last, onMore }: { show: Show; offset: n
       {(data) => (
         <>
           {first ? <Note>{t("cost.dies.summary", { due: data.due, soon: data.soon, copies: data.copies })}</Note> : null}
+          {first ? <CustomerDieCount count={data.customerOwned.copies} /> : null}
           {first && data.items.length === 0 ? (
             <Note>{t("cost.dies.empty")}</Note>
           ) : (
@@ -96,6 +98,7 @@ export function DieCard({ row }: { row: DieRow }) {
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <p className="m-0 text-[15px] font-semibold">{t("cost.outlook.diesLine", { code: row.code, section: row.sectionCode })}</p>
+      <DieOwnerTag die={row} className="self-start" />
       <div className="grid gap-3 sm:grid-cols-2">
         {one(t("cost.dies.nitride"), row.nitride)}
         {one(t("cost.dies.correct"), row.correct)}

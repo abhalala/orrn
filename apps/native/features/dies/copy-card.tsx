@@ -1,4 +1,4 @@
-import { bpPercent1 } from "@orrn/domain";
+import { bpPercent1, dieLabel } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
@@ -25,6 +25,7 @@ import { statusKey } from "./copy-row";
 import { IssuePanel } from "./issue-panel";
 import { MakerPanel } from "./maker-panel";
 import { NitridingPanel } from "./nitriding-panel";
+import { DieOwnerTag } from "./owner-tag";
 import { ReadingPanel } from "./reading-panel";
 import { canShareDrawing } from "./share-model";
 import { SharePanel } from "./share-panel";
@@ -60,7 +61,7 @@ export function CopyCard({ id }: { id: string }) {
   const format = useFormat();
   const { data: me } = useMe();
   const [refreshing, setRefreshing] = useState(false);
-  const card = useQuery({ ...trpc.dieInstance.get.queryOptions({ id }), enabled: !!id, retry: false });
+  const card = useQuery({ ...trpc.dieInstance.get.queryOptions({ id, includeReturned: true }), enabled: !!id, retry: false });
   const runs = useQuery({ ...trpc.dieInstance.runs.queryOptions({ dieInstanceId: id, limit: 5 }), enabled: !!card.data });
 
   const refresh = () => {
@@ -105,6 +106,8 @@ export function CopyCard({ id }: { id: string }) {
     push("band", t("dieRoom.copies.band"), data.band ? bandRangeText(data.band.weightMinG, data.band.weightMaxG) : null);
   }
   push("cavities", t("dieRoom.card.cavities"), data.cavityCount);
+  push("dieSize", t("dieRoom.card.dieSize"), data.dieSizeName);
+  push("diePlate", t("dieRoom.card.diePlate"), copy.diePlate == null ? null : t(copy.diePlate ? "dieRoom.card.diePlateYes" : "dieRoom.card.diePlateNo"));
   push("bolster", t("dieRoom.card.bolster"), copy.bolster);
   push("backer", t("dieRoom.card.backer"), copy.backerNo);
   push("subBolster", t("dieRoom.card.subBolster"), copy.subBolster);
@@ -151,7 +154,7 @@ export function CopyCard({ id }: { id: string }) {
       <View className="gap-1.5">
         {bandLine ? <Text className="font-sans text-[15px] text-ink">{`${t("dieRoom.copies.band")}: ${bandLine}`}</Text> : null}
         {copy.tierRank != null ? <Text className="font-sans text-[15px] text-ink">{t("dieRoom.copies.tier", { rank: copy.tierRank })}</Text> : null}
-        {data.owner?.name ? <Text className="font-sans text-[15px] text-ink">{`${t("dieRoom.card.ownerLabel")} ${data.owner.name}`}</Text> : null}
+        <DieOwnerTag die={data} />
         {copy.lifeG != null ? <Text className="font-sans text-[15px] text-ink">{t("dieRoom.card.lifeLine", { produced: kgGroupedText(data.producedG), life: kgGroupedText(copy.lifeG) })}</Text> : null}
         {data.lifeReached ? <Chip tone="amber" label={t("dieRoom.card.lifeReached")} /> : null}
         {pending ? <Chip tone="amber" label={t("dieRoom.tier.pending")} /> : null}
@@ -188,7 +191,7 @@ export function CopyCard({ id }: { id: string }) {
       />
 
       {section && canShareDrawing((action) => can(me, action), section) ? (
-        <SharePanel sectionId={section.id} section={[section.series, section.sectionCode].filter(Boolean).join(" ")} ownerCustomerId={section.ownerCustomerId} />
+        <SharePanel sectionId={section.id} section={dieLabel(section.series, section.sectionCode)} ownerCustomerId={section.ownerCustomerId} />
       ) : null}
 
       <Section title={t("dieRoom.card.cardTitle")}>

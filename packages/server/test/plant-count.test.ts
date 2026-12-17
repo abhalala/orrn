@@ -1063,8 +1063,8 @@ describe("tenant isolation", () => {
 // ---------------------------------------------------------------------------
 
 describe("permission matrix", () => {
-  test("stock.count holders are exactly owner, office, supervisor, packer, operator (digest §4.2)", () => {
-    expect(COUNTERS.sort()).toEqual(["office", "operator", "owner", "packer", "supervisor"]);
+  test("stock.count holders are exactly owner, manager, office, supervisor, packer, operator (digest §4.2; manager added 2026-12-17)", () => {
+    expect(COUNTERS.sort()).toEqual(["manager", "office", "operator", "owner", "packer", "supervisor"]);
     // move_found also checks stock.move; a future split of the two keys must be noticed here.
     expect(ROLES.filter((r) => can(r, "stock.move")).sort()).toEqual([...COUNTERS].sort());
   });
