@@ -8,7 +8,7 @@ import { expectNoClippedText, expectNoHorizontalScroll } from "../helpers/layout
 
 /**
  * Pack (Task 20): `/pack`, `/pack/new`, `/pack/:id` against the local seed.
- * The demo company is an inch company (cut lengths in feet + inches) and has
+ * The demo company is an inch company (the cut length is typed whole in a Feet, Inch or mm box) and has
  * no label printing connected, so the save button reads "Save session".
  *
  * Die 14701 (PATTI) has the range 2.4 to 2.6 kg/12ft. At 11 ft 6 in
@@ -94,17 +94,29 @@ const savedRows = (page: Page) => page.locator("[data-slot='saved-bundle']");
 const yardGroup = (page: Page) => page.getByRole("group", { name: "Yard" });
 const yardTile = (page: Page, code: string) => yardGroup(page).getByRole("radio", { name: new RegExp(`^${code}\\b`) });
 
-/** Step 1 by keyboard: search the die, Enter picks the single match, then 11 ft 6 in. */
-async function chooseDieAndTypeLength(page: Page, feet = "11", inches = "6") {
+/** One cut length as the three boxes show it: whole feet, whole inches, stored mm. */
+const FT_11_6 = { ft: "11.5", inch: "138", mm: "3505" };
+const FT_12 = { ft: "12", inch: "144", mm: "3658" };
+
+/**
+ * Step 1 by keyboard: search the die, Enter picks the single match, then the whole length in the Feet box.
+ * The Inch and mm boxes must show the same length; Tab goes through them and focus ends in mm.
+ */
+async function chooseDieAndTypeLength(page: Page, length = FT_11_6) {
   await tabTo(page, page.getByLabel("Search die code or section"));
   await page.keyboard.type(DIE);
   await expect(page.locator("button[data-die]")).toHaveCount(1);
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Feet", { exact: true })).toBeFocused();
-  await page.keyboard.type(feet);
+  await page.keyboard.type(length.ft);
   await page.keyboard.press("Tab");
-  await expect(page.getByLabel("Inches", { exact: true })).toBeFocused();
-  await page.keyboard.type(inches);
+  const boxes = page.getByRole("group", { name: "Cut length" });
+  await expect(boxes.getByLabel("Inch")).toBeFocused();
+  await expect(boxes.getByLabel("Feet")).toHaveValue(length.ft);
+  await expect(boxes.getByLabel("Inch")).toHaveValue(length.inch);
+  await expect(boxes.getByLabel("mm")).toHaveValue(length.mm);
+  await page.keyboard.press("Tab");
+  await expect(boxes.getByLabel("mm")).toBeFocused();
 }
 
 /**
@@ -112,8 +124,8 @@ async function chooseDieAndTypeLength(page: Page, feet = "11", inches = "6") {
  * has yards Y1 to Y6; a fresh browser has no last yard, so the first tile
  * takes focus), arrow keys choose, Enter moves on to Bundles.
  */
-async function chooseDieAndLength(page: Page, feet = "11", inches = "6") {
-  await chooseDieAndTypeLength(page, feet, inches);
+async function chooseDieAndLength(page: Page, length = FT_11_6) {
+  await chooseDieAndTypeLength(page, length);
   await page.keyboard.press("Tab");
   await expect(yardTile(page, "Y1")).toBeFocused();
   await page.keyboard.press("ArrowRight");
@@ -176,7 +188,10 @@ test.describe("pack", () => {
     await page.reload();
     await expect(page.getByRole("heading", { level: 2, name: "Bundles" })).toBeVisible();
     await expect(savedRows(page)).toHaveCount(20);
-    await expect(page.getByText("Your unsaved bundles are still here.")).toBeVisible();
+    // The same words are also read out politely 300 ms later, so look at the visible notice.
+    const restored = page.locator("[data-slot='draft-restored']");
+    await expect(restored).toBeVisible();
+    await expect(restored).toContainText("Your unsaved bundles are still here.");
     await expect(weightField(page)).toBeFocused();
 
     for (let i = 21; i <= 40; i++) await typeBundle(page, `47.${90 + (i % 5)}`, "20");
@@ -226,7 +241,7 @@ test.describe("pack", () => {
 
   test("one bundle with a different length and PO; the list shows who packed it", async ({ page }) => {
     await open(page, "/pack/new");
-    await chooseDieAndLength(page, "12", "");
+    await chooseDieAndLength(page, FT_12);
     await typeBundle(page, "50.10", "20");
 
     await page.getByRole("button", { name: "Different length or PO" }).click();
@@ -432,19 +447,17 @@ test.describe("pack", () => {
     await expect(page.locator("[data-slot='session-totals']")).toBeVisible();
   });
 
-  test("Enter in Feet moves to Inches, so 11 ft 6 in is never stored as 11 ft", async ({ page }) => {
+  test("11.5 typed in Feet is kept as 11 ft 6 in, from the keyboard alone", async ({ page }) => {
     await open(page, "/pack/new");
     // Enter right after typing the code, inside the search debounce, still picks the single match.
     await tabTo(page, page.getByLabel("Search die code or section"));
     await page.keyboard.type(DIE);
     await page.keyboard.press("Enter");
     await expect(page.getByLabel("Feet", { exact: true })).toBeFocused();
-    await page.keyboard.type("11");
+    await page.keyboard.type("11.5");
     await page.keyboard.press("Enter");
-    await expect(page.getByLabel("Inches", { exact: true })).toBeFocused();
+    // No yard chosen yet: Enter goes to the question that is missing, not to the next step.
     await expect(page.getByRole("heading", { level: 2, name: "Source" })).toBeVisible();
-    await page.keyboard.type("6");
-    await page.keyboard.press("Tab");
     await expect(yardTile(page, "Y1")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 2, name: "Bundles" })).toBeVisible();
