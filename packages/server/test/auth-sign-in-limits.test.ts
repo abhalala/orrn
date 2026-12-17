@@ -264,6 +264,21 @@ test("an answer about something else than the password is not counted", async ()
   expect((await signIn(p.email, PASSWORD, ip)).status).toBe(200);
 });
 
+test("a try that cannot be given back stops nothing else: the password change finishes", async () => {
+  const p = await person();
+  const ip = freshIp();
+  const cookie = cookies(await signIn(p.email, PASSWORD, ip));
+  let failed = false;
+  env.beforeStatement(/update "auth_throttle" set "hits" = max\(0/i, async () => {
+    failed = true;
+    throw new Error("D1 is away");
+  });
+  const changed = await call("change-password", { body: { currentPassword: PASSWORD, newPassword: "Another-password-2!" }, cookie, ip });
+  expect(failed).toBe(true);
+  expect(changed.status).toBe(200);
+  expect((await signIn(p.email, "Another-password-2!", ip)).status).toBe(200);
+});
+
 describe("wrong codes", () => {
   test("ten for a person, whatever the address, the kind of code or the password step they came from", async () => {
     const p = await personWithCode();

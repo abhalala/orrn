@@ -114,12 +114,19 @@ export async function takeSignInTries(db: Db, ctx: Ctx): Promise<void> {
   taken.set(ctx.request, tries);
 }
 
-/** The password or code was right: its tries come off the count. */
+/**
+ * The password or code was right: its tries come off the count. Never throws: a try left counted ends with its window,
+ * while what runs after this (the audit row, ending buddy grants on a password change) must not be skipped.
+ */
 async function giveSignInTriesBack(db: Db, ctx: { request?: Request }): Promise<void> {
   const tries = ctx.request && taken.get(ctx.request);
   if (!ctx.request || !tries) return;
   taken.delete(ctx.request);
-  for (const one of tries) await giveTryBack(db, one);
+  try {
+    for (const one of tries) await giveTryBack(db, one);
+  } catch (error) {
+    console.error("sign-in try not given back", error instanceof Error ? error.name : "unknown");
+  }
 }
 
 /** `signInRemovalBody` answers in the before-hook, so no after-hook runs: gives the tries back unless it said the password is wrong. */
