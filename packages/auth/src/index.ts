@@ -8,6 +8,7 @@ import { trustedOriginsFor } from "./origins";
 import { passkeyConfigForEnv } from "./passkey-config";
 import { expoProxyGuard } from "./expo-proxy-guard";
 import { limitPasskeyOptions } from "./passkey-throttle";
+import { hasNoEmail } from "./pin-roles";
 import { pinSessionGuard, pinSignIn } from "./pin-sign-in";
 import { forgetGoogleLinkToken, googleDatabaseHooks, googleProviderFor, noteGoogleLinkToken, webLoginUrl } from "./google-guard";
 import { createAuthMiddleware } from "better-auth/api";
@@ -141,7 +142,7 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         // Council round 1, A5: the Expo proxy follows only Google's authorization URL (expo-proxy-guard.ts).
-        expoProxyGuard(ctx);
+        await expoProxyGuard(db, ctx);
         await pinSessionGuard(db, ctx);
         await signUpGuardBody(db, ctx);
         // Council round 2 (Claude N-C1): a weak session in a strict plant may not enrol a strong method
@@ -226,6 +227,8 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
         await revokeBuddyGrants(db, { userId: user.id }, "password_reset");
       },
       sendResetPassword: async ({ user, url }) => {
+        // An operator without an email: a live link must not travel to an address nobody owns, or back in a bounce.
+        if (hasNoEmail(user.email)) return;
         // The answer must be the same whether or not the address has an account, so a failed send
         // (Purelymail refused or unreachable, password unset) is swallowed here: it must never turn into a 500 that only a real
         // account gets. The log names the recipient domain only, never the link or the address.

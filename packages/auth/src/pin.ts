@@ -45,9 +45,16 @@ export function pinProblem(pin: string): "format" | "weak" | null {
   return steps.size === 1 ? "weak" : null;
 }
 
+/** The key is derived from the server's secret for PINs alone: cookies are signed with that secret itself. */
 async function keyed(secret: string, userId: string, pin: string): Promise<string> {
   const text = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", text.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: text.encode("orrn user-pin") },
+    await crypto.subtle.importKey("raw", text.encode(secret), "HKDF", false, ["deriveKey"]),
+    { name: "HMAC", hash: "SHA-256", length: 256 },
+    false,
+    ["sign"],
+  );
   const mac = await crypto.subtle.sign("HMAC", key, text.encode(`user-pin:${userId}:${pin}`));
   return Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -113,7 +120,8 @@ export const giveTryBack = (db: Db, taken: Try) =>
 /**
  * The person a username and PIN sign in, or null. Every refusal (no such username, no PIN, not allowed, ended, wrong) gives
  * the same answer after the same hashing work. The try is counted in the statement that reads the hash, before the
- * comparison, so tries sent at once all count.
+ * comparison, so tries sent at once all count. The person's try comes first: once their PIN is stopped, no number of
+ * requests at that username costs the plant anything.
  */
 export async function personForPin(db: Db, input: { username: string; pin: string }, opts: { secret: string }): Promise<{ userId: string; pinHash: string } | null> {
   if (!/^\d{6}$/.test(input.pin)) return null;
@@ -123,10 +131,7 @@ export async function personForPin(db: Db, input: { username: string; pin: strin
     .where(eq(userPin.username, cleanUsername(input.username)))
     .get();
   const nowMs = Date.now();
-  // A PIN already stopped costs the plant nothing, so one username cannot use up everybody's tries.
-  const usable = found && !pinLocked(found) && (await pinAllowed(db, found.userId, found.companyId)) ? found : null;
-  const plantTry = usable ? await takePlantTry(db, usable, nowMs) : null;
-  const person = plantTry ? usable : null;
+  const person = found && !pinLocked(found) && (await pinAllowed(db, found.userId, found.companyId)) ? found : null;
   const userId = person?.userId;
   const [tried] = userId
     ? await db
@@ -135,6 +140,14 @@ export async function personForPin(db: Db, input: { username: string; pin: strin
         .where(and(eq(userPin.userId, userId), lt(userPin.failures, PIN_TRIES), lt(userPin.wrongTotal, PIN_LIFETIME_TRIES)))
         .returning({ pinHash: userPin.pinHash, failures: userPin.failures, wrongTotal: userPin.wrongTotal })
     : [];
+  const plantTry = person && tried ? await takePlantTry(db, person, nowMs) : null;
+  // The plant is over its limit, so the PIN is not checked and the person's try was none.
+  if (person && tried && !plantTry) {
+    await db
+      .update(userPin)
+      .set({ failures: sql`max(0, ${userPin.failures} - 1)`, wrongTotal: sql`max(0, ${userPin.wrongTotal} - 1)` })
+      .where(and(eq(userPin.userId, person.userId), eq(userPin.pinHash, tried.pinHash)));
+  }
   const typed = await keyed(opts.secret, userId ?? "nobody", input.pin);
   if (!person || !plantTry || !userId || !tried) {
     await hashPassword(typed);

@@ -201,21 +201,28 @@ type CookieCtx = {
  * so the hooks that upgrade a session use this instead. Null when there is no cookie, it is not signed
  * with our secret, or the session has ended.
  */
-export async function sessionOfRequest(db: Db, ctx: unknown): Promise<{ id: string; userId: string; signInMethod: string | null } | null> {
+export async function sessionOfRequest(db: Db, ctx: unknown): Promise<RequestSession | null> {
   try {
-    const c = ctx as CookieCtx | null;
-    const name = c?.context?.authCookies?.sessionToken?.name;
-    const secret = c?.context?.secret;
-    if (!c?.getSignedCookie || !name || !secret) return null;
-    const token = await c.getSignedCookie(name, secret);
-    if (!token) return null;
-    const row = await db
-      .select({ id: session.id, userId: session.userId, expiresAt: session.expiresAt, signInMethod: session.signInMethod })
-      .from(session)
-      .where(eq(session.token, token))
-      .get();
-    return row && row.expiresAt.getTime() > Date.now() ? { id: row.id, userId: row.userId, signInMethod: row.signInMethod ?? null } : null;
+    return await readSessionOfRequest(db, ctx);
   } catch {
     return null;
   }
+}
+
+type RequestSession = { id: string; userId: string; signInMethod: string | null };
+
+/** `sessionOfRequest` for a guard: a failed read throws, so it never passes for "no session". */
+export async function readSessionOfRequest(db: Db, ctx: unknown): Promise<RequestSession | null> {
+  const c = ctx as CookieCtx | null;
+  const name = c?.context?.authCookies?.sessionToken?.name;
+  const secret = c?.context?.secret;
+  if (!c?.getSignedCookie || !name || !secret) return null;
+  const token = await c.getSignedCookie(name, secret);
+  if (!token) return null;
+  const row = await db
+    .select({ id: session.id, userId: session.userId, expiresAt: session.expiresAt, signInMethod: session.signInMethod })
+    .from(session)
+    .where(eq(session.token, token))
+    .get();
+  return row && row.expiresAt.getTime() > Date.now() ? { id: row.id, userId: row.userId, signInMethod: row.signInMethod ?? null } : null;
 }

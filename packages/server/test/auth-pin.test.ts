@@ -377,7 +377,8 @@ describe("what the review of the username version broke", () => {
     expect((await signInOn(p.username, PIN, ip, "")).status).toBe(429);
     expect((await signInOn(p.username, PIN, ip, device)).status).toBe(200);
     expect((await signInOn(p.username, PIN, ip, `${device.slice(0, device.indexOf("="))}=${p.id}.forged`)).status).toBe(429);
-    await env.db.insert(authThrottle).values({ key: `pin:d:${p.id}`, windowStart: Date.now(), hits: PIN_IP_LIMIT.max }).onConflictDoUpdate({ target: authThrottle.key, set: { hits: PIN_IP_LIMIT.max } });
+    const id = /pin-device(?:%3A|:)[\w-]+(?:%3A|:)([\da-f-]{36})/.exec(device)![1]!;
+    await env.db.update(authThrottle).set({ hits: PIN_IP_LIMIT.max }).where(eq(authThrottle.key, `pin:d:${id}`));
     expect((await signInOn(p.username, PIN, ip, device)).status).toBe(429);
   });
 
@@ -429,6 +430,110 @@ describe("what the review of the username version broke", () => {
     await env.db.insert(authThrottle).values({ key, windowStart: 2_000, hits: 5 });
     await giveTryBack(env.db as never, { key, windowStart: 1_000 });
     expect((await env.db.select().from(authThrottle).where(eq(authThrottle.key, key)).get())?.hits).toBe(5);
+  });
+});
+
+describe("what the re-check broke", () => {
+  const cookies = (res: Response) => (res.headers as unknown as { getSetCookie(): string[] }).getSetCookie().map((c) => c.slice(0, c.indexOf(";")));
+  const ask = async (path: string, cookie = "", ip = "203.0.113.90", body?: unknown) =>
+    (await import("@orrn/auth")).createAuth().handler(
+      new Request(`https://api.test/api/auth/${path}`, {
+        method: body ? "POST" : "GET",
+        headers: { origin: "https://app.test", "content-type": "application/json", "cf-connecting-ip": ip, ...(cookie ? { cookie } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+    );
+  const tryPin = (username: string, pin: string, ip: string, cookie = "") => ask("sign-in/pin", cookie, ip, { username, pin });
+  const deviceOf = async (username: string, ip: string) => cookies(await tryPin(username, PIN, ip)).find((c) => c.includes("pin_device"))!;
+  const fill = async (key: string, hits: number) => {
+    const { authThrottle } = await import("@orrn/db/schema/auth");
+    await env.db.insert(authThrottle).values({ key, windowStart: Date.now(), hits }).onConflictDoUpdate({ target: authThrottle.key, set: { windowStart: Date.now(), hits } });
+  };
+
+  test("N1: no other cookie the server signs passes for a device", async () => {
+    const { PIN_IP_LIMIT } = await import("@orrn/auth/pin-sign-in");
+    const p = await person();
+    const ip = "203.0.113.91";
+    const name = (await deviceOf(p.username, ip)).split("=")[0]!;
+    const signed = [...cookies(await ask("passkey/generate-authenticate-options", "", ip)), ...cookies(await tryPin(p.username, PIN, ip))].filter((c) => !c.startsWith(`${name}=`));
+    expect(signed.length).toBeGreaterThanOrEqual(2);
+    await fill(`pin:i:${ip}`, PIN_IP_LIMIT.max);
+    for (const c of signed) expect((await tryPin(p.username, PIN, ip, `${name}=${c.slice(c.indexOf("=") + 1)}`)).status).toBe(429);
+  });
+
+  test("N2: the stored hash is not over a digest made with the cookie secret itself", async () => {
+    const { verifyPassword } = await import("@orrn/auth/password");
+    const p = await person();
+    const text = new TextEncoder();
+    const key = await crypto.subtle.importKey("raw", text.encode(SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const mac = await crypto.subtle.sign("HMAC", key, text.encode(`user-pin:${p.id}:${PIN}`));
+    expect(await verifyPassword({ hash: (await rowOf(p.id))!.pinHash, password: Buffer.from(mac).toString("hex") })).toBe(false);
+  });
+
+  test("N3: any number of tries sent at once at one username costs the plant ten", async () => {
+    const { PIN_PLANT_LIMIT, PIN_TRIES } = await import("@orrn/auth/pin");
+    const { authThrottle } = await import("@orrn/db/schema/auth");
+    const p = await person();
+    await Promise.all(Array.from({ length: PIN_PLANT_LIMIT.max + 20 }, () => signIn(p.username, "480274")));
+    expect((await rowOf(p.id))?.failures).toBe(PIN_TRIES);
+    expect((await env.db.select().from(authThrottle).where(eq(authThrottle.key, `pin:c:${p.companyId}`)).get())?.hits).toBe(PIN_TRIES);
+  }, 120_000);
+
+  test("N3: tries refused because the plant is over its limit do not stop the person's PIN", async () => {
+    const { PIN_PLANT_LIMIT } = await import("@orrn/auth/pin");
+    const p = await person();
+    await fill(`pin:c:${p.companyId}`, PIN_PLANT_LIMIT.max);
+    for (let i = 0; i < 12; i += 1) expect((await signIn(p.username, "480274")).status).toBe(401);
+    expect(await rowOf(p.id)).toMatchObject({ failures: 0, wrongTotal: 0 });
+  }, 60_000);
+
+  test("N4: using up one device leaves the person's other devices working", async () => {
+    const { PIN_IP_LIMIT } = await import("@orrn/auth/pin-sign-in");
+    const p = await person();
+    const ip = "203.0.113.94";
+    const [one, two] = [await deviceOf(p.username, ip), await deviceOf(p.username, ip)];
+    for (let i = 0; i < PIN_IP_LIMIT.max; i += 1) await tryPin("nobody", PIN, ip, two);
+    expect((await tryPin(p.username, PIN, ip, two)).status).toBe(429);
+    expect((await tryPin(p.username, PIN, ip, one)).status).toBe(200);
+  }, 60_000);
+
+  test("N4: past a person's total their devices count by address again", async () => {
+    const { PIN_DEVICES_LIMIT, PIN_IP_LIMIT } = await import("@orrn/auth/pin-sign-in");
+    const p = await person();
+    const ip = "203.0.113.95";
+    const device = await deviceOf(p.username, ip);
+    await fill(`pin:u:${p.id}`, PIN_DEVICES_LIMIT.max);
+    expect((await tryPin(p.username, PIN, ip, device)).status).toBe(200);
+    await fill(`pin:u:${p.id}`, PIN_DEVICES_LIMIT.max);
+    await fill(`pin:i:${ip}`, PIN_IP_LIMIT.max);
+    expect((await tryPin(p.username, PIN, ip, device)).status).toBe(429);
+  });
+
+  test("N5: a password reset sends nothing to an operator's placeholder address", async () => {
+    const { companyId } = await env.seedCompany({ settings: { pinLogin: true } });
+    const username = `hand-${crypto.randomUUID().slice(0, 8)}`;
+    await env.caller({ role: "owner", companyId }).company.membersAddOperator({ name: "Floor hand", role: "packer", username, pin: PIN });
+    const operator = await env.db.select().from(userPin).where(eq(userPin.username, username)).get();
+    const real = await person();
+    const sent: string[] = [];
+    const before = workersEnv.EMAIL;
+    workersEnv.EMAIL = { send: async (m: { to: string }) => (sent.push(m.to), { messageId: "test" }) } as never;
+    try {
+      const { noEmailFor } = await import("@orrn/auth/pin-roles");
+      const answers = [];
+      for (const email of [noEmailFor(operator!.userId), real.email]) answers.push(await (await ask("request-password-reset", "", "203.0.113.96", { email })).text());
+      expect(answers[0]).toBe(answers[1]!);
+      expect(sent).toEqual([real.email]);
+    } finally {
+      workersEnv.EMAIL = before as never;
+    }
+  });
+
+  test("N6: a session that cannot be read is refused, not let through", async () => {
+    const { pinSessionGuard } = await import("@orrn/auth/pin-sign-in");
+    const ctx = { path: "/get-access-token", getSignedCookie: async () => "token", context: { secret: SECRET, authCookies: { sessionToken: { name: "s" } } } };
+    const broken = { select: () => { throw new Error("D1 is away"); } };
+    await expect(pinSessionGuard(broken as never, ctx)).rejects.toThrow("D1 is away");
   });
 });
 

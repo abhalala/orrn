@@ -5,9 +5,9 @@ import { setSessionCookie } from "better-auth/cookies";
 import { z } from "zod";
 
 import { PIN_MESSAGE, PIN_SESSION_LIMITED } from "./enrolment-guard";
-import { giveTryBack, personForPin, pinStillSet } from "./pin";
+import { giveTryBack, personForPin, pinStillSet, type Try } from "./pin";
 import { clientIp, throttleCount } from "./reset-throttle";
-import { sessionOfRequest } from "./session-method";
+import { readSessionOfRequest } from "./session-method";
 
 type Db = ReturnType<typeof createDb>;
 
@@ -16,11 +16,37 @@ export const PIN_REFUSED = "PIN_REFUSED";
 /**
  * Wrong tries from one place, so one person cannot stop everybody's PIN: at ten a PIN, that is two people's in a window.
  * A right PIN is taken back out of the count. A device somebody has signed in on with a PIN counts on its own (a signed
- * cookie naming that person), so a stranger on the plant's Wi-Fi who uses up the address does not stop the plant's tablets.
+ * cookie), so a stranger on the plant's Wi-Fi who uses up the address does not stop the plant's tablets.
  */
 export const PIN_IP_LIMIT = { max: 20, windowMs: 15 * 60 * 1000 } as const;
+/**
+ * Wrong tries on all the device cookies one person's sign-ins made. Past it those devices count by address again, so
+ * somebody with a PIN gains little by collecting cookies, and cannot stop the tablets they once used.
+ */
+export const PIN_DEVICES_LIMIT = { max: 40, windowMs: PIN_IP_LIMIT.windowMs } as const;
 const DEVICE_COOKIE = "pin_device";
 const DEVICE_COOKIE_MAX_AGE = 90 * 24 * 60 * 60;
+/** A signature covers a cookie's value, not its name, so the value says what it is: no other signed cookie passes for one. */
+const DEVICE_VALUE = /^pin-device:([\w-]{1,64}):([\da-f-]{36})$/;
+
+const tooMany = () => new APIError("TOO_MANY_REQUESTS", { message: "Too many requests. Try again in a few minutes." });
+
+/** Counts a try against its device or its address before the PIN is checked; throws past the limit. A right PIN gives them back. */
+async function takePlaceTries(db: Db, deviceValue: string | null | false | undefined, ip: string | null): Promise<Try[]> {
+  const taken: Try[] = [];
+  const within = async (key: string, limit: { max: number; windowMs: number }) => {
+    const { hits, windowStart } = await throttleCount(db, key, Date.now(), limit);
+    taken.push({ key, windowStart });
+    return hits <= limit.max;
+  };
+  const [, owner, device] = DEVICE_VALUE.exec(deviceValue || "") ?? [];
+  if (owner && device) {
+    if (!(await within(`pin:d:${device}`, PIN_IP_LIMIT))) throw tooMany();
+    if (await within(`pin:u:${owner}`, PIN_DEVICES_LIMIT)) return taken;
+  }
+  if (ip && !(await within(`pin:i:${ipKey(ip)}`, PIN_IP_LIMIT))) throw tooMany();
+  return taken;
+}
 
 /** One home or phone line can hold an IPv6 /56, so its addresses count as one. */
 export function ipKey(ip: string): string {
@@ -58,7 +84,7 @@ const ALLOWED_PATHS = new Set([
 /** Before-hook: refuses every other path to a session made with a PIN. Reads the live `session` row, not a cookie's copy. */
 export async function pinSessionGuard(db: Db, ctx: { path?: string }): Promise<void> {
   if (!ctx.path || ALLOWED_PATHS.has(ctx.path) || ctx.path.startsWith("/sign-in/")) return;
-  const current = await sessionOfRequest(db, ctx);
+  const current = await readSessionOfRequest(db, ctx);
   if (current?.signInMethod === "pin") throw new APIError("FORBIDDEN", { code: PIN_SESSION_LIMITED, message: PIN_MESSAGE });
 }
 
@@ -81,16 +107,12 @@ export function pinSignIn(db: Db, secret: string) {
           const ip = clientIp(ctx.request?.headers ?? ctx.headers);
           const deviceCookie = ctx.context.createAuthCookie(DEVICE_COOKIE, { maxAge: DEVICE_COOKIE_MAX_AGE });
           const device = await ctx.getSignedCookie(deviceCookie.name, ctx.context.secret);
-          const key = device ? `pin:d:${device}` : ip ? `pin:i:${ipKey(ip)}` : null;
-          const counted = key ? await throttleCount(db, key, Date.now(), PIN_IP_LIMIT) : null;
-          if (counted && counted.hits > PIN_IP_LIMIT.max) {
-            throw new APIError("TOO_MANY_REQUESTS", { message: "Too many requests. Try again in a few minutes." });
-          }
+          const tries = await takePlaceTries(db, device, ip);
           const checked = await personForPin(db, ctx.body, { secret });
           const userId = checked?.userId;
           const person = userId ? await ctx.context.internalAdapter.findUserById(userId) : null;
           if (!checked || !userId || !person) throw new APIError("UNAUTHORIZED", { code: PIN_REFUSED, message: "Wrong username or PIN" });
-          if (key && counted) await giveTryBack(db, { key, windowStart: counted.windowStart });
+          for (const taken of tries) await giveTryBack(db, taken);
           // `true`: a one-day session that ends with the browser, for tablets people share.
           const session = await ctx.context.internalAdapter.createSession(userId, true);
           if (!session) throw new APIError("INTERNAL_SERVER_ERROR", { message: "Sign-in did not finish" });
@@ -99,7 +121,7 @@ export function pinSignIn(db: Db, secret: string) {
             throw new APIError("UNAUTHORIZED", { code: PIN_REFUSED, message: "Wrong username or PIN" });
           }
           await setSessionCookie(ctx, { session, user: person }, true);
-          await ctx.setSignedCookie(deviceCookie.name, userId, ctx.context.secret, deviceCookie.attributes);
+          await ctx.setSignedCookie(deviceCookie.name, `pin-device:${userId}:${crypto.randomUUID()}`, ctx.context.secret, deviceCookie.attributes);
           return ctx.json({ status: true });
         },
       ),
