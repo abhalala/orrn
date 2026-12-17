@@ -343,6 +343,7 @@
         "hono": "catalog:",
         "miniflare": "4.20260515.0",
         "typescript": "^6",
+        "xlsx": "^0.18.5",
       },
     },
     "packages/ui": {

@@ -122,6 +122,12 @@ export const ledgerVoucherTypes = [
   "billet_issue",
   /** XE FOUNDRY (#43): −kg of a rejected log or billet where it lay, +kg to a return stream; voucher = foundry_reject.id. */
   "foundry_reject",
+  /**
+   * A bundle from the old system that was already sold when orrn took it on (`legacy.markSoldBefore`):
+   * −kg, the reversal of its opening (or restore) row; voucher = the request's record, line per bundle.
+   * Not a dispatch: it left before orrn, so no day's dispatched kg counts it.
+   */
+  "sold_before",
 ] as const;
 export type LedgerVoucherType = (typeof ledgerVoucherTypes)[number];
 

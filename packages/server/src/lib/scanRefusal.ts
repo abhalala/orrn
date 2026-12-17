@@ -2,6 +2,7 @@
  * Dispatch add refusals (D12): the machine `code` and English `reason` every add path returns.
  * Kept free of runtime imports so the tRPC error formatter (`src/index.ts`) can use the error class.
  */
+import type { BundleSale } from "./bundleSale";
 import type { BundleChoice } from "./codeResolver";
 
 /** Outcomes that keep a bundle off the dispatch (everything but not found / already on / added). */
@@ -24,6 +25,8 @@ export type ScanRefusal = {
   choices?: BundleChoice[];
   /** `held_for_order` (FP-OP-17): the sales order it is held for (`customerName` is its customer); `outside_order`: the order the packing list is for. */
   orderNumber?: string | null;
+  /** `dispatched`: when it left and who took it, where that is known. */
+  sale?: BundleSale | null;
 };
 
 /**

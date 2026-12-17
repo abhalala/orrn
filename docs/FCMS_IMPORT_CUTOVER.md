@@ -419,6 +419,38 @@ Daily operations do not wait for this cleanup. Old stock keeps its old QR path; 
 6. Repeat in small batches until every section has a verified band and every real copy has its own reviewed card. Add extra real
    copies when the physical count is known; the single FCMS-seeded copy is a starting record, not a claim about physical count.
 
+## Old sales: buyer, day and invoice
+
+Two jobs fill in what the sold-history import left out. `packages/server/scripts/old-sales-import.ts` does both, one at a time.
+It only counts unless the command says `--write --expect N`, where N is the number the dry run printed. If the count is
+different by then, it stops before the first write. Both jobs can be started again after a stop. The reports hold customer
+names: `--report` must be a folder outside every git repository.
+
+1. **Check the sheet alone.** This needs no server and no sign-in.
+
+   ```bash
+   bun packages/server/scripts/old-sales-import.ts --read-only --xlsx "$SHEET" --report "$REPORT"
+   ```
+
+   Read `sheet-problems.csv` (rows left out and why) and `spellings.csv` (spellings treated as one name, and pairs that look
+   alike and were NOT merged). A person who knows the customers decides on the pairs. Write the decisions in a JSON file for
+   `--names`: `{"same": {"Spelling in the sheet": "Name it stands for"}, "notSales": ["Text that is not a customer"]}`. The bundle
+   page always shows the sheet's own spelling. The confirmed name is used only to find a live customer.
+2. **Bundles the catch-up voided.** Run this before the sheet, so that these bundles get their buyer too. Read the owner's
+   cookie with `read -rs OWNER_COOKIE` (see "Before the freeze", step 3) and pass it to this one command only.
+
+   ```bash
+   ORRN_SESSION_COOKIE="$OWNER_COOKIE" bun packages/server/scripts/old-sales-import.ts --url https://api.orrn.in/trpc \
+     --company "$COMPANY_ID" --company-slug "$SLUG" --report "$REPORT" --catch-up
+   ```
+
+   `catch-up.csv` lists them. There is no undo: check the count and kg first, then run it again with `--write --expect N`.
+3. **The sheet.** The same command with `--xlsx "$SHEET"` (and `--names FILE`) in place of `--catch-up`. `rows.csv` says what
+   happens to each row: to add, already there, not matched, or sold in the sheet but still in stock in orrn. The sheet never
+   moves a bundle. For one that is still in stock, first check whether it is in the yard. If it is not, an owner or admin
+   opens it in orrn and uses "Mark as sold before orrn".
+4. Run step 3 once more without `--write`. Every written row must read "already there".
+
 ## Rollback and retention
 
 - **Before the import:** the FCMS dump and the Time Travel bookmark from freeze step 7 are the rollback points. Keep the dump

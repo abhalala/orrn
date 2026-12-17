@@ -1309,6 +1309,26 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - Packing list print (BACKLOG 65, done): PDF and HTML print stay English. Both carry the tax and revision footer and "Page x of y", with HTML footers in `@page` margin boxes. The grand total stays with four signature lines: Packed by, Checked by, Driver, Receiver's signature. PDF footers keep the legal company name. Print-only group headings read optional ordered kg/12ft and PO date. PDF and HTML titles use the safe PL number and customer filename.
 - Not built (BACKLOG 61, 63, 64, 66, 68-70, still open; 67, the refusal wording, is partly done): per-dispatch ship-to, dispatch labels (Q38), the rejected-scan log, the weak-link device scan queue (Q41), and the "scan to verify" QR.
 
+## Sold before orrn (old system sales)
+
+- Sold history = a bundle with `historical = 1`: status `dispatched`, no yard, no dispatch, no ledger balance. It comes from
+  `legacy.importHistory`, or from `legacy.markSoldBefore` for a bundle that was taken on as stock (or that the FCMS catch-up
+  voided) and had in fact already been sold. `lib/oldSales.ts` writes it, `lib/bundleSale.ts` `salesOf` is the one reader of
+  "sold when, to whom, on which invoice" (`bundle.getBySerial().sale`, and `sale` on a `dispatched` scan refusal).
+- `legacy.markSoldBefore` (`bundle.soldBefore`: admin, and the owner) takes only a bundle with a `legacy_bundle_map` row. It
+  refuses a bundle on a load, an order line, a hold, a trolley, a quality hold or a pending reallocation, and a void made by a
+  person: only a void whose last reason is exactly `CATCH_UP_VOID_REASON` qualifies. The caller sends the count, kg and
+  from-stock / from-void split of `legacy.soldBeforeCheck` as `expect`; anything else now is a CONFLICT and nothing is written.
+  It posts `sold_before` rows (`soldBeforeRows`; `reversal_of` = the row that put the kg in) and has no undo.
+- `legacy_sale` (migration 0072) holds the day, customer and invoice as the old book writes them. `customer_id` is set only on
+  one exact match (`certainCustomers`: name or alias, one live customer); otherwise the name stays plain text. A missing day is
+  shown as "Day not recorded": never show an import, change or event date as the day of the sale. Rows typed by a person
+  (`source: "manual"`) are never overwritten by the sheet.
+- `packages/server/scripts/old-sales-import.ts` (dry run by default, `--write` needs `--expect N`) runs both jobs; runbook in
+  `docs/FCMS_IMPORT_CUTOVER.md`. Its reports hold customer names and must stay outside this public repository.
+- No live stock figure may count sold history, dispatched or void bundles: `stock-counters-sold-history.test.ts` reads every
+  counter before and after adding them. A new stock counter joins that test.
+
 ## Stock count (phantom report)
 
 - Tables in `packages/db/src/schema/count.ts`: `count_session` (`CNT-{n}` per financial year,
@@ -1861,7 +1881,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 
 - Other agents and the owner share the machine. Run e2e with `E2E_WORKERS=2`, never two heavy gates (server tests, build, e2e) at once in one worktree. Retain the first failure; a later isolated pass does not establish that it was only load. Wait for observable readiness, never hide a failure behind API retries, automatic reloads or a swallowed warmup. Never kill a process you did not start: port 3001 is the owner's.
 - Filter e2e with Playwright directly, after sourcing the worktree's ports: `cd apps/web && bunx playwright test --project=e2e tests/e2e/<spec>.spec.ts`. `bun run --cwd apps/web test:e2e -- <spec>` does NOT filter (bun passes the argument oddly) and runs the whole suite.
-- The full e2e suite (55 grouped spec files; `ingest-shots`, run by hand with `SHOTS=1`, and the three label specs `label-photo-import`, `label-studio` and `printing-labels` are in no group, and the script warns about them) runs in three groups A, B and C, one after another on one port pair: `bun run e2e:group A|B|C` (`apps/web/scripts/e2e-group.sh`, membership and historical durations in `apps/web/tests/e2e/GROUPS.md`). The script defaults to two workers and zero retries; diagnostic retries still fail the gate when a test is flaky. Add new specs to both places.
+- The full e2e suite (56 grouped spec files; `ingest-shots`, run by hand with `SHOTS=1`, and the three label specs `label-photo-import`, `label-studio` and `printing-labels` are in no group, and the script warns about them) runs in three groups A, B and C, one after another on one port pair: `bun run e2e:group A|B|C` (`apps/web/scripts/e2e-group.sh`, membership and historical durations in `apps/web/tests/e2e/GROUPS.md`). The script defaults to two workers and zero retries; diagnostic retries still fail the gate when a test is flaky. Add new specs to both places.
 - One bun process running many Miniflare D1 files can cascade a poisoned stub into later files. Use `bun run test:server:files` (one process and log per file, `JOBS=1`, `RETRY=0` by default, optional name filters and slowest-file summary). `RETRY=1` is diagnostic: both attempts stay in the log and FLAKY still exits non-zero; with parallel jobs the retry is not guaranteed to run alone. Timeout increases require measured work, not blanket load allowances.
 - **Disk hygiene (rule 14).** Before finishing in a worktree delete `apps/server/.wrangler/logs`, `apps/web/test-results`, `apps/web/playwright-report` and `apps/web/dist` (wrangler logs alone reached 11 GB in the FP build and took the disk down once). A merger also retires a merged lane's worktree (`git worktree remove --force` once the branch is an ancestor of the integration branch and the tree is clean) and prunes `~/Library/Preferences/.wrangler/logs` files older than an hour. Never delete anything under the owner's `orrn/` checkout or another lane's uncommitted work.
 - **Never delete shared temp dirs (rule 15).** Do not sweep `/var/folders/*/T`, `/tmp` outside your own `/tmp/<lane>` paths or `~/Library/Caches`: live Miniflare and workerd processes of other lanes hold handles there and silently start failing. If the disk is short, clean your own worktree and report; the orchestrator owns anything shared. (FINAL-FIXES-2 once removed 3,257 stale `miniflare-*` dirs older than an hour under the system temp folder during the disk-full incident; that is the thing this rule forbids.)

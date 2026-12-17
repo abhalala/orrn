@@ -73,13 +73,13 @@ export function SuggestSheet({
         const refused = run.reports.flatMap((r) => blocksOf(r))[0];
         setMessage(
           refused
-            ? t("dispatch.suggest.partial", { added, total: rows.length, reason: `${refused.serial}: ${renderScanMessage(t, blockMessage(refused))}` })
+            ? t("dispatch.suggest.partial", { added, total: rows.length, reason: `${refused.serial}: ${renderScanMessage(t, blockMessage(refused), fmt)}` })
             : t("dispatch.suggest.added", { count: added }),
         );
       } else {
         const first = rows[0]!.serial;
         const outcome = addOutcome(run.reports[0]!, first);
-        setMessage(outcome.kind === "rejected" ? `${first}: ${renderScanMessage(t, outcome.message)}` : t("dispatch.suggest.nothingAdded"));
+        setMessage(outcome.kind === "rejected" ? `${first}: ${renderScanMessage(t, outcome.message, fmt)}` : t("dispatch.suggest.nothingAdded"));
       }
     } finally {
       await queryClient.invalidateQueries({ queryKey: trpc.dispatch.suggestBundles.queryKey({ id: dispatchId }) });

@@ -380,7 +380,11 @@ invite.status	mutation	deny	reversible
 legacy.importDieCopies	mutation	deny	reversible
 legacy.importHistory	mutation	deny	reversible
 legacy.importLive	mutation	deny	reversible
+legacy.importSales	mutation	deny	reversible
+legacy.markSoldBefore	mutation	deny	reversible
 legacy.reconcile	query	deny	reversible
+legacy.soldBeforeCatchUp	query	deny	reversible
+legacy.soldBeforeCheck	query	deny	reversible
 maint.assets.addFromMasters	mutation	deny	reversible
 maint.assets.create	mutation	deny	reversible
 maint.assets.get	query	allow	reversible

@@ -166,8 +166,8 @@ function BundleDetail({ serial, initial }: { serial: string; initial: Detail }) 
     // The loader just fetched it; refetch when an action invalidates it.
     staleTime: 30_000,
   });
-  const { bundle, die, group, activeDispatch, events, band, range12ft, location, dieCopy, cast, order, packedFor } = query.data;
-  const timeline = useMemo(() => buildTimeline(events, bundle), [events, bundle]);
+  const { bundle, die, group, activeDispatch, events, band, range12ft, location, dieCopy, cast, order, packedFor, sale } = query.data;
+  const timeline = useMemo(() => buildTimeline(events, bundle, sale), [events, bundle, sale]);
   const section = die ? [die.series, die.sectionCode].filter(Boolean).join(" ") : null;
 
   return (
@@ -185,6 +185,7 @@ function BundleDetail({ serial, initial }: { serial: string; initial: Detail }) 
         section={section}
         dieName={die?.name ?? null}
         dispatch={activeDispatch}
+        sale={sale}
       />
       <BundleActions
         bundle={bundle}
@@ -202,6 +203,7 @@ function BundleDetail({ serial, initial }: { serial: string; initial: Detail }) 
           cast={cast}
           order={order}
           packedFor={packedFor}
+          sale={sale}
           lengthUnit={lu.unit}
           packedAt={when(bundle.createdAt)}
         />

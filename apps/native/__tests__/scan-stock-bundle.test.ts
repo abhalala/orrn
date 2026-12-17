@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { createI18n } from "@orrn/i18n";
+
+import { saleLine } from "../features/bundle/sale";
 import { buildTimeline } from "../features/bundle/timeline";
+import { renderScanMessage, unavailableMessage } from "../features/scan/outcome";
 import { dedupeKey, pushScanLog, readSerial, scanLogEntry, scanMode, SCAN_LOG_SIZE } from "../features/scan/scan-flow";
 import {
   offsetOf,
@@ -150,6 +154,25 @@ describe("bundle page", () => {
       { createdAt: "2026-10-01T05:00:00Z" },
     );
     expect(entries.map((e) => [e.kind, e.note])).toEqual([["restored", "Counted wrong"], ["packed", null]]);
+  });
+
+  test("a bundle sold before orrn: the day is the old book's, never the import's, and the screen names the buyer", () => {
+    const sold = { id: "1", fromStatus: null, toStatus: "dispatched" as const, reason: "legacy-import", dispatchId: null, at: "2026-12-01T05:00:00Z" };
+    const bundle = { createdAt: "2025-10-01T05:00:00Z", historical: true };
+    expect(buildTimeline([sold], bundle, { soldOn: "2025-11-10" })[0]).toMatchObject({ kind: "soldBefore", soldOn: "2025-11-10" });
+    expect(buildTimeline([sold], bundle, null)[0]).toMatchObject({ kind: "soldBefore", soldOn: null });
+    expect(buildTimeline([{ ...sold, fromStatus: "available", reason: "On an old invoice" }], bundle)[0]).toMatchObject({ kind: "markedSold", note: "On an old invoice" });
+
+    const { t } = createI18n("en");
+    const sale = { beforeOrrn: true, soldOn: "2025-11-10", customerName: "Example Windows", customerId: null, invoice: "EX-1" };
+    expect(saleLine(t, sale, () => "10 Nov 2025")).toBe("10 Nov 2025 · Example Windows");
+    expect(saleLine(t, { ...sale, soldOn: null, customerName: null }, () => "x")).toBe("Day not recorded");
+
+    const say = (s: typeof sale | null) =>
+      renderScanMessage(t, unavailableMessage({ serial: "S1", reason: "ignored", code: "dispatched", status: "dispatched", sale: s }), () => "10 Nov 2025");
+    expect(say(sale)).toBe("Sold before orrn, on 10 Nov 2025 to Example Windows");
+    expect(say({ ...sale, beforeOrrn: false })).toBe("Already dispatched on 10 Nov 2025 to Example Windows");
+    expect(say(null)).toBe("Already dispatched");
   });
 
   test("the pack session facts name the packer, with the web's unknown-packer fallback", () => {

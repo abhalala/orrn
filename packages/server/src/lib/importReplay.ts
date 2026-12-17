@@ -52,6 +52,7 @@ export type ImportReplayKind =
   | "foundry.billets.issue"
   | "foundry.reject"
   | "foundry.castPlan.accept"
+  | "legacy.soldBefore"
   // Final fixes 5 (M4): links handed out once; see lib/replayToken.ts.
   | "die_share.create"
   | "invite.create"

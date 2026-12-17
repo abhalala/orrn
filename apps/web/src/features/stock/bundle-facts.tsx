@@ -7,7 +7,9 @@ import type { ReactNode } from "react";
 import { bandText, driftChipTone, driftText, positionKey, positionTone, type ServerDriftTone, type ServerPosition } from "@/features/pack/line-preview";
 import { partyNoLabel } from "@/features/pack/party";
 import { useFmt } from "@/shared/lib/fmt";
-import { kgGrouped2, massUnit, sectionOrNull } from "@/shared/lib/fmt-text";
+import { kgGrouped2, massUnit, sectionOrNull, shipDayText } from "@/shared/lib/fmt-text";
+
+import type { BundleSale } from "./sale";
 
 type Fact = { key: string; label: string; value: ReactNode; mono?: boolean };
 
@@ -48,6 +50,7 @@ export function BundleFacts({
   cast,
   order,
   packedFor,
+  sale,
   lengthUnit,
   packedAt,
 }: {
@@ -76,6 +79,7 @@ export function BundleFacts({
   cast: { id: string; number: string } | null;
   order: { orderNumber: string; lineNo: number; customerName: string } | null;
   packedFor: { orderNumber: string; lineNo: number; customerName: string } | null;
+  sale?: BundleSale | null;
   lengthUnit: LengthUnit;
   packedAt: string;
 }) {
@@ -88,7 +92,34 @@ export function BundleFacts({
   const party = partyNoLabel(bundle);
   const bandRange = band.minG != null && band.maxG != null ? bandText({ minG: band.minG, maxG: band.maxG }, fmt) : null;
 
+  // Sold before orrn: it sits in no yard and on no order here, so those rows would only mislead.
+  const before = sale?.beforeOrrn === true;
+  const soldOn = sale?.soldOn ? shipDayText(fmt, sale.soldOn) : null;
+  const saleFacts: Fact[] = sale
+    ? [
+        { key: "soldOn", label: t("bundle.sale.soldOn"), value: soldOn ?? (before ? t("bundle.sale.dayNotRecorded") : null) },
+        {
+          key: "soldTo",
+          label: t("bundle.sale.soldTo"),
+          value:
+            sale.customerName && sale.customerId ? (
+              <Link
+                to="/customers/$id"
+                params={{ id: sale.customerId }}
+                className="inline-flex min-h-11 items-center font-semibold text-foreground underline decoration-1 underline-offset-4 hover:decoration-2 pointer-fine:min-h-0"
+              >
+                {sale.customerName}
+              </Link>
+            ) : (
+              (sale.customerName ?? (before ? t("bundle.sale.notRecorded") : null))
+            ),
+        },
+        { key: "invoice", label: t("bundle.sale.invoice"), value: sale.invoice ?? (before ? t("bundle.sale.notRecorded") : null), mono: Boolean(sale.invoice) },
+      ].filter((f) => f.value !== null)
+    : [];
+
   const facts: Fact[] = [
+    ...saleFacts,
     { key: "weight", label: t("bundle.facts.weight"), value: `${kgGrouped2(fmt, (bundle.weightG))} ${massUnit(fmt)}`, mono: true },
     { key: "pieces", label: t("bundle.facts.pieces"), value: String(bundle.quantity), mono: true },
     { key: "length", label: t("bundle.facts.cutLength"), value: fmt.q("bundle.length", bundle.lengthMm), mono: true },
@@ -184,13 +215,10 @@ export function BundleFacts({
           },
         ]
       : []),
-    {
-      key: "location",
-      label: t("bundle.facts.location"),
-      value: location ? location.code : t("bundle.facts.noLocation"),
-      mono: Boolean(location),
-    },
-    {
+    ...(before
+      ? []
+      : [{ key: "location", label: t("bundle.facts.location"), value: location ? location.code : t("bundle.facts.noLocation"), mono: Boolean(location) }]),
+    ...(before && !order ? [] : [{
       key: "order",
       label: t("pack.forOrder"),
       value: order ? (
@@ -201,7 +229,7 @@ export function BundleFacts({
       ) : (
         t("pack.plantStock")
       ),
-    },
+    }]),
     ...(packedFor
       ? [
           {

@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12552 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12582 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -922,7 +922,7 @@ Counts: 12552 screen strings in 60 groups, 45 guides with 866 strings.
 | `source.logoHint` | Off hides the logo on the label. The company name still prints. | बंद करने पर लेबल से लोगो हट जाता है। कंपनी का नाम फिर भी छपता है। |
 | `source.cannotContinue` | Fix the points above before you go on. | आगे जाने से पहले ऊपर की बातें ठीक करें। |
 
-### scan (65)
+### scan (70)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -964,6 +964,11 @@ Counts: 12552 screen strings in 60 groups, 45 guides with 866 strings.
 | `continuous.reallocationPending` | Waiting on a reallocation approval | reallocation की मंज़ूरी बाकी है |
 | `continuous.void` | This bundle is void | यह bundle रद्द है |
 | `continuous.dispatched` | Already dispatched | पहले ही dispatch हो चुका है |
+| `continuous.dispatchedOnTo` | Already dispatched on {date} to {name} | {date} को {name} के लिए dispatch हो चुका है |
+| `continuous.soldBefore` | Sold before orrn | orrn से पहले बिक चुका है |
+| `continuous.soldBeforeOn` | Sold before orrn, on {date} | orrn से पहले {date} को बिक चुका है |
+| `continuous.soldBeforeTo` | Sold before orrn, to {name} | orrn से पहले {name} को बिक चुका है |
+| `continuous.soldBeforeOnTo` | Sold before orrn, on {date} to {name} | orrn से पहले {date} को {name} को बिक चुका है |
 | `continuous.wrongStatus` | Can't add a bundle that is {status} | "{status}" वाला bundle नहीं जोड़ सकते |
 | `continuous.heldBy` | Held for {code} | {code} के लिए होल्ड पर है |
 | `continuous.adding` | Adding {serial} | {serial} जोड़ रहे हैं |
@@ -1171,7 +1176,7 @@ Counts: 12552 screen strings in 60 groups, 45 guides with 866 strings.
 | `count.foundReason.elsewhere` | Other yard | दूसरा यार्ड |
 | `count.notFound` | This count wasn't found. | यह गिनती नहीं मिली। |
 
-### bundle (60)
+### bundle (83)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1235,6 +1240,29 @@ Counts: 12552 screen strings in 60 groups, 45 guides with 866 strings.
 | `ambiguousTitle` | Which bundle? | कौन सा bundle? |
 | `ambiguousBody` | More than one bundle has the number {code}. Pick the right one. | {code} नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें। |
 | `byActor` | by {name} | {name} ने |
+| `sale.before` | Sold before orrn | orrn से पहले बिका |
+| `sale.soldOn` | Sold on | बिक्री की तारीख |
+| `sale.soldTo` | Sold to | किसे बिका |
+| `sale.invoice` | Invoice | इनवॉइस |
+| `sale.dayNotRecorded` | Day not recorded | तारीख दर्ज नहीं है |
+| `sale.notRecorded` | Not recorded | दर्ज नहीं है |
+| `sale.marked` | Marked as sold before orrn | orrn से पहले बिका हुआ दर्ज किया |
+| `sale.action` | Mark as sold before orrn | orrn से पहले बिका हुआ दर्ज करें |
+| `sale.confirm` | Mark as sold | बिका हुआ दर्ज करें |
+| `sale.askTitle` | Sold before orrn? | orrn से पहले बिका था? |
+| `sale.askBody` | Use this when the bundle had already left before the plant moved to orrn. It leaves the stock and shows as sold. This can't be undone. | जब bundle प्लांट के orrn पर आने से पहले ही जा चुका हो, तब इसे इस्तेमाल करें। वह स्टॉक से हट जाएगा और बिका हुआ दिखेगा। इसे वापस नहीं किया जा सकता। |
+| `sale.reasonNeeded` | Write how you know it was sold. | लिखें कि आपको कैसे पता है कि यह बिका था। |
+| `sale.reasonHint` | For example: on an old invoice, not in the yard. | जैसे: पुराने इनवॉइस पर है, यार्ड में नहीं है। |
+| `sale.factsHint` | Leave empty what you don't know. | जो पता नहीं है, उसे खाली छोड़ें। |
+| `sale.done` | Bundle marked as sold | bundle बिका हुआ दर्ज हुआ |
+| `sale.inFuture` | The day can't be after today. | तारीख आज के बाद की नहीं हो सकती। |
+| `sale.beforePacked` | The day can't be before the bundle was packed. | तारीख bundle पैक होने से पहले की नहीं हो सकती। |
+| `sale.blocked.onDispatch` | It's on a dispatch. Take it off first. | यह एक dispatch पर है। पहले उसे वहां से हटाएं। |
+| `sale.blocked.onOrder` | It's on a sales order. Move it to plant stock first. | यह एक सेल्स ऑर्डर पर है। पहले इसे प्लांट स्टॉक में ले जाएं। |
+| `sale.blocked.heldForOrder` | It's held for a sales order. Release it first. | यह एक सेल्स ऑर्डर के लिए रोका गया है। पहले इसे छोड़ें। |
+| `sale.blocked.reallocationPending` | It's waiting on a reallocation approval. | यह दूसरे ऑर्डर पर ले जाने की मंज़ूरी के इंतज़ार में है। |
+| `sale.blocked.inAgeing` | It's in ageing. Finish that first. | यह एजिंग में है। पहले उसे पूरा करें। |
+| `sale.blocked.qualityHold` | It's on quality hold. Release it first. | यह क्वालिटी होल्ड पर है। पहले इसे छोड़ें। |
 
 ### dispatch (252)
 
@@ -11696,7 +11724,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (491)
+### audit (493)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -11937,6 +11965,8 @@ Please check, Lalubhai:
 | `actions.legacy__importDieCopies` | FCMS die copies imported | FCMS डाई कॉपी इंपोर्ट कीं |
 | `actions.legacy__importLive` | FCMS stock imported | FCMS स्टॉक इंपोर्ट किया |
 | `actions.legacy__importHistory` | FCMS sold history imported | FCMS बिक्री इतिहास इंपोर्ट किया |
+| `actions.legacy__markSoldBefore` | Marked as sold before orrn | orrn से पहले बिका हुआ दर्ज किया |
+| `actions.legacy__importSales` | Customers and invoices of old sales imported | पुरानी बिक्री के ग्राहक और इनवॉइस इंपोर्ट किए |
 | `actions.die_instance__update` | Die copy changed | डाई कॉपी बदली |
 | `actions.die_issue__cancel` | Die issue cancelled | डाई देना रद्द किया |
 | `actions.die_issue__issue` | Die issued to a press | डाई प्रेस को दी |

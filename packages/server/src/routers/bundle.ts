@@ -72,6 +72,7 @@ import { openBundleRows } from "../lib/ageing";
 import { ageingRefusal } from "../lib/ageingRefusals";
 import { releaseOnVoidStatements } from "../lib/orderHold";
 import { batchAbortUnless, isBatchAbort } from "../lib/orders";
+import { salesOf } from "../lib/bundleSale";
 import { nextCompanySeq } from "../lib/sequence";
 import { foldKindTotals, stockFilterConditions, stockFilterShape, stockPosition, type StockSum } from "../lib/stockFilters";
 import { isPlantStockSql } from "../lib/reallocate";
@@ -404,6 +405,8 @@ async function loadBundleDetail(
 
   return {
     bundle: row,
+    /** Set on a sold bundle: when it left and who took it, from its dispatch or from the old books. */
+    sale: (await salesOf(db, companyId, [row])).get(row.id) ?? null,
     die: dieRow ?? null,
     group: groupRow ?? null,
     activeDispatch,

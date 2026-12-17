@@ -15,13 +15,15 @@ import { trpc } from "@/shared/utils/trpc";
 
 import { AddToDispatchSheet } from "./add-to-dispatch-sheet";
 import { reprintErrorKey } from "./format";
+import { SoldBeforeAction } from "./sold-before-dialog";
 import { TransitionDialog } from "./transition-dialog";
 
 /**
  * What a person can do with a bundle (spec §3 `/b/:serial`), each behind the
  * same permission the server checks: Add to dispatch (`dispatch.addBundle`,
  * in stock only), Reprint label (`spool.create_jobs`, not for void bundles),
- * Void or Restore (`bundle.void`). On phones the main action is a 56px bar
+ * Void or Restore (`bundle.void`), Mark as sold before orrn (`bundle.soldBefore`, only a bundle that came
+ * from the old system). On phones the main action is a 56px bar
  * above the tab bar; the rest sit in a row under the hero. `children` (the
  * facts and history) render between the row and the two guide buttons, then
  * the phone bar, so the bar comes last in both the reading order and on screen.
@@ -126,6 +128,11 @@ export function BundleActions({
               )}
               {t(transitionTo === "void" ? "bundle.void" : "bundle.restore")}
             </Button>
+          </Can>
+        ) : null}
+        {transitionTo ? (
+          <Can do="bundle.soldBefore">
+            <SoldBeforeAction bundleId={bundle.id} onDone={refresh} />
           </Can>
         ) : null}
       </div>

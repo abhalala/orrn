@@ -1,4 +1,4 @@
-import { splitPastedSerials } from "@orrn/domain";
+import { splitPastedSerials, type Fmt } from "@orrn/domain";
 import { useT, type Translate } from "@orrn/i18n";
 import { Button } from "@orrn/ui/components/button";
 import { Chip } from "@orrn/ui/components/chip";
@@ -127,7 +127,7 @@ export function PasteSerialsSheet({ open, onOpenChange, dispatchId, onAdded }: P
     phase.kind === "sending"
       ? t("dispatch.paste.adding", { done: phase.done, total: phase.total })
       : phase.kind === "report"
-        ? reportSummary(t, phase.result)
+        ? reportSummary(t, fmt, phase.result)
         : serials.length > 0
           ? t("dispatch.paste.found", { count: serials.length })
           : "";
@@ -212,12 +212,12 @@ const TONE: Record<LineKind, StatusTone> = { added: "green", already: "neutral",
 
 type ReportLine = { kind: LineKind; count: number; text: string; serials: { serial: string; why?: string; code?: string; choices?: BundleChoice[] }[] };
 
-function reportLines(t: Translate, report: AddBundlesReport): ReportLine[] {
+function reportLines(t: Translate, fmt: Fmt, report: AddBundlesReport): ReportLine[] {
   // A code that asks which bundle is listed once, with its choices, not also under "not found".
   const asked = askedRows(report);
   const notFound = report.notFound.filter((s) => !asked.some((a) => a.serial === s));
   const blocks = blocksOf({ ...report, refused: (report.refused ?? []).filter((x) => x.code !== "ambiguous") });
-  const why = (u: BundleBlock) => renderScanMessage(t, blockMessage(u));
+  const why = (u: BundleBlock) => renderScanMessage(t, blockMessage(u), fmt);
   return [
     { kind: "added" as const, count: report.added.length, text: t("dispatch.paste.added", { count: report.added.length }), serials: report.added.map((serial) => ({ serial })) },
     {
@@ -240,8 +240,8 @@ function reportLines(t: Translate, report: AddBundlesReport): ReportLine[] {
 }
 
 /** The report in one sentence, for the sheet's live region. */
-function reportSummary(t: Translate, result: ChunkedAddResult): string {
-  const lines = reportLines(t, result.report).map((l) => l.text);
+function reportSummary(t: Translate, fmt: Fmt, result: ChunkedAddResult): string {
+  const lines = reportLines(t, fmt, result.report).map((l) => l.text);
   if (result.error) lines.push(scanErrorText(t, result.error, "dispatch"));
   return lines.join(". ");
 }
@@ -263,7 +263,7 @@ function PasteReport({
 }) {
   const { t } = useT();
   const fmt = useFmt();
-  const lines = reportLines(t, result.report);
+  const lines = reportLines(t, fmt, result.report);
   const done = total - result.unsent.length;
   const noOrder = noOrderCodes(result.report);
 

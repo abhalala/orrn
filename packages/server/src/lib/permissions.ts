@@ -82,6 +82,7 @@ export const PLANT_ACTIONS = [
   "bundle.pack", // pack a bundle, print its label (≡ bundle.create)
   "bundle.void", // void a bundle, reason required
   "bundle.restore", // bring a void bundle back to stock
+  "bundle.soldBefore", // say a bundle from the old system was sold before orrn, and bring in the old sales book
   "stock.move",
   "stock.count",
   "dispatch.scan", // scan bundles onto a packing list
@@ -271,6 +272,8 @@ const PLANT_ACTION_ROLES: Record<PlantAction | "dispatch.complete", readonly Com
   // audited). Bringing a void bundle back stays with the supervisor and up (`bundle.restore`).
   "bundle.void": ["packer", "supervisor", "manager", "admin"],
   "bundle.restore": ["supervisor", "manager", "admin"],
+  // Takes stock off the ledger for good, with no dispatch behind it: the owner and the plant admin only.
+  "bundle.soldBefore": ["admin"],
   // Owner decision 2026-12-17: a manager runs the floor too, so counting and moving stock join their packing
   // and dispatch rights. The two keys keep the same holders (count.resolve's move_found needs both).
   "stock.move": ["operator", "packer", "supervisor", "office", "manager"],

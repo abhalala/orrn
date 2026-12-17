@@ -3,6 +3,9 @@ import { useT, type MessageKey } from "@orrn/i18n";
 import { cn } from "@orrn/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 
+import { useFmt } from "@/shared/lib/fmt";
+import { shipDayText } from "@/shared/lib/fmt-text";
+
 import type { TimelineEntry, TimelineKind } from "./timeline";
 import { useCompanyWhen } from "./use-company-when";
 
@@ -15,6 +18,8 @@ const TITLE: Record<TimelineKind, MessageKey> = {
   voided: "bundle.historyVoided",
   restored: "bundle.historyRestored",
   changed: "bundle.historyChanged",
+  soldBefore: "bundle.sale.before",
+  markedSold: "bundle.sale.marked",
 };
 
 /** Status colour of the dot (static class names for Tailwind). */
@@ -41,6 +46,7 @@ export function BundleTimeline({
 }) {
   const { t } = useT();
   const when = useCompanyWhen();
+  const fmt = useFmt();
 
   return (
     <section aria-labelledby="bundle-history" className="flex min-w-0 flex-col gap-3">
@@ -66,7 +72,11 @@ export function BundleTimeline({
                   {t(TITLE[e.kind], { status: t(`status.bundle.${e.status}`) })}
                 </p>
                 <p className="m-0 text-[13px] leading-5 text-muted-foreground tabular-nums">
-                  <time dateTime={e.at.toISOString()}>{when(e.at)}</time>
+                  {e.kind === "soldBefore" ? (
+                    e.soldOn ? <time dateTime={e.soldOn}>{shipDayText(fmt, e.soldOn)}</time> : t("bundle.sale.dayNotRecorded")
+                  ) : (
+                    <time dateTime={e.at.toISOString()}>{when(e.at)}</time>
+                  )}
                   {e.actorName ? <span data-slot="actor">{` · ${t("bundle.byActor", { name: e.actorName })}`}</span> : null}
                 </p>
                 {e.note ? (
