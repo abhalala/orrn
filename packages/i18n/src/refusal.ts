@@ -255,6 +255,7 @@ export const SERVER_REFUSALS: readonly RefusalEntry[] = [
   { id: "packSessionMoved", re: /^This packing session was saved from another screen meanwhile\. Try again\.$/ },
   { id: "correctNotYours", re: /^Only the person who packed this bundle or a supervisor can change it$/ },
   { id: "bundleOnLoad", re: /^Bundle (\S+) is on a dispatch; take it off the dispatch first$/, vars: (m) => ({ serial: m[1]! }) },
+  { id: "bundleHeldForOrder", re: /^Bundle (\S+) is held for an order; release the hold first$/, vars: (m) => ({ serial: m[1]! }) },
   { id: "bundleMoved", re: /^Bundle (\S+) changed meanwhile\. Open it again\.$/, vars: (m) => ({ serial: m[1]! }) },
   { id: "bundleHeldBy", re: /^Bundle is held by (?!another)(\S+)$/, vars: (m) => ({ code: m[1]! }) },
   { id: "diffDie", re: new RegExp(`^${S} is a different die from that line$`), vars: (m) => ({ serial: m[1]! }) },

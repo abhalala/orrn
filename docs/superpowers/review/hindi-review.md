@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12640 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12641 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -3871,7 +3871,7 @@ Counts: 12640 screen strings in 60 groups, 45 guides with 866 strings.
 | `terms.sections.availability.title` | Availability and termination | उपलब्धता और समाप्ति |
 | `terms.sections.availability.body` | The service is provided without a promise of uninterrupted availability. Planned maintenance, provider faults, and network failures can affect access. You may stop using orrn, and we may suspend access for breach or risk. Provisions about records and payment survive termination. | बिना रुकावट उपलब्धता का वादा नहीं किया जाता। Maintenance, प्रदाता की खराबी और network समस्या से उपयोग प्रभावित हो सकता है। आप orrn उपयोग बंद कर सकते हैं। उल्लंघन या जोखिम पर हम एक्सेस स्थगित कर सकते हैं। रिकॉर्ड और भुगतान की शर्तें समाप्ति के बाद भी लागू रहेंगी। |
 
-### refusal (207)
+### refusal (208)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3987,6 +3987,7 @@ Counts: 12640 screen strings in 60 groups, 45 guides with 866 strings.
 | `packSessionMoved` | This packing session was saved from another screen meanwhile. Try again. | इस बीच यह पैकिंग सेशन दूसरी स्क्रीन से सेव हुआ। फिर कोशिश करें। |
 | `correctNotYours` | Only the person who packed this bundle or a supervisor can change it. | यह bundle सिर्फ़ इसे पैक करने वाला या सुपरवाइज़र बदल सकता है। |
 | `bundleOnLoad` | {serial} is on a dispatch. Take it off the dispatch first. | {serial} एक dispatch पर है। पहले उसे dispatch से हटाएं। |
+| `bundleHeldForOrder` | {serial} is held for an order. Release the hold first. | {serial} एक ऑर्डर के लिए रोका गया है। पहले रोक हटाएं। |
 | `bundleMoved` | {serial} changed meanwhile. Open it again. | {serial} इस बीच बदल गया। फिर से खोलें। |
 | `bundleHeldBy` | This bundle is held by {code}. | यह bundle {code} के लिए रोका गया है। |
 | `onDispatchHeld` | {serial} is held on a dispatch. | {serial} एक dispatch पर रुका है। |

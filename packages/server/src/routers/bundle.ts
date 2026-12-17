@@ -200,6 +200,12 @@ async function openSession(ctx: PackCtx, groupId: string, dieId: string, adding:
   if (group.dieId !== dieId) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "This packing session is for another section. Start a new session." });
   }
+  // The ledger line first, then the count: a save that lands in between leaves this one on a line already
+  // taken, so the unique index refuses it. Counted first, the two together could pass 200.
+  const [lines] = await ctx.db
+    .select({ last: sql<number>`coalesce(max(${stockLedger.line}), 0)` })
+    .from(stockLedger)
+    .where(and(eq(stockLedger.companyId, ctx.companyId), eq(stockLedger.voucherType, "pack"), eq(stockLedger.voucherId, groupId)));
   const [made] = await ctx.db
     .select({ n: sql<number>`count(*)` })
     .from(bundle)
@@ -207,10 +213,6 @@ async function openSession(ctx: PackCtx, groupId: string, dieId: string, adding:
   if (adding > 0 && Number(made?.n ?? 0) + adding > MAX_RECEIPT_ROWS) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "This packing session is full (200 bundles). Finish it and start a new session." });
   }
-  const [lines] = await ctx.db
-    .select({ last: sql<number>`coalesce(max(${stockLedger.line}), 0)` })
-    .from(stockLedger)
-    .where(and(eq(stockLedger.companyId, ctx.companyId), eq(stockLedger.voucherType, "pack"), eq(stockLedger.voucherId, groupId)));
   return { id: group.id, code: group.code, lastLine: Number(lines?.last ?? 0) };
 }
 
@@ -1524,6 +1526,8 @@ export const bundleRouter = router({
         const codes = await holdingDispatchCodes(ctx.db, ctx.companyId, [b]);
         throw new TRPCError({ code: "BAD_REQUEST", message: b.historical ? `Bundle ${b.serial} is FCMS sold history; it never changes` : bundleBlockReason(b, codes) });
       }
+      // Held for a customer's order: what that order was promised doesn't change under it (the serverSeq guard covers a hold that lands meanwhile).
+      if (b.heldForLineId) throw new TRPCError({ code: "BAD_REQUEST", message: `Bundle ${b.serial} is held for an order; release the hold first` });
       const [weight] = receiptWeights([input], await scaleConfigured(ctx.db, ctx.companyId));
       const aged = (await openBundleRows(ctx.db, ctx.companyId, [b.id])).get(b.id);
       if (aged) throw ageingRefusal(aged.status === "held" ? "bundle_ageing_held" : "bundle_in_ageing", { serial: b.serial, batch: aged.batchNumber });

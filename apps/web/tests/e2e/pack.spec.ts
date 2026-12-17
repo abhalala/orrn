@@ -170,6 +170,7 @@ test.describe("pack", () => {
     await expect(savedRows(page)).toHaveCount(6);
     await expect(savedRows(page).nth(0).locator("[data-verdict='in']")).toBeVisible();
 
+    await expect(weightField(page)).toBeFocused();
     await page.keyboard.type("40");
     await page.keyboard.press("Enter");
     await page.keyboard.type("20");
@@ -662,6 +663,7 @@ test.describe("pack", () => {
         await chooseDieAndLength(page);
         await typeBundle(page, "47.90", "20");
         await typeBundle(page, "40", "20");
+        await expect(weightField(page)).toBeFocused();
         await page.keyboard.type("47.9");
         await expectNoHorizontalScroll(page);
         await expectNoClippedText(page, "main");
