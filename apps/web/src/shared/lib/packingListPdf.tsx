@@ -9,7 +9,10 @@
  */
 import {
   packingListModel,
+  plCopy,
+  plCopyCode,
   plKgPerPiece,
+  plFooterText,
   plLockedSnapshotFooter,
   plSignatureLabels,
   plGroupPrintDetails,
@@ -90,17 +93,17 @@ function PackingListDoc({ model, code, kgPerPiece }: { model: PackingListModel; 
   const { header, groups, totals } = model;
   const meta: [string, string][] = [
     ["PL no", code],
-    ["Dispatch", header.dispatchCode],
+    ...(header.dispatchCode === null ? [] : ([["Dispatch", header.dispatchCode]] as [string, string][])),
     ["Date", header.date ?? ""],
     ["Ship date", header.shipDate ?? ""],
   ];
   return (
-    <Document title={`${code} packing list`} author={header.companyName}>
+    <Document title={`${code} packing list`} author={header.companyName || undefined}>
       <Page size="A4" style={s.page}>
         <View style={s.header}>
           <View>
-            <Text style={s.company}>{header.companyName}</Text>
-            <Text style={s.docTitle}>Packing list</Text>
+            <Text style={s.company}>{header.companyName || "Packing list"}</Text>
+            {header.companyName ? <Text style={s.docTitle}>Packing list</Text> : null}
           </View>
           <View style={s.meta}>
             <View style={s.metaLabels}>
@@ -186,7 +189,7 @@ function PackingListDoc({ model, code, kgPerPiece }: { model: PackingListModel; 
         </View>
 
         <View style={s.footer} fixed>
-          <Text>{`${header.companyName} · ${plLockedSnapshotFooter(code, 1)}`}</Text>
+          <Text>{plFooterText(header.companyName, plLockedSnapshotFooter(code, 1))}</Text>
           <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
         </View>
       </Page>
@@ -201,6 +204,8 @@ function PackingListDoc({ model, code, kgPerPiece }: { model: PackingListModel; 
 const v2s = StyleSheet.create({
   page: { paddingTop: 28, paddingBottom: 40, paddingHorizontal: 28, fontSize: 8, fontFamily: "Helvetica", color: INK },
   top: { flexDirection: "row", justifyContent: "space-between", marginBottom: 10, gap: 16 },
+  /** No letterhead: the document name, then the facts across the page, so the left half is not left empty. */
+  topPlain: { marginBottom: 10, gap: 8 },
   company: { fontSize: 15, fontFamily: "Helvetica-Bold" },
   small: { color: MUTED, marginTop: 1 },
   meta: { flexDirection: "row", flexWrap: "wrap", width: "52%", gap: 0 },
@@ -282,38 +287,53 @@ function PackingListDocV2({ view, code, kgPerPiece = false }: { view: PlView; co
       ))}
     </View>
   );
-  const meta: [string, string | null][] = [
+  type Fact = [string, string | null];
+  const { hidden } = view;
+  const meta: Fact[] = [
     ["PL no", view.revision > 1 ? `${view.plNumber} (Rev ${view.revision})` : view.plNumber],
     ["Date", view.date],
-    ["Dispatch", view.dispatchCodes],
+    ...(hidden.has("ourNumbers") ? [] : ([["Dispatch", view.dispatchCodes]] as Fact[])),
     ["Ship date", view.shipDate],
-    ["Vehicle", view.vehicleNo],
-    ["Driver", [view.driverName, view.driverPhone].filter(Boolean).join(" ") || null],
-    ["Transporter", view.transporter],
+    ...(hidden.has("transport")
+      ? []
+      : ([
+          ["Vehicle", view.vehicleNo],
+          ["Driver", [view.driverName, view.driverPhone].filter(Boolean).join(" ") || null],
+          ["Transporter", view.transporter],
+        ] as Fact[])),
     ["Packing", view.packingMode],
-    ["Transit insurance", view.transitInsurance ? `${view.transitInsurance.policyNo}, ${view.transitInsurance.insurer}` : null],
+    ...(hidden.has("insurance")
+      ? []
+      : ([["Transit insurance", view.transitInsurance ? `${view.transitInsurance.policyNo}, ${view.transitInsurance.insurer}` : null]] as Fact[])),
     ["PO", view.poNumbers.length ? view.poNumbers.join(", ") : null],
-    ["Invoice", view.invoiceNumber ? [view.invoiceNumber, view.invoiceDate].filter(Boolean).join(" ") : null],
+    ...(hidden.has("ourNumbers")
+      ? []
+      : ([["Invoice", view.invoiceNumber ? [view.invoiceNumber, view.invoiceDate].filter(Boolean).join(" ") : null]] as Fact[])),
   ];
+  const { company } = view;
   const kindWord = { hollow: "Hollow", solid: "Solid", semi: "Semi-hollow" } as const;
   return (
-    <Document title={`${code} packing list`} author={view.company.name}>
+    <Document title={`${code} packing list`} author={company?.name}>
       <Page size="A4" orientation="landscape" style={v2s.page}>
-        <View style={v2s.top}>
-          <View style={{ width: "44%" }}>
-            {/* Branding off hides the tagline; the legal name always prints. */}
-            <Text style={v2s.company}>{view.branding.show ? view.company.name : (view.company.legalName ?? view.company.name)}</Text>
-            {view.branding.show && view.branding.tagline ? <Text style={v2s.small}>{view.branding.tagline}</Text> : null}
-            {view.branding.show && view.company.legalName ? <Text style={v2s.small}>{view.company.legalName}</Text> : null}
-            {view.company.address ? <Text style={v2s.small}>{view.company.address}</Text> : null}
-            {view.company.gstin || view.company.phone ? (
-              <Text style={v2s.small}>{[view.company.gstin ? `GSTIN ${view.company.gstin}` : null, view.company.phone].filter(Boolean).join("  ")}</Text>
-            ) : null}
-            <Text style={[v2s.small, { marginTop: 3 }]}>Packing list</Text>
-          </View>
-          <View style={v2s.meta}>
+        <View style={company ? v2s.top : v2s.topPlain}>
+          {company ? (
+            <View style={{ width: "44%" }}>
+              {/* Branding off hides the tagline; the legal name prints unless the copy leaves our details out. */}
+              <Text style={v2s.company}>{view.branding.show ? company.name : (company.legalName ?? company.name)}</Text>
+              {view.branding.show && view.branding.tagline ? <Text style={v2s.small}>{view.branding.tagline}</Text> : null}
+              {view.branding.show && company.legalName ? <Text style={v2s.small}>{company.legalName}</Text> : null}
+              {company.address ? <Text style={v2s.small}>{company.address}</Text> : null}
+              {company.gstin || company.phone ? (
+                <Text style={v2s.small}>{[company.gstin ? `GSTIN ${company.gstin}` : null, company.phone].filter(Boolean).join("  ")}</Text>
+              ) : null}
+              <Text style={[v2s.small, { marginTop: 3 }]}>Packing list</Text>
+            </View>
+          ) : (
+            <Text style={v2s.company}>Packing list</Text>
+          )}
+          <View style={company ? v2s.meta : [v2s.meta, { width: "100%" }]}>
             {meta.map(([k, v]) => (
-              <View key={k} style={v2s.metaCell}>
+              <View key={k} style={company ? v2s.metaCell : [v2s.metaCell, { width: "16.66%" }]}>
                 <Text style={v2s.metaLabel}>{k}</Text>
                 <Text style={v2s.metaValue}>{v || " "}</Text>
               </View>
@@ -384,7 +404,7 @@ function PackingListDocV2({ view, code, kgPerPiece = false }: { view: PlView; co
         </View>
 
         <View style={v2s.footer} fixed>
-          <Text>{`${view.company.legalName ?? view.company.name} · ${plLockedSnapshotFooter(view.plNumber, view.revision)}`}</Text>
+          <Text>{plFooterText(company ? (company.legalName ?? company.name) : "", plLockedSnapshotFooter(view.plNumber, view.revision))}</Text>
           <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
         </View>
       </Page>
@@ -392,8 +412,10 @@ function PackingListDocV2({ view, code, kgPerPiece = false }: { view: PlView; co
   );
 }
 
-export async function buildPackingListPdfBlob(pl: PackingListSnapshot, code: string, opts: PackingListModelOptions = {}): Promise<Blob> {
-  const view = plViewOf(pl);
+export async function buildPackingListPdfBlob(stored: PackingListSnapshot, listCode: string, opts: PackingListModelOptions = {}): Promise<Blob> {
+  const pl = plCopy(stored, opts.hide);
+  const code = plCopyCode(listCode, opts.hide);
+  const view = plViewOf(pl, opts.hide);
   const kgPerPiece = opts.kgPerPiece === true;
   return pdf(
     view ? (
@@ -410,7 +432,7 @@ export async function downloadPackingListPdf(pl: PackingListSnapshot, code: stri
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = plPdfFileName(pl.header?.plNumber ?? code, pl.dispatch.customer.name);
+  a.download = plPdfFileName(plCopyCode(pl.header?.plNumber ?? code, opts.hide), pl.dispatch.customer.name);
   document.body.appendChild(a);
   a.click();
   a.remove();
