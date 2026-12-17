@@ -6,6 +6,7 @@ mock.module("react-native", () => require("react-native-web"));
 mock.module("@/components/ui/pressable-scale", () => ({
   PressableScale: ({ children, ...props }: { children?: React.ReactNode }) => React.createElement(require("react-native-web").Pressable, props, children),
 }));
+mock.module("expo-router", () => ({ useRouter: () => ({}) }));
 mock.module("@/lib/theme", () => ({ useThemeColor: () => "#000000" }));
 
 describe("pack Review save failure", () => {
@@ -16,6 +17,7 @@ describe("pack Review save failure", () => {
         saving: false,
         problem: { kind: "failed", title: "Save failed", body: "Check the order and try again" },
         onSave: () => {},
+        onSkipRejects: () => {},
         onBack: () => {},
       }),
     );
@@ -23,5 +25,7 @@ describe("pack Review save failure", () => {
     expect(html).toContain("Check the order and try again");
     expect(html.indexOf("Save failed")).toBeLessThan(html.indexOf("pack-review-save"));
     expect(html).toContain("polite");
+    // A clear refusal saved nothing: there is nothing to finish without.
+    expect(html).not.toContain("skip-rejects");
   });
 });

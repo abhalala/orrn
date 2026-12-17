@@ -17,7 +17,9 @@ type Call = { proc: string; input: Record<string, any> };
 const server = {
   calls: [] as Call[],
   /** What the next call of a procedure does instead of answering; "lost" = it lands, the reply does not come. */
-  next: {} as Record<string, ("lost" | "refuse" | "fail" | "hold")[]>,
+  next: {} as Record<string, ("lost" | "refuse" | "fail" | "hold" | "stuck")[]>,
+  /** Keys told "stuck": the save lands, and every try of it meets a server error. */
+  stuck: new Set<string>(),
   /** Lets go of the calls that were told to "hold", each with a server error. */
   held: [] as (() => void)[],
   byKey: new Map<string, unknown>(),
@@ -85,9 +87,11 @@ const trpc: any = (path: string[] = []): any =>
           mutationFn: async (input: Record<string, any>) => {
             server.calls.push({ proc, input });
             const now = server.next[proc]?.shift();
-            if (now === "lost") answer(proc, input);
+            if (now === "lost" || now === "stuck") answer(proc, input);
+            if (now === "stuck") server.stuck.add(input.clientRequestId);
+            if (server.stuck.has(input.clientRequestId)) throw trouble.fail();
             if (now === "hold") await new Promise<void>((r) => server.held.push(r));
-            if (now) throw trouble[now === "hold" ? "fail" : now]();
+            if (now) throw trouble[now === "hold" || now === "stuck" ? "fail" : now]();
             return answer(proc, input);
           },
         });
@@ -95,6 +99,9 @@ const trpc: any = (path: string[] = []): any =>
     },
   });
 
+/** The questions the phone put up, and where the screen sent the packer. */
+const asked: { title: string; body: string; buttons: { text: string; onPress?: () => void }[] }[] = [];
+const went: string[] = [];
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const pass = ({ children }: { children?: React.ReactNode }) => h(React.Fragment, null, children);
 let Screen: React.ComponentType;
@@ -114,9 +121,9 @@ beforeAll(async () => {
   before.set("IS_REACT_ACT_ENVIRONMENT", undefined);
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-  mock.module("react-native", () => require("react-native-web"));
+  mock.module("react-native", () => ({ ...require("react-native-web"), Alert: { alert: (title: string, body: string, buttons: { text: string; onPress?: () => void }[]) => void asked.push({ title, body, buttons }) } }));
   mock.module("@expo/vector-icons/Feather", () => ({ default: () => null }));
-  mock.module("expo-router", () => ({ Stack: { Screen: () => null }, useRouter: () => ({ replace() {} }) }));
+  mock.module("expo-router", () => ({ Stack: { Screen: () => null }, useRouter: () => ({ replace() {}, dismissTo: (to: string) => void went.push(to) }) }));
   mock.module("@/components/ui/pressable-scale", () => ({ PressableScale: ({ children, scaleTo: _s, ...props }: any) => h(require("react-native-web").Pressable, props, children) }));
   mock.module("@/lib/theme", () => ({ useThemeColor: () => "#000000" }));
   mock.module("@/components/can", () => ({ Can: pass }));
@@ -149,7 +156,8 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   await closeApp();
-  Object.assign(server, { calls: [], next: {}, byKey: new Map(), bundles: [], printer: "active", held: [] });
+  Object.assign(server, { calls: [], next: {}, byKey: new Map(), bundles: [], printer: "active", held: [], stuck: new Set() });
+  asked.length = went.length = 0;
   await new Promise((r) => setTimeout(r, disk.writeMs * 4 + 20));
   Object.assign(disk, { ms: 2, writeMs: 2, locked: false, writes: 0 });
   disk.files.clear();
@@ -389,6 +397,79 @@ test("no answer, then a server error: it may be saved, so the figures can't chan
   expect(byId("confirm-back")).toBeNull();
   await tap(byId("confirm-bundle"), 450);
   expect(server.bundles).toHaveLength(1);
+}, 20_000);
+
+/** Says yes to the question on screen, then closes and opens the app: nothing is offered, and a new bundle packs. */
+async function leaveAndPackOn(question: string, says: string[]) {
+  const q = asked.at(-1)!;
+  expect(q.title).toBe(question);
+  for (const s of says) expect(q.body).toContain(s);
+  await act(async () => q.buttons[1]!.onPress!());
+  await wait(60);
+  expect(byId("confirm-bundle")).toBeNull();
+  expect([...disk.files.keys()]).toEqual([]);
+  await closeApp();
+  await start();
+  expect(button("Continue with them")).toBeUndefined();
+  const had = server.bundles.length;
+  await look("54");
+  await tap(byId("confirm-bundle"), 450);
+  expect(server.bundles).toHaveLength(had + 1);
+  expect(server.bundles.every((b) => b.status === "available")).toBe(true);
+}
+
+test("the older app's save never clears: look at the list, or leave it and pack on", async () => {
+  disk.files.set(DRAFT, JSON.stringify(oldDraft()));
+  server.next["bundle.createReceipt"] = ["stuck"];
+  await openApp();
+  await tap(button("Continue with them"), 60);
+  expect(byId("start-new")).toBeNull();
+  await tap(byId("whole-save-go"), 100);
+  await tap(byId("check-list"));
+  expect(went).toEqual(["/pack"]);
+  await closeApp();
+  await openApp();
+  await tap(button("Continue with them"), 200);
+  await tap(byId("whole-save-go"), 100);
+  await tap(byId("start-new"));
+  // Nothing goes until the packer says yes.
+  expect(byId("whole-save")).not.toBeNull();
+  await leaveAndPackOn("Start a new session?", ["2 bundles may be saved already. Check the bundle list first", "The rejects of this session may not be recorded."]);
+}, 20_000);
+
+test("one bundle's save never clears: the packer leaves it, what orrn saved stays, and packs on", async () => {
+  await start();
+  server.next["bundle.createReceipt"] = ["stuck"];
+  await look("52");
+  await tap(byId("confirm-bundle"), 60);
+  await closeApp();
+  await openApp();
+  await tap(button("Continue with them"), 500);
+  await tap(byId("confirm-bundle"), 100);
+  expect(byId("check-list")).not.toBeNull();
+  await tap(byId("start-new"));
+  await leaveAndPackOn("Start a new session?", ["1 bundle may be saved already.", "don't pack it twice", "Saved bundles stay in stock."]);
+  expect(server.bundles.map((b) => b.weightG)).toEqual([52_000, 54_000]);
+}, 20_000);
+
+test("the rejects never clear: the session finishes without them after a warning", async () => {
+  await start();
+  await look("52");
+  await tap(byId("confirm-bundle"), 450);
+  await closeApp();
+  disk.files.set(DRAFT, JSON.stringify({ ...JSON.parse(disk.files.get(DRAFT)!), rejects: [{ pcs: 2, reasonCode: "bend" }] }));
+  server.next["bundle.addToReceipt"] = ["stuck"];
+  for (let i = 0; i < 2; i++) {
+    await closeApp();
+    await openApp();
+    await tap(button("Continue with them"), 100);
+    await tap(button("Review"));
+    expect(byId("skip-rejects")).toBeNull();
+    await tap(byId("pack-review-save"), 100);
+    expect(byId("pack-review-problem")!.textContent).toContain("the rejects may be saved already");
+  }
+  await tap(byId("skip-rejects"));
+  await leaveAndPackOn("Finish without the rejects?", ["may or may not be recorded"]);
 }, 20_000);
 
 test("slow storage: Pack closed and opened again at once still finds the bundle and its key", async () => {

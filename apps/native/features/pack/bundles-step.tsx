@@ -20,7 +20,6 @@ import { cardBundle, asksReason, type CardErrors } from "./pack-card";
 import { newBundleKey, type PickedDie, type TypedBundle } from "./pack-form";
 import { draftTotals, lengthFieldsToMm, lengthToFields, parsePieces, parseWeightG, type DraftBundle, type LengthFields } from "./pack-math";
 import { partyNoLabel } from "./party";
-import { ProblemNote } from "./problem-note";
 import { RejectsPanel } from "./rejects-panel";
 import { RemoveBundle } from "./remove-bundle";
 import type { SaveProblem } from "./review-step";
@@ -28,6 +27,7 @@ import { gramsToFieldText, gramsToKgText, type ScaleView } from "./scale-view";
 import { LiveReadout, VerdictChip, DriftChip } from "./verdict-chip";
 import type { Outcome, PackEach } from "./use-pack-each";
 import { useLinePreview, useLinesPreview, useScale } from "./use-pack-server";
+import { FinishNote } from "./ways-out";
 
 const BLANK_LENGTH: LengthFields = { mm: "", feet: "", inches: "" };
 const BLANK: TypedBundle = { weight: "", pieces: "", override: false, lengthFields: BLANK_LENGTH, po: "" };
@@ -50,6 +50,9 @@ export type BundlesStepProps = {
   /** Ends a session with no bundle left in it (Review has nothing to show). */
   onFinish: () => void;
   finishProblem: SaveProblem | null;
+  onSkipRejects: () => void;
+  /** Asks before the stuck session is left behind. */
+  onStartNew: () => void;
 };
 
 /** The bundle in the popup; `saved` is set when a saved one is being changed. */
@@ -448,7 +451,7 @@ export function BundlesStep(p: BundlesStepProps) {
       {typedCount > 0 ? <Text className="font-sans text-sm text-ink-muted">{t("pack.scale.typedCount", { count: typedCount })}</Text> : null}
 
       <View className="gap-2">
-        {p.finishProblem ? <ProblemNote problem={p.finishProblem} /> : null}
+        {p.finishProblem ? <FinishNote problem={p.finishProblem} busy={each.busy} onSkip={p.onSkipRejects} /> : null}
         <Button size="lg" label={emptied && !dirty() ? t("pack.each.finish") : t("native.pack.review")} loading={each.busy && !confirm && !removing} disabled={bundles.length === 0 && !open} onPress={review} />
         {/* Saved bundles fix the die, the yard and the order: another source is another session. */}
         {open ? null : <Button variant="ghost" label={t("common.back")} onPress={p.onBack} />}
@@ -470,6 +473,7 @@ export function BundlesStep(p: BundlesStepProps) {
           problem={failed?.problem ?? null}
           mustRetry={failed?.unsure === true}
           onConfirm={() => void go()}
+          onStartNew={p.onStartNew}
           onBack={() => {
             setConfirm(null);
             setFailed(null);

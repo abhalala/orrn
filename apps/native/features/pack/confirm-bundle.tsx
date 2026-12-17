@@ -17,6 +17,7 @@ import { bandText, kg12Text, type LineVerdict } from "./line-preview";
 import { effectiveBundle, type DraftBundle } from "./pack-math";
 import { ProblemNote } from "./problem-note";
 import type { SaveProblem } from "./review-step";
+import { WaysOut } from "./ways-out";
 
 /** The main button wakes up this long after the popup opens, so the second half of a double tap can't press it. */
 const WAKE_MS = 300;
@@ -39,10 +40,11 @@ export function ConfirmBundle(p: {
   checking: boolean;
   busy: boolean;
   problem: SaveProblem | null;
-  /** orrn did not answer, so the bundle may be saved: the only way on is the same save again. */
+  /** orrn gave no clear answer, so the bundle may be saved: the same save again, or leave the session. */
   mustRetry: boolean;
   onConfirm: () => void;
   onBack: () => void;
+  onStartNew: () => void;
 }) {
   const { t } = useT();
   const plain = useThemeColor("foreground");
@@ -123,7 +125,11 @@ export function ConfirmBundle(p: {
           onPress={p.onConfirm}
         />
       </Can>
-      {p.mustRetry ? null : <Button size="lg" variant="secondary" testID="confirm-back" label={t("pack.each.goBack")} disabled={p.busy} onPress={p.onBack} />}
+      {!p.mustRetry ? (
+        <Button size="lg" variant="secondary" testID="confirm-back" label={t("pack.each.goBack")} disabled={p.busy} onPress={p.onBack} />
+      ) : p.busy ? null : (
+        <WaysOut onStartNew={p.onStartNew} />
+      )}
     </Sheet>
   );
 }

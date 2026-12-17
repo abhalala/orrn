@@ -8,12 +8,14 @@ import { Button } from "@/components/ui/button";
 import type { DraftBundle } from "./pack-math";
 import { ProblemNote } from "./problem-note";
 import type { SaveProblem } from "./review-step";
+import { WaysOut } from "./ways-out";
 
 /**
  * In place of the bundles for a draft of the older app, which saved a session whole: all of it may be in
- * orrn already, so it is saved once as it was before anything can be typed or changed.
+ * orrn already, so it is saved once as it was before anything can be typed or changed. A failed try offers
+ * the ways out.
  */
-export function WholeSave({ bundles, sent, busy, problem, onSave }: { bundles: readonly DraftBundle[]; sent: boolean; busy: boolean; problem: SaveProblem | null; onSave(): void }) {
+export function WholeSave({ bundles, sent, busy, problem, onSave, onStartNew }: { bundles: readonly DraftBundle[]; sent: boolean; busy: boolean; problem: SaveProblem | null; onSave(): void; onStartNew(): void }) {
   const { t } = useT();
   const count = bundles.length;
   return (
@@ -30,6 +32,7 @@ export function WholeSave({ bundles, sent, busy, problem, onSave }: { bundles: r
       <Can do="bundle.create">
         <Button size="lg" testID="whole-save-go" label={problem ? t("pack.each.tryAgain") : t("pack.each.saveOld", { count })} loading={busy} disabled={busy} onPress={onSave} />
       </Can>
+      {problem && !busy ? <WaysOut onStartNew={onStartNew} /> : null}
     </View>
   );
 }

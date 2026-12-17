@@ -29,6 +29,7 @@ import { partyRange } from "@/features/pack/party";
 import { ReviewStep, type SaveProblem } from "@/features/pack/review-step";
 import { useSourceGate } from "@/features/pack/source-panel";
 import { usePackEach } from "@/features/pack/use-pack-each";
+import { askSkipRejects, askStartNew } from "@/features/pack/ways-out";
 import { WholeSave } from "@/features/pack/whole-save";
 import { announce } from "@/lib/a11y";
 import { feedback } from "@/lib/feedback";
@@ -214,6 +215,9 @@ export default function NewPackSessionScreen() {
       setProblem(res.problem);
       return;
     }
+    await letGo();
+  };
+  const letGo = async () => {
     const { groupId, code, bundles } = latest.current;
     if (!groupId || !open.current) return;
     setDone({ groupId, code: code ?? "", bundles: bundles.flatMap((b) => (b.saved ? [{ serial: b.saved.serial, partyNo: b.saved.partyNo }] : [])) });
@@ -221,6 +225,10 @@ export default function NewPackSessionScreen() {
     feedback.success();
     announce(t("pack.each.finished"));
   };
+
+  // A save, or the rejects, never got a clear answer: the packer can leave it behind, after a warning.
+  const startNew = () => askStartNew(t, latest.current, startAnother);
+  const skipRejects = () => askSkipRejects(t, () => void letGo());
 
   const canNext = canLeaveDefaults({ die, lengthMm: defaultLengthMm, yardCount: yards.length, locationId }) && gate.blockers.length === 0 && !gate.loading;
   const next = () => {
@@ -319,7 +327,7 @@ export default function NewPackSessionScreen() {
               ) : null}
 
               {step === 1 && session.pending?.whole ? (
-                <WholeSave bundles={session.bundles} sent={session.pending.unsure} busy={each.busy || each.checking || (session.pending.unsure && !each.wholeProblem)} problem={each.wholeProblem} onSave={() => void each.sendWhole()} />
+                <WholeSave bundles={session.bundles} sent={session.pending.unsure} busy={each.busy || each.checking || (session.pending.unsure && !each.wholeProblem)} problem={each.wholeProblem} onSave={() => void each.sendWhole()} onStartNew={startNew} />
               ) : null}
               {step === 1 && die && defaultLengthMm !== null && !session.pending?.whole ? (
                 <BundlesStep
@@ -339,6 +347,8 @@ export default function NewPackSessionScreen() {
                   }}
                   onFinish={() => void finish()}
                   finishProblem={problem}
+                  onSkipRejects={skipRejects}
+                  onStartNew={startNew}
                 />
               ) : null}
 
@@ -360,7 +370,7 @@ export default function NewPackSessionScreen() {
           </Can>
         </Screen>
         {step === 2 && die && defaultLengthMm !== null ? (
-          <PackReviewActionBar saving={each.busy} problem={problem} onSave={() => void finish()} onBack={() => { setProblem(null); setStep(1); }} />
+          <PackReviewActionBar saving={each.busy} problem={problem} onSave={() => void finish()} onSkipRejects={skipRejects} onBack={() => { setProblem(null); setStep(1); }} />
         ) : null}
       </View>
     </>

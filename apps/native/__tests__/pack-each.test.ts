@@ -169,6 +169,10 @@ describe("what a failed save says about the bundle", () => {
     expect(await run([lost, no("UNAUTHORIZED", 401)])).toMatchObject({ unsure: true });
     expect(await run([no("FORBIDDEN", 403)])).toMatchObject({ unsure: false });
   });
+  test("a key already used for something else means something is saved", async () => {
+    expect(await run([no("CONFLICT", 409, "This request id was already used for a different request.")])).toMatchObject({ unsure: true });
+    expect(await run([lost, no("CONFLICT", 409)])).toMatchObject({ unsure: false });
+  });
   test("a refusal of the pack closes it", async () => {
     expect(await run([lost, no("BAD_REQUEST", 400)])).toMatchObject({ unsure: false });
     expect(await run([no("FORBIDDEN", 403, "This die belongs to Asha")], true)).toMatchObject({ unsure: false });
