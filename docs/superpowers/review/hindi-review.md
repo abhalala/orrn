@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12423 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -346,7 +346,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `errors.googleNotInvited` | This Google account has no orrn invite. Ask your admin to invite this email, or sign in another way. | इस Google अकाउंट के लिए orrn का कोई इनवाइट नहीं है। अपने एडमिन से इस ईमेल को इनवाइट करने को कहें, या दूसरे तरीके से साइन इन करें। |
 | `errors.googleInviteWaiting` | This invite was sent to a different email. Your admin now has to confirm this one in Settings > Team. After that, tap Continue with Google again. | यह इनवाइट किसी दूसरे ईमेल पर भेजा गया था। अब आपके एडमिन को सेटिंग्स > टीम में इस ईमेल की पुष्टि करनी होगी। उसके बाद Google वाला बटन फिर दबाएं। |
 | `errors.inviteGoogleOnly` | This invite works with Google only. Open the link in your browser and tap "Continue with Google". | यह इनवाइट सिर्फ़ Google से चलता है। लिंक अपने ब्राउज़र में खोलें और "Google से जारी रखें" दबाएं। |
-| `errors.inviteGoogleOnlySignedIn` | This invite works with Google only. Sign out with the button below, then open the link in your browser and tap "Continue with Google". | यह इनवाइट सिर्फ़ Google से चलता है। नीचे के बटन से साइन आउट करें, फिर लिंक अपने ब्राउज़र में खोलें और "Google से जारी रखें" दबाएं। |
+| `errors.inviteGoogleOnlySignedIn` | This invite works with Google only. Tap "Use another account", then open the link in your browser and tap "Continue with Google". | यह इनवाइट सिर्फ़ Google से चलता है। "दूसरा अकाउंट इस्तेमाल करें" दबाएं, फिर लिंक अपने ब्राउज़र में खोलें और "Google से जारी रखें" दबाएं। |
 | `errors.googleNotForStaff` | Godseye staff accounts can't use Google. Sign in with a passkey, or with your password and code. | Godseye स्टाफ अकाउंट Google से साइन इन नहीं कर सकते। पासकी से, या अपने पासवर्ड और कोड से साइन इन करें। |
 | `errors.googleEmailNotVerified` | Google hasn't verified this email address. Sign in another way. | Google ने इस ईमेल की पुष्टि नहीं की है। दूसरे तरीके से साइन इन करें। |
 | `errors.googleLinkFromSettings` | This account already has a passkey or authenticator app. Sign in with it, then link Google in Settings > Sign-in. | इस अकाउंट में पहले से पासकी या ऑथेंटिकेटर ऐप है। उससे साइन इन करें, फिर सेटिंग्स > साइन इन में Google जोड़ें। |
@@ -3958,7 +3958,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `buddyConfirmBlocked` | This change cannot be undone and the card cannot show it plainly, so it cannot be confirmed here. Reject it, or make it on its own screen. | यह बदलाव वापस नहीं होता और कार्ड इसे साफ़ नहीं दिखा सकता, इसलिए यह यहां पक्का नहीं हो सकता। इसे नामंज़ूर करें, या इसकी अपनी स्क्रीन पर करें। |
 | `unknown` | orrn refused this. Check the details and try again. | orrn ने इसे मना किया। ब्योरा जांचकर फिर कोशिश करें। |
 
-### native (270)
+### native (271)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4120,6 +4120,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `invite.checkAccount` | Check my account | मेरा अकाउंट जांचें |
 | `invite.tryAgain` | Try again | फिर कोशिश करें |
 | `invite.signOutOther` | Sign out and use another account | साइन आउट करें और दूसरा अकाउंट इस्तेमाल करें |
+| `invite.googleOnly` | This invite works with Google only. Tap "Sign out and use another account", then open the link in your browser and tap "Continue with Google". | यह इनवाइट सिर्फ़ Google से चलता है। "साइन आउट करें और दूसरा अकाउंट इस्तेमाल करें" दबाएं, फिर लिंक अपने ब्राउज़र में खोलें और "Google से जारी रखें" दबाएं। |
 | `dies.searchLabel` | Find a copy | कॉपी खोजें |
 | `dies.found` | {count} {count:copy\|copies} found | {count} कॉपी मिली |
 | `dies.noMatch` | No copy matches | कोई कॉपी नहीं मिली |

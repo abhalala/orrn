@@ -154,7 +154,7 @@ function outcomeFailure(t: ReturnType<typeof useT>["t"], error: unknown): { outc
   const outcome = inviteAcceptOutcome(error);
   if (outcome === "expired") return { outcome, failure: { text: t("auth.invite.expired") } };
   if (outcome === "wrongEmail") return { outcome, failure: { text: t("native.invite.wrongEmail"), wrongEmail: true } };
-  if (outcome === "googleOnly") return { outcome, failure: { text: t("auth.errors.inviteGoogleOnlySignedIn"), wrongEmail: true } };
+  if (outcome === "googleOnly") return { outcome, failure: { text: t("native.invite.googleOnly"), wrongEmail: true } };
   if (outcome === "signedOut") return { outcome, failure: { text: t("native.invite.signedOut") } };
   const save = saveErrorText(t, error);
   return { outcome, failure: { text: save.kind === "unsure" ? save.body : t("native.invite.failed"), unsure: save.kind === "unsure" } };
