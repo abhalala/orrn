@@ -1946,7 +1946,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 
 ## WhatsApp bot (design 2026-12-17, branch feat/whatsapp-bot)
 
-Spec: `docs/superpowers/specs/2026-12-17-whatsapp-bot-design.md`. The bot itself is the repo `fc/orrn-whatsapp` on Vayu.
+Spec: `docs/superpowers/specs/2026-12-17-whatsapp-bot-design.md`. The bot itself is a separate private repo.
 
 - **It is a channel of the owner MCP**, not a second one: `POST /mcp/whatsapp` runs `handleOwnerMcpRequest` with
   `channel: "whatsapp"`. Decisions, confirm ids and the call log are shared. A grant works on its own channel only.

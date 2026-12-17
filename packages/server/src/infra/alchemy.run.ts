@@ -250,7 +250,7 @@ if (hermesMissing.length > 0 && hermesMissing.length < 4) {
 
 /**
  * The WhatsApp bot (design 2026-12-17). Optional: the key and the plant list both set = on for those plants (comma list
- * of slugs). The key is what the bot on vayu sends; the number is the bot's own, shown in Settings.
+ * of slugs). The key is what the bot sends; the number is the bot's own, shown in Settings.
  */
 const whatsappBotKey = process.env.WHATSAPP_BOT_KEY?.trim() ?? "";
 const whatsappCompanies = process.env.WHATSAPP_COMPANIES?.trim() ?? "";

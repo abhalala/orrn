@@ -1,6 +1,6 @@
 # ORRN WhatsApp bot: design
 
-Owner request (2026-12-16): a WhatsApp bot on vayu, on DeepSeek's latest Flash model, in a staff group and the existing
+Owner request (2026-12-16): a WhatsApp bot on our own server, on DeepSeek's latest Flash model, in a staff group and the existing
 owners group, that does for each person exactly what their own ORRN login may do.
 
 ## Change on 2026-12-17: one credential (owner decision)
@@ -14,7 +14,7 @@ Floor staff must never deal with a key or a token, and an admin must be able to 
 - An admin's link ends when that admin leaves or loses `users.manage`, so nobody keeps their own phone linked as somebody else.
 - A link has no end date. It stops after 60 unused days and on the events below.
 - Cost: the bot key alone can act as any linked person. Before, a thief also needed that person's token, but the bot's machine
-  held those as well. The key is on CT 234 and in the GitHub environment only.
+  held those as well. The key is on the bot's machine and in the GitHub environment only.
 
 Where the text below speaks of a person's token or a 30 or 90 day life, this section replaces it.
 
@@ -23,7 +23,7 @@ Where the text below speaks of a person's token or a 30 or 90 day life, this sec
 1. **ORRN side (this repo).** Built on the owner MCP (`lib/ownerMcp`): one grant = one member in one plant; every call runs
    `appRouter.createCaller` with that member's context, so role actions, module gates, secure sign-in and tenant scope apply.
    New: grants of channel `whatsapp`, for any company role, bound to one phone number.
-2. **The bot** (repo `orrn-whatsapp`, CT 234 on vayu). Baileys for WhatsApp, DeepSeek for language. It holds no ORRN rights of its own.
+2. **The bot** (separate private repo, on our own server). Baileys for WhatsApp, DeepSeek for language. It holds no ORRN rights of its own.
 
 ## Linking
 
