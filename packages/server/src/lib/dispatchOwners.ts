@@ -5,19 +5,35 @@
  */
 import { dispatchItem } from "@orrn/db/schema/dispatch";
 import { bundle } from "@orrn/db/schema/inventory";
+import { company } from "@orrn/db/schema/tenant";
 import { TRPCError } from "@trpc/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 
 import type { OrrnDb } from "./atomic";
 import { checkDieAllowed } from "./dieOwner";
 import { ownedDieBlocks } from "./scan";
 
+/**
+ * Everything the owner check reads, as one text: how many bundles are on the dispatch, and the `server_seq` of their
+ * sections, of every copy of those, and of the exceptions on the copies. An owner named, a copy changed or an
+ * exception closed changes it, so the write that follows the check lands only while it is still the same.
+ */
+export function dieOwnersStampSql(companyId: string, dispatchId: string): SQL {
+  const sections = sql`(select ob.die_id from dispatch_item oi join bundle ob on ob.id = oi.bundle_id and ob.company_id = ${companyId} where oi.company_id = ${companyId} and oi.dispatch_id = ${dispatchId})`;
+  return sql`((select count(*) from dispatch_item oi where oi.company_id = ${companyId} and oi.dispatch_id = ${dispatchId})
+    || ':' || (select coalesce(sum(od.server_seq), 0) from die od where od.company_id = ${companyId} and od.id in ${sections})
+    || ':' || (select count(*) || '/' || coalesce(sum(oc.server_seq), 0) from die_instance oc where oc.company_id = ${companyId} and oc.section_id in ${sections})
+    || ':' || (select count(*) || '/' || coalesce(sum(og.server_seq), 0) from approval og where og.company_id = ${companyId} and og.kind = 'die_owner_override' and og.subject_id in (select oc.id from die_instance oc where oc.company_id = ${companyId} and oc.section_id in ${sections})))`;
+}
+
+/** Refuses a load with another customer's die. Returns the stamp it read first, for the write's own WHERE. */
 export async function refuseOtherOwnersDies(
   db: OrrnDb,
   companyId: string,
   d: { dispatchId: string; customerId: string },
   at: "customer" | "complete",
-): Promise<void> {
+): Promise<string> {
+  const [read] = await db.select({ stamp: sql<string>`${dieOwnersStampSql(companyId, d.dispatchId)}` }).from(company).where(eq(company.id, companyId));
   const rows = await db
     .select({ id: bundle.id, serial: bundle.serial, dieId: bundle.dieId, dieInstanceId: bundle.dieInstanceId })
     .from(dispatchItem)
@@ -36,7 +52,7 @@ export async function refuseOtherOwnersDies(
       if (verdicts.get(key)) blocked.delete(r.id);
     }
   }
-  if (blocked.size === 0) return;
+  if (blocked.size === 0) return read?.stamp ?? "";
   const serials = rows.filter((r) => blocked.has(r.id)).map((r) => r.serial);
   throw new TRPCError({
     code: "BAD_REQUEST",

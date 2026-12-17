@@ -84,7 +84,7 @@ import {
   type OffBandRow,
   type OffBandState,
 } from "../lib/dispatchOffBand";
-import { refuseOtherOwnersDies } from "../lib/dispatchOwners";
+import { dieOwnersStampSql, refuseOtherOwnersDies } from "../lib/dispatchOwners";
 import { can } from "../lib/permissions";
 import { bundlesPendingReallocation, pendingReallocationOf } from "../lib/reallocate";
 import {
@@ -2000,6 +2000,7 @@ export const dispatchRouter = router({
           message: "This dispatch was opened from a sales order, so its customer is fixed. Start a new dispatch for another customer.",
         });
       }
+      let ownersStamp: string | null = null;
       if (input.customerId && input.customerId !== existing.customerId) {
         const newCustomer = await ctx.db.query.customer.findFirst({
           where: and(
@@ -2046,7 +2047,7 @@ export const dispatchRouter = router({
             message: "Bundles here are linked to this customer's orders. Unlink them before changing the customer.",
           });
         }
-        await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: existing.id, customerId: input.customerId }, "customer");
+        ownersStamp = await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: existing.id, customerId: input.customerId }, "customer");
       }
 
       // A corrected customer gets the scan's suggestion for every bundle already on the dispatch
@@ -2093,6 +2094,8 @@ export const dispatchRouter = router({
               input.customerId && input.customerId !== existing.customerId
                 ? sql`not exists (select 1 from dispatch_item di where di.company_id = ${ctx.companyId} and di.dispatch_id = ${existing.id} and di.sales_order_line_id is not null)`
                 : undefined,
+              // Nor lands when a bundle, a die's owner or an exception changed after the owner check.
+              ownersStamp === null ? undefined : sql`${dieOwnersStampSql(ctx.companyId, existing.id)} = ${ownersStamp}`,
             ),
           ),
         // Nothing below lands (PL header, audit) unless that exact write did: an edit that lost a
@@ -2209,6 +2212,7 @@ export const dispatchRouter = router({
         await atomicBatch(ctx.db, statements);
       } catch (e) {
         if (!isBatchAbort(e, "packing_list_line")) throw e;
+        if (ownersStamp !== null) await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: existing.id, customerId: input.customerId! }, "customer");
         throw new TRPCError({ code: "CONFLICT", message: "This dispatch changed meanwhile. Reload and try again." });
       }
       if (relink.picks.size > 0) {
@@ -3015,7 +3019,7 @@ export const dispatchRouter = router({
         });
       }
       // The die's owner may have been filled in, or an exception closed, after the bundle was let on.
-      await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: d.id, customerId: d.customerId }, "complete");
+      const ownersStamp = await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: d.id, customerId: d.customerId }, "complete");
 
       // Spec S-2: the link is decided again now, so kg that leave for a customer with an open line
       // for the section meet the order (an order entered after the scan, a reopened order).
@@ -3106,6 +3110,8 @@ export const dispatchRouter = router({
                 ? sql`exists (select 1 from approval la where la.id = ${late.approvedId} and la.company_id = ${ctx.companyId} and la.status = 'approved' and la.decided_at >= ${clockNow().getTime() - LATE_APPROVAL_LIFE_MS})`
                 : undefined,
               sql`not ${dispatchHasForeignHoldSql(ctx.companyId, d.id, d.customerId)}`,
+              // And no die's owner or exception changed since the owner check.
+              sql`${dieOwnersStampSql(ctx.companyId, d.id)} = ${ownersStamp}`,
             ),
           ),
         batchAbortUnless(ctx.db, "packing_list_line", landed),
@@ -3254,6 +3260,8 @@ export const dispatchRouter = router({
           });
         }
         if (!now.vehicleNo?.trim()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: NO_VEHICLE });
+        // A die's owner filled in, or an exception closed, while completing.
+        await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: d.id, customerId: d.customerId }, "complete");
         await refuseOffBand(ctx, d, await offBandStates(ctx.db, ctx.companyId, await offBandRows(ctx.db, ctx.companyId, d.id)));
         const again = await dispatchOverdraw(ctx.db, ctx.companyId, d.id, toleranceBp);
         if (again.some((l) => !l.covered)) {

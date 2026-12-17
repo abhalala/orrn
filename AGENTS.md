@@ -435,7 +435,8 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 - **A customer's die with no name yet** (`owner_unknown` on `die` and `die_instance`): `dieOwnership` in `@orrn/domain` decides whose die it is. Such a die is nobody's until the name is filled in: press, pack and dispatch refuse it for every customer without an approved `die_owner_override`. The refusal meta has `ownerUnknown: true` and `ownerName: null`, and screens say "a customer whose name is not filled in", never "belongs to" with a blank. Customers' dies are counted beside the plant's own, never inside them.
 - **Read again after the scan** (`refuseOtherOwnersDies`, `lib/dispatchOwners.ts`): a dispatch's customer change and Complete
   run the scan's own owner rule (`ownedDieBlocks`) over the whole load, always: a name may have been filled in, or an
-  exception closed, since the bundle was let on.
+  exception closed, since the bundle was let on. The write lands only while nothing the check read has changed
+  (`dieOwnersStampSql` in its WHERE).
 - **No copy named** (`otherCopyOwners`, `lib/copyOwners.ts`): on the plant's own section a bundle with no die copy may have
   come off any copy that is not `retired` or `returned_to_party`, so a copy of another customer (named, or with no name
   yet; `pending` copies too) refuses it for dispatch, hold and reallocate, unless every such copy has a live exception for that customer. Packing

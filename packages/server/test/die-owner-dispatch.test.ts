@@ -4,8 +4,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { bundle, dieInstance } from "@orrn/db/schema";
-import { eq } from "drizzle-orm";
+import { approval, bundle, dieInstance, dispatch } from "@orrn/db/schema";
+import { eq, sql } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
 import { FT12, opHelpers, setSectionOwner, type OpPlant } from "./orders-w1-fixture";
@@ -81,6 +81,43 @@ describe("after the scan", () => {
     await setSectionOwner(env, s, p.otherCustomer);
     await expect(finish()).rejects.toThrow(OTHERS);
     await grant(p, c, p.customerId);
+    expect(await finish()).toMatchObject({ success: true });
+  }, SLOW);
+});
+
+describe("between the owner check and the write", () => {
+  const bump = sql`server_seq + 1000000`;
+  async function loaded() {
+    const p = await opPlant();
+    const s = await p.section();
+    const c = await p.copy(s, { milli: 12_000 });
+    const b = await pack(p, s, { dieInstanceId: c });
+    const id = await newDispatch(p, p.customerId);
+    expect((await scan(p, id, b.serial)).added).toEqual([b.serial]);
+    const header = async () => (await env.db.select({ status: dispatch.status, customerId: dispatch.customerId }).from(dispatch).where(eq(dispatch.id, id)))[0];
+    return { p, c, id, header };
+  }
+
+  test("an owner named while the customer changes: the change does not land", async () => {
+    const { p, c, id, header } = await loaded();
+    env.beforeNextBatch(() => env.db.update(dieInstance).set({ ownerCustomerId: p.customerId, serverSeq: bump }).where(eq(dieInstance.id, c)));
+    await expect(p.owner.dispatch.update({ id, customerId: p.otherCustomer })).rejects.toThrow(OTHERS);
+    expect(await header()).toMatchObject({ customerId: p.customerId });
+  }, SLOW);
+
+  test("an owner named, or the exception closed, while completing: nothing leaves; a change that names nobody only asks to try again", async () => {
+    const { p, c, id, header } = await loaded();
+    await p.owner.dispatch.reserve({ id });
+    const finish = () => p.owner.dispatch.complete({ id });
+    env.beforeNextBatch(() => env.db.update(dieInstance).set({ ownerCustomerId: p.otherCustomer, serverSeq: bump }).where(eq(dieInstance.id, c)));
+    await expect(finish()).rejects.toThrow(OTHERS);
+    await grant(p, c, p.customerId);
+    env.beforeNextBatch(() => env.db.update(approval).set({ meta: sql`json_set(meta, '$.closedAt', 1)`, serverSeq: bump }).where(eq(approval.subjectId, c)));
+    await expect(finish()).rejects.toThrow(OTHERS);
+    expect(await header()).toMatchObject({ status: "reserved" });
+    await setCopy(c, { ownerCustomerId: null });
+    env.beforeNextBatch(() => env.db.update(dieInstance).set({ serverSeq: bump }).where(eq(dieInstance.id, c)));
+    await expect(finish()).rejects.toMatchObject({ code: "CONFLICT" });
     expect(await finish()).toMatchObject({ success: true });
   }, SLOW);
 });
