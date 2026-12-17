@@ -2,13 +2,14 @@ import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { classifyCode } from "@orrn/domain";
+import { classifyCode, dieLabel } from "@orrn/domain";
 import { company } from "@orrn/db/schema";
 import { die } from "@orrn/db/schema/catalog";
 import { bundle } from "@orrn/db/schema/inventory";
 
 import { companyProcedure, publicProcedure, router } from "../index";
 import { resolveCode } from "../lib/codeResolver";
+import { findDiesByCode } from "../lib/dieLookup";
 
 const codeSchema = z.string().min(1).max(500);
 
@@ -23,6 +24,14 @@ export const resolveRouter = router({
   byCode: companyProcedure
     .input(z.object({ code: codeSchema }))
     .query(({ ctx, input }) => resolveCode(ctx.db, ctx.companyId, input.code)),
+
+  /**
+   * The sections and dies that carry exactly this number, for a scan or a typed number. More than one means
+   * the person picks: a section number can equal another section's die number.
+   */
+  dieCode: companyProcedure
+    .input(z.object({ code: codeSchema }))
+    .query(({ ctx, input }) => findDiesByCode(ctx.db, ctx.companyId, input.code)),
 
   /**
    * Page behind the label QR (`https://{host}/b/{number}`). Signed-out callers get only
@@ -67,7 +76,7 @@ export const resolveRouter = router({
         .limit(1);
       if (!row) throw notFound();
 
-      const base = { number: row.number, section: `${row.series} ${row.sectionCode}` };
+      const base = { number: row.number, section: dieLabel(row.series, row.sectionCode) };
       if (!isMember) return base;
       return { ...base, kg: row.weightG / 1000, pcs: row.quantity, status: row.status };
     }),

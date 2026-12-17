@@ -22,6 +22,8 @@ import {
   type SourceChoice } from "./source-gate";
 import { packLineChoices } from "./pack-lines";
 import { useCasts, useDieCopies, useOpenLines, useOwnerCheck, useTrolleyLines } from "./use-pack-server";
+import { DieOwnerTag } from "@/shared/components/die-owner-tag";
+import { useDieOwners } from "@/shared/lib/die-owners";
 import { useFmt } from "@/shared/lib/fmt";
 import { kgGrouped1, massUnit, sectionOrNull } from "@/shared/lib/fmt-text";
 
@@ -96,6 +98,7 @@ export function SourceExtras({
     })),
   ];
 
+  const ownerOf = useDieOwners({ copyIds: (gate.copies.data?.items ?? []).map((c) => c.id) });
   const copyChoices: Choice[] = [
     ...(has("copy") || has("owned") || pinnedCopyId ? [] : [{ value: NONE, label: t("pack.source.noCopy"), detail: t("pack.source.noCopyHint") }]),
     ...(gate.copies.data?.items ?? [])
@@ -107,6 +110,8 @@ export function SourceExtras({
           <span className="inline-flex flex-wrap items-center gap-2">
             <span className="font-mono">{c.code}</span>
             {c.status === "at_nitriding" ? <Chip tone="amber">{t("dieRoom.status.at_nitriding")}</Chip> : null}
+            {c.status === "returned_to_party" ? <Chip tone="neutral">{t("dieRoom.status.returned_to_party")}</Chip> : null}
+            <DieOwnerTag die={ownerOf({ copyId: c.id })} />
           </span>
         ),
         ariaLabel: c.code,

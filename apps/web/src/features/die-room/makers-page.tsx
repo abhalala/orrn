@@ -11,6 +11,8 @@ import { toast } from "sonner";
 
 import { Can } from "@/shared/components/can";
 import { INLINE_ERROR_META } from "@/shared/lib/query-errors";
+import { DieOwnerTag } from "@/shared/components/die-owner-tag";
+import { useDieOwners } from "@/shared/lib/die-owners";
 import { trpc } from "@/shared/utils/trpc";
 
 import { CostByMaker } from "./cost-by-maker";
@@ -33,6 +35,7 @@ export function MakersPage() {
     ...trpc.dieInstance.maker.jobs.list.queryOptions({ status: "sent" }),
     meta: INLINE_ERROR_META,
   });
+  const ownerOf = useDieOwners({ copyIds: (jobs.data?.items ?? []).map((j) => j.dieInstanceId) });
   const archive = useMutation({
     ...trpc.dieInstance.maker.archive.mutationOptions(),
     onSuccess: async () => {
@@ -117,6 +120,7 @@ export function MakersPage() {
                     >
                       {j.code}
                     </Link>
+                    <DieOwnerTag die={ownerOf({ copyId: j.dieInstanceId })} />
                   </div>
                   <p className="m-0 text-[13px] text-muted-foreground">
                     {j.makerName} · {t(`dieRoom.maker.${j.purpose}`)} · {shortDate(fmt, j.sentAt)}

@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { normalizeSerial, parseBundleNo } from "@orrn/domain";
+import { dieCopyCode, normalizeSerial, parseBundleNo } from "@orrn/domain";
 import { die } from "@orrn/db/schema/catalog";
 import { dieInstance } from "@orrn/db/schema/dies";
 import { bundle, bundleGroup, bundleStatusEvent } from "@orrn/db/schema/inventory";
@@ -20,6 +20,7 @@ import { docPeriod } from "../lib/docNumber";
 import { clientRequestIdSchema, replayProbe, replayState, REQUEST_ID_CONFLICT, requestRowIds } from "../lib/importReplay";
 import { sourceMeta } from "../lib/ingest/merge/provenance";
 import { packRows } from "../lib/ledger";
+import { dieCodeClashes, nextDieNo } from "../lib/dieNaming";
 import { nextCompanySeq } from "../lib/sequence";
 
 const MAX_IMPORT_ROWS = 2000;
@@ -110,6 +111,29 @@ async function resolveLegacyDieIds(ctx: ImportContext, rows: readonly { dieSerie
   return dieByKey;
 }
 
+/**
+ * The import names dies itself, so it checks what a new die's form checks: no number that a section or
+ * another die has, and no number twice in the sheet (two series can share a section number). Refused whole,
+ * with the numbers, before anything is written.
+ */
+async function requireFreeDieCodes(ctx: ImportContext, codes: readonly string[]) {
+  const seen = new Set<string>();
+  const taken = new Set<string>();
+  for (const code of codes) {
+    const key = code.trim().toUpperCase();
+    if (seen.has(key)) taken.add(code);
+    seen.add(key);
+  }
+  const clashes = await dieCodeClashes(ctx.db, ctx.companyId, codes);
+  for (const code of codes) if (clashes.has(code.trim().toUpperCase())) taken.add(code);
+  if (taken.size === 0) return;
+  const list = [...taken];
+  throw new TRPCError({
+    code: "CONFLICT",
+    message: `These die numbers are already a section number or another die: ${list.slice(0, 5).join(", ")}${list.length > 5 ? ` (+${list.length - 5} more)` : ""}. Add those dies by hand.`,
+  });
+}
+
 async function importDieCopies(ctx: ImportContext, input: DieCopyInput) {
   const ids = await requestRowIds(ctx.companyId, "die_instance.create", input.clientRequestId, input.rows.length);
   const landed = async () =>
@@ -137,6 +161,10 @@ async function importDieCopies(ctx: ImportContext, input: DieCopyInput) {
       .groupBy(dieInstance.sectionId),
   );
   const maxBySection = new Map(maxRows.map((row) => [row.sectionId, Number(row.maxSeq)]));
+  await requireFreeDieCodes(
+    ctx,
+    input.rows.map((row) => dieCopyCode(row.dieSectionCode, nextDieNo(maxBySection.get(dieByKey.get(dieKey(row.dieSeries, row.dieSectionCode))!)))),
+  );
   const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
   const userId = ctx.session!.user.id;
   const now = clockNow();
@@ -146,14 +174,14 @@ async function importDieCopies(ctx: ImportContext, input: DieCopyInput) {
     (rows) => ctx.db.insert(dieInstance).values(rows),
     input.rows.map((row, index) => {
       const sectionId = dieByKey.get(dieKey(row.dieSeries, row.dieSectionCode))!;
-      const seqNo = (maxBySection.get(sectionId) ?? 0) + 1;
+      const seqNo = nextDieNo(maxBySection.get(sectionId));
       return {
         id: ids[index]!,
         companyId: ctx.companyId,
         serverSeq: seq,
         sectionId,
         seqNo,
-        code: `${row.dieSectionCode}-${seqNo}`,
+        code: dieCopyCode(row.dieSectionCode, seqNo),
         status: "pending" as const,
         tierRank: null,
         trialKgPer12ftMilli: null,

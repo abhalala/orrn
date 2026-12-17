@@ -311,6 +311,8 @@ type PageLive = {
   liveCustomers?: Map<string, Values>;
   liveVendors?: Map<string, Values>;
   liveDies?: Map<string, Values & { id: string }>;
+  /** Section numbers (upper case) of `liveDies` that have a series. */
+  codesUnderASeries?: Set<string>;
   liveCopies?: Map<string, Values>;
   customerAliasKeys?: Map<string, string>;
   vendorAliasKeys?: Map<string, string>;
@@ -371,6 +373,7 @@ async function loadPageLive(ctx: IngestCtx, target: IngestTarget, rows: readonly
         .from(die)
         .where(and(eq(die.companyId, ctx.companyId), isNull(die.deletedAt), sectionCodeIn(part))),
     );
+    live.codesUnderASeries = new Set(recs.filter((d) => d.series.trim()).map((d) => d.sectionCode.trim().toUpperCase()));
     live.liveDies = new Map(
       recs.map((d) => {
         const dims = (d.dimensions ?? {}) as Record<string, unknown>;
@@ -971,6 +974,10 @@ export function classifyRow(values: Values, cx: ClassifyCtx): RowOutcome {
   if (t === "dies") {
     const key = `${str(values.series).trim().toUpperCase()}|${str(values.sectionCode).trim().toUpperCase()}`;
     const liveRec = cx.live.liveDies?.get(key);
+    // No series on the row, but the section is in orrn under one: adding it would make the section twice.
+    if (!liveRec && !str(values.series).trim() && cx.live.codesUnderASeries?.has(str(values.sectionCode).trim().toUpperCase())) {
+      return { state: "refused", values, reasons: [...reasons, "blank_required:series"], matchId: null, diff: null };
+    }
     if (!liveRec) return { state: "ready_create", values, reasons, matchId: null, diff: null };
     const { id, ...fields } = liveRec;
     const { state, diff } = compareLive(values, fields, cx.recipe.onExisting);

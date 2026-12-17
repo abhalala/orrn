@@ -158,9 +158,8 @@ describe("validateDieDraft", () => {
     expect(validateDieDraft(ok, "mm")).toEqual({});
   });
 
-  test("series, section code and both weights are required", () => {
+  test("section code and both weights are required; a series is not", () => {
     expect(validateDieDraft(EMPTY_DIE_DRAFT, "mm")).toEqual({
-      series: "errors.required",
       sectionCode: "errors.required",
       weightMin: "errors.required",
       weightMax: "errors.required",

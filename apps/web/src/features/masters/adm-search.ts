@@ -3,7 +3,7 @@
  * `validateSearch` in the entry chunk, so anything they import lands in the JS every first visit downloads.
  */
 
-export const PLANT_LIST_KINDS = ["department", "designation", "packing_mode", "die_category"] as const;
+export const PLANT_LIST_KINDS = ["department", "designation", "packing_mode", "die_category", "die_size"] as const;
 export type PlantListKind = (typeof PLANT_LIST_KINDS)[number];
 
 export const RULES_TABS = ["formats", "approvals", "insurance"] as const;
@@ -13,7 +13,7 @@ function oneOf<T extends string>(raw: unknown, allowed: readonly T[]): T | undef
   return typeof raw === "string" && (allowed as readonly string[]).includes(raw) ? (raw as T) : undefined;
 }
 
-/** `?kind=designation|packing_mode|die_category` (departments when missing or unknown, so it keeps a clean URL). */
+/** `?kind=designation|packing_mode|die_category|die_size` (departments when missing or unknown, so it keeps a clean URL). */
 export function parseListsSearch(search: Record<string, unknown>): { kind?: PlantListKind } {
   const kind = oneOf(search.kind, PLANT_LIST_KINDS);
   return kind && kind !== "department" ? { kind } : {};

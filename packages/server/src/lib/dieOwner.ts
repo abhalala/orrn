@@ -9,16 +9,51 @@
  * - `assertDieAllowed` throws the TRPCError the procedures surface:
  *   BAD_REQUEST "Pick the die copy" / "This section has no copies", FORBIDDEN "This die belongs to {name}".
  */
-import { decideDieOwner, type DieOwnerDecision, type DieOwnerOverridePurpose } from "@orrn/domain";
+import { decideDieOwner, dieOwnership, type DieOwnershipFacts, type DieOwnerDecision, type DieOwnerOverridePurpose } from "@orrn/domain";
 import { approval } from "@orrn/db/schema/approval";
 import { die } from "@orrn/db/schema/catalog";
 import { customer } from "@orrn/db/schema/customers";
 import { dieInstance } from "@orrn/db/schema/dies";
 import { TRPCError } from "@trpc/server";
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql, type SQL } from "drizzle-orm";
 
 import type { OrrnDb } from "./atomic";
 import { TRPCMetaError } from "./errorMeta";
+
+/**
+ * `dieOwnership` (`@orrn/domain`) in SQL: is this die a customer's? The arguments are the table names or
+ * aliases of the copy and its section in the caller's query (written in code, never from input). Every
+ * count of dies uses this one fragment, so no count and no tag can disagree.
+ */
+export function customerOwnedSql(copy: string, section: string): SQL {
+  const c = sql.identifier(copy);
+  return sql`(${c}.owner_customer_id is not null or ${c}.owner_unknown = 1 or ${sectionCustomerOwnedSql(section)})`;
+}
+
+/** The same for a section: its own owner, or the mark that the owner's name is still to fill in. */
+export function sectionCustomerOwnedSql(section: string): SQL {
+  const d = sql.identifier(section);
+  return sql`(${d}.owner_customer_id is not null or ${d}.owner_unknown = 1)`;
+}
+
+/** What every list of dies sends about ownership; the screens turn it into the tag with `dieOwnerTag`. */
+export function ownershipFields(facts: DieOwnershipFacts, names: ReadonlyMap<string, string>) {
+  const { customerOwned, ownerId, ownerUnknown } = dieOwnership(facts);
+  return { customerOwned, ownerUnknown, ownerName: ownerId ? (names.get(ownerId) ?? null) : null };
+}
+
+/** The mark to store: never beside an owner, whichever of the two was sent. */
+export function nextOwnerUnknown(
+  input: { ownerCustomerId?: string | null; ownerUnknown?: boolean },
+  current: { ownerCustomerId: string | null; ownerUnknown: boolean },
+): boolean {
+  if (input.ownerCustomerId && input.ownerUnknown) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Pick the owner, or mark the name to fill in later, not both" });
+  }
+  // Marking it unknown is a change of owner: it takes the old name off (the caller clears the owner too).
+  if (input.ownerUnknown !== undefined) return input.ownerUnknown;
+  return input.ownerCustomerId ? false : current.ownerUnknown;
+}
 
 async function copyCode(db: OrrnDb, companyId: string, id: string | null): Promise<string | null> {
   if (!id) return null;
@@ -87,7 +122,7 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
         owned: sql<number>`coalesce(sum(case when ${dieInstance.ownerCustomerId} is not null then 1 else 0 end), 0)`,
       })
       .from(dieInstance)
-      .where(and(eq(dieInstance.companyId, companyId), eq(dieInstance.sectionId, sectionId), notInArray(dieInstance.status, ["retired", "pending"])));
+      .where(and(eq(dieInstance.companyId, companyId), eq(dieInstance.sectionId, sectionId), notInArray(dieInstance.status, ["retired", "pending", "returned_to_party"])));
     sectionCopyCount = Number(counts?.copies ?? 0);
     anyCopyOwned = Number(counts?.owned ?? 0) > 0;
   }

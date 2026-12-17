@@ -48,7 +48,7 @@ const isNumericDef = (def: TargetField | undefined): def is TargetField & { kind
 
 const plain = (v: unknown): string => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
-export const ENUM_VALUE_KEYS: readonly string[] = ["active", "archived", "available", "at_nitriding", "retired", "in_use", "at_maker", "on_trial"];
+export const ENUM_VALUE_KEYS: readonly string[] = ["active", "archived", "available", "at_nitriding", "retired", "in_use", "at_maker", "on_trial", "returned_to_party"];
 
 /** The words of an enum value, or null when the dictionary has none. */
 export function enumValueKey(value: string): string | null {

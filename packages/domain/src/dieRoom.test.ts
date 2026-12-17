@@ -8,6 +8,15 @@ import {
   canEditDieCard,
   canIssueDie,
   canReturnDie,
+  canReturnToParty,
+  bolsterKey,
+  dieLabel,
+  dieOwnership,
+  dieOwnerTag,
+  normalizeDieCode,
+  dieWorkCheck,
+  isDieCopyGone,
+  partyReturnBackStatus,
   decideDieOwner,
   dieCopyCode,
   dieCopyNext,
@@ -28,7 +37,7 @@ import {
 
 describe("die copy status machine (FP-DR §6)", () => {
   test("the shared enum, in order", () => {
-    expect([...DIE_COPY_STATUSES]).toEqual(["available", "in_use", "at_nitriding", "at_maker", "retired", "on_trial", "pending"]);
+    expect([...DIE_COPY_STATUSES]).toEqual(["available", "in_use", "at_nitriding", "at_maker", "retired", "on_trial", "pending", "returned_to_party"]);
   });
 
   test("pending legacy copies have no production transition except reviewed release", () => {
@@ -263,5 +272,82 @@ describe("press plan (FP-OP-11..13)", () => {
     expect(planNextOnRuns("released", ["logged", "voided"], "close")).toEqual({ ok: true, to: "closed" });
     expect(planNextOnRuns("released", ["logged", "running"], "close")).toEqual({ ok: false, refusal: "runs_open" });
     expect(planNextOnRuns("draft", [], "cancel")).toEqual({ ok: true, to: "cancelled" });
+  });
+});
+
+describe("returned to party (die fields)", () => {
+  test("a copy goes back from the rack, trial, review or retirement, never from a press, nitriding or the maker", () => {
+    const may = DIE_COPY_STATUSES.filter((s) => canReturnToParty(s));
+    expect([...may].sort()).toEqual(["available", "on_trial", "pending", "retired"]);
+  });
+
+  test("a returned copy is gone from the plant, like a retired one", () => {
+    expect(DIE_COPY_STATUSES.filter((s) => isDieCopyGone(s)).sort()).toEqual(["retired", "returned_to_party"]);
+  });
+
+  test("a returned copy is never issued, not even to a die trial, and takes no die room work", () => {
+    for (const purpose of ["production", "die_trial", "sample", "other"] as const) {
+      expect(
+        canIssueDie({ copy: { status: "returned_to_party", sectionId: "s" }, openIssueForCopy: false, pressLineId: "p", purpose }),
+      ).toEqual({ ok: false, refusal: "copy_not_available" });
+    }
+    expect(dieWorkCheck({ status: "returned_to_party", code: "polish" })).toEqual({ ok: false, refusal: "copy_returned" });
+    for (const event of DIE_COPY_EVENTS) expect(dieCopyNext("returned_to_party", event)).toBeNull();
+  });
+
+  test("coming back puts the copy where it was; a damaged old status falls back to the rack", () => {
+    expect(partyReturnBackStatus("pending")).toBe("pending");
+    expect(partyReturnBackStatus("retired")).toBe("retired");
+    expect(partyReturnBackStatus("in_use")).toBe("available");
+  });
+});
+
+describe("a die with no series", () => {
+  test("the name is the number alone, with no stray space", () => {
+    expect(dieLabel("", "90001")).toBe("90001");
+    expect(dieLabel("  ", "90001")).toBe("90001");
+    expect(dieLabel(null, "90001")).toBe("90001");
+    expect(dieLabel("ALPHA", "90001")).toBe("ALPHA 90001");
+  });
+});
+
+describe("a typed die number", () => {
+  test("is tidied like the search reads it, and refused when a label or a scan could not carry it", () => {
+    expect(normalizeDieCode("  K7/2 ")).toBe("K7-2");
+    expect(normalizeDieCode("AB.7_1-C")).toBe("AB.7_1-C");
+    for (const bad of ["", "  ", "a b", "a*b", "-7", "x".repeat(41)]) expect(normalizeDieCode(bad)).toBeNull();
+    expect(normalizeDieCode("x".repeat(40))).toBe("x".repeat(40));
+  });
+});
+
+describe("a customer's die", () => {
+  const plant = { sectionOwnerId: null, sectionOwnerUnknown: false };
+  test("the copy's own owner wins, else the section's; the plant's own die has none", () => {
+    expect(dieOwnership({ ...plant, copyOwnerId: null })).toEqual({ customerOwned: false, ownerId: null, ownerUnknown: false });
+    expect(dieOwnership({ ...plant, copyOwnerId: "a" })).toEqual({ customerOwned: true, ownerId: "a", ownerUnknown: false });
+    expect(dieOwnership({ sectionOwnerId: "s", sectionOwnerUnknown: false, copyOwnerId: null })).toEqual({ customerOwned: true, ownerId: "s", ownerUnknown: false });
+    expect(dieOwnership({ sectionOwnerId: "s", sectionOwnerUnknown: false, copyOwnerId: "a" }).ownerId).toBe("a");
+  });
+
+  test("the name still to fill in counts as a customer's; a name on either side ends the mark", () => {
+    expect(dieOwnership({ ...plant, copyOwnerUnknown: true })).toEqual({ customerOwned: true, ownerId: null, ownerUnknown: true });
+    expect(dieOwnership({ sectionOwnerId: null, sectionOwnerUnknown: true })).toEqual({ customerOwned: true, ownerId: null, ownerUnknown: true });
+    expect(dieOwnership({ sectionOwnerId: "s", sectionOwnerUnknown: false, copyOwnerUnknown: true }).ownerUnknown).toBe(false);
+  });
+
+  test("the tag names the owner, or says the name is missing; never on the plant's own die", () => {
+    expect(dieOwnerTag({ customerOwned: true, ownerName: " Test Party " })).toEqual({ key: "dieRoom.owner.tag", vars: { name: "Test Party" } });
+    expect(dieOwnerTag({ customerOwned: true, ownerName: " " })).toEqual({ key: "dieRoom.owner.tagUnknown" });
+    expect(dieOwnerTag({ customerOwned: false, ownerName: "Test Party" })).toBeNull();
+    expect(dieOwnerTag({})).toBeNull();
+  });
+});
+
+describe("bolster number", () => {
+  test("3, ' 3 ' and b-3 / B-3 read as the same bolster", () => {
+    expect(bolsterKey(" 3 ")).toBe("3");
+    expect(bolsterKey("B-3")).toBe(bolsterKey("b-3 "));
+    expect(bolsterKey("  ")).toBeNull();
+    expect(bolsterKey(null)).toBeNull();
   });
 });

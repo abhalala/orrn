@@ -83,6 +83,7 @@ export const REJECT_REASONS = [
   // Not produced by the parser: the sheets add them after the server check or the imported-rows check.
   "deletedDie",
   "dieDeleted",
+  "seriesNeeded",
   "alreadyImported",
 ] as const;
 export type RejectReason = (typeof REJECT_REASONS)[number];
@@ -248,7 +249,7 @@ const UNITS_FOR: Record<FieldType, readonly HeaderUnit[]> = {
 
 export const IMPORT_FIELDS: Record<ImportKind, readonly FieldDef[]> = {
   bundles: [
-    { id: "dieSeries", type: "text", required: true, aliases: ["die series", "series"] },
+    { id: "dieSeries", type: "text", aliases: ["die series", "series"] },
     {
       id: "dieSectionCode",
       type: "text",
@@ -261,7 +262,7 @@ export const IMPORT_FIELDS: Record<ImportKind, readonly FieldDef[]> = {
     { id: "poNumber", type: "text", aliases: ["po number", "po no", "po", "po ref", "purchase order", "po num"] },
   ],
   dies: [
-    { id: "series", type: "text", required: true, aliases: ["series", "die series"] },
+    { id: "series", type: "text", aliases: ["series", "die series"] },
     { id: "sectionCode", type: "text", required: true, aliases: ["section code", "section", "die section code", "die section"] },
     { id: "name", type: "text", aliases: ["name", "die name", "description"] },
     {
@@ -480,7 +481,8 @@ function buildRow(kind: ImportKind, v: Values, companyUnit: LengthUnit): ParsedR
     // Die geometry keeps 0.1 mm (a die's tier changes only through a tier change, never from a sheet column).
     const geo = (k: string) => (typeof v[k] === "number" ? Math.round((v[k] as number) * 10) / 10 : undefined);
     const row: DieImportRow = {
-      series: v.series as string,
+      // A die may have no series: it is then known by its number alone.
+      series: typeof v.series === "string" ? v.series : "",
       sectionCode: v.sectionCode as string,
       weightMinG: min,
       weightMaxG: max,

@@ -16,6 +16,7 @@ import {
   issueTarget,
   kgGroupedText,
   looksLikeCopyCode,
+  mayBeDieNumber,
   milliKgText,
   parseHardness,
   parseKgToMilli,
@@ -95,6 +96,7 @@ describe("figures are only worded, never worked out", () => {
     expect(statusTone("in_use")).toBe("blue");
     expect(statusTone("at_maker")).toBe("amber");
     expect(statusTone("retired")).toBe("neutral");
+    expect(statusTone("returned_to_party")).toBe("neutral");
   });
 });
 
@@ -106,6 +108,7 @@ describe("what the card offers (permission matrix x status)", () => {
     expect(copyAbilities("available", all).reading).toBe(true);
     expect(copyAbilities("in_use", all).reading).toBe(true);
     expect(copyAbilities("retired", all).reading).toBe(false);
+    expect(copyAbilities("returned_to_party", all)).toEqual({ reading: false, nitridingOut: false, nitridingBack: false, issue: false, maker: false });
     expect(copyAbilities("available", none).reading).toBe(false);
   });
 
@@ -190,6 +193,19 @@ describe("scanning a copy label (scan a copy code opens its card)", () => {
     expect(looksLikeCopyCode("BG-123")).toBe(false);
     expect(looksLikeCopyCode("2026-27/12")).toBe(false);
     expect(looksLikeCopyCode("")).toBe(false);
+  });
+
+  test("a typed die number or a section number is tried after the bundle lookup; a bundle number never is", () => {
+    expect(["AB-7", "K7.2", "90001"].map(mayBeDieNumber)).toEqual([true, true, true]);
+    expect(["26I4086", "26J12", "", "two words"].map(mayBeDieNumber)).toEqual([false, false, false, false]);
+  });
+
+  test("a number that names a section and a die opens neither: the scan tab lists every match", async () => {
+    const scan = await Bun.file(new URL("../features/scan/scan-view.tsx", import.meta.url)).text();
+    expect(scan).toMatch(/trpc\.resolve\.dieCode\.queryOptions/);
+    expect(scan).toMatch(/if \(matches\.length === 1\)/);
+    expect(scan).toMatch(/setDieChoices\(matches\.map/);
+    expect(scan).not.toMatch(/dieInstance\.list/);
   });
 
   test("a QR holding a card link gives the copy id", () => {

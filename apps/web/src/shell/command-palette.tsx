@@ -23,6 +23,7 @@ import {
 import { useScan } from "@/features/scan/scan-context";
 import { useTheme } from "@/shared/components/theme-provider";
 import { useMe } from "@/shared/lib/me";
+import { dieOwnerText } from "@/shared/components/die-owner-tag";
 import { trpc } from "@/shared/utils/trpc";
 
 import { useSignOut } from "./more-menu";
@@ -236,7 +237,7 @@ type RemoteGates = { bundles: boolean; dispatches: boolean; dies: boolean; custo
 type RemoteData = {
   bundles?: { items: readonly { id: string; serial: string; status: BundleStatus; dieSeries?: string | null; dieSectionCode?: string | null }[] };
   dispatches?: { items: readonly { id: string; code: string; status: string; customerName?: string | null }[] };
-  dies?: { items: readonly { id: string; series: string; sectionCode?: string | null; name?: string | null }[] };
+  dies?: { items: readonly { id: string; series: string; sectionCode?: string | null; name?: string | null; customerOwned?: boolean; ownerName?: string | null }[] };
   customers?: { items: readonly { id: string; name: string }[] };
 };
 
@@ -275,7 +276,7 @@ export function remoteRows(data: RemoteData, on: RemoteGates, t: ReturnType<type
   for (const d of on.dies ? (data.dies?.items ?? []) : []) {
     const to = `/dies/${d.id}`;
     const label = d.sectionCode || d.series;
-    const meta = [d.series, d.name].filter((x) => x && x !== d.sectionCode).join(" · ");
+    const meta = [d.series, d.name, dieOwnerText(t, d)].filter((x) => x && x !== d.sectionCode).join(" · ");
     out.push({
       id: `die-${d.id}`,
       group: "dies",

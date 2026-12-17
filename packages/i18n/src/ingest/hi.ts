@@ -279,6 +279,7 @@ export const ingestHi = {
     in_use: "इस्तेमाल में",
     at_maker: "मेकर के पास",
     on_trial: "ट्रायल पर",
+    returned_to_party: "पार्टी को वापस दी",
   },
   row: {
     state: "लाइन की स्थिति",

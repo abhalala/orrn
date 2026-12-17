@@ -30,7 +30,7 @@ import { reachableTabs, tabSetFor } from "@/lib/nav";
 import { can, useMe } from "@/utils/me";
 import { queryClient, trpc } from "@/utils/trpc";
 
-import { copyCodeQuery, copyIdFromLink, looksLikeCopyCode } from "@/features/dies/copy-model";
+import { copyCodeQuery, copyIdFromLink, looksLikeCopyCode, mayBeDieNumber } from "@/features/dies/copy-model";
 import { queuedRunFor } from "@/features/press/press-model";
 
 import { CapacityBanner } from "@/features/dispatch/capacity-banner";
@@ -52,6 +52,7 @@ import {
 } from "./scan-flow";
 
 type Candidate = { bundleId: string; number: string; year: number };
+type DieMatch = { kind: "die" | "section"; id: string; code: string };
 type LineTone = "progress" | "success" | "neutral" | "error";
 type Line = { id: number; tone: LineTone; message: string; serial?: string };
 
@@ -84,6 +85,8 @@ export function ScanView() {
   const [cameraOn, setCameraOn] = useState(true);
   const [line, setLine] = useState<Line | null>(null);
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
+  // A number that is both a section and a die, or two dies: the person picks (`resolve.dieCode`).
+  const [dieChoices, setDieChoices] = useState<(DieMatch & { of: string | null })[] | null>(null);
   const [log, setLog] = useState<ScanLogEntry[]>([]);
   const [count, setCount] = useState(0);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
@@ -136,6 +139,7 @@ export function ScanView() {
     setLastAdded(null);
     setLine(null);
     setCandidates(null);
+    setDieChoices(null);
     setLog([]);
     setCapacity(null);
     setUnassigned(null);
@@ -165,7 +169,7 @@ export function ScanView() {
   }, []);
 
   const lookup = useCallback(
-    async (id: number, serial: string) => {
+    async (id: number, serial: string, orDie?: () => Promise<boolean>) => {
       setLine({ id, tone: "progress", message: t("ui.searching") });
       try {
         const target = lookupTarget(await resolveCode(serial));
@@ -179,7 +183,7 @@ export function ScanView() {
           setLine({ id, tone: "neutral", message: t("scan.ambiguous"), serial });
           announce(t("scan.ambiguous"), { shownInLiveRegion: true });
           setCandidates(target.candidates);
-        } else {
+        } else if (!(await orDie?.())) {
           remember(serial, "notFound");
           fail(id, t(target.key), serial);
         }
@@ -276,12 +280,20 @@ export function ScanView() {
   );
 
   /**
-   * Lookup mode, die room: a die copy label (a card link, or a code like 12170-2 that names a live
-   * copy) opens the copy's card. Anything else is a bundle and goes on to the normal lookup.
+   * Opens one match of a die number: a copy's card (the press role: its queued run) or the section's page.
    */
-  const openDieCopy = useCallback(
-    async (id: number, raw: string): Promise<boolean> => {
-      const open = async (copyId: string, code: string) => {
+  const openMatch = useCallback(
+    async (id: number, match: DieMatch) => {
+      const { id: copyId, code } = match;
+      if (match.kind === "section") {
+        feedback.success();
+        announce(t("dieRoom.lookup.section", { code }), { shownInLiveRegion: false });
+        remember(code, "opened");
+        setLine(null);
+        router.push({ pathname: "/more/dies/[id]", params: { id: copyId } });
+        return;
+      }
+      {
         if (pressRef.current) {
           // Press role: the copy's queued run (or the one with its die issued). Nothing here starts it.
           try {
@@ -310,27 +322,45 @@ export function ScanView() {
         remember(code, "opened");
         if (!pressRef.current) setLine(null);
         router.push({ pathname: "/dies/[id]", params: { id: copyId } });
-      };
+      }
+    },
+    [remember, router, t],
+  );
+
+  /**
+   * Lookup mode, die room: a die copy label (a card link, or a code like 12170-2) opens the copy's card.
+   * A number that names several things (section 12170-2 beside the second die of 12170) opens none of
+   * them: every match is shown and the person picks. False: no die has this number.
+   */
+  const openDieCopy = useCallback(
+    async (id: number, raw: string, afterBundle = false): Promise<boolean> => {
       const linked = copyIdFromLink(raw);
       if (linked) {
-        await open(linked, linked);
+        await openMatch(id, { kind: "die", id: linked, code: linked });
         return true;
       }
       const code = copyCodeQuery(raw).toUpperCase();
-      if (!looksLikeCopyCode(code)) return false;
+      // A typed die number or a plain section number could be a bundle: those are tried after the bundle lookup.
+      if (afterBundle ? looksLikeCopyCode(code) || !mayBeDieNumber(code) : !looksLikeCopyCode(code)) return false;
       try {
-        const res = await queryClient.fetchQuery({ ...trpc.dieInstance.list.queryOptions({ search: code, limit: 5 }), staleTime: 0 });
-        const hit = res.items.find((c) => c.code.toUpperCase() === code);
-        if (!hit) return false;
-        setLine({ id, tone: "progress", message: t("ui.searching") });
-        await open(hit.id, hit.code);
+        const matches = await queryClient.fetchQuery({ ...trpc.resolve.dieCode.queryOptions({ code }), staleTime: 0 });
+        if (matches.length === 0) return false;
+        if (matches.length === 1) {
+          setLine({ id, tone: "progress", message: t("ui.searching") });
+          await openMatch(id, matches[0]!);
+          return true;
+        }
+        const message = `${t("dieRoom.lookup.title", { code })}. ${t("dieRoom.lookup.body")}`;
+        setLine({ id, tone: "neutral", message });
+        announce(message, { shownInLiveRegion: true });
+        setDieChoices(matches.map((m) => ({ kind: m.kind, id: m.id, code: m.code, of: m.kind === "die" ? m.sectionLabel : m.name })));
         return true;
       } catch {
         // The copy lookup failed: the bundle lookup below reports the network problem if there is one.
         return false;
       }
     },
-    [remember, router, t],
+    [openMatch, t],
   );
 
   const handle = useCallback(
@@ -344,7 +374,7 @@ export function ScanView() {
       }
       const current = modeRef.current;
       if (current.kind === "dispatch") await addToDispatch(id, read.serial, current.dispatchId);
-      else await lookup(id, read.serial);
+      else await lookup(id, read.serial, diesRef.current ? () => openDieCopy(id, raw, true) : undefined);
     },
     [addToDispatch, fail, lookup, openDieCopy, t],
   );
@@ -352,6 +382,7 @@ export function ScanView() {
   const onScan = useCallback(
     (raw: string) => {
       setCandidates(null);
+      setDieChoices(null);
       // One read that throws must never stall the ones queued behind it.
       queue.current = queue.current.then(() => handle(raw)).catch(() => undefined);
     },
@@ -460,6 +491,27 @@ export function ScanView() {
                   variant="secondary"
                   label={c.year > 0 ? `${c.number}, ${t("scan.madeIn", { year: c.year })}` : c.number}
                   onPress={() => pick(c)}
+                />
+              ))}
+            </View>
+          ) : null}
+
+          {dieChoices ? (
+            <View accessibilityLabel={t("dieRoom.lookup.body")} className="gap-2">
+              {dieChoices.map((m) => (
+                <Button
+                  key={`${m.kind}:${m.id}`}
+                  variant="secondary"
+                  label={[
+                    t(m.kind === "section" ? "dieRoom.lookup.section" : "dieRoom.lookup.die", { code: m.code }),
+                    m.kind === "die" && m.of ? t("dieRoom.lookup.dieOf", { section: m.of }) : m.of,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                  onPress={() => {
+                    setDieChoices(null);
+                    void openMatch(++seq.current, m);
+                  }}
                 />
               ))}
             </View>

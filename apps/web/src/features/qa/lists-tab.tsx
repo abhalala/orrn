@@ -446,7 +446,7 @@ function PlanSheet({ editing, onClose }: { editing: Editing<QaPlanRow>; onClose(
                 {chosen ? null : <option value="">{t("qa.plans.sectionPick")}</option>}
                 {matches.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.series} {m.sectionCode}
+                    {[m.series, m.sectionCode].filter(Boolean).join(" ")}
                   </option>
                 ))}
               </QaSelect>

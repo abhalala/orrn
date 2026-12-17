@@ -19,6 +19,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { FieldTextArea } from "@/features/catalog/field-text-area";
+import { OwnerUnknownBox } from "@/features/die-room/copy-fields";
 import { CustomerSearchPicker } from "@/features/die-room/pickers";
 import { Can } from "@/shared/components/can";
 import { can, useMe } from "@/shared/lib/me";
@@ -130,8 +131,8 @@ export function DieForm({ formId, unit, die, onSaved, onPendingChange }: DieForm
         {announce}
       </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label={t("dies.form.series")} error={err("series")} id={`${formId}-series`}>
-          <TextInput value={draft.series} onChangeText={set("series")} autoComplete="off" autoCapitalize="characters" required />
+        <Field label={t("dies.form.series")} hint={t("dies.form.seriesHint")} error={err("series")} id={`${formId}-series`}>
+          <TextInput value={draft.series} onChangeText={set("series")} autoComplete="off" autoCapitalize="characters" />
         </Field>
         <Field label={t("dies.form.sectionCode")} error={err("sectionCode")} id={`${formId}-sectionCode`}>
           <TextInput
@@ -215,14 +216,16 @@ export function DieForm({ formId, unit, die, onSaved, onPendingChange }: DieForm
         </Field>
         <Can do="masters.publish">
           <div className="flex min-w-0 flex-col gap-2" data-testid="die-form-owner">
-            <CustomerSearchPicker
-              label={t("dieRoom.copies.owner")}
-              value={draft.ownerId || null}
-              valueLabel={draft.ownerName || undefined}
-              placeholder={t("dies.form.ownerSearch")}
-              hint={t("dies.form.ownerHint")}
-              onChange={(party) => setDraft((d) => ({ ...d, ownerId: party.id, ownerName: party.name }))}
-            />
+            {draft.ownerUnknown ? null : (
+              <CustomerSearchPicker
+                label={t("dieRoom.copies.owner")}
+                value={draft.ownerId || null}
+                valueLabel={draft.ownerName || undefined}
+                placeholder={t("dies.form.ownerSearch")}
+                hint={t("dies.form.ownerHint")}
+                onChange={(party) => setDraft((d) => ({ ...d, ownerId: party.id, ownerName: party.name, ownerUnknown: false }))}
+              />
+            )}
             {draft.ownerId ? (
               <Button
                 type="button"
@@ -232,7 +235,9 @@ export function DieForm({ formId, unit, die, onSaved, onPendingChange }: DieForm
               >
                 {t("dies.form.ownerClear")}
               </Button>
-            ) : null}
+            ) : (
+              <OwnerUnknownBox id={`${formId}-owner-unknown`} checked={draft.ownerUnknown} onChange={(ownerUnknown) => setDraft((d) => ({ ...d, ownerUnknown }))} />
+            )}
           </div>
         </Can>
       </section>

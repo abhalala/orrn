@@ -7,7 +7,10 @@ import { die, dieProfileKinds, dieStatuses } from "@orrn/db/schema/catalog";
 import { dieBand, dieFile, dieInstance, dieInstanceStatuses, dieTierChange } from "@orrn/db/schema/dies";
 import {
   DELETED_DIE_CODE_MESSAGE,
+  SERIES_NEEDED_MESSAGE,
+  dieOwnership,
   effectiveDieOwner,
+  isDieCopyGone,
   kgPerMetre,
   kgPerMetreToG12ft,
   normalizeDieCopySearch,
@@ -33,7 +36,9 @@ import { dieBandRouter, duplicateBandError, findDuplicateBand } from "./dieBand"
 import { dieShareRouter } from "./dieShare";
 import { likeContains } from "../lib/search";
 import { clientRequestIdSchema, replayProbe, replayState, REQUEST_ID_CONFLICT, requestRowIds } from "../lib/importReplay";
+import { customerOwnedSql, nextOwnerUnknown, ownershipFields, sectionCustomerOwnedSql } from "../lib/dieOwner";
 import { nextCompanySeq } from "../lib/sequence";
+import { codesUnderASeries } from "../lib/dieLookup";
 import { sourceMeta } from "../lib/ingest/merge/provenance";
 
 export const dimensionsSchema = z.object({
@@ -61,11 +66,18 @@ const dieWeightG = z
   .transform((n) => Math.round(n))
   .pipe(z.number().int().min(1));
 
+/** Optional: a die with no series is stored as '' and is known by its number alone. A blank one is none. */
+const dieSeries = z
+  .string()
+  .max(500)
+  .nullish()
+  .transform((v) => (v?.trim() ? v : ""));
+
 /** Cap for dies per import call; matches bundle.bulkImport and customer.importCsv. */
 const MAX_IMPORT_ROWS = 2000;
 
 export const dieBaseSchema = z.object({
-  series: z.string().min(1, "Series is required").max(500),
+  series: dieSeries,
   sectionCode: z.string().min(1, "Section Code is required").max(500),
   name: z.string().max(500).nullable().optional(),
   legMm: optionalDieLength,
@@ -85,7 +97,7 @@ export const dieBaseSchema = z.object({
  */
 export const dieImportUpdateSchema = z.object({
   existingId: z.string(),
-  series: z.string().min(1, "Series is required").max(500),
+  series: dieSeries,
   sectionCode: z.string().min(1, "Section Code is required").max(500),
   name: z.string().max(500).nullable().optional(),
   legMm: optionalDieLength,
@@ -161,6 +173,8 @@ const dieExtraFields = {
   profileKind: z.enum(dieProfileKinds).nullable().optional(),
   /** Section owner (customer). `masters.publish` only (die_room cannot set an owner). */
   ownerCustomerId: z.string().min(1).nullable().optional(),
+  /** A customer's die, the owner's name still to fill in. Naming the owner clears it. */
+  ownerUnknown: z.boolean().optional(),
   cavityCount: z.number().int().min(1).max(32).nullable().optional(),
   wallTenthMm: z.number().int().min(1).max(10_000).nullable().optional(),
 };
@@ -221,9 +235,9 @@ export const dieRouter = router({
         conditions.push(eq(die.status, input.status));
       }
       if (input.profileKind) conditions.push(eq(die.profileKind, input.profileKind));
-      if (input.owner === "plant") conditions.push(isNull(die.ownerCustomerId));
-      if (input.owner === "customer") conditions.push(sql`${die.ownerCustomerId} is not null`);
-      const liveCopies = sql`select 1 from die_instance lc where lc.company_id = ${sql.identifier("die")}.${sql.identifier("company_id")} and lc.section_id = ${sql.identifier("die")}.${sql.identifier("id")} and lc.status <> 'retired'`;
+      if (input.owner === "plant") conditions.push(sql`not ${sectionCustomerOwnedSql("die")}`);
+      if (input.owner === "customer") conditions.push(sectionCustomerOwnedSql("die"));
+      const liveCopies = sql`select 1 from die_instance lc where lc.company_id = ${sql.identifier("die")}.${sql.identifier("company_id")} and lc.section_id = ${sql.identifier("die")}.${sql.identifier("id")} and lc.status not in ('retired', 'returned_to_party')`;
       if (input.copies === "none") conditions.push(sql`not exists (${liveCopies})`);
       if (input.copies === "some") conditions.push(sql`exists (${liveCopies})`);
       if (input.copyStatus) {
@@ -231,7 +245,7 @@ export const dieRouter = router({
           sql`exists (select 1 from die_instance sc where sc.company_id = ${sql.identifier("die")}.${sql.identifier("company_id")} and sc.section_id = ${sql.identifier("die")}.${sql.identifier("id")} and sc.status = ${input.copyStatus})`,
         );
       }
-      const copyCountSql = sql<number>`(select count(*) from die_instance cc where cc.company_id = ${sql.identifier("die")}.${sql.identifier("company_id")} and cc.section_id = ${sql.identifier("die")}.${sql.identifier("id")} and cc.status <> 'retired')`;
+      const copyCountSql = sql<number>`(select count(*) from die_instance cc where cc.company_id = ${sql.identifier("die")}.${sql.identifier("company_id")} and cc.section_id = ${sql.identifier("die")}.${sql.identifier("id")} and cc.status not in ('retired', 'returned_to_party'))`;
       const orderBy =
         input.sort === "code"
           ? [asc(die.series), asc(die.sectionCode), asc(die.id)]
@@ -249,7 +263,7 @@ export const dieRouter = router({
       });
 
       const result = await ctx.db
-        .select({ count: sql<number>`count(*)` })
+        .select({ count: sql<number>`count(*)`, customer: sql<number>`coalesce(sum(${sectionCustomerOwnedSql("die")}), 0)` })
         .from(die)
         .where(and(...conditions));
 
@@ -261,6 +275,8 @@ export const dieRouter = router({
               .select({
                 sectionId: dieInstance.sectionId,
                 status: dieInstance.status,
+                ownerCustomerId: dieInstance.ownerCustomerId,
+                ownerUnknown: dieInstance.ownerUnknown,
                 latest: latestReadingSql(),
                 bandMinG: dieBand.weightMinG,
                 bandMaxG: dieBand.weightMaxG,
@@ -273,11 +289,15 @@ export const dieRouter = router({
         : [];
       const bands = await loadDriftBands(ctx.db, ctx.companyId);
       const names = await customerNames(ctx.db, ctx.companyId, items.map((d) => d.ownerCustomerId));
-      const bySection = new Map<string, { count: number; tones: DriftTone[] }>();
+      const bySection = new Map<string, { count: number; customer: number; tones: DriftTone[] }>();
       const byId = new Map(items.map((d) => [d.id, d]));
       for (const c of copies) {
-        const entry = bySection.get(c.sectionId) ?? { count: 0, tones: [] };
-        if (c.status !== "retired") entry.count += 1;
+        const entry = bySection.get(c.sectionId) ?? { count: 0, customer: 0, tones: [] };
+        if (!isDieCopyGone(c.status)) {
+          const section = byId.get(c.sectionId)!;
+          entry.count += 1;
+          if (dieOwnership({ copyOwnerId: c.ownerCustomerId, copyOwnerUnknown: c.ownerUnknown, sectionOwnerId: section.ownerCustomerId, sectionOwnerUnknown: section.ownerUnknown }).customerOwned) entry.customer += 1;
+        }
         if (c.status === "available") {
           const section = byId.get(c.sectionId)!;
           const start = c.bandActive && c.bandMinG != null ? c.bandMinG : section.weightMinG;
@@ -289,22 +309,30 @@ export const dieRouter = router({
       return {
         items: items.map((d) => ({
           ...d,
+          /** Live copies, whoever owns them; the two under it say how many are the plant's and how many a customer's. */
           copyCount: bySection.get(d.id)?.count ?? 0,
-          ownerName: d.ownerCustomerId ? (names.get(d.ownerCustomerId) ?? null) : null,
+          companyCopyCount: (bySection.get(d.id)?.count ?? 0) - (bySection.get(d.id)?.customer ?? 0),
+          customerCopyCount: bySection.get(d.id)?.customer ?? 0,
+          ...ownershipFields({ sectionOwnerId: d.ownerCustomerId, sectionOwnerUnknown: d.ownerUnknown }, names),
           worstTone: worstTone(bySection.get(d.id)?.tones ?? []),
         })),
-        total: result[0]?.count ?? 0,
+        /** Every row of the filter, for paging. The two counts under it are what a screen shows. */
+        total: Number(result[0]?.count ?? 0),
+        companyCount: Number(result[0]?.count ?? 0) - Number(result[0]?.customer ?? 0),
+        customerOwnedCount: Number(result[0]?.customer ?? 0),
       };
     }),
 
   /**
    * The board tiles (FP-DR-01/17): live sections, sections without copies, and copies by status
-   * (available, in use, at nitriding, at maker, on trial, retired). Any member. One grouped read each.
+   * (available, in use, at nitriding, at maker, on trial, returned to party, retired). Any member. One grouped read each.
+   * These are the plant's own dies; a customer's (named or still to name) are counted apart in `customerOwned`.
    */
   boardCounts: companyProcedure.query(async ({ ctx }) => {
+    const noLiveCopy = sql`not exists (select 1 from die_instance lc where lc.company_id = ${sql.identifier("die")}.${sql.identifier("company_id")} and lc.section_id = ${sql.identifier("die")}.${sql.identifier("id")} and lc.status not in ('retired', 'returned_to_party'))`;
     const [byStatus, sections] = await Promise.all([
       ctx.db
-        .select({ status: dieInstance.status, n: sql<number>`count(*)` })
+        .select({ status: dieInstance.status, n: sql<number>`count(*)`, customer: sql<number>`coalesce(sum(${customerOwnedSql("die_instance", "die")}), 0)` })
         .from(dieInstance)
         .innerJoin(die, and(eq(die.id, dieInstance.sectionId), eq(die.companyId, dieInstance.companyId)))
         .where(and(eq(dieInstance.companyId, ctx.companyId), isNull(die.deletedAt)))
@@ -312,15 +340,62 @@ export const dieRouter = router({
       ctx.db
         .select({
           total: sql<number>`count(*)`,
-          withoutCopies: sql<number>`coalesce(sum(case when not exists (select 1 from die_instance lc where lc.company_id = ${sql.identifier("die")}.${sql.identifier("company_id")} and lc.section_id = ${sql.identifier("die")}.${sql.identifier("id")} and lc.status <> 'retired') then 1 else 0 end), 0)`,
+          customer: sql<number>`coalesce(sum(${sectionCustomerOwnedSql("die")}), 0)`,
+          withoutCopies: sql<number>`coalesce(sum(${noLiveCopy}), 0)`,
+          customerWithoutCopies: sql<number>`coalesce(sum(${noLiveCopy} and ${sectionCustomerOwnedSql("die")}), 0)`,
         })
         .from(die)
         .where(and(eq(die.companyId, ctx.companyId), isNull(die.deletedAt))),
     ]);
-    const copies = Object.fromEntries(dieInstanceStatuses.map((status) => [status, 0])) as Record<(typeof dieInstanceStatuses)[number], number>;
-    for (const row of byStatus) copies[row.status] = Number(row.n);
-    return { sections: Number(sections[0]?.total ?? 0), sectionsWithoutCopies: Number(sections[0]?.withoutCopies ?? 0), copies };
+    const none = () => Object.fromEntries(dieInstanceStatuses.map((status) => [status, 0])) as Record<(typeof dieInstanceStatuses)[number], number>;
+    const copies = none();
+    const customerCopies = none();
+    for (const row of byStatus) {
+      customerCopies[row.status] = Number(row.customer);
+      copies[row.status] = Number(row.n) - Number(row.customer);
+    }
+    const s = sections[0];
+    return {
+      sections: Number(s?.total ?? 0) - Number(s?.customer ?? 0),
+      sectionsWithoutCopies: Number(s?.withoutCopies ?? 0) - Number(s?.customerWithoutCopies ?? 0),
+      copies,
+      customerOwned: {
+        sections: Number(s?.customer ?? 0),
+        sectionsWithoutCopies: Number(s?.customerWithoutCopies ?? 0),
+        copies: customerCopies,
+        /** Every customer's die that is in the plant now. */
+        live: dieInstanceStatuses.reduce((sum, status) => sum + (isDieCopyGone(status) ? 0 : customerCopies[status]), 0),
+      },
+    };
   }),
+
+  /**
+   * Which of these dies belong to a customer, and to whom: the tag on the screens that show a die by its id
+   * (press, orders, plans, pack). Any member; only the customers' dies come back, so no answer means the
+   * plant's own.
+   */
+  owners: companyProcedure
+    .input(z.object({ sectionIds: z.array(z.string().min(1).max(64)).max(60).default([]), copyIds: z.array(z.string().min(1).max(64)).max(60).default([]) }))
+    .query(async ({ ctx, input }) => {
+      const sectionFacts = { sectionOwnerId: die.ownerCustomerId, sectionOwnerUnknown: die.ownerUnknown };
+      const [sections, copies] = await Promise.all([
+        input.sectionIds.length === 0
+          ? []
+          : ctx.db.select({ id: die.id, ...sectionFacts }).from(die).where(and(eq(die.companyId, ctx.companyId), inArray(die.id, input.sectionIds), sectionCustomerOwnedSql("die"))),
+        input.copyIds.length === 0
+          ? []
+          : ctx.db
+              .select({ id: dieInstance.id, copyOwnerId: dieInstance.ownerCustomerId, copyOwnerUnknown: dieInstance.ownerUnknown, ...sectionFacts })
+              .from(dieInstance)
+              .innerJoin(die, and(eq(die.id, dieInstance.sectionId), eq(die.companyId, dieInstance.companyId)))
+              .where(and(eq(dieInstance.companyId, ctx.companyId), inArray(dieInstance.id, input.copyIds), customerOwnedSql("die_instance", "die"))),
+      ]);
+      const names = await customerNames(ctx.db, ctx.companyId, [...sections.map((s) => s.sectionOwnerId), ...copies.flatMap((c) => [c.copyOwnerId, c.sectionOwnerId])]);
+      return {
+        sections: sections.map((s) => ({ id: s.id, ...ownershipFields(s, names) })),
+        copies: copies.map((c) => ({ id: c.id, ...ownershipFields(c, names) })),
+      };
+    }),
 
   /**
    * The section with its bands (primary first), copies (with current weight, percent, tone, band
@@ -357,6 +432,7 @@ export const dieRouter = router({
             tierRank: dieInstance.tierRank,
             bandId: dieInstance.bandId,
             ownerCustomerId: dieInstance.ownerCustomerId,
+            ownerUnknown: dieInstance.ownerUnknown,
             cavityCount: dieInstance.cavityCount,
             rackNo: dieInstance.rackNo,
             latest: latestReadingSql(),
@@ -401,7 +477,7 @@ export const dieRouter = router({
           ...c,
           effectiveBandId: band.id,
           ownerCustomerIdEffective: ownerId,
-          ownerName: ownerId ? (names.get(ownerId) ?? null) : null,
+          ...ownershipFields({ copyOwnerId: c.ownerCustomerId, copyOwnerUnknown: c.ownerUnknown, sectionOwnerId: item.ownerCustomerId, sectionOwnerUnknown: item.ownerUnknown }, names),
           ...copyFigures(c.latest, band, driftBands),
         };
       });
@@ -430,7 +506,7 @@ export const dieRouter = router({
 
       return {
         ...item,
-        ownerName: item.ownerCustomerId ? (names.get(item.ownerCustomerId) ?? null) : null,
+        ...ownershipFields({ sectionOwnerId: item.ownerCustomerId, sectionOwnerUnknown: item.ownerUnknown }, names),
         wallTenthMmEffective: primary.wallTenthMm,
         primaryKgPerMetre: { min: kgPerMetre(item.weightMinG), max: kgPerMetre(item.weightMaxG) },
         bands: bandsOut,
@@ -463,6 +539,7 @@ export const dieRouter = router({
       }
 
       const ownerCustomerId = input.ownerCustomerId ?? null;
+      const ownerUnknown = nextOwnerUnknown(input, { ownerCustomerId: null, ownerUnknown: false });
       if (ownerCustomerId) await requireLiveCustomer(ctx.db, ctx.companyId, ownerCustomerId);
       // FP-DR-14: alloy and temper default from the plant settings when the form leaves them out.
       const settings = await loadFloorSettings(ctx.db, ctx.companyId);
@@ -494,6 +571,7 @@ export const dieRouter = router({
           temper: input.temper === undefined ? settings.defaultTemper : input.temper,
           profileKind: input.profileKind ?? null,
           ownerCustomerId,
+          ownerUnknown,
           cavityCount: input.cavityCount ?? null,
           wallTenthMm: input.wallTenthMm ?? null,
         }),
@@ -506,13 +584,13 @@ export const dieRouter = router({
             meta: { series: input.series, sectionCode: input.sectionCode },
           },
         ),
-        ...(ownerCustomerId
+        ...(ownerCustomerId || ownerUnknown
           ? [
               auditInsert(auditOf(ctx), {
                 action: "die_owner.set",
                 subjectType: "die",
                 subjectId: id,
-                meta: { from: null, to: ownerCustomerId, sectionCode: input.sectionCode },
+                meta: { from: null, to: ownerCustomerId, ...(ownerUnknown ? { nameToFillIn: true } : {}), sectionCode: input.sectionCode },
               }),
             ]
           : []),
@@ -573,7 +651,10 @@ export const dieRouter = router({
         if (clash) throw duplicateBandError(clash);
       }
 
-      const ownerChanged = input.ownerCustomerId !== undefined && (input.ownerCustomerId ?? null) !== existing.ownerCustomerId;
+      const ownerUnknown = nextOwnerUnknown(input, existing);
+      // Marked "name to fill in" over a named owner: the name comes off with it.
+      const ownerCustomerId = input.ownerUnknown ? null : input.ownerCustomerId === undefined ? existing.ownerCustomerId : input.ownerCustomerId;
+      const ownerChanged = ownerCustomerId !== existing.ownerCustomerId || ownerUnknown !== existing.ownerUnknown;
       if (ownerChanged && input.ownerCustomerId) {
         await requireLiveCustomer(ctx.db, ctx.companyId, input.ownerCustomerId);
         // C2: a copy cannot belong to someone other than the section owner.
@@ -622,7 +703,8 @@ export const dieRouter = router({
             alloy: pick("alloy"),
             temper: pick("temper"),
             profileKind: pick("profileKind"),
-            ownerCustomerId: pick("ownerCustomerId"),
+            ownerCustomerId,
+            ownerUnknown,
             cavityCount: pick("cavityCount"),
             wallTenthMm: pick("wallTenthMm"),
             serverSeq,
@@ -643,7 +725,7 @@ export const dieRouter = router({
                 action: "die_owner.set",
                 subjectType: "die",
                 subjectId: input.id,
-                meta: { from: existing.ownerCustomerId, to: input.ownerCustomerId ?? null, sectionCode: input.sectionCode },
+                meta: { from: existing.ownerCustomerId, to: ownerCustomerId, ...(ownerUnknown ? { nameToFillIn: true } : {}), sectionCode: input.sectionCode },
               }),
             ]
           : []),
@@ -708,7 +790,9 @@ export const dieRouter = router({
 
       for (const row of input) {
         const existing = byKey.get(`${row.series}\u0000${row.sectionCode}`);
-        if (!existing) {
+        if (!existing && row.series === "" && found.some((d) => d.sectionCode === row.sectionCode && d.series !== "" && !d.deletedAt)) {
+          errors.push({ ...row, error: SERIES_NEEDED_MESSAGE });
+        } else if (!existing) {
           validRows.push(row);
         } else if (existing.deletedAt) {
           errors.push({ ...row, error: DELETED_DIE_CONFLICT.message });
@@ -787,6 +871,10 @@ export const dieRouter = router({
         const taken = new Set(deleted.map((d) => `${d.series}\u0000${d.sectionCode}`));
         if (input.newRows.some((row) => taken.has(`${row.series}\u0000${row.sectionCode}`))) {
           throw new TRPCError(DELETED_DIE_CONFLICT);
+        }
+        const noSeries = input.newRows.filter((row) => row.series === "").map((row) => row.sectionCode);
+        if (noSeries.length > 0 && (await codesUnderASeries(ctx.db, ctx.companyId, noSeries)).size > 0) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: SERIES_NEEDED_MESSAGE });
         }
       }
 

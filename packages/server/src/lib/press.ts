@@ -544,6 +544,7 @@ const COPY_STATUS_WORDS: Record<string, string> = {
   at_maker: "is at the die maker",
   retired: "is retired",
   on_trial: "is on trial",
+  returned_to_party: "was returned to its party",
 };
 
 /** A late entry may be at most this many days old (m-3). */

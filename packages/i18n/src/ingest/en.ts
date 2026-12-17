@@ -282,6 +282,7 @@ export const ingestEn = {
     in_use: "In use",
     at_maker: "At the maker",
     on_trial: "On trial",
+    returned_to_party: "Returned to party",
   },
   row: {
     state: "Row status",

@@ -44,6 +44,8 @@ import { lateRuleKey } from "./book-view";
 import { orderErrorLines } from "./errors";
 import { filterOptions, lineFilterActive, NO_LINE_FILTER, serverLineFilter, shownOf, showLineFilters, type LineFilterState } from "./line-filter";
 import { blockerText, dieTitle, isOrderStatus, STATUS_TONE, statusActions, type OrderStatus, type Strip } from "./view";
+import { DieOwnerTag } from "@/shared/components/die-owner-tag";
+import { useDieOwners } from "@/shared/lib/die-owners";
 import { useFmt } from "@/shared/lib/fmt";
 import { countText, kgGrouped3, massUnit, rateText, sectionText, sectionUnit } from "@/shared/lib/fmt-text";
 
@@ -69,6 +71,7 @@ export function OrderDetailPage({ id }: { id: string }) {
   // FP-OP-05: from 20 lines on the lines can be narrowed; the server picks them and totals them.
   const filterInput = lineFilterActive(lineFilter) ? serverLineFilter(lineFilter) : undefined;
   const get = useQuery({ ...trpc.orders.get.queryOptions({ id, ...(filterInput ? { lineFilter: filterInput } : {}) }), placeholderData: keepPreviousData });
+  const ownerOf = useDieOwners({ sectionIds: (get.data?.lines ?? []).map((l) => l.sectionId), copyIds: (get.data?.lineDetails ?? []).map((l) => l.dieInstanceId) });
   const timeline = useQuery({ ...trpc.orders.timeline.queryOptions({ id, limit: events }) });
   const pending = useQuery(trpc.orders.reallocations.list.queryOptions({ orderId: id, status: "pending" }));
 
@@ -388,6 +391,7 @@ export function OrderDetailPage({ id }: { id: string }) {
                     ) : null}
                   </Can>
                 </CardHeader>
+                <DieOwnerTag die={ownerOf({ copyId: d?.dieInstanceId, sectionId: line.sectionId })} className="self-start" />
                 <p className="m-0 text-[14px] leading-5">
                   <CopyText sectionId={line.sectionId} dieInstanceId={d?.dieInstanceId ?? null} tierRank={d?.tierRank ?? null} />
                   {" · "}

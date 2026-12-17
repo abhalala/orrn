@@ -6,6 +6,7 @@
  */
 import { matchName, nameKey as engineNameKey, type NameEntry } from "@orrn/ingest";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { dieLabel } from "@orrn/domain";
 
 import { die, dieInstance, legacyBundleMap } from "@orrn/db/schema";
 
@@ -71,10 +72,10 @@ export function resolveSection(sections: readonly SectionRow[], series: string |
   const byCode = sections.filter((s) => norm(s.sectionCode) === norm(code));
   if (series) {
     const exact = byCode.filter((s) => norm(s.series) === norm(series));
-    if (exact.length === 1) return { kind: "match", id: exact[0]!.id, label: `${exact[0]!.series} ${exact[0]!.sectionCode}` };
+    if (exact.length === 1) return { kind: "match", id: exact[0]!.id, label: dieLabel(exact[0]!.series, exact[0]!.sectionCode) };
   }
-  if (byCode.length === 1) return { kind: "match", id: byCode[0]!.id, label: `${byCode[0]!.series} ${byCode[0]!.sectionCode}` };
-  if (byCode.length > 1) return { kind: "ambiguous", options: byCode.map((s) => ({ id: s.id, label: `${s.series} ${s.sectionCode}` })) };
+  if (byCode.length === 1) return { kind: "match", id: byCode[0]!.id, label: dieLabel(byCode[0]!.series, byCode[0]!.sectionCode) };
+  if (byCode.length > 1) return { kind: "ambiguous", options: byCode.map((s) => ({ id: s.id, label: dieLabel(s.series, s.sectionCode) })) };
   return { kind: "none" };
 }
 

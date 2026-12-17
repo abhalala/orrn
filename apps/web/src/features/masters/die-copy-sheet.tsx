@@ -7,6 +7,22 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import {
+  BolsterField,
+  copyFieldsDraft,
+  copyFieldsInput,
+  CopyOwnerFields,
+  DieNumberField,
+  dieNumberError,
+  DieSizeFields,
+  EMPTY_COPY_FIELDS,
+  needsDieNumber,
+  useNextDieCode,
+  type CopyFieldsDraft,
+} from "@/features/die-room/copy-fields";
+import { useRefusal } from "@/features/die-room/use-die-room";
+import { dieOwnerText } from "@/shared/components/die-owner-tag";
+import { can, useMe } from "@/shared/lib/me";
 import { trpc } from "@/shared/utils/trpc";
 
 import {
@@ -43,6 +59,7 @@ export function SectionPicker({
   placeholder: string;
   activeOnly?: boolean;
 }) {
+  const { t } = useT();
   const queryClient = useQueryClient();
   const labels = useRef(new Map<string, string>());
   return (
@@ -57,7 +74,7 @@ export function SectionPicker({
           .filter((d) => !activeOnly || d.status === "active")
           .map((d): ComboboxOption<string> => {
             labels.current.set(d.id, d.sectionCode);
-            return { value: d.id, label: d.sectionCode, hint: [d.series, d.name].filter(Boolean).join(", ") };
+            return { value: d.id, label: d.sectionCode, hint: [d.series, d.name, dieOwnerText(t, d)].filter(Boolean).join(", ") };
           });
       }}
     />
@@ -97,7 +114,13 @@ export function DieCopySheet({
   const [tier, setTier] = useState("");
   const [status, setStatus] = useState<DieCopyStatus>("available");
   const [notes, setNotes] = useState("");
-  const [errors, setErrors] = useState<Partial<Record<"section" | "trial" | "hardness" | "life" | "tier", string>>>({});
+  const { data: me } = useMe();
+  const refusal = useRefusal();
+  const [was, setWas] = useState<CopyFieldsDraft>(EMPTY_COPY_FIELDS);
+  const [extra, setExtra] = useState<CopyFieldsDraft>(EMPTY_COPY_FIELDS);
+  const setField = (patch: Partial<CopyFieldsDraft>) => setExtra((f) => ({ ...f, ...patch }));
+  const [number, setNumber] = useState("");
+  const [errors, setErrors] = useState<Partial<Record<"section" | "number" | "trial" | "hardness" | "life" | "tier", string>>>({});
 
   const create = useMutation(trpc.dieInstance.create.mutationOptions());
   const update = useMutation(trpc.dieInstance.update.mutationOptions());
@@ -105,6 +128,9 @@ export function DieCopySheet({
   // FTR and notes are on the die card only (not in the list rows).
   const detail = useQuery({ ...trpc.dieInstance.get.queryOptions({ id: row?.id ?? "" }), enabled: open && Boolean(row) });
   const card = detail.data?.instance;
+  const next = useNextDieCode(section?.id ?? null, open && !row);
+  // A section that belongs to a customer says so for all its dies, so the owner is not asked again.
+  const picked = useQuery({ ...trpc.die.get.queryOptions({ id: section?.id ?? "" }), enabled: open && Boolean(section) });
 
   useEffect(() => {
     if (!open) return;
@@ -117,6 +143,9 @@ export function DieCopySheet({
     setTier("");
     setStatus((row?.status as DieCopyStatus) ?? "available");
     setNotes("");
+    setWas(EMPTY_COPY_FIELDS);
+    setExtra(EMPTY_COPY_FIELDS);
+    setNumber("");
     setErrors({});
     create.reset();
     update.reset();
@@ -128,6 +157,9 @@ export function DieCopySheet({
     if (!open || !card) return;
     setFtr(card.ftr ?? "");
     setNotes(card.notes ?? "");
+    const stored = copyFieldsDraft(card, detail.data?.owner?.source === "copy" ? detail.data.owner.name : null);
+    setWas(stored);
+    setExtra(stored);
     // Fill once per card; a refetch must not wipe what is being typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, card?.id]);
@@ -139,17 +171,21 @@ export function DieCopySheet({
     const hardP = parseWholeNumber(hardness, { min: 1, max: 5_000 });
     const lifeP = parseWholeNumber(life, { min: 1, max: 100_000_000 });
     const tierP = parseWholeNumber(tier, { min: 1, max: 99 });
-    const next = {
+    const typed = !row && needsDieNumber(next.data);
+    const numberBad = typed ? dieNumberError(number) : null;
+    const found = {
+      number: numberBad ? t(numberBad) : undefined,
       section: !row && !section ? t("masters.dieCopies.form.sectionRequired") : undefined,
       trial: trialP.ok ? undefined : t("masters.dieCopies.form.trialInvalid"),
       hardness: hardP.ok ? undefined : t("masters.dieCopies.form.hardnessInvalid"),
       life: lifeP.ok ? undefined : t("masters.dieCopies.form.lifeInvalid"),
       tier: tierP.ok ? undefined : t("masters.dieCopies.form.tierInvalid"),
     };
-    setErrors(next);
-    if (next.section) return document.getElementById(sectionId)?.focus();
-    if (!trialP.ok || !hardP.ok || !lifeP.ok || !tierP.ok) return;
+    setErrors(found);
+    if (found.section) return document.getElementById(sectionId)?.focus();
+    if (found.number || !trialP.ok || !hardP.ok || !lifeP.ok || !tierP.ok) return;
     const fields = {
+      ...copyFieldsInput(extra, was, !picked.data?.customerOwned && can(me, "masters.publish")),
       supplier: supplier.trim() || null,
       trialKgPer12ftMilli: trialP.value,
       hardness: hardP.value,
@@ -172,6 +208,7 @@ export function DieCopySheet({
       } else {
         const res = await create.mutateAsync({
           sectionId: section!.id,
+          ...(typed ? { code: number.trim() } : {}),
           ...fields,
           ...(lifeP.value !== null ? { lifeG: lifeP.value * 1000 } : {}),
           ...(ftr.trim() ? { ftr: ftr.trim() } : {}),
@@ -183,7 +220,8 @@ export function DieCopySheet({
       await invalidate.dieCopies();
       onOpenChange(false);
     } catch {
-      // Shown in the sheet.
+      // Shown in the sheet. The next number may have been taken meanwhile: ask for it again.
+      if (!row) void next.refetch();
     }
   };
 
@@ -195,8 +233,8 @@ export function DieCopySheet({
       description={row ? t("masters.dieCopies.form.sectionFixed", { code: row.sectionCode }) : undefined}
       formId={formId}
       onSubmit={(e) => void submit(e)}
-      busy={busy}
-      error={create.error ?? update.error}
+      busy={busy || (!row && Boolean(section) && next.isPending) || (Boolean(row) && detail.isPending)}
+      error={null}
       saveLabel={t("masters.dieCopies.form.save")}
       editors={DIE_CARD_EDITORS}
     >
@@ -214,6 +252,10 @@ export function DieCopySheet({
           />
         </Field>
       )}
+      {row ? null : <DieNumberField next={next.data} value={number} onChange={setNumber} error={errors.number} />}
+      {section ? <CopyOwnerFields draft={extra} onChange={setField} section={picked.data} /> : null}
+      <DieSizeFields draft={extra} onChange={setField} />
+      <BolsterField draft={extra} onChange={setField} />
       <Field label={t("masters.dieCopies.form.supplier")}>
         <TextInput value={supplier} maxLength={200} autoComplete="off" onChangeText={setSupplier} />
       </Field>
@@ -255,6 +297,11 @@ export function DieCopySheet({
       <Field label={t("masters.dieCopies.form.notes")}>
         <TextInput value={notes} maxLength={500} autoComplete="off" onChangeText={setNotes} />
       </Field>
+      {create.error || update.error ? (
+        <p role="alert" className="m-0 rounded-card bg-tone-red-tint px-4 py-3 text-[14px] font-medium text-tone-red-ink break-words">
+          {refusal(create.error ?? update.error)}
+        </p>
+      ) : null}
     </MasterSheet>
   );
 }

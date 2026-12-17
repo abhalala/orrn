@@ -579,7 +579,7 @@ const sectionsRouter = router({
         .limit(1);
       if (!cust) throw new TRPCError({ code: "NOT_FOUND", message: "Customer not found" });
       const [sec] = await ctx.db
-        .select({ id: die.id, sectionCode: die.sectionCode, ownerCustomerId: die.ownerCustomerId })
+        .select({ id: die.id, sectionCode: die.sectionCode, ownerCustomerId: die.ownerCustomerId, ownerUnknown: die.ownerUnknown })
         .from(die)
         .where(and(eq(die.id, input.dieId), eq(die.companyId, ctx.companyId), isNull(die.deletedAt)))
         .limit(1);
@@ -613,7 +613,8 @@ const sectionsRouter = router({
       }
       return {
         id: grantId,
-        ownedByOther: sec.ownerCustomerId != null && sec.ownerCustomerId !== input.customerId,
+        /** Hidden from this party until the owner is theirs (another customer's, or a customer's still to name). */
+        ownedByOther: sec.ownerUnknown || (sec.ownerCustomerId != null && sec.ownerCustomerId !== input.customerId),
       };
     }),
 

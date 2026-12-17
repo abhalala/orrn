@@ -48,6 +48,11 @@ export const die = sqliteTable(
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
     /** XE ADM #57: the die category (`plant_master` kind die_category). `profileKind` stays. */
     dieCategoryId: text("die_category_id"),
+    /**
+     * A customer's die whose owner's name is still to fill in. Only with `owner_customer_id` null: naming the
+     * owner clears it. Its copies inherit it, as they inherit the owner.
+     */
+    ownerUnknown: integer("owner_unknown", { mode: "boolean" }).default(false).notNull(),
   },
   (table) => [
     uniqueIndex("die_company_series_section_unique").on(table.companyId, table.series, table.sectionCode),

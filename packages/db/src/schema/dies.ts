@@ -26,8 +26,9 @@ const nowMs = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
  * on_trial (Wave 2, FP-DR-17) = new or back from the maker, not yet passed a die trial; set by maker
  * receive and copy create while `company.settings.dieRoom.newCopyOnTrial` is on (default on). Only a
  * trial pass (or manager + reason) makes it available; production issue refuses it.
+ * returned_to_party = a party's die handed back to it (`die_party_return`); it is not in the plant.
  */
-export const dieInstanceStatuses = ["in_use", "available", "at_nitriding", "at_maker", "retired", "on_trial", "pending"] as const;
+export const dieInstanceStatuses = ["in_use", "available", "at_nitriding", "at_maker", "retired", "on_trial", "pending", "returned_to_party"] as const;
 export type DieInstanceStatus = (typeof dieInstanceStatuses)[number];
 
 export const dieInstance = sqliteTable(
@@ -81,6 +82,12 @@ export const dieInstance = sqliteTable(
     /** The maker's own die number and project / job number (backlog 21), free text ≤ 40. */
     makerDieNo: text("maker_die_no"),
     makerProjectNo: text("maker_project_no"),
+    /** Die size, diameter by thickness (`plant_master` kind `die_size`; validated in code). Null = not recorded. */
+    dieSizeId: text("die_size_id"),
+    /** Whether the die has a separate die plate. Null = not recorded. The plate holds no stock of its own. */
+    diePlate: integer("die_plate", { mode: "boolean" }),
+    /** A customer's die whose owner's name is still to fill in (see `die.owner_unknown`). */
+    ownerUnknown: integer("owner_unknown", { mode: "boolean" }).default(false).notNull(),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).default(nowMs).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" })
@@ -91,12 +98,57 @@ export const dieInstance = sqliteTable(
   (table) => [
     uniqueIndex("die_instance_section_seq_unique").on(table.companyId, table.sectionId, table.seqNo),
     index("die_instance_company_code_idx").on(table.companyId, table.code),
+    // A new die number is compared with the ones in use in any case (`lib/dieNaming.ts`).
+    index("die_instance_company_code_norm_idx").on(table.companyId, sql`upper(trim(${table.code}))`),
     index("die_instance_company_status_idx").on(table.companyId, table.status),
     index("die_instance_company_server_seq_idx").on(table.companyId, table.serverSeq),
     index("die_instance_company_section_idx").on(table.companyId, table.sectionId, table.status),
     index("die_instance_company_owner_idx").on(table.companyId, table.ownerCustomerId),
+    // "Which dies use bolster 3": the number typed or picked on the card, compared without case or outer spaces.
+    index("die_instance_company_bolster_idx")
+      .on(table.companyId, sql`lower(trim(${table.bolster}))`)
+      .where(sql`${table.bolster} is not null`),
   ],
 );
+
+/**
+ * A party's die handed back to it, and the day it came in again (migration 0070). One open row
+ * (`back_at` null) per copy; the copy is `returned_to_party` while it is open. `from_status` is where
+ * the copy was, so it comes back as it went. Rows are never deleted: they are the in and out history.
+ */
+export const diePartyReturn = sqliteTable(
+  "die_party_return",
+  {
+    id: text("id").primaryKey(),
+    companyId: text("company_id")
+      .notNull()
+      .references(() => company.id, { onDelete: "cascade" }),
+    serverSeq: integer("server_seq").notNull().default(0),
+    dieInstanceId: text("die_instance_id")
+      .notNull()
+      .references(() => dieInstance.id),
+    /** The party it went to: the die's owner, or the one picked when no owner is on record. */
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customer.id),
+    returnedAt: integer("returned_at", { mode: "timestamp_ms" }).notNull(),
+    fromStatus: text("from_status", { enum: dieInstanceStatuses }).notNull(),
+    note: text("note"),
+    backAt: integer("back_at", { mode: "timestamp_ms" }),
+    backNote: text("back_note"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    backBy: text("back_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).default(nowMs).notNull(),
+  },
+  (table) => [
+    uniqueIndex("die_party_return_open_unique")
+      .on(table.dieInstanceId)
+      .where(sql`${table.backAt} is null`),
+    index("die_party_return_company_instance_idx").on(table.companyId, table.dieInstanceId, table.returnedAt),
+    index("die_party_return_company_server_seq_idx").on(table.companyId, table.serverSeq),
+  ],
+);
+export type DiePartyReturnRow = typeof diePartyReturn.$inferSelect;
 
 /**
  * Dated tier history. `initial` rows are written when a copy is created with a tier; every later

@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, like, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, like, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -9,6 +9,7 @@ import {
   resolveStandard,
   weightNeedsReason,
   weightRange12ftFromMilli,
+  SERIES_NEEDED_MESSAGE,
   type BundleNumberPolicy,
 } from "@orrn/domain";
 import { user } from "@orrn/db/schema/auth";
@@ -37,6 +38,7 @@ import { legacyBundleMap } from "@orrn/db/schema/legacy";
 import { sourceMeta } from "../lib/ingest/merge/provenance";
 import { atomicBatch, mapInChunks, pushChunkedInserts, type OrrnDb, type SqliteBatchItem } from "../lib/atomic";
 import { bundleBlockReason, holdingDispatchCodes } from "../lib/bundleHold";
+import { codesUnderASeries } from "../lib/dieLookup";
 import { assertFirstPiece } from "../lib/qa";
 import { formatBundleSerial, formatGroupCode } from "../lib/bundleSerial";
 import { bundleBandTone, bundleBandTones } from "../lib/bundleBand";
@@ -250,7 +252,8 @@ async function receiptCast(
  * customers don't have to know internal die IDs when migrating data.
  */
 const bundleImportRowSchema = z.object({
-  dieSeries: z.string().min(1, "dieSeries is required").max(500),
+  /** Blank for a die with no series. */
+  dieSeries: z.string().max(500).default(""),
   dieSectionCode: z.string().min(1, "dieSectionCode is required").max(500),
   quantity: z.number().int().positive("Quantity must be at least 1"),
   weightG: z.number().int().positive("Weight must be greater than 0"),
@@ -1679,7 +1682,7 @@ export const bundleRouter = router({
           continue;
         }
         if (dieRow.deletedAt) {
-          archivedKeys.push(`${series} / ${sectionCode}`);
+          archivedKeys.push([series, sectionCode].filter(Boolean).join(" / "));
           continue;
         }
         dieKeyToId.set(key, {
@@ -1696,6 +1699,11 @@ export const bundleRouter = router({
             .slice(0, 5)
             .join(", ")}${archivedKeys.length > 5 ? ` (+${archivedKeys.length - 5} more)` : ""}. Bundles can't be imported into a deleted die; remove those rows (bundle.importCheck lists them).`,
         });
+      }
+
+      const noSeries = keysToCreate.filter((k) => k.series === "").map((k) => k.sectionCode);
+      if (noSeries.length > 0 && (await codesUnderASeries(ctx.db, ctx.companyId, noSeries)).size > 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: SERIES_NEEDED_MESSAGE });
       }
 
       const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
@@ -1721,7 +1729,7 @@ export const bundleRouter = router({
             serverSeq: seq,
             series,
             sectionCode,
-            name: `LEGACY · ${series} / ${sectionCode}`,
+            name: `LEGACY · ${[series, sectionCode].filter(Boolean).join(" / ")}`,
             dimensions: {},
             weightMinG: range.min,
             weightMaxG: range.max,
@@ -1932,7 +1940,7 @@ export const bundleRouter = router({
     .input(
       z.object({
         dies: z
-          .array(z.object({ series: z.string().min(1).max(500), sectionCode: z.string().min(1).max(500) }))
+          .array(z.object({ series: z.string().max(500), sectionCode: z.string().min(1).max(500) }))
           .min(1, "At least one die is required")
           .max(2000, "Max 2000 dies per check"),
       }),
@@ -1940,13 +1948,19 @@ export const bundleRouter = router({
     .mutation(async ({ ctx, input }) => {
       const key = (d: { series: string; sectionCode: string }) => `${d.series}\u0000${d.sectionCode}`;
       const codes = [...new Set(input.dies.map((d) => d.sectionCode))];
-      const deleted = await mapInChunks(codes, (slice) =>
+      const found = await mapInChunks(codes, (slice) =>
         ctx.db
-          .select({ series: die.series, sectionCode: die.sectionCode })
+          .select({ series: die.series, sectionCode: die.sectionCode, deletedAt: die.deletedAt })
           .from(die)
-          .where(and(eq(die.companyId, ctx.companyId), isNotNull(die.deletedAt), inArray(die.sectionCode, slice))),
+          .where(and(eq(die.companyId, ctx.companyId), inArray(die.sectionCode, slice))),
       );
       const asked = new Set(input.dies.map(key));
-      return { deleted: deleted.filter((d) => asked.has(key(d))) };
+      const known = new Set(found.map(key));
+      const underASeries = new Set(found.filter((d) => d.series !== "" && !d.deletedAt).map((d) => d.sectionCode));
+      return {
+        deleted: found.filter((d) => d.deletedAt && asked.has(key(d))).map((d) => ({ series: d.series, sectionCode: d.sectionCode })),
+        /** Given with no series, but in the plant under one: the row needs its series. */
+        seriesNeeded: input.dies.filter((d) => d.series === "" && !known.has(key(d)) && underASeries.has(d.sectionCode)),
+      };
     }),
 });

@@ -9,7 +9,7 @@ export const dieCopiesTarget: TargetDef = {
   id: "die_copies",
   order: 31,
   fields: [
-    field("series", { required: true }),
+    field("series", { note: "Blank when the die has no series" }),
     field("sectionCode", { required: true, resolver: "section_by_code" }),
     field("tierRank", { kind: "count", check: rangeCheck(1, 99, "out_of_range") }),
     field("makerDieNo", { resolver: "die_copy_by_code" }),

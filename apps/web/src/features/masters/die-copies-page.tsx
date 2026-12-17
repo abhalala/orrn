@@ -12,6 +12,8 @@ import { Plus } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Can } from "@/shared/components/can";
+import { NamingSetting } from "@/features/die-room/naming-setting";
+import { DieOwnerTag, DieSplitLine } from "@/shared/components/die-owner-tag";
 import { useFmt } from "@/shared/lib/fmt";
 import { sectionText } from "@/shared/lib/fmt-text";
 import { trpc } from "@/shared/utils/trpc";
@@ -52,9 +54,12 @@ export function DieCopiesPage({ search, onSearch }: { search: DieCopiesSearch; o
       key: "copy",
       header: t("masters.dieCopies.columns.copy"),
       cell: (r) => (
-        <RowEdit editable={access.canEditDieCopies} label={r.code} mono onEdit={() => setSheet({ open: true, row: r })}>
-          {r.code}
-        </RowEdit>
+        <span className="flex min-w-0 flex-col items-start gap-1">
+          <RowEdit editable={access.canEditDieCopies} label={r.code} mono onEdit={() => setSheet({ open: true, row: r })}>
+            {r.code}
+          </RowEdit>
+          <DieOwnerTag die={r} />
+        </span>
       ),
     },
     {
@@ -69,7 +74,7 @@ export function DieCopiesPage({ search, onSearch }: { search: DieCopiesSearch; o
           >
             {r.sectionCode}
           </UiLink>
-          <span className="text-[13px] text-muted-foreground break-words">{r.sectionSeries}</span>
+          {r.sectionSeries ? <span className="text-[13px] text-muted-foreground break-words">{r.sectionSeries}</span> : null}
         </span>
       ),
     },
@@ -158,6 +163,7 @@ export function DieCopiesPage({ search, onSearch }: { search: DieCopiesSearch; o
           </Button>
         ) : null}
       </div>
+      <DieSplitLine own={list.data?.companyCount} customers={list.data?.customerOwnedCount} />
       {list.isError && !list.data ? (
         <MastersLoadError onRetry={() => void list.refetch()} />
       ) : (
@@ -188,6 +194,7 @@ export function DieCopiesPage({ search, onSearch }: { search: DieCopiesSearch; o
           }
         />
       )}
+      <NamingSetting />
       <DieCopySheet
         open={sheet.open}
         onOpenChange={(open) => setSheet((s) => ({ ...s, open }))}

@@ -1,5 +1,5 @@
 /** Die text for the list and the detail page; mirrors apps/web/src/features/dies/{die-display,die-model}.ts. */
-import { MM_PER_INCH } from "@orrn/domain";
+import { dieLabel, MM_PER_INCH } from "@orrn/domain";
 
 export type LengthUnitName = "mm" | "inch";
 
@@ -7,9 +7,9 @@ function trimNumber(n: number, digits: number): string {
   return String(Number(n.toFixed(digits)));
 }
 
-/** "PATTI 14701": how the floor names a die. */
-export function dieCode(d: { series: string; sectionCode: string }): string {
-  return `${d.series} ${d.sectionCode}`;
+/** "PATTI 14701": how the floor names a die; only the number when it has no series. */
+export function dieCode(d: { series: string | null; sectionCode: string }): string {
+  return dieLabel(d.series, d.sectionCode);
 }
 
 /** Grams to kg text: "2.4", "2.65", never "2.4000000001". */
