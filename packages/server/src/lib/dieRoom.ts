@@ -8,10 +8,16 @@ import {
   driftPercentTenths,
   driftTone,
   kgPerMetre,
+  lighterTierBefore,
   readFloorSettings,
+  usableRange,
+  wallHundredthsOf,
+  wallTenthsOf,
   type BandPosition,
   type DriftBands,
   type DriftTone,
+  type WasTier,
+  type WeightTier,
 } from "@orrn/domain";
 import { die } from "@orrn/db/schema/catalog";
 import { customer } from "@orrn/db/schema/customers";
@@ -24,6 +30,7 @@ import { z } from "zod";
 
 import { mapInChunks, type OrrnDb, type SqliteBatchItem } from "./atomic";
 import { auditInsert } from "./audit";
+import { fitPosition, ownRangeApplies, sectionWallHundredth, weightFit, type SectionRange } from "./weightTiers";
 import type { Context } from "../context";
 
 /**
@@ -67,44 +74,72 @@ export function sectionWallTenth(section: { wallTenthMm: number | null; thicknes
   return 0;
 }
 
+/**
+ * The two wall columns for a write. `wallHundredthMm` (0.65 mm = 65) wins; a caller that only knows
+ * `wallTenthMm` (an older phone) still works. Both columns are always written together.
+ */
+export function wallColumns(input: { wallTenthMm?: number | null; wallHundredthMm?: number | null }): { wallTenthMm: number | null; wallHundredthMm: number | null } {
+  if (input.wallHundredthMm != null) return { wallTenthMm: wallTenthsOf(input.wallHundredthMm), wallHundredthMm: input.wallHundredthMm };
+  if (input.wallTenthMm != null) return { wallTenthMm: input.wallTenthMm, wallHundredthMm: input.wallTenthMm * 10 };
+  return { wallTenthMm: null, wallHundredthMm: null };
+}
+
 export type EffectiveBand = {
   /** Null = the section's primary band (`die.weight_min_g/max_g`). */
   id: string | null;
   wallTenthMm: number;
+  /** The exact wall (0.65 mm = 65); 0 = not known. */
+  wallHundredthMm: number;
+  /** 0/0 = no range known: the section's own figures are a guess, or nobody picked the copy's range. */
   weightMinG: number;
   weightMaxG: number;
   label: string | null;
+  /** The section's only tier, taken because nobody picked a range for the copy: shown, but no drift is measured from it. */
+  assumed?: true;
 };
 
-export function primaryBand(section: {
-  wallTenthMm: number | null;
-  thicknessMm: number | null;
-  weightMinG: number;
-  weightMaxG: number;
-}): EffectiveBand {
+/** The section's own range; 0/0 while it is only a guess (`range_declared = 0`). */
+export function primaryBand(section: SectionRange): EffectiveBand {
   return {
     id: null,
     wallTenthMm: sectionWallTenth(section),
-    weightMinG: section.weightMinG,
-    weightMaxG: section.weightMaxG,
+    wallHundredthMm: sectionWallHundredth(section),
+    weightMinG: section.rangeDeclared ? section.weightMinG : 0,
+    weightMaxG: section.rangeDeclared ? section.weightMaxG : 0,
     label: null,
   };
 }
 
-/** A copy's band: its active `die_band`, else the primary band. */
+/**
+ * A copy's band: its active `die_band`, else the primary band. Where the section's own range is only
+ * a guess, the section's tier when it has exactly one, else no known range.
+ */
 export function effectiveBand(
-  section: Parameters<typeof primaryBand>[0],
-  band: { id: string; wallTenthMm: number; weightMinG: number; weightMaxG: number; label: string | null; active: boolean } | null | undefined,
+  section: SectionRange,
+  band:
+    | { id: string; wallTenthMm: number; wallHundredthMm: number | null; weightMinG: number; weightMaxG: number; label: string | null; active: boolean }
+    | null
+    | undefined,
+  tiers: readonly WeightTier[],
 ): EffectiveBand {
   if (band && band.active) {
-    return { id: band.id, wallTenthMm: band.wallTenthMm, weightMinG: band.weightMinG, weightMaxG: band.weightMaxG, label: band.label };
+    return {
+      id: band.id,
+      wallTenthMm: band.wallTenthMm,
+      wallHundredthMm: wallHundredthsOf(band),
+      weightMinG: band.weightMinG,
+      weightMaxG: band.weightMaxG,
+      label: band.label,
+    };
   }
-  return primaryBand(section);
+  const only = !section.rangeDeclared && tiers.length === 1 ? tiers[0]! : null;
+  return only ? { id: only.id, wallTenthMm: wallTenthsOf(only.wallHundredthMm), wallHundredthMm: only.wallHundredthMm, weightMinG: only.weightMinG, weightMaxG: only.weightMaxG, label: only.label, assumed: true } : primaryBand(section);
 }
 
-/** "5.900-6.200" (kg per 12 ft, 3 dp) when a band has no label. */
+/** "5.900-6.200" (kg per 12 ft, 3 dp) when a band has no label. Empty when no range is known. */
 export function bandText(band: Pick<EffectiveBand, "weightMinG" | "weightMaxG" | "label">): string {
   if (band.label) return band.label;
+  if (!usableRange(band.weightMinG, band.weightMaxG)) return "";
   return `${(band.weightMinG / 1000).toFixed(3)}-${(band.weightMaxG / 1000).toFixed(3)}`;
 }
 
@@ -117,17 +152,42 @@ export type CopyFigures = {
   position: BandPosition | null;
   /** kg per metre, 3 dp. Null without a reading. */
   kgPerMetre: number | null;
+  /** The lighter tier the die was in before, when no range was picked for it and no drift is shown. Said in words, never a warning. */
+  wasTier: WasTier | null;
 };
 
-/** Server-computed reading figures for one copy (FP-DR-04/05/06). */
-export function copyFigures(latestMilli: number | null | undefined, band: Pick<EffectiveBand, "weightMinG" | "weightMaxG">, bands: DriftBands): CopyFigures {
+/**
+ * Server-computed reading figures for one copy (FP-DR-04/05/06). Drift is measured from the range
+ * picked for the copy, or from the section's own range while that one applies (`ownRangeApplies`);
+ * otherwise the copy has a tier and a position but no drift, the same rule as its bundles (lib/bundleBand).
+ */
+export function copyFigures(
+  latestMilli: number | null | undefined,
+  band: Pick<EffectiveBand, "id" | "weightMinG" | "weightMaxG" | "assumed">,
+  bands: DriftBands,
+  tiers: readonly WeightTier[],
+  /** The lightest reading before the latest one (`lightestEarlierSql`). */
+  earlierMilli?: number | null,
+): CopyFigures {
   const latest = latestMilli ?? null;
+  if (band.assumed || (band.id === null && !ownRangeApplies(latest, band, tiers))) {
+    return {
+      currentMilli: latest,
+      pctTenth: null,
+      tone: "none",
+      position: fitPosition(weightFit(latest, tiers)),
+      kgPerMetre: latest == null ? null : kgPerMetre(latest),
+      wasTier: lighterTierBefore(weightFit(latest, tiers), tiers, earlierMilli),
+    };
+  }
   return {
     currentMilli: latest,
     pctTenth: latest == null ? null : driftPercentTenths(latest, band.weightMinG),
     tone: driftTone({ latestMilli: latest, bandStartMilli: band.weightMinG, bands }),
-    position: bandPosition(latest, band.weightMinG, band.weightMaxG),
+    position: usableRange(band.weightMinG, band.weightMaxG) ? bandPosition(latest, band.weightMinG, band.weightMaxG) : null,
     kgPerMetre: latest == null ? null : kgPerMetre(latest),
+    // The drift against this range is the sign here.
+    wasTier: null,
   };
 }
 
@@ -151,6 +211,16 @@ export function latestReadingSql() {
     select r.kg_per_12ft_milli from die_weight_reading r
     where r.die_instance_id = ${I("id")} and r.company_id = ${I("company_id")}
     order by r.read_at desc limit 1
+  )`;
+}
+
+/** SQL beside `latestReadingSql`: the lightest reading before the latest one, null with fewer than two. */
+export function lightestEarlierSql() {
+  const I = (c: string) => sql`${sql.identifier("die_instance")}.${sql.identifier(c)}`;
+  const of = sql`r.die_instance_id = ${I("id")} and r.company_id = ${I("company_id")}`;
+  return sql<number | null>`(
+    select min(r.kg_per_12ft_milli) from die_weight_reading r
+    where ${of} and r.read_at < (select max(r.read_at) from die_weight_reading r where ${of})
   )`;
 }
 

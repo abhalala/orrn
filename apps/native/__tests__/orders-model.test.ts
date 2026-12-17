@@ -101,7 +101,7 @@ describe("confirm blockers become sentences (D11: the server enforces them)", ()
   test("sentences in English and Hindi", () => {
     expect(blockerText("po_number", en)).toBe("Add the PO number.");
     expect(blockerText("line_1_pcs", en)).toBe("Line 1: add pieces");
-    expect(blockerText("line_3_die_or_tier", en)).toBe("Line 3: pick a copy or a tier");
+    expect(blockerText("line_3_die_or_tier", en)).toBe("Line 3: pick a copy or a die rank");
     expect(blockerText("line_1_pcs", hi)).not.toBe(blockerText("line_1_pcs", en));
   });
 

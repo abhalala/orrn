@@ -16,6 +16,7 @@ import { salesOrder, salesOrderLine } from "@orrn/db/schema/sales";
 import type { OrrnDb } from "./atomic";
 import { bandText } from "./dieRoom";
 import { bundlePartyInfo } from "./reallocate";
+import { copyDefaultRangeSql } from "./weightTiers";
 
 export type MoveFacts = {
   kind: "order_reallocate";
@@ -150,8 +151,8 @@ async function tierFacts(db: OrrnDb, companyId: string, tierChangeId: string): P
       status: dieInstance.status,
       tierRank: dieInstance.tierRank,
       bandId: dieInstance.bandId,
-      sectionMin: die.weightMinG,
-      sectionMax: die.weightMaxG,
+      sectionMin: copyDefaultRangeSql().min,
+      sectionMax: copyDefaultRangeSql().max,
     })
     .from(dieInstance)
     .innerJoin(die, and(eq(die.id, dieInstance.sectionId), eq(die.companyId, companyId)))

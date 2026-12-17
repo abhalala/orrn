@@ -118,7 +118,7 @@ export const guNative = {
       sharing: "ફાઇલ બને છે",
       plSection: "{label} · {count} bundle",
       plFacts: "{pcs} પીસ, {length}, {kg12} kg/12ft",
-      plBand: "બૅન્ડ {band}",
+      plBand: "રેન્જ /12' {band}",
     },
     more: {
       diesCount: "{count} die",
@@ -164,9 +164,9 @@ export const guNative = {
       partial: "પહેલી {count} copy દેખાય છે. બાકીની શોધવા સર્ચ કરો.",
       showMore: "{count} વધુ બતાવો",
       nothingTitle: "કોઈ પર ધ્યાનની જરૂર નથી",
-      nothingBody: "દરેક copy પોતાના બૅન્ડમાં છે, આ મહિને તોલાઈ છે અને રૅકમાં છે.",
+      nothingBody: "દરેક copy પોતાની વજન રેન્જમાં છે, આ મહિને તોલાઈ છે અને રૅકમાં છે.",
       reason: {
-        above_band: "બૅન્ડથી ઉપર",
+        above_band: "રેન્જથી ઉપર",
         at_nitriding: "નાઇટ્રાઇડિંગ પર",
         at_maker: "Die મેકર પાસે",
         on_trial: "ટ્રાયલ પર",

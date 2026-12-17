@@ -11,6 +11,7 @@ import { useId, useRef, useState } from "react";
 import { useTemperCodes } from "@/features/qa/flags";
 import { trpc } from "@/shared/utils/trpc";
 
+import { quoteProblem } from "../errors";
 import { pcsText } from "../format";
 import { useDebounced } from "../hooks";
 import { cutLengthMm, lineProblems, quoteArgs, sameQuoteArgs, type Finish, type LineDraft, type LineProblems, type WeightBasis } from "../line-model";
@@ -97,7 +98,7 @@ export function LineEditor({
   const shown = problems != null;
 
   // The side that was typed shows the text as typed; the other side is the quote.
-  const pcsValue = line.basis === "pcs" ? line.pcsText : q && line.basis === "kg" ? String(q.pcs) : "";
+  const pcsValue = line.basis === "pcs" ? line.pcsText : q && line.basis === "kg" ? String(q.pcs ?? "") : "";
   const kgValue = line.basis === "kg" ? line.kgText : q && line.basis === "pcs" ? kgPlain3(fmt, q.kgG) : "";
   const bestPcs = q?.pcs ?? null;
 
@@ -242,14 +243,16 @@ export function LineEditor({
         ) : q ? (
           <div className="flex min-w-0 flex-col gap-2" data-quote="">
             <p className="m-0 text-[14px] leading-5 text-muted-foreground">
-              {q.locked
+              {q.basisMilli == null
+                ? t("orders.form.rangeUnknown")
+                : q.locked
                 ? t("orders.form.basisLocked", { sectionUnit: sectionUnit(fmt), milli: sectionText(fmt, q.basisMilli) })
                 : q.weightBasis === "copy_current"
                   ? t("orders.form.basisUsingCopy", { sectionUnit: sectionUnit(fmt), milli: sectionText(fmt, q.basisMilli), copy: q.copyCode ?? "" })
                   : t("orders.form.basisUsingBand", { sectionUnit: sectionUnit(fmt), milli: sectionText(fmt, q.basisMilli) })}
               {!q.locked && q.weightBasis === "band_start" && q.copyMilli == null ? ` ${t("orders.form.noReading")}` : ""}
             </p>
-            {line.basis === "kg" ? (
+            {q.pcs == null || q.impliedG == null ? null : line.basis === "kg" ? (
               <>
                 <p className="m-0 text-[14px] leading-5">
                   {t("orders.form.impliedLine", { massUnit: massUnit(fmt), pcs: countText(fmt, q.pcs), implied: kgGrouped3(fmt, q.impliedG), kg: kgGrouped3(fmt, q.kgG) })}
@@ -275,7 +278,7 @@ export function LineEditor({
           </div>
         ) : args && current && quote.isError ? (
           <p role="alert" className="m-0 text-[14px] leading-5 text-destructive">
-            {t("orders.form.quoteFailed")}
+            {quoteProblem(t, quote.error.message)}
           </p>
         ) : null}
 

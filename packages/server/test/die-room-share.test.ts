@@ -247,7 +247,7 @@ describe("list and revoke", () => {
 });
 
 describe("the public view", () => {
-  test("shows the section, a signed drawing URL, the band and the best tier; nothing about stock, cost or customers", async () => {
+  test("shows the section, a signed drawing URL, and the weight ranges; nothing about stock, cost or customers", async () => {
     const p = await plant();
     await env.seedBundles(p.companyId, p.section, 3);
     const made = await p.dieRoom.die.share.create({ sectionId: p.section });
@@ -255,8 +255,7 @@ describe("the public view", () => {
     setClockForTests(t0);
     const view = await visitor().die.share.view({ token: made.token });
     expect(view.section).toEqual({ series: "Domal", sectionCode: "12170", name: "Domal channel", alloy: "6063", temper: "T6" });
-    expect(view.bands[0]).toEqual({ wallTenthMm: 12, weightMinG: 5_900, weightMaxG: 6_200, label: null, primary: true });
-    expect(view.tier).toBeNull();
+    expect(view.bands[0]).toEqual({ tier: 1, wallTenthMm: 12, wallHundredthMm: 120, weightMinG: 5_900, weightMaxG: 6_200, label: null, primary: true });
     expect(view.owner).toBeNull();
     // The uploaded file name is free text and can carry a party's name: it never leaves the plant.
     expect(Object.keys(view.drawing!).sort()).toEqual(["expiresAt", "url"]);
@@ -269,7 +268,7 @@ describe("the public view", () => {
     expect(key.startsWith(`${p.companyId}/dies/${p.section}/`)).toBe(true);
     expect(await files.verifyDieFileUrl(key, Number(u.searchParams.get("exp")), u.searchParams.get("sig")!, t0.getTime())).toBe(true);
     // The answer carries exactly these keys: no stock, cost, customer, copy or company-id fields.
-    expect(Object.keys(view).sort()).toEqual(["bands", "drawing", "expiresAt", "from", "owner", "section", "tier"]);
+    expect(Object.keys(view).sort()).toEqual(["bands", "drawing", "expiresAt", "from", "owner", "section"]);
     const text = JSON.stringify(view);
     for (const word of ["bundle", "stock", "price", "rate", "cost", "customer", "companyId", p.copy.code, "12170-1"]) {
       expect(text.toLowerCase(), word).not.toContain(word.toLowerCase());
@@ -290,15 +289,14 @@ describe("the public view", () => {
     expect(out.items[0]!.lastViewedAt!.getTime()).toBe(new Date("2026-11-01T06:05:00Z").getTime());
   });
 
-  test("the best tier of the live copies shows; a retired copy does not count", async () => {
+  test("the hand-set rank of a copy is not sent: the only tiers on the page are weight ranges", async () => {
     const p = await plant();
-    const second = await p.dieRoom.dieInstance.create({ sectionId: p.section });
     await env.db.update(dieInstance).set({ tierRank: 3 }).where(eq(dieInstance.id, p.copy.id));
-    await env.db.update(dieInstance).set({ tierRank: 2 }).where(eq(dieInstance.id, second.id));
+    await env.caller({ role: "owner", companyId: p.companyId }).die.bands.create({ sectionId: p.section, wallHundredthMm: 145, weightMinG: 6_300, weightMaxG: 6_600 });
     const made = await p.dieRoom.die.share.create({ sectionId: p.section });
-    expect((await visitor().die.share.view({ token: made.token })).tier).toBe(2);
-    await env.db.update(dieInstance).set({ status: "retired" }).where(eq(dieInstance.id, second.id));
-    expect((await visitor().die.share.view({ token: made.token })).tier).toBe(3);
+    const view = await visitor().die.share.view({ token: made.token });
+    expect(view).not.toHaveProperty("tier");
+    expect(view.bands.map((b) => [b.tier, b.wallHundredthMm])).toEqual([[1, 120], [2, 145]]);
   });
 
   test("the owner is named only to the party the link was made for", async () => {
@@ -349,15 +347,6 @@ describe("the public view", () => {
     await expect(visitor().die.share.view({ token: made.token })).resolves.toBeDefined();
     await env.db.update(customer).set({ deletedAt: new Date() }).where(eq(customer.id, party));
     await expect(visitor().die.share.view({ token: made.token })).rejects.toThrow(GONE);
-  });
-
-  test("a copy on trial counts as a live copy for the best tier (same as the customer portal)", async () => {
-    const p = await plant();
-    await env.db.update(dieInstance).set({ tierRank: 3 }).where(eq(dieInstance.id, p.copy.id));
-    const trial = await p.dieRoom.dieInstance.create({ sectionId: p.section });
-    await env.db.update(dieInstance).set({ tierRank: 1, status: "on_trial" }).where(eq(dieInstance.id, trial.id));
-    const made = await p.dieRoom.die.share.create({ sectionId: p.section });
-    expect((await visitor().die.share.view({ token: made.token })).tier).toBe(1);
   });
 
   test("no press drawing now (removed after the link was made): the page still opens, with no drawing", async () => {

@@ -239,7 +239,8 @@ describe("dieInstance.list carries the drift figures (clients never recompute)",
     const list = await p.viewer.dieInstance.list({ sectionId: p.sectionId });
     const byId = new Map(list.items.map((i) => [i.id, i]));
     expect(byId.get(a.id)).toMatchObject({ latestMilli: 5_967, percentTenths: 11, tone: "green", position: "in", kgPerMetre: 1.631, bandId: null, bandText: "5.900-6.200" });
-    expect(byId.get(b.id)).toMatchObject({ latestMilli: 6_480, percentTenths: 98, tone: "amber", position: "above" });
+    // In the heavier range, with none picked for the copy: tier 2, not a worn tier 1.
+    expect(byId.get(b.id)).toMatchObject({ latestMilli: 6_480, percentTenths: null, tone: "none", position: "in", fit: { state: "in", tiers: [2], count: 2 } });
     expect(byId.get(none.id)).toMatchObject({ latestMilli: null, percentTenths: null, tone: "none", position: null, kgPerMetre: null });
     expect(byId.get(heavy.id)).toMatchObject({ latestMilli: 6_480, percentTenths: 29, tone: "green", position: "in", bandId: band.id });
   });

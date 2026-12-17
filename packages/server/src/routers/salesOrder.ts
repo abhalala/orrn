@@ -47,7 +47,7 @@ import { priceRate } from "@orrn/db/schema/pricing";
 import { planOrderEditPricing, pricingCompany, pricingToday } from "../lib/pricing";
 import { sourceMeta } from "../lib/ingest/merge/provenance";
 import { assertDieAllowed } from "../lib/dieOwner";
-import { companyFloor, resolveLineEdits, resolveLines, type ResolvedLine } from "../lib/orderLines";
+import { companyFloor, piecesUnknown, resolveLineEdits, resolveLines, type ResolvedLine } from "../lib/orderLines";
 import { can, type Action, type CompanyRole } from "../lib/permissions";
 import { assertPoFree, orderDetailExtras, orderFlowProcedures, poRepeatGuard } from "./orderFlow";
 import { stockOnOrder } from "../lib/orderStock";
@@ -340,7 +340,7 @@ export async function createSalesOrder(
   if (prior) return { id: prior.id, number: prior.number, replayed: true as const };
   await assertCustomer(ctx.db, ctx.companyId, input.customerId);
   await assertSections(ctx.db, ctx.companyId, input.lines.map((l) => l.sectionId));
-  const resolved = await resolveLines(ctx.db, ctx.companyId, input.lines, { canPrice: opts.canPrice });
+  const resolved = await resolveLines(ctx.db, ctx.companyId, input.lines, { canPrice: opts.canPrice, rangeOnly: opts.source === "portal" });
   const poNumber = blank(input.poNumber);
   const closedFree = opts.source === "ingest";
   if (poNumber) await assertPoFree(ctx.db, ctx.companyId, { customerId: input.customerId, poNumber, closedFree });
@@ -638,9 +638,9 @@ export const salesOrderRouter = router({
         ctx.db,
         ctx.companyId,
         changes.map((c) => ({ input: c, stored: byId.get(c.id)! })),
-        { canPrice: priceOk, floor },
+        { canPrice: priceOk, floor, rangeOnly: order.source === "portal" },
       );
-      const resolvedAdds = await resolveLines(ctx.db, ctx.companyId, additions, { canPrice: priceOk, floor });
+      const resolvedAdds = await resolveLines(ctx.db, ctx.companyId, additions, { canPrice: priceOk, floor, rangeOnly: order.source === "portal" });
       // XE-PRICE (review S1, S4): a rate frozen at confirm changes only through a price change request
       // while pricing is on; a frozen line keeps its product; a line added to a confirmed order is
       // priced and frozen on add. With pricing off, a frozen rate is corrected here (audited).
@@ -710,6 +710,7 @@ export const salesOrderRouter = router({
                 const e = edits[i]!;
                 const cur = byId.get(l.id)!;
                 return {
+                  piecesUnknown: piecesUnknown(e.resolved),
                   pcs: e.resolved.pcs,
                   kgG: e.resolved.kgG,
                   cutLengthMm: l.cutLengthMm,
@@ -723,6 +724,7 @@ export const salesOrderRouter = router({
               }
               const r = resolvedAdds[additions.indexOf(l)]!;
               return {
+                piecesUnknown: piecesUnknown(r),
                 pcs: r.pcs,
                 kgG: r.kgG,
                 cutLengthMm: l.cutLengthMm,
@@ -734,7 +736,7 @@ export const salesOrderRouter = router({
                 pinCheck: true,
               };
             })
-          : existing.map(({ row }) => ({ ...row, sectionId: row.dieId, pinCheck: false }));
+          : existing.map(({ row }) => ({ ...row, piecesUnknown: piecesUnknown(row), sectionId: row.dieId, pinCheck: false }));
         const blockers = confirmBlockers({ poNumber: nextPo, dieRequired: floor.floor.dieRequiredOnSalesOrder, lines: after });
         if (blockers.length > 0) {
           throw new TRPCError({
