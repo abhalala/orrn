@@ -36,7 +36,7 @@ export const planWord = (t: Translate, s: string): string | null => (has(PLAN_WO
 export const bundleWord = (t: Translate, s: string): string | null => (has(BUNDLE_WORDS, s) ? t(`status.bundle.${s}`) : null);
 
 /** The server's phrase for where a die copy is ("is out at nitriding") and the status it names. */
-const COPY_PHRASE: Record<string, "available" | "in_use" | "at_nitriding" | "at_maker" | "on_trial" | "retired"> = {
+const COPY_PHRASE: Record<string, "available" | "in_use" | "at_nitriding" | "at_maker" | "on_trial" | "retired" | "returned_to_party"> = {
   "is already issued to a press": "in_use",
   "is issued to a press": "in_use",
   "is out at nitriding": "at_nitriding",
@@ -45,6 +45,7 @@ const COPY_PHRASE: Record<string, "available" | "in_use" | "at_nitriding" | "at_
   "is on the rack": "available",
   "is on trial": "on_trial",
   "is retired": "retired",
+  "was returned to its party": "returned_to_party",
 };
 const COPY_PHRASES = Object.keys(COPY_PHRASE)
   .sort((a, b) => b.length - a.length)
@@ -76,6 +77,7 @@ export const SERVER_REFUSALS: readonly RefusalEntry[] = [
   // --- die copy state ---------------------------------------------------------
   { id: "retiredNoReadings", re: new RegExp(`^${S} is retired; it takes no readings$`), vars: (m) => ({ code: m[1]! }) },
   { id: "retired", re: new RegExp(`^${S} is retired$`), vars: (m) => ({ code: m[1]! }) },
+  { id: "returnedNoWork", re: new RegExp(`^${S} was returned to its party; record it in again before logging work$`), vars: (m) => ({ code: m[1]! }) },
   { id: "sectionDeleted", re: new RegExp(`^${S}'s section is deleted; it cannot be issued$`), vars: (m) => ({ code: m[1]! }) },
   { id: "copyFailedInspection", re: new RegExp(`^${S} failed its receive inspection; it cannot be issued until it passes$`), vars: (m) => ({ code: m[1]! }) },
   { id: "copyOnTrialIssue", re: new RegExp(`^${S} is on trial; it goes only to a die trial run until the trial passes or a manager releases it$`), vars: (m) => ({ code: m[1]! }) },
@@ -103,6 +105,23 @@ export const SERVER_REFUSALS: readonly RefusalEntry[] = [
   { id: "tierPending", re: new RegExp(`^${S} already has a tier change waiting for approval$`), vars: (m) => ({ code: m[1]! }) },
   { id: "alreadyTier", re: new RegExp(`^${S} is already tier \\d+$`), vars: (m) => ({ code: m[1]! }) },
   { id: "alreadyBand", re: new RegExp(`^${S} is already on that band$`), vars: (m) => ({ code: m[1]! }) },
+
+  // --- die number, size, owner and going back to the party -----------------------
+  { id: "pickDieSize", re: /^Pick a die size from the list$/ },
+  { id: "ownerOrLater", re: /^Pick the owner, or mark the name to fill in later, not both$/ },
+  { id: "dieNumbered", re: new RegExp(`^orrn numbers the dies of this plant; the next one is ${S}$`), vars: (m) => ({ next: m[1]! }) },
+  { id: "dieNumberNeeded", re: /^Type a number for this die$/ },
+  { id: "dieNumberShape", re: /^A die number has letters, numbers, dots and hyphens, no spaces, up to 40$/ },
+  { id: "dieNumberSection", re: new RegExp(`^${S} is already a section number; type another number for this die$`), vars: (m) => ({ code: m[1]! }) },
+  { id: "dieNumberTaken", re: new RegExp(`^${S} is already the number of another die; type another number for this die$`), vars: (m) => ({ code: m[1]! }) },
+  { id: "onlyBolsterDies", re: /^Only a bolster has a list of dies$/ },
+  { id: "shareNeedsOwner", re: /^This die belongs to a customer; fill in the owner before sharing its drawing$/ },
+  { id: "notCustomerDie", re: new RegExp(`^${S} is the plant's own die; mark it as a customer's die first$`), vars: (m) => ({ code: m[1]! }) },
+  { id: "backToOwnerOnly", re: /^This die belongs to another party; it goes back to its owner$/ },
+  { id: "pickReturnParty", re: /^Pick the party the die goes back to$/ },
+  { id: "dateFuture", re: /^The date is in the future$/ },
+  { id: "notWithParty", re: new RegExp(`^${S} is not with its party$`), vars: (m) => ({ code: m[1]! }) },
+  { id: "backBeforeReturn", re: /^It cannot come back before it was returned$/ },
 
   // --- die, tier, nitriding and card input --------------------------------------
   { id: "ownerSetManager", re: /^Only a manager or admin can set who owns a die$/ },
@@ -187,7 +206,7 @@ export const SERVER_REFUSALS: readonly RefusalEntry[] = [
   { id: "pickFileKind", re: /^Pick a \.(\w+) file$/, vars: (m) => ({ kind: m[1]! }) },
 
   // --- who owns the die ----------------------------------------------------------------
-  { id: "owned", re: /^This die belongs to another customer$/, key: "refusal.ownedOther" },
+  { id: "owned", re: /^This die belongs to a customer whose name is not filled in$/, key: "refusal.ownedOther" },
   { id: "owned", re: /^This die belongs to (.+)$/, vars: (m) => ({ name: m[1]! }) },
 
   // --- approvals --------------------------------------------------------------------------

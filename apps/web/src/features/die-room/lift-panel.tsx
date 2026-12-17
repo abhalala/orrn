@@ -41,7 +41,7 @@ export function LiftPage({ copyId }: { copyId: string }) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const card = useQuery({ ...trpc.dieInstance.get.queryOptions({ id: copyId }), retry: false, meta: INLINE_ERROR_META });
+  const card = useQuery({ ...trpc.dieInstance.get.queryOptions({ id: copyId, includeReturned: true }), retry: false, meta: INLINE_ERROR_META });
   const sectionId = card.data?.instance.sectionId;
   const bands = useQuery({
     ...trpc.die.bands.list.queryOptions({ sectionId: sectionId ?? "" }),

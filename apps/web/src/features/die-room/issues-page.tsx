@@ -17,6 +17,8 @@ import { toast } from "sonner";
 import { FieldTextArea } from "@/features/catalog/field-text-area";
 import { Can } from "@/shared/components/can";
 import { INLINE_ERROR_META } from "@/shared/lib/query-errors";
+import { DieOwnerTag } from "@/shared/components/die-owner-tag";
+import { useDieOwners } from "@/shared/lib/die-owners";
 import { trpc } from "@/shared/utils/trpc";
 
 import { shortDate, shortDateTime } from "./die-room-model";
@@ -220,6 +222,7 @@ function OpenIssues() {
     },
   });
   const [confirming, setConfirming] = useState<{ id: string; code: string } | null>(null);
+  const ownerOf = useDieOwners({ copyIds: (open.data?.items ?? []).map((i) => i.dieInstanceId) });
 
   return (
     <section className="flex min-w-0 flex-col gap-3" aria-labelledby="open-issues">
@@ -255,6 +258,7 @@ function OpenIssues() {
                   {t("dieRoom.issue.issued", { line: i.pressLineCode })}
                 </Chip>
                 {i.pressRunNumber ? <span className="font-mono text-[13px] text-muted-foreground">{i.pressRunNumber}</span> : null}
+                <DieOwnerTag die={ownerOf({ copyId: i.dieInstanceId })} />
               </div>
               <p className="m-0 text-[13px] text-muted-foreground">
                 {shortDateTime(fmt, i.issuedAt)}
@@ -421,7 +425,9 @@ function OwnerCheck() {
             <div role="alert" className="flex flex-col gap-3 rounded-card border border-border bg-tone-red-tint px-4 py-3 text-tone-red-ink">
               <p className="m-0 text-[15px] font-semibold">
                 {result.block === "owned"
-                  ? t("dieRoom.owner.belongsTo", { name: result.ownerName ?? "" })
+                  ? result.ownerName
+                    ? t("dieRoom.owner.belongsTo", { name: result.ownerName })
+                    : t("pack.dieOwnedOther")
                   : result.block === "no_copies"
                     ? t("dieRoom.owner.noCopies")
                     : t("dieRoom.owner.pickCopy")}

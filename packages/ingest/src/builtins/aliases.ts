@@ -66,7 +66,7 @@ export function readHeader(raw: string): HeaderRead {
 
 export const IMPORT_FIELDS: Record<ImportKind, readonly FieldDef[]> = {
   bundles: [
-    { id: "dieSeries", type: "text", required: true, aliases: ["die series", "series"] },
+    { id: "dieSeries", type: "text", aliases: ["die series", "series"] },
     {
       id: "dieSectionCode",
       type: "text",
@@ -79,7 +79,7 @@ export const IMPORT_FIELDS: Record<ImportKind, readonly FieldDef[]> = {
     { id: "poNumber", type: "text", aliases: ["po number", "po no", "po", "po ref", "purchase order", "po num"] },
   ],
   dies: [
-    { id: "series", type: "text", required: true, aliases: ["series", "die series"] },
+    { id: "series", type: "text", aliases: ["series", "die series"] },
     { id: "sectionCode", type: "text", required: true, aliases: ["section code", "section", "die section code", "die section"] },
     { id: "name", type: "text", aliases: ["name", "die name", "description"] },
     {

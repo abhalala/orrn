@@ -168,7 +168,7 @@ export async function sectionCopies(db: OrrnDb, companyId: string, section: Sect
       and(
         eq(dieInstance.companyId, companyId),
         eq(dieInstance.sectionId, section.id),
-        notInArray(dieInstance.status, ["retired", "pending"]),
+        notInArray(dieInstance.status, ["retired", "pending", "returned_to_party"]),
       ),
     )
     .orderBy(asc(dieInstance.seqNo));

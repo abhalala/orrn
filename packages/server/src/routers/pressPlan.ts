@@ -14,7 +14,7 @@
  * Writes need `order.plan` (office, manager); reads are open to members (the press reads released
  * plans). Audit: plan.create / plan.release / plan.cancel / plan.close.
  */
-import { canReleasePlan, orderGrams, orderPieces, planNextOnRuns, PRESS_PLAN_MAX_WINDOW_MS, type PressRunStatus } from "@orrn/domain";
+import { canReleasePlan, dieOwnership, orderGrams, orderPieces, planNextOnRuns, PRESS_PLAN_MAX_WINDOW_MS, type PressRunStatus } from "@orrn/domain";
 import { TRPCError } from "@trpc/server";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -31,7 +31,7 @@ import { atomicBatch, chunk, pushChunkedInserts, type OrrnDb, type SqliteBatchIt
 import { now as clockNow } from "../lib/clock";
 import { productionDayWindow } from "../lib/dayWindow";
 import { allocateDocNumbers, nextDocNumber } from "../lib/docNumber";
-import { assertDieAllowed, checkDieAllowed } from "../lib/dieOwner";
+import { assertDieAllowed, checkDieAllowed, dieOwnedMessage } from "../lib/dieOwner";
 import { companyFloor, currentBases, storedBasis } from "../lib/orderLines";
 import { batchAbortUnless, isBatchAbort, kgText, lineBalancePage, lineBalances, type LineBalance } from "../lib/orders";
 import { lineStrips, planOverPlannedSql, type LineStrip } from "../lib/orderStrip";
@@ -236,7 +236,7 @@ async function linesById(db: OrrnDb, companyId: string, ids: readonly string[]) 
   );
 }
 
-/** Who owns the die a line would be pressed on, and whether that keeps the line off a plan. */
+/** Who owns the die a line would be pressed on (no name: still to fill in), and whether that keeps the line off a plan. */
 export type LineOwner = { ownerCustomerId: string | null; ownerName: string | null; ownerBlocked: boolean };
 
 /**
@@ -251,15 +251,17 @@ async function lineOwners(
   lines: readonly { lineId: string; customerId: string; sectionId: string }[],
 ): Promise<Map<string, LineOwner>> {
   const out = new Map<string, LineOwner>();
-  const rows: { id: string; pin: string | null; sectionOwner: string | null; copyOwner: string | null }[] = [];
+  const rows: { id: string; pin: string | null; sectionOwnerId: string | null; sectionOwnerUnknown: boolean; copyOwnerId: string | null; copyOwnerUnknown: boolean | null }[] = [];
   for (const part of chunk([...new Set(lines.map((l) => l.lineId))], 80)) {
     rows.push(
       ...(await db
         .select({
           id: salesOrderLine.id,
           pin: salesOrderLine.dieInstanceId,
-          sectionOwner: die.ownerCustomerId,
-          copyOwner: dieInstance.ownerCustomerId,
+          sectionOwnerId: die.ownerCustomerId,
+          sectionOwnerUnknown: die.ownerUnknown,
+          copyOwnerId: dieInstance.ownerCustomerId,
+          copyOwnerUnknown: dieInstance.ownerUnknown,
         })
         .from(salesOrderLine)
         .innerJoin(die, and(eq(die.id, salesOrderLine.dieId), eq(die.companyId, companyId)))
@@ -272,9 +274,9 @@ async function lineOwners(
   const pending: { lineId: string; owner: string | null; blocked: boolean }[] = [];
   for (const l of lines) {
     const r = byId.get(l.lineId);
-    const owner = r ? (r.pin ? (r.copyOwner ?? r.sectionOwner) : r.sectionOwner) : null;
+    const { customerOwned, ownerId: owner } = r ? dieOwnership(r) : { customerOwned: false, ownerId: null };
     let blocked = false;
-    if (owner && owner !== l.customerId) {
+    if (customerOwned && owner !== l.customerId) {
       if (r?.pin) {
         const check = await checkDieAllowed(db, companyId, { dieId: l.sectionId, dieInstanceId: r.pin, customerId: l.customerId, purpose: "plan" });
         blocked = !check.ok && check.block === "owned";
@@ -854,7 +856,7 @@ export const pressPlanRouter = router({
         if (o?.ownerBlocked) {
           throw new TRPCError({
             code: "FORBIDDEN",
-            message: o.ownerName ? `This die belongs to ${o.ownerName}` : "This die belongs to another customer",
+            message: dieOwnedMessage(o.ownerName),
           });
         }
       }

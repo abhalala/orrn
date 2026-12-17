@@ -1,14 +1,14 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, like, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, like, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import {
   castRequiredOnBundle,
-  normalizeSerial,
   readFloorSettings,
   resolveStandard,
   weightNeedsReason,
   weightRange12ftFromMilli,
+  SERIES_NEEDED_MESSAGE,
   type BundleNumberPolicy,
 } from "@orrn/domain";
 import { user } from "@orrn/db/schema/auth";
@@ -37,15 +37,18 @@ import { legacyBundleMap } from "@orrn/db/schema/legacy";
 import { sourceMeta } from "../lib/ingest/merge/provenance";
 import { atomicBatch, mapInChunks, pushChunkedInserts, type OrrnDb, type SqliteBatchItem } from "../lib/atomic";
 import { bundleBlockReason, holdingDispatchCodes } from "../lib/bundleHold";
+import { codesUnderASeries } from "../lib/dieLookup";
 import { assertFirstPiece } from "../lib/qa";
 import { formatBundleSerial, formatGroupCode } from "../lib/bundleSerial";
 import { bundleBandTone, bundleBandTones } from "../lib/bundleBand";
 import { activeBands, sectionTiers, shownRange, shownRangeSql } from "../lib/weightTiers";
 import { kgPer12ftMilli } from "../lib/bundleWeight";
+import { isNumberTaken, newNumbersGuard, newPlantBundleNumbers, numberTaken } from "../lib/bundleNumbers";
 import { now as clockNow } from "../lib/clock";
+import { bundleBySerial, bundleCodes } from "../lib/codeResolver";
 import { can } from "../lib/permissions";
 import { assertDieAllowed } from "../lib/dieOwner";
-import { allocateDocNumbers, allocatePartyBundleNumbers } from "../lib/docNumber";
+import { allocatePartyBundleNumbers } from "../lib/docNumber";
 import { clientRequestIdSchema, replayProbe, replayState, REQUEST_ID_CONFLICT, requestRowIds } from "../lib/importReplay";
 import { lostReplayRace, openReplay, readReplay, replayMeta, type Replay } from "../lib/requestReplay";
 import { resolvePlantScrap } from "../lib/foundry";
@@ -251,7 +254,8 @@ async function receiptCast(
  * customers don't have to know internal die IDs when migrating data.
  */
 const bundleImportRowSchema = z.object({
-  dieSeries: z.string().min(1, "dieSeries is required").max(500),
+  /** Blank for a die with no series. */
+  dieSeries: z.string().max(500).default(""),
   dieSectionCode: z.string().min(1, "dieSectionCode is required").max(500),
   quantity: z.number().int().positive("Quantity must be at least 1"),
   weightG: z.number().int().positive("Weight must be greater than 0"),
@@ -505,7 +509,7 @@ async function receiptReplay(db: OrrnDb, companyId: string, groupId: string) {
 /**
  * The last bundle number of an old (legacy) group the import appends to. Only `bulkImport` makes
  * bundles in such a group, numbered 1, 2, 3 with no gaps, and bundles are never deleted, so the
- * last number is found by looking up serials on bundle_company_serial_unique: powers of two first,
+ * last number is found by looking up serials on bundle_company_serial_idx: powers of two first,
  * then 16 probes a round between the last one found and the first one missing. About 30 rows read
  * for a group of 5,000, where reading every bundle of the group grew with each chunk (S4-3). A
  * group that does not start at 1 falls back to reading its serials.
@@ -713,7 +717,7 @@ export const bundleRouter = router({
       // keeps BG-000001-B001. The block is reserved in one atomic statement before the batch.
       const plantNumbers =
         co?.settings?.bundleNumbering === "plant"
-          ? (await allocateDocNumbers(ctx.db, ctx.companyId, "bundle", now, input.rows.length, userId)).numbers
+          ? await newPlantBundleNumbers(ctx.db, ctx.companyId, now, input.rows.length, userId)
           : null;
       const serials = input.rows.map((_, idx) => (plantNumbers ? plantNumbers[idx]! : formatBundleSerial(code, idx + 1)));
       // FP-PK-07 (C25): the customer's own series when it has a policy, else the company serial.
@@ -835,6 +839,7 @@ export const bundleRouter = router({
           : ctx.db.insert(bundleGroup).values(groupValues),
       ];
       pushChunkedInserts(statements, (rows) => ctx.db.insert(bundle).values(rows), bundleRows);
+      statements.push(newNumbersGuard(ctx.db, ctx.companyId, seq));
       if (salesOrderLineId) {
         // Write-time: the order line still exists, is for this section and its order is still open
         // (closed, cancelled or the line removed after the read above rolls the whole pack back).
@@ -959,6 +964,7 @@ export const bundleRouter = router({
           replay = await readReplay(ctx.db, ctx.companyId, replay!);
           if (replay.priorSubjectId) return receiptReplay(ctx.db, ctx.companyId, replay.priorSubjectId);
         }
+        if (isNumberTaken(e)) throw numberTaken();
         if (salesOrderLineId && isBatchAbort(e, "sales_order_line")) {
           throw new TRPCError({
             code: "CONFLICT",
@@ -1274,8 +1280,10 @@ export const bundleRouter = router({
         (acc, st) => ({ bundles: acc.bundles + byStatus[st].bundles, pcs: acc.pcs + byStatus[st].pcs, weightG: acc.weightG + byStatus[st].weightG }),
         { bundles: 0, pcs: 0, weightG: 0 },
       );
+      const codes = await bundleCodes(ctx.db, ctx.companyId, items);
       return {
-        items: items.map((b, i) => ({ ...b, plantStock: Number(b.plantStock) === 1, band: bands[i]! })),
+        // `code` opens this bundle: its number, or its own address when another bundle has the same number.
+        items: items.map((b, i) => ({ ...b, code: codes.get(b.id)!, plantStock: Number(b.plantStock) === 1, band: bands[i]! })),
         total: totalRow[0]?.count ?? 0,
         /** Σ of the listed bundles (every status the filter shows). */
         totals: listed,
@@ -1392,10 +1400,9 @@ export const bundleRouter = router({
   getBySerial: companyProcedure
     .input(z.object({ serial: z.string().min(1).max(200) }))
     .query(async ({ ctx, input }) => {
-      const row = await ctx.db.query.bundle.findFirst({
-        where: and(eq(bundle.serial, normalizeSerial(input.serial)), eq(bundle.companyId, ctx.companyId)),
-      });
-      return loadBundleDetail(ctx.db, ctx.companyId, row);
+      // Never a silent pick: a number two bundles share is refused, and each has its own address.
+      const row = await bundleBySerial(ctx.db, ctx.companyId, input.serial);
+      return loadBundleDetail(ctx.db, ctx.companyId, row ?? undefined);
     }),
 
   transitionStatus: actionProcedure("bundle.void")
@@ -1692,7 +1699,7 @@ export const bundleRouter = router({
           continue;
         }
         if (dieRow.deletedAt) {
-          archivedKeys.push(`${series} / ${sectionCode}`);
+          archivedKeys.push([series, sectionCode].filter(Boolean).join(" / "));
           continue;
         }
         dieKeyToId.set(key, {
@@ -1709,6 +1716,11 @@ export const bundleRouter = router({
             .slice(0, 5)
             .join(", ")}${archivedKeys.length > 5 ? ` (+${archivedKeys.length - 5} more)` : ""}. Bundles can't be imported into a deleted die; remove those rows (bundle.importCheck lists them).`,
         });
+      }
+
+      const noSeries = keysToCreate.filter((k) => k.series === "").map((k) => k.sectionCode);
+      if (noSeries.length > 0 && (await codesUnderASeries(ctx.db, ctx.companyId, noSeries)).size > 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: SERIES_NEEDED_MESSAGE });
       }
 
       const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
@@ -1734,7 +1746,7 @@ export const bundleRouter = router({
             serverSeq: seq,
             series,
             sectionCode,
-            name: `LEGACY · ${series} / ${sectionCode}`,
+            name: `LEGACY · ${[series, sectionCode].filter(Boolean).join(" / ")}`,
             dimensions: {},
             weightMinG: range.min,
             weightMaxG: range.max,
@@ -1878,6 +1890,7 @@ export const bundleRouter = router({
       //    ledger with an opening voucher; its place is unknown until it is moved.
       const openingVoucherId = crypto.randomUUID();
       pushChunkedInserts(statements, (rows) => ctx.db.insert(bundle).values(rows), bundleRows);
+      statements.push(newNumbersGuard(ctx.db, ctx.companyId, seq));
       pushChunkedInserts(statements, (rows) => ctx.db.insert(bundleStatusEvent).values(rows), eventRows);
       pushChunkedInserts(
         statements,
@@ -1922,6 +1935,7 @@ export const bundleRouter = router({
         // An identical request that landed a moment earlier: its bundle ids are taken, so this
         // whole batch rolled back. Answer as a replay; anything else is a real failure.
         if (rowIds && (await landed(rowIds)) === "replayed") return replayed;
+        if (isNumberTaken(error)) throw numberTaken();
         throw error;
       }
 
@@ -1947,7 +1961,7 @@ export const bundleRouter = router({
     .input(
       z.object({
         dies: z
-          .array(z.object({ series: z.string().min(1).max(500), sectionCode: z.string().min(1).max(500) }))
+          .array(z.object({ series: z.string().max(500), sectionCode: z.string().min(1).max(500) }))
           .min(1, "At least one die is required")
           .max(2000, "Max 2000 dies per check"),
       }),
@@ -1955,13 +1969,19 @@ export const bundleRouter = router({
     .mutation(async ({ ctx, input }) => {
       const key = (d: { series: string; sectionCode: string }) => `${d.series}\u0000${d.sectionCode}`;
       const codes = [...new Set(input.dies.map((d) => d.sectionCode))];
-      const deleted = await mapInChunks(codes, (slice) =>
+      const found = await mapInChunks(codes, (slice) =>
         ctx.db
-          .select({ series: die.series, sectionCode: die.sectionCode })
+          .select({ series: die.series, sectionCode: die.sectionCode, deletedAt: die.deletedAt })
           .from(die)
-          .where(and(eq(die.companyId, ctx.companyId), isNotNull(die.deletedAt), inArray(die.sectionCode, slice))),
+          .where(and(eq(die.companyId, ctx.companyId), inArray(die.sectionCode, slice))),
       );
       const asked = new Set(input.dies.map(key));
-      return { deleted: deleted.filter((d) => asked.has(key(d))) };
+      const known = new Set(found.map(key));
+      const underASeries = new Set(found.filter((d) => d.series !== "" && !d.deletedAt).map((d) => d.sectionCode));
+      return {
+        deleted: found.filter((d) => d.deletedAt && asked.has(key(d))).map((d) => ({ series: d.series, sectionCode: d.sectionCode })),
+        /** Given with no series, but in the plant under one: the row needs its series. */
+        seriesNeeded: input.dies.filter((d) => d.series === "" && !known.has(key(d)) && underASeries.has(d.sectionCode)),
+      };
     }),
 });

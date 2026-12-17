@@ -24,6 +24,8 @@ import { useLengthUnit } from "@/shared/lib/length";
 import { useMe } from "@/shared/lib/me";
 import { INLINE_ERROR_META, showsQueryError } from "@/shared/lib/query-errors";
 import { isNotFound } from "@/shared/lib/session-errors";
+import { DieOwnerTag } from "@/shared/components/die-owner-tag";
+import { useDieOwners } from "@/shared/lib/die-owners";
 import { trpc } from "@/shared/utils/trpc";
 import { browserOnline } from "@/shared/lib/sign-out-core";
 
@@ -348,6 +350,7 @@ export function RunCard({ data, unit, tz }: { data: RunDetail; unit: LengthUnit;
   const [drawingNote, setDrawingNote] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const run = data.run;
+  const ownerOf = useDieOwners({ copyIds: [data.copy?.id], sectionIds: [run.sectionId] });
   const shifts = ((me?.company?.settings as { shifts?: { id: string; name: string }[] } | undefined)?.shifts ?? []) as { id: string; name: string }[];
   const shiftName = shifts.find((s) => s.id === run.shiftId)?.name ?? (run.shiftSeq ? String(run.shiftSeq) : null);
 
@@ -383,6 +386,7 @@ export function RunCard({ data, unit, tz }: { data: RunDetail; unit: LengthUnit;
               t("press.console.dieNone")
             )}
           </p>
+          <DieOwnerTag die={ownerOf({ copyId: data.copy?.id, sectionId: run.sectionId })} className="mt-1.5" />
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {purpose ? (

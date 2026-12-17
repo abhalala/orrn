@@ -20,6 +20,7 @@ export const diesHi = {
       stale_reading: "30 दिन से रीडिंग नहीं",
       never_read: "अभी रीडिंग नहीं",
     },
+    statusUnknown: "यह स्थिति देखने के लिए ऐप अपडेट करें",
     pad: {
       point: "दशमलव बिंदु",
     },

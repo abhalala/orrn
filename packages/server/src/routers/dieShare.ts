@@ -16,6 +16,7 @@ import { die } from "@orrn/db/schema/catalog";
 import { customer } from "@orrn/db/schema/customers";
 import { dieBand, dieFile, dieShare } from "@orrn/db/schema/dies";
 import { user } from "@orrn/db/schema/auth";
+import { dieLabel } from "@orrn/domain";
 
 import { anyActionProcedure, publicProcedure, router } from "../index";
 import { atomicBatch } from "../lib/atomic";
@@ -113,6 +114,8 @@ export const dieShareRouter = router({
         const names = await customerNames(ctx.db, ctx.companyId, [section.ownerCustomerId]);
         throw new TRPCError({ code: "FORBIDDEN", message: `This die belongs to ${names.get(section.ownerCustomerId) ?? "another customer"}` });
       }
+      // A customer's drawing goes to nobody until it is known whose it is.
+      if (section.ownerUnknown) throw new TRPCError({ code: "BAD_REQUEST", message: "This die belongs to a customer; fill in the owner before sharing its drawing" });
       if (!section.drawingKey) throw new TRPCError({ code: "BAD_REQUEST", message: "This section has no press drawing to share" });
       const [file] = await ctx.db
         .select({ id: dieFile.id, filename: dieFile.filename })
@@ -143,7 +146,7 @@ export const dieShareRouter = router({
             subjectId: section.id,
             meta: {
               shareId: id,
-              section: `${section.series} ${section.sectionCode}`,
+              section: dieLabel(section.series, section.sectionCode),
               customerId: party?.id ?? null,
               party: party?.name ?? null,
               fileId: file?.id ?? null,
@@ -267,6 +270,7 @@ export const dieShareRouter = router({
     // The owner rule `create` enforces is checked again now: the section may have been handed to a
     // customer since, and the link must not show that customer's drawing to another party (or to nobody).
     if (section.ownerCustomerId && section.ownerCustomerId !== share.customerId) throw gone();
+    if (section.ownerUnknown) throw gone();
     // A party deleted since the link was made is gone with it.
     let party: { name: string } | null = null;
     if (share.customerId) {

@@ -1,4 +1,4 @@
-import { canCancelIssue, canReturnDie, withoutGrouping, type StatusTone } from "@orrn/domain";
+import { DIE_COPY_STATUSES, canCancelIssue, canReturnDie, classifyCode, isDieCopyGone, normalizeDieCode, withoutGrouping, type StatusTone } from "@orrn/domain";
 
 import type { BandPosition, CopyStatus, DriftTone } from "./attention";
 
@@ -23,6 +23,14 @@ export function toneToChip(tone: DriftTone): StatusTone {
   }
 }
 
+/**
+ * False for a status this build has no words or rules for: the server moves ahead of the app on a phone.
+ * Such a copy is shown with a plain label and offers no action.
+ */
+export function isKnownStatus(status: string): status is CopyStatus {
+  return (DIE_COPY_STATUSES as readonly string[]).includes(status);
+}
+
 export function statusTone(status: CopyStatus): StatusTone {
   switch (status) {
     case "available":
@@ -35,6 +43,10 @@ export function statusTone(status: CopyStatus): StatusTone {
     case "pending":
       return "amber";
     case "retired":
+    case "returned_to_party":
+      return "neutral";
+    // A status a newer server has and this build does not (see `isKnownStatus`).
+    default:
       return "neutral";
   }
 }
@@ -114,11 +126,11 @@ export type CopyAbilities = {
 
 export function copyAbilities(status: CopyStatus, allowed: (action: "die.reading" | "die.card" | "die.issue" | "die.maker") => boolean): CopyAbilities {
   return {
-    reading: status !== "retired" && allowed("die.reading"),
+    reading: isKnownStatus(status) && !isDieCopyGone(status) && allowed("die.reading"),
     nitridingOut: status === "available" && allowed("die.card"),
     nitridingBack: status === "at_nitriding" && allowed("die.card"),
     issue: status === "available" && allowed("die.issue"),
-    maker: status !== "pending" && allowed("die.maker"),
+    maker: isKnownStatus(status) && status !== "pending" && status !== "returned_to_party" && allowed("die.maker"),
   };
 }
 
@@ -173,6 +185,15 @@ export function copyCodeQuery(raw: string): string {
 /** A scanned or typed text that looks like a die copy code: section code, a hyphen, a copy number. */
 export function looksLikeCopyCode(raw: string): boolean {
   return /^\d[A-Z0-9]*-\d{1,4}$/i.test(raw.trim().replace(/\//g, "-"));
+}
+
+/**
+ * A text to try as a die number after no bundle was found: a plant that types its die numbers may use
+ * `AB-7`, and a section number has no hyphen. Never a bundle number or a legacy id.
+ */
+export function mayBeDieNumber(raw: string): boolean {
+  const code = copyCodeQuery(raw);
+  return classifyCode(code).kind === "serial" && normalizeDieCode(code) !== null;
 }
 
 /** A QR that holds a link to a card (`/dies/copies/<id>`): the copy id, else null. */

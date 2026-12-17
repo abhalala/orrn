@@ -59,6 +59,6 @@ export const guBundle = {
     restored: "Bundle પાછો આવ્યો",
     publicSignIn: "સ્ટોકની વિગત જોવા સાઇન ઇન કરો",
     ambiguousTitle: "કયો bundle?",
-    ambiguousBody: "{code} નંબરના એક કરતાં વધુ bundle છે. જે વર્ષે પૅક થયો તે વર્ષ પસંદ કરો.",
+    ambiguousBody: "{code} નંબરના એક કરતાં વધુ bundle છે. સાચું પસંદ કરો.",
   },
 } as const satisfies DeepPartial<Messages>;

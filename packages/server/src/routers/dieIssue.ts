@@ -34,6 +34,7 @@ const STATUS_WORDS: Record<string, string> = {
   at_maker: "is at the die maker",
   retired: "is retired",
   on_trial: "is on trial",
+  returned_to_party: "was returned to its party",
 };
 
 async function loadCopy(db: OrrnDb, companyId: string, id: string) {

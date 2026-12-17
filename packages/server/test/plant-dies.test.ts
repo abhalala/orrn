@@ -639,6 +639,7 @@ describe("drift", () => {
         tierRank: null,
         tierSince: null,
         notes: null,
+        ownerUnknown: false,
         createdBy: null,
       })),
     );

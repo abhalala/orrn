@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test, setDefaultTimeout } from "bun:test";
 
-import { bundle, bundleStatusEvent, customer, die, dispatchItem, packingListLine } from "@orrn/db/schema";
+import { bundle, bundleStatusEvent, customer, die, dieInstance, dispatchItem, packingListLine } from "@orrn/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
@@ -160,5 +160,18 @@ describe("D1 100-bound-parameter limit", () => {
     });
     expect(res.success).toBe(true);
     expect(await countRows(die, eq(die.companyId, companyId))).toBe(250);
+  });
+
+  test("a seed of 120 old die copies succeeds, over 60 sections", async () => {
+    const { companyId } = await env.seedCompany();
+    const api = env.caller({ role: "owner", companyId });
+    const codes = Array.from({ length: 60 }, (_, i) => `C${i}`);
+    await api.die.processImport({ newRows: codes.map((sectionCode) => ({ series: "P", sectionCode, dimensions: {}, weightMinG: 1_000, weightMaxG: 2_000, status: "active" as const })), updatedRows: [] });
+    const rows = codes.map((dieSectionCode) => ({ dieSeries: "P", dieSectionCode, reviewReason: "brochure" as const }));
+    for (const part of ["one", "two"]) {
+      const res = await api.legacy.importDieCopies({ clientRequestId: `d1-limit-copies-${part}-${companyId}`, rows });
+      expect(res.copyCount).toBe(60);
+    }
+    expect(await countRows(dieInstance, eq(dieInstance.companyId, companyId))).toBe(120);
   });
 });

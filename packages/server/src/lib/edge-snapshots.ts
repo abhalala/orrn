@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, isNotNull, isNull, lte, notInArray, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, isNull, lte, ne, notInArray, sum } from "drizzle-orm";
 
 import type { OrrnDb } from "@orrn/db";
 import { die } from "@orrn/db/schema/catalog";
@@ -465,7 +465,8 @@ async function buildDiesSection(db: OrrnDb, companyId: string): Promise<BuiltSec
         rackNo: dieInstance.rackNo,
       })
       .from(dieInstance)
-      .where(eq(dieInstance.companyId, companyId))
+      // A die handed back to its party is not in the plant, and a node made before that status does not know it.
+      .where(and(eq(dieInstance.companyId, companyId), ne(dieInstance.status, "returned_to_party")))
       .orderBy(asc(dieInstance.seqNo)),
     db
       .select({

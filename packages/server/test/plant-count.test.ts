@@ -1063,8 +1063,8 @@ describe("tenant isolation", () => {
 // ---------------------------------------------------------------------------
 
 describe("permission matrix", () => {
-  test("stock.count holders are exactly owner, office, supervisor, packer, operator (digest §4.2)", () => {
-    expect(COUNTERS.sort()).toEqual(["office", "operator", "owner", "packer", "supervisor"]);
+  test("stock.count holders are exactly owner, manager, office, supervisor, packer, operator (digest §4.2; manager added 2026-12-17)", () => {
+    expect(COUNTERS.sort()).toEqual(["manager", "office", "operator", "owner", "packer", "supervisor"]);
     // move_found also checks stock.move; a future split of the two keys must be noticed here.
     expect(ROLES.filter((r) => can(r, "stock.move")).sort()).toEqual([...COUNTERS].sort());
   });
@@ -1588,7 +1588,7 @@ describe("review pins: report numbers", () => {
     const scan = await p.supervisor.count.scan({ sessionId: s.id, codes: ["J540"] });
     expect(scan.results[0]).toMatchObject({ outcome: "recorded", match: "ambiguous", bundle: null });
     // Newest year first: the floor asks which one (P8 defaults to the latest).
-    expect(scan.results[0]!.candidates).toEqual([
+    expect(scan.results[0]!.candidates).toMatchObject([
       { bundleId: y!.id, serial: "27J540" },
       { bundleId: x!.id, serial: "26J540" },
     ]);

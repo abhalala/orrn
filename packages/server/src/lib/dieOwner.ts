@@ -9,16 +9,51 @@
  * - `assertDieAllowed` throws the TRPCError the procedures surface:
  *   BAD_REQUEST "Pick the die copy" / "This section has no copies", FORBIDDEN "This die belongs to {name}".
  */
-import { decideDieOwner, type DieOwnerDecision, type DieOwnerOverridePurpose } from "@orrn/domain";
+import { decideDieOwner, dieOwnership, type DieOwnershipFacts, type DieOwnerDecision, type DieOwnerOverridePurpose } from "@orrn/domain";
 import { approval } from "@orrn/db/schema/approval";
 import { die } from "@orrn/db/schema/catalog";
 import { customer } from "@orrn/db/schema/customers";
 import { dieInstance } from "@orrn/db/schema/dies";
 import { TRPCError } from "@trpc/server";
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql, type SQL } from "drizzle-orm";
 
 import type { OrrnDb } from "./atomic";
 import { TRPCMetaError } from "./errorMeta";
+
+/**
+ * `dieOwnership` (`@orrn/domain`) in SQL: is this die a customer's? The arguments are the table names or
+ * aliases of the copy and its section in the caller's query (written in code, never from input). Every
+ * count of dies uses this one fragment, so no count and no tag can disagree.
+ */
+export function customerOwnedSql(copy: string, section: string): SQL {
+  const c = sql.identifier(copy);
+  return sql`(${c}.owner_customer_id is not null or ${c}.owner_unknown = 1 or ${sectionCustomerOwnedSql(section)})`;
+}
+
+/** The same for a section: its own owner, or the mark that the owner's name is still to fill in. */
+export function sectionCustomerOwnedSql(section: string): SQL {
+  const d = sql.identifier(section);
+  return sql`(${d}.owner_customer_id is not null or ${d}.owner_unknown = 1)`;
+}
+
+/** What every list of dies sends about ownership; the screens turn it into the tag with `dieOwnerTag`. */
+export function ownershipFields(facts: DieOwnershipFacts, names: ReadonlyMap<string, string>) {
+  const { customerOwned, ownerId, ownerUnknown } = dieOwnership(facts);
+  return { customerOwned, ownerUnknown, ownerName: ownerId ? (names.get(ownerId) ?? null) : null };
+}
+
+/** The mark to store: never beside an owner, whichever of the two was sent. */
+export function nextOwnerUnknown(
+  input: { ownerCustomerId?: string | null; ownerUnknown?: boolean },
+  current: { ownerCustomerId: string | null; ownerUnknown: boolean },
+): boolean {
+  if (input.ownerCustomerId && input.ownerUnknown) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Pick the owner, or mark the name to fill in later, not both" });
+  }
+  // Marking it unknown is a change of owner: it takes the old name off (the caller clears the owner too).
+  if (input.ownerUnknown !== undefined) return input.ownerUnknown;
+  return input.ownerCustomerId ? false : current.ownerUnknown;
+}
 
 async function copyCode(db: OrrnDb, companyId: string, id: string | null): Promise<string | null> {
   if (!id) return null;
@@ -28,6 +63,14 @@ async function copyCode(db: OrrnDb, companyId: string, id: string | null): Promi
     .where(and(eq(dieInstance.id, id), eq(dieInstance.companyId, companyId)))
     .limit(1);
   return row?.code ?? null;
+}
+
+/**
+ * The refusal of a customer's die. Only a die whose owner is still to name has no name here (`dieOwnership`).
+ * It starts like the named one, so an app made before it still reads it as the owner refusal.
+ */
+export function dieOwnedMessage(ownerName: string | null | undefined): string {
+  return `This die belongs to ${ownerName ?? "a customer whose name is not filled in"}`;
 }
 
 export type DieOwnerInput = {
@@ -47,6 +90,8 @@ export type DieOwnerCheck = DieOwnerDecision & {
   sectionId: string;
   dieInstanceId: string | null;
   ownerName: string | null;
+  /** A customer's die with the owner's name still to fill in: `ownerCustomerId` and `ownerName` are null. */
+  ownerUnknown: boolean;
   /** The approval that let it through, when `viaGrant`. */
   grantId: string | null;
 };
@@ -54,11 +99,11 @@ export type DieOwnerCheck = DieOwnerDecision & {
 /** Read the rows and decide. Throws NOT_FOUND for a die or copy outside the company. */
 export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieOwnerInput): Promise<DieOwnerCheck> {
   let sectionId = input.dieId ?? null;
-  let copy: { id: string; sectionId: string; ownerCustomerId: string | null } | null = null;
+  let copy: { id: string; sectionId: string; ownerCustomerId: string | null; ownerUnknown: boolean } | null = null;
 
   if (input.dieInstanceId) {
     const [row] = await db
-      .select({ id: dieInstance.id, sectionId: dieInstance.sectionId, ownerCustomerId: dieInstance.ownerCustomerId })
+      .select({ id: dieInstance.id, sectionId: dieInstance.sectionId, ownerCustomerId: dieInstance.ownerCustomerId, ownerUnknown: dieInstance.ownerUnknown })
       .from(dieInstance)
       .where(and(eq(dieInstance.id, input.dieInstanceId), eq(dieInstance.companyId, companyId)))
       .limit(1);
@@ -72,7 +117,7 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
   if (!sectionId) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick the die" });
 
   const [section] = await db
-    .select({ ownerCustomerId: die.ownerCustomerId })
+    .select({ ownerCustomerId: die.ownerCustomerId, ownerUnknown: die.ownerUnknown })
     .from(die)
     .where(and(eq(die.id, sectionId), eq(die.companyId, companyId)))
     .limit(1);
@@ -84,17 +129,22 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
     const [counts] = await db
       .select({
         copies: sql<number>`count(*)`,
-        owned: sql<number>`coalesce(sum(case when ${dieInstance.ownerCustomerId} is not null then 1 else 0 end), 0)`,
+        owned: sql<number>`coalesce(sum(case when ${dieInstance.ownerCustomerId} is not null or ${dieInstance.ownerUnknown} = 1 then 1 else 0 end), 0)`,
       })
       .from(dieInstance)
-      .where(and(eq(dieInstance.companyId, companyId), eq(dieInstance.sectionId, sectionId), notInArray(dieInstance.status, ["retired", "pending"])));
+      .where(and(eq(dieInstance.companyId, companyId), eq(dieInstance.sectionId, sectionId), notInArray(dieInstance.status, ["retired", "pending", "returned_to_party"])));
     sectionCopyCount = Number(counts?.copies ?? 0);
     anyCopyOwned = Number(counts?.owned ?? 0) > 0;
   }
 
   let grantId: string | null = null;
-  const owner = copy ? (copy.ownerCustomerId ?? section.ownerCustomerId) : null;
-  if (copy && owner !== null && owner !== input.customerId && input.customerId !== null) {
+  const owned = dieOwnership({
+    copyOwnerId: copy?.ownerCustomerId,
+    copyOwnerUnknown: copy?.ownerUnknown,
+    sectionOwnerId: section.ownerCustomerId,
+    sectionOwnerUnknown: section.ownerUnknown,
+  });
+  if (copy && owned.customerOwned && owned.ownerId !== input.customerId && input.customerId !== null) {
     const conditions = [
       eq(approval.companyId, companyId),
       eq(approval.kind, "die_owner_override"),
@@ -110,9 +160,10 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
 
   const decision = decideDieOwner({
     sectionOwnerId: section.ownerCustomerId,
+    sectionOwnerUnknown: section.ownerUnknown,
     sectionCopyCount,
     anyCopyOwned,
-    copy: copy ? { ownerCustomerId: copy.ownerCustomerId } : null,
+    copy,
     customerId: input.customerId,
     hasLiveGrant: grantId !== null,
   });
@@ -133,6 +184,7 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
     sectionId,
     dieInstanceId: copy?.id ?? null,
     ownerName,
+    ownerUnknown: owned.ownerUnknown,
     grantId: decision.ok && decision.viaGrant ? grantId : null,
   };
 }
@@ -150,8 +202,9 @@ export async function assertDieAllowed(db: OrrnDb, companyId: string, input: Die
       // `meta` lets the screen offer "Ask for an exception" on the right copy (FP-DR-12).
       throw new TRPCMetaError({
         code: "FORBIDDEN",
-        message: check.ownerName ? `This die belongs to ${check.ownerName}` : "This die belongs to another customer",
+        message: dieOwnedMessage(check.ownerName),
         meta: {
+          ownerUnknown: check.ownerUnknown,
           ownerCustomerId: check.ownerCustomerId,
           ownerName: check.ownerName,
           dieInstanceId: check.dieInstanceId,

@@ -11,7 +11,7 @@ export const ordersTarget: TargetDef = {
   fields: [
     field("customer", { required: true, resolver: "customer_by_name" }),
     field("orderDate", { kind: "date", required: true, note: "Order date, or the period as-of date" }),
-    field("series", { required: true }),
+    field("series", { note: "Blank when the die has no series" }),
     field("sectionCode", { required: true, resolver: "section_by_code" }),
     field("poNumber"),
     field("oldOrderNo", { note: "Order number in the old book" }),

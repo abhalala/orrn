@@ -451,9 +451,23 @@
       "breakpoints": true
     },
     {
+      "idx": 65,
+      "version": "6",
+      "when": 1797487739220,
+      "tag": "0065_shared_legacy_numbers",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "6",
+      "when": 1797493147487,
+      "tag": "0066_die_fields",
+      "breakpoints": true
+    },
+    {
       "idx": 71,
       "version": "6",
-      "when": 1797483511972,
+      "when": 1797494481612,
       "tag": "0071_weight_classes",
       "breakpoints": true
     }

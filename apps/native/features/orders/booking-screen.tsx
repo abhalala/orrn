@@ -1,3 +1,4 @@
+import { dieLabel, isDieCopyGone } from "@orrn/domain";
 import { useT, type Translate } from "@orrn/i18n";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
@@ -16,6 +17,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { LoadingBlock } from "@/components/ui/state";
 import { CustomerPicker } from "@/features/dispatch/customer-picker";
 import { ChoiceRow } from "@/features/dies/choice-row";
+import { dieOwnerText } from "@/features/dies/owner";
 import { useDebounced } from "@/features/more/use-debounced";
 import { announce } from "@/lib/a11y";
 import { feedback } from "@/lib/feedback";
@@ -49,7 +51,7 @@ import {
 } from "./booking-form";
 import { dieTitle, milliText, orderErrorLines, orderKgText, pcsText } from "./order-model";
 
-type DieOption = { id: string; series: string; sectionCode: string; name: string | null };
+type DieOption = { id: string; series: string; sectionCode: string; name: string | null; customerOwned: boolean; ownerName: string | null };
 
 /**
  * Book an order on the phone, one line at a time (spec E2 "Native"): customer and PO, then each line
@@ -229,7 +231,7 @@ function DiePicker({ line, error, onPick, onClear }: { line: LineDraft; error: s
       {dies.isError ? <Text className="font-sans text-[15px] text-destructive">{t("errors.network")}</Text> : null}
       {dies.isSuccess && rows.length === 0 ? <Text className="font-sans text-[15px] text-ink-muted">{t("common.noResults", { query: search })}</Text> : null}
       {rows.map((d) => (
-        <ListRow key={d.id} title={`${d.series} ${d.sectionCode}`} subtitle={d.name ?? undefined} onPress={() => onPick({ id: d.id, label: dieTitle({ sectionCode: `${d.series} ${d.sectionCode}`, name: d.name }) })} />
+        <ListRow key={d.id} title={dieLabel(d.series, d.sectionCode)} subtitle={[d.name, dieOwnerText(t, d)].filter(Boolean).join("\n") || undefined} onPress={() => onPick({ id: d.id, label: dieTitle({ sectionCode: dieLabel(d.series, d.sectionCode), name: d.name }) })} />
       ))}
     </View>
   );
@@ -239,7 +241,7 @@ function DiePicker({ line, error, onPick, onClear }: { line: LineDraft; error: s
 function CopyChoice({ sectionId, value, onChange }: { sectionId: string; value: string; onChange: (v: string) => void }) {
   const { t } = useT();
   const copies = useQuery(trpc.dieInstance.list.queryOptions({ sectionId, limit: 100 }));
-  const live = (copies.data?.items ?? []).filter((c) => c.status !== "retired");
+  const live = (copies.data?.items ?? []).filter((c) => !isDieCopyGone(c.status));
   const ranks = [...new Set(live.map((c) => c.tierRank).filter((r): r is number => r != null))].sort((a, b) => a - b);
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={t("orders.line.copy")} className="gap-2">

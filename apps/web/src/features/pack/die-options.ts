@@ -18,6 +18,8 @@ export type DieOption = {
   status: string;
   /** The section's weight ranges, lightest first (`die.get` only). */
   tiers?: readonly WeightTier[];
+  customerOwned?: boolean;
+  ownerName?: string | null;
 };
 
 /** Recent dies shown first: the dies of the latest sessions, newest first. */

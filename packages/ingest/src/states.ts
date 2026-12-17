@@ -127,5 +127,9 @@ export const REFUSAL_CODES = [
   "in_file_duplicate",
   "over_dispatched",
   "no_quantity",
+  "die_no_invalid",
+  "die_no_taken",
+  "die_no_by_orrn",
+  "die_no_differs",
 ] as const;
 export type RefusalCode = (typeof REFUSAL_CODES)[number];

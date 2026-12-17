@@ -66,6 +66,7 @@ describe("dieToDraft", () => {
       wall: "",
       ownerId: "",
       ownerName: "",
+      ownerUnknown: false,
     });
   });
 
@@ -158,9 +159,8 @@ describe("validateDieDraft", () => {
     expect(validateDieDraft(ok, "mm")).toEqual({});
   });
 
-  test("series and section code are required; the weight range may be left empty when nobody knows it", () => {
+  test("only the section code is required; a series is not, and the weight range may be left empty when nobody knows it", () => {
     expect(validateDieDraft(EMPTY_DIE_DRAFT, "mm")).toEqual({
-      series: "errors.required",
       sectionCode: "errors.required",
     });
     const unknown = { ...ok, weightMin: "", weightMax: " " };

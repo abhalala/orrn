@@ -2,13 +2,14 @@ import { TRPCError } from "@trpc/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { classifyCode } from "@orrn/domain";
+import { classifyCode, dieLabel } from "@orrn/domain";
 import { company } from "@orrn/db/schema";
 import { die } from "@orrn/db/schema/catalog";
 import { bundle } from "@orrn/db/schema/inventory";
 
 import { companyProcedure, publicProcedure, router } from "../index";
 import { resolveCode } from "../lib/codeResolver";
+import { findDiesByCode } from "../lib/dieLookup";
 
 const codeSchema = z.string().min(1).max(500);
 
@@ -25,11 +26,20 @@ export const resolveRouter = router({
     .query(({ ctx, input }) => resolveCode(ctx.db, ctx.companyId, input.code)),
 
   /**
+   * The sections and dies that carry exactly this number, for a scan or a typed number. More than one means
+   * the person picks: a section number can equal another section's die number.
+   */
+  dieCode: companyProcedure
+    .input(z.object({ code: codeSchema }))
+    .query(({ ctx, input }) => findDiesByCode(ctx.db, ctx.companyId, input.code)),
+
+  /**
    * Page behind the label QR (`https://{host}/b/{number}`). Signed-out callers get only
    * `{ number, section }` (RP5): numbers are sequential and there is no rate limit, so quantity and
    * status must not be enumerable. A caller with a session and a membership in that same company
-   * also gets kg, pcs and status. Unknown host, inactive company, unknown or ambiguous code all
-   * give the same NOT_FOUND so nothing about other tenants can be probed.
+   * also gets kg, pcs and status. A number two bundles share (a live one and sold FCMS history) gives the
+   * same two fields, the section naming both; a member picks one on the page. Unknown host, inactive company,
+   * unknown or otherwise ambiguous code all give the same NOT_FOUND so nothing about other tenants can be probed.
    */
   publicBundle: publicProcedure
     .input(z.object({ code: codeSchema, companyHost: z.string().max(255) }))
@@ -50,6 +60,14 @@ export const resolveRouter = router({
       if (!isMember && classifyCode(input.code).kind === "monthOnly") throw notFound();
 
       const hit = await resolveCode(ctx.db, co.id, input.code);
+      if (hit.kind === "ambiguous" && new Set(hit.candidates.map((c) => c.serial)).size === 1) {
+        const code = classifyCode(input.code);
+        const number = hit.candidates[0]!.serial;
+        // Only when the number itself was asked for: a party number or an old month-only one tells nothing.
+        if ("serial" in code && code.serial === number) {
+          return { number, section: [...new Set(hit.candidates.map((c) => c.section))].join(" / ") };
+        }
+      }
       if (hit.kind !== "bundle") throw notFound();
 
       const [row] = await ctx.db
@@ -67,7 +85,7 @@ export const resolveRouter = router({
         .limit(1);
       if (!row) throw notFound();
 
-      const base = { number: row.number, section: `${row.series} ${row.sectionCode}` };
+      const base = { number: row.number, section: dieLabel(row.series, row.sectionCode) };
       if (!isMember) return base;
       return { ...base, kg: row.weightG / 1000, pcs: row.quantity, status: row.status };
     }),
