@@ -1,4 +1,4 @@
-import type { AddBundlesReport } from "@/features/scan/scan-outcome";
+import type { AddBundlesReport, OverToleranceLine, RefusedRow } from "@/features/scan/scan-outcome";
 
 /** `dispatch.addBundlesBySerial` takes at most 100 serials per call (and keeps D1 statements under 100 params). */
 export const PASTE_CHUNK = 100;
@@ -42,6 +42,7 @@ export async function addInChunks(
       report.notFound.push(...r.notFound);
       report.unavailable.push(...r.unavailable);
       if (r.refused?.length) (report.refused ??= []).push(...r.refused);
+      if (r.overTolerance?.length) report.overTolerance = mergeLines(report.overTolerance, r.overTolerance);
       // The last chunk's capacity is the dispatch's load after everything that went in.
       if (r.capacity) report.capacity = r.capacity;
     } catch (error) {
@@ -50,4 +51,37 @@ export async function addInChunks(
     onProgress?.(Math.min(start + PASTE_CHUNK, total), total);
   }
   return { report, unsent: [] };
+}
+
+/** Lines past their tolerance, the newest figure of each. */
+function mergeLines(a: readonly OverToleranceLine[] | undefined, b: readonly OverToleranceLine[]): OverToleranceLine[] {
+  return [...new Map([...(a ?? []), ...b].map((l) => [l.lineId, l])).values()];
+}
+
+/**
+ * The pasted codes that name several bundles; they wait for the person to pick one. Kept apart from the
+ * other refusals: the sold bundle of the pair, pasted by its old id, is refused under the same number.
+ */
+export function askedRows(r: AddBundlesReport): RefusedRow[] {
+  return (r.refused ?? []).filter((x) => x.code === "ambiguous");
+}
+
+/** What "Add anyway" sends: the bundles on no order, a picked one by the code that names it alone. */
+export function noOrderCodes(r: AddBundlesReport): string[] {
+  return (r.refused ?? []).filter((x) => x.code === "unassigned").map((x) => x.sendCode ?? x.serial);
+}
+
+/** The report after `typed` was answered by adding the picked bundle: the question goes, the answer takes its place. */
+export function withPicked(r: AddBundlesReport, typed: string, picked: AddBundlesReport, sent: string): AddBundlesReport {
+  const not = (s: string) => s !== typed;
+  return {
+    ...r,
+    added: [...r.added, ...picked.added],
+    alreadyInDispatch: [...r.alreadyInDispatch, ...picked.alreadyInDispatch.filter((s) => !r.alreadyInDispatch.includes(s))],
+    notFound: [...r.notFound.filter(not), ...picked.notFound],
+    unavailable: [...r.unavailable, ...picked.unavailable],
+    refused: [...(r.refused ?? []).filter((x) => x.code !== "ambiguous" || not(x.serial)), ...(picked.refused ?? []).map((x) => ({ ...x, sendCode: sent }))],
+    ...(picked.overTolerance?.length ? { overTolerance: mergeLines(r.overTolerance, picked.overTolerance) } : {}),
+    ...(picked.capacity ? { capacity: picked.capacity } : {}),
+  };
 }

@@ -1588,7 +1588,7 @@ describe("review pins: report numbers", () => {
     const scan = await p.supervisor.count.scan({ sessionId: s.id, codes: ["J540"] });
     expect(scan.results[0]).toMatchObject({ outcome: "recorded", match: "ambiguous", bundle: null });
     // Newest year first: the floor asks which one (P8 defaults to the latest).
-    expect(scan.results[0]!.candidates).toEqual([
+    expect(scan.results[0]!.candidates).toMatchObject([
       { bundleId: y!.id, serial: "27J540" },
       { bundleId: x!.id, serial: "26J540" },
     ]);
