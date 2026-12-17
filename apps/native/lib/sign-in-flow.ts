@@ -11,7 +11,7 @@ export type PasswordOutcome = { step: "totp" } | { step: "done" } | { step: "err
 export type TotpOutcome =
   | { step: "done" }
   | { step: "error"; messageKey: MessageKey }
-  /** The short-lived 2FA cookie expired: start again from email and password. */
+  /** The code step ended, out of time or tries: start again from email and password. */
   | { step: "restart"; messageKey: MessageKey };
 
 function commonError(error: NonNullable<AuthError>): MessageKey {
@@ -35,6 +35,8 @@ export function afterPassword({ data, error }: AuthResult): PasswordOutcome {
 export function afterTotp({ error }: AuthResult): TotpOutcome {
   if (!error) return { step: "done" };
   if (error.code === "INVALID_TWO_FACTOR_COOKIE") return { step: "restart", messageKey: "native.codeTimedOut" };
+  // Five wrong codes end the code step, not the account: the password starts a new one.
+  if (error.code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE") return { step: "restart", messageKey: "auth.errors.codeTriesUsed" };
   if (error.code === "INVALID_CODE" || error.status === 401) return { step: "error", messageKey: "auth.totp.wrongCode" };
   return { step: "error", messageKey: commonError(error) };
 }

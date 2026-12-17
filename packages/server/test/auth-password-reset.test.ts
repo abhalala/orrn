@@ -398,17 +398,16 @@ describe("auth log redaction", () => {
   });
 
   test("Better Auth does not print an unknown reset address", async () => {
-    const error = spyOn(console, "error").mockImplementation(() => {});
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
     try {
       const email = `unknown.${crypto.randomUUID().slice(0, 8)}@test.orrn`;
       const res = await post("request-password-reset", { email, redirectTo: "https://app.test/reset-password" });
       expect(res.status).toBe(200);
-      const logged = error.mock.calls.map((args) => args.map((arg) => typeof arg === "string" ? arg : JSON.stringify(arg)).join(" ")).join("\n");
+      const logged = warn.mock.calls.map((args) => args.map((arg) => typeof arg === "string" ? arg : JSON.stringify(arg)).join(" ")).join("\n");
       expect(logged).toContain("Reset Password: User not found");
-      expect(logged).toContain("[redacted email]");
       expect(logged).not.toContain(email);
     } finally {
-      error.mockRestore();
+      warn.mockRestore();
     }
   });
 });

@@ -27,7 +27,7 @@ import {
  * and the plugin wrote afterwards, so two removals could each count the other's method as staying; a
  * short lock narrowed that, but a request stalled past the lock could still write. Now the before-hook
  * does the removal itself, as ONE conditional statement whose WHERE clause holds the rules against the
- * rows as they are at that moment, and answers with the endpoint's own body (Better Auth 1.6.9
+ * rows as they are at that moment, and answers with the endpoint's own body (Better Auth 1.6.35
  * `runBeforeHooks` returns a hook's non-`{ context }` result as the response; the endpoint and the
  * after-hooks do not run). Whatever runs in between, the last way in and a strict plant's last strong
  * method cannot go. Tested in packages/server/test/sign-in-method-removal-race.test.ts.
@@ -116,13 +116,9 @@ async function whichRefusal(
   return null;
 }
 
-/** The endpoint's body as the answer: a Response (with any cookies set here) over HTTP, the object in process. */
+/** The endpoint's body as the answer: a Response over HTTP (Better Auth adds the cookies set here), the object in process. */
 function answer(ctx: Ctx, body: Record<string, unknown>): Response | Record<string, unknown> {
-  if (!ctx.request) return body;
-  // better-call's middleware context collects the cookies set above in `responseHeaders` (not typed).
-  const headers = new Headers((ctx as unknown as { responseHeaders?: Headers }).responseHeaders ?? undefined);
-  headers.set("content-type", "application/json");
-  return new Response(JSON.stringify(body), { status: 200, headers });
+  return ctx.request ? Response.json(body) : body;
 }
 
 type Removal = Response | Record<string, unknown> | undefined;

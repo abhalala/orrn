@@ -319,6 +319,7 @@ on top of the new head; the SQL header of a renumbered file says what it was cal
 | 0067 | pin_login | `user_pin`: a floor member's username, PIN hash and wrong-try counters ([PIN_LOGIN.md](PIN_LOGIN.md)) (additive) |
 | 0068 | die_fields | `die_party_return`; `die_instance.die_size_id`, `die_plate`; `owner_unknown` on `die` and `die_instance`; die number and bolster lookup indexes (additive) |
 | 0070 | weight_classes | `die.range_declared` and `wall_hundredth_mm`, `die_band.wall_hundredth_mm`; **data step**: marks as not stated the weight ranges orrn made up itself (a die a bundle import created and nobody saved since, and the 1 to 500000 stand-in); the figures stay |
+| 0071 | two_factor_lock_columns | `two_factor.failed_verification_count`, `locked_until`: Better Auth 1.6.35 writes the first when an authenticator is set up; its own lock is off (additive) |
 
 The two data steps and the 0028 refusal are what [DEPLOY_PROMOTION.md](DEPLOY_PROMOTION.md) checks before a real database
 gets them. If you need a number before a lane merges, take the next one after the highest merged and tell whoever is merging.

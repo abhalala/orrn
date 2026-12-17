@@ -305,11 +305,33 @@ describe("wrong codes", () => {
     expect(await enter(await p.code())).toBe(200);
   });
 
+  test("five wrong codes end the code step; the password starts a new one", async () => {
+    const p = await personWithCode();
+    const cookie = await p.passwordStep();
+    const enter = (code: string, held: string) => call("two-factor/verify-totp", { body: { code }, cookie: held, ip: freshIp() });
+    for (let i = 0; i < 5; i += 1) expect((await enter("000000", cookie)).status).toBe(401);
+    const ended = await enter(await p.code(), cookie);
+    expect(ended.status).toBe(400);
+    expect(((await ended.json()) as { code: string }).code).toBe("TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE");
+    // The right code was not looked at, so it is not a sixth wrong one.
+    const counted = await env.db.select({ hits: authThrottle.hits }).from(authThrottle).where(eq(authThrottle.key, `2fa:u:${p.id}`)).get();
+    expect(counted?.hits).toBe(5);
+    expect(((await (await enter(await p.code(), cookie)).json()) as { code: string }).code).toBe("INVALID_TWO_FACTOR_COOKIE");
+    expect((await enter(await p.code(), await p.passwordStep())).status).toBe(200);
+  });
+
   test("a session of somebody else does not hide whose code is tried", async () => {
-    const [p, other] = [await personWithCode(), await person()];
-    const held = cookies(await signIn(other.email, PASSWORD, freshIp()));
+    const [p, other] = [await personWithCode(), await personWithCode()];
+    const held = cookies(await call("two-factor/verify-totp", { body: { code: await other.code() }, cookie: await other.passwordStep(), ip: freshIp() }));
     for (let i = 0; i < 10; i += 1) await call("two-factor/verify-totp", { body: { code: "000000" }, cookie: `${await p.passwordStep()}; ${held}`, ip: freshIp() });
     expect((await call("two-factor/verify-totp", { body: { code: await p.code() }, cookie: await p.passwordStep(), ip: freshIp() })).status).toBe(429);
+  });
+
+  test("held beside a session without the app on, nobody's code is checked, not even the right one", async () => {
+    const p = await personWithCode();
+    const held = cookies(await signIn((await person()).email, PASSWORD, freshIp()));
+    const res = await call("two-factor/verify-totp", { body: { code: await p.code() }, cookie: `${await p.passwordStep()}; ${held}`, ip: freshIp() });
+    expect(((await res.json()) as { code: string }).code).toBe("TOTP_NOT_ENABLED");
   });
 
   test("codes tried while signed in count too", async () => {

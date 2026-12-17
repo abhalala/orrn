@@ -243,7 +243,7 @@ describe("magic links cannot stand in for the second factor (FP-PF-08)", () => {
   test("nothing weakened: twoFactor plugin on, no email OTP plugin, no IP / CIDR bypass in auth or settings", () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const authSrc = readFileSync(join(here, "../../auth/src/index.ts"), "utf8");
-    expect(authSrc).toContain("twoFactor()");
+    expect(authSrc).toContain("twoFactor({ accountLockout: { enabled: false } })");
     expect(authSrc).toContain("magicLinkGuardBody(db, ctx)");
     expect(authSrc).toContain("disableSignUp: true");
     expect(authSrc).not.toContain("custom-hasher");

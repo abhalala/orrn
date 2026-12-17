@@ -223,8 +223,8 @@ export function SignInForm({
           : await authClient.twoFactor.verifyTotp({ code: value, trustDevice: trust });
       if (error) {
         const key = totpErrorKey(error);
-        if (key === "auth.errors.twoFactorExpired") {
-          // The short-lived two-factor sign-in ran out: start again from the password.
+        if (key === "auth.errors.twoFactorExpired" || key === "auth.errors.codeTriesUsed") {
+          // The code step ran out of time or tries: start again from the password.
           setPassword("");
           switchMode("password");
           setFormError(key);

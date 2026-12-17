@@ -36,8 +36,10 @@ describe("signInErrorKey: passkey and Google (plan 2026-11-18)", () => {
   });
 
   test("a cancelled passkey sheet reads as cancelled, never as a wrong password", () => {
-    // The passkey client turns every browser failure into AUTH_CANCELLED.
-    expect(signInErrorKey({ code: "AUTH_CANCELLED", status: 400 })).toBe("auth.errors.passkeyCancelled");
+    for (const code of ["AUTH_CANCELLED", "ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY", "ERROR_CEREMONY_ABORTED"]) {
+      expect(signInErrorKey({ code, status: 400 })).toBe("auth.errors.passkeyCancelled");
+    }
+    expect(signInErrorKey({ code: "ERROR_INVALID_RP_ID", status: 400 })).toBe("errors.generic");
     expect(signInErrorKey(new DOMException("The operation either timed out or was not allowed.", "NotAllowedError"))).toBe(
       "auth.errors.passkeyCancelled",
     );
@@ -78,7 +80,8 @@ describe("loginErrorKey (the sign-in page's ?error=, from the Google callback an
 describe("totpErrorKey", () => {
   test("a wrong code, too many tries, and an expired two-factor sign-in", () => {
     expect(totpErrorKey({ code: "INVALID_CODE", status: 401 })).toBe("auth.totp.wrongCode");
-    expect(totpErrorKey({ code: "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE", status: 429 })).toBe("auth.errors.tooMany");
+    expect(totpErrorKey({ code: "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE", status: 400 })).toBe("auth.errors.codeTriesUsed");
+    expect(totpErrorKey({ status: 429 })).toBe("auth.errors.tooMany");
     expect(totpErrorKey({ code: "INVALID_TWO_FACTOR_COOKIE", status: 401 })).toBe("auth.errors.twoFactorExpired");
     expect(totpErrorKey({ status: 0 })).toBe("errors.network");
   });

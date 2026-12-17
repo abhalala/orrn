@@ -20,10 +20,12 @@ function isNotAllowed(error: AuthClientError): boolean {
 
 /**
  * Codes a passkey or Google sign-in can end with, and what the sign-in page says. The Google codes come
- * from `packages/auth/src/google-guard.ts`. The passkey client (`@better-auth/passkey/client`) turns
- * every browser failure into `AUTH_CANCELLED`; the server answers an unknown or unverifiable passkey
- * with `PASSKEY_NOT_FOUND` / `AUTHENTICATION_FAILED` at status 401, which must not read as a wrong
- * password.
+ * from `packages/auth/src/google-guard.ts`. The passkey client (`@better-auth/passkey/client`) gives a
+ * closed or timed out sheet as `ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY` (NotAllowedError), a stopped one as
+ * `ERROR_CEREMONY_ABORTED` and a failure it does not know as `AUTH_CANCELLED`; its other `ERROR_*` codes (a
+ * wrong domain, say) are nobody's cancelling and get the generic words. The server answers an unknown or
+ * unverifiable passkey with `PASSKEY_NOT_FOUND` / `AUTHENTICATION_FAILED` at status 401, which must not read
+ * as a wrong password.
  */
 const METHOD_ERRORS: Record<string, MessageKey> = {
   GOOGLE_NOT_INVITED: "auth.errors.googleNotInvited",
@@ -37,9 +39,11 @@ const METHOD_ERRORS: Record<string, MessageKey> = {
   GOOGLE_LINK_FROM_SETTINGS: "auth.errors.googleLinkFromSettings",
   PIN_REFUSED: "auth.pin.wrong",
   AUTH_CANCELLED: "auth.errors.passkeyCancelled",
+  ERROR_PASSTHROUGH_SEE_CAUSE_PROPERTY: "auth.errors.passkeyCancelled",
+  ERROR_CEREMONY_ABORTED: "auth.errors.passkeyCancelled",
   PASSKEY_NOT_FOUND: "auth.errors.passkeyNotFound",
   AUTHENTICATION_FAILED: "auth.errors.passkeyNotFound",
-  // Better Auth 1.6.9 only logs "Credential account not found" and answers INVALID_EMAIL_OR_PASSWORD,
+  // Better Auth 1.6 only logs "Credential account not found" and answers INVALID_EMAIL_OR_PASSWORD,
   // so this code does not reach the browser today; if it ever does, it gets its own words.
   CREDENTIAL_ACCOUNT_NOT_FOUND: "auth.errors.noPasswordYet",
 };
@@ -102,6 +106,8 @@ export const ENROL_REFUSED_KEY: MessageKey = "auth.login.strongSignInNeededPlant
 export function totpErrorKey(error: AuthClientError): MessageKey {
   const { code, status, network } = parts(error);
   if (network) return "errors.network";
+  // Five wrong codes end the code step, not the account: the password starts a new one.
+  if (code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE") return "auth.errors.codeTriesUsed";
   if (isRateLimited(code, status)) return "auth.errors.tooMany";
   if (code === ENROL_REFUSED_CODE) return ENROL_REFUSED_KEY;
   // The short-lived two-factor cookie from the password step ran out.

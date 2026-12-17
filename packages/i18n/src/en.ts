@@ -405,6 +405,7 @@ export const en = {
     errors: {
       tooMany: "Too many tries. Wait 15 minutes, then try again.",
       twoFactorExpired: "That took too long. Sign in again with your password.",
+      codeTriesUsed: "Too many wrong codes. Sign in again with your password.",
       googleNotInvited: "This Google account has no orrn invite. Ask your admin to invite this email, or sign in another way.",
       googleInviteWaiting: "This invite was sent to a different email. Your admin now has to confirm this one in Settings > Team. After that, tap Continue with Google again.",
       inviteGoogleOnly: "This invite works with Google only. Open the link in your browser and tap \"Continue with Google\".",
