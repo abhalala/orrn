@@ -2646,6 +2646,7 @@ export const en = {
       addButton: "Link number",
       added: "{phone} is linked to {name}.",
       addFailed: "Not linked. Check the number. If the person or the number is linked already, unlink that first.",
+      addSecure: "This plant asks for a secure sign-in, so each member links with a code from this page.",
       nobodyToAdd: "There are no floor members in this plant yet. Add them in Team first.",
     },
     /** Settings > Security (plan 2026-11-18, Task 9). */

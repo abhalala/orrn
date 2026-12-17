@@ -143,18 +143,19 @@ export async function redeemLinkCode(db: Db, input: { code: string; phone: strin
 }
 
 /**
- * An admin links a floor member's number for them. No sign-in method is kept: the member did not sign in, so a plant that asks
- * for a secure sign-in refuses the link, and they use a code.
+ * An admin links a floor member's number for them. No sign-in method is kept: the member did not sign in, so in a plant
+ * that asks for a secure sign-in they use a code.
  *
  * The caller has checked `users.manage` and the fresh sign-in.
  */
 export async function linkForMember(
   ctx: { db: Db; companyId: string } & Pick<Context, "session">,
   input: { userId: string; phone: string },
-): Promise<"ok" | "not_found" | "role" | "taken"> {
-  const m = await ctx.db.select({ id: membership.id, role: membership.role }).from(membership).where(and(eq(membership.userId, input.userId), eq(membership.companyId, ctx.companyId))).get();
+): Promise<"ok" | "not_found" | "role" | "taken" | "secure"> {
+  const m = await ctx.db.select({ id: membership.id, role: membership.role, strict: sql<number | null>`json_extract(${company.settings}, '$.requireStrongSignIn')` }).from(membership).innerJoin(company, eq(company.id, membership.companyId)).where(and(eq(membership.userId, input.userId), eq(membership.companyId, ctx.companyId))).get();
   if (!m) return "not_found";
   if (!ADMIN_LINK_ROLES.includes(m.role)) return "role";
+  if (Number(m.strict) === 1) return "secure";
   // A typed number must not end a link that somebody proved with a code, nor one of another plant. Dead links do not count.
   const held = await ctx.db
     .select({ userId: mcpGrant.userId, createdBy: mcpGrant.createdBy, companyId: mcpGrant.companyId, lastUsedAt: mcpGrant.lastUsedAt, createdAt: mcpGrant.createdAt })

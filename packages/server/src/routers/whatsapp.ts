@@ -106,6 +106,7 @@ export const whatsappRouter = router({
         const phone = phoneOr400(input.phone);
         const r = await linkForMember(ctx, { userId: input.userId, phone });
         if (r === "not_found") throw new TRPCError({ code: "NOT_FOUND", message: "Not found" });
+        if (r === "secure") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This plant asks for a secure sign-in, so members link with a code" });
         if (r !== "ok") throw new TRPCError({ code: "BAD_REQUEST", message: "That person or number is already linked, or needs a code" });
         return { phone };
       }),

@@ -376,10 +376,8 @@ describe("an admin links a floor member", () => {
     const phone = nextPhone();
     await env.db.update(company).set({ settings: { requireStrongSignIn: true } as never }).where(eq(company.id, plant.companyId));
     const strong = env.caller({ role: "admin", companyId: plant.companyId, signInMethod: "passkey" } as never);
-    await strong.whatsapp.links.add({ userId: plant.users.packer.id, phone: `+${phone}` });
-    const w = await whoIs(phone);
-    const r = await call({ phone, userId: w.me!.userId, linkId: w.linkId! }, "orrn_read", { path: "die.list", input: {} });
-    expect(r.status).not.toBe("ok");
+    await expect(strong.whatsapp.links.add({ userId: plant.users.packer.id, phone: `+${phone}` })).rejects.toThrow(/secure sign-in/);
+    expect((await whoIs(phone)).linked).toBe(false);
   });
 
   test("not somebody of another plant, and not a number an office role or another plant holds", async () => {
@@ -512,6 +510,10 @@ describe("what a call may do", () => {
     const cat = await ownerCatalogue();
     expect(canConfirmInChat(cat.get("die.update")!)).toBe(false);
     expect(notSent(cat.get("vendor.update")!, { id: "x" })).toEqual([]);
+    expect(notSent(cat.get("ageing.ovens.save")!, { code: "O1" })).toEqual([]);
+    expect(notSent(cat.get("ageing.ovens.save")!, { id: "x", code: "O1" })).toContain("note");
+    const hidden = await call(owner, "orrn_change", { path: "masters.insurance.set", input: null });
+    expect(hidden).toMatchObject({ status: "invalid", message: expect.stringContaining("own screen") });
   });
 
   test("a request key of the model is not used: the same one twice makes two changes", async () => {

@@ -217,7 +217,7 @@ function AddMember() {
                   <SignInAgain />
                 ) : (
                   <p role="alert" className="m-0 text-[14px] text-destructive">
-                    {t("settings.whatsapp.addFailed")}
+                    {t(add.error.data?.code === "PRECONDITION_FAILED" ? "settings.whatsapp.addSecure" : "settings.whatsapp.addFailed")}
                   </p>
                 )
               ) : null}

@@ -375,6 +375,7 @@ async function runProcedure(
     // No confirm id without a summary the person can read (security review H4): a change too big for one is made on
     // its screen, like a buddy draft too big for its card.
     const chat = deps.channel === "whatsapp";
+    if (chat && !canConfirmInChat(proc)) return { hash, envelope: statusEnvelope("invalid", NEEDS_SCREEN) };
     const left = chat ? notSent(proc, rawInput) : [];
     if (left.length > 0) {
       return { hash, envelope: statusEnvelope("invalid", `This change clears what is not sent. Read the row first, then send these too, with the values it has now (null for an empty one): ${left.join(", ")}.`) };

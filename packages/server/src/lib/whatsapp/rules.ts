@@ -160,6 +160,8 @@ const mustSendAll = (path: string) => /^(update|save|set|rename)/.test(path.spli
 export function notSent(p: Proc, input: unknown): string[] {
   if (!mustSendAll(p.path)) return [];
   const sent = isObject(input) ? input : {};
+  // A `save` that takes an id and got none makes a new row: there is nothing to clear.
+  if (propsOf(p).id && sent.id === undefined) return [];
   return Object.keys(propsOf(p)).filter((k) => !isRequestKey(k) && sent[k] === undefined);
 }
 

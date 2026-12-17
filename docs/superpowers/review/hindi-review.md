@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12454 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12455 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -2287,7 +2287,7 @@ Counts: 12454 screen strings in 60 groups, 45 guides with 866 strings.
 | `collectors.backlog` | {count} waiting to send | {count} भेजने बाकी |
 | `collectors.error` | Last problem: {message} | आखिरी दिक्कत: {message} |
 
-### settings (384)
+### settings (385)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2352,6 +2352,7 @@ Counts: 12454 screen strings in 60 groups, 45 guides with 866 strings.
 | `whatsapp.addButton` | Link number | नंबर जोड़ें |
 | `whatsapp.added` | {phone} is linked to {name}. | {phone} अब {name} से जुड़ा है. |
 | `whatsapp.addFailed` | Not linked. Check the number. If the person or the number is linked already, unlink that first. | नहीं जुड़ा. नंबर देखें. अगर यह व्यक्ति या नंबर पहले से जुड़ा है, तो पहले उसे हटाएँ. |
+| `whatsapp.addSecure` | This plant asks for a secure sign-in, so each member links with a code from this page. | इस प्लांट में सुरक्षित साइन इन ज़रूरी है, इसलिए हर व्यक्ति इसी पेज से कोड लेकर जोड़े. |
 | `whatsapp.nobodyToAdd` | There are no floor members in this plant yet. Add them in Team first. | इस प्लांट में अभी फ़्लोर का कोई व्यक्ति नहीं है. पहले टीम में जोड़ें. |
 | `security.title` | Sign-in | साइन-इन |
 | `security.body` | How people in this plant sign in. | इस प्लांट के लोग कैसे साइन इन करते हैं। |
