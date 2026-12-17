@@ -115,9 +115,12 @@ export function clearRecents(userId: string, companyId: string, storage: Storage
   }
 }
 
-/** The recent row for a bundle, saved only once its page has loaded it (QA F1). Same shape as a remote row. */
-export function bundleRecent(serial: string): RecentItem {
-  return { kind: "bundle", ref: serial, label: serial, mono: true, to: `/b/${encodeURIComponent(serial)}` };
+/**
+ * The recent row for a bundle, saved only once its page has loaded it (QA F1). Same shape as a remote row.
+ * `code` opens it: the number, or the bundle's own address when another bundle has the same number.
+ */
+export function bundleRecent(serial: string, code: string = serial): RecentItem {
+  return { kind: "bundle", ref: code, label: serial, mono: true, to: `/b/${encodeURIComponent(code)}` };
 }
 
 // The palette records what it opens itself; the route-visit hook must then not record the same visit again (a

@@ -21,6 +21,7 @@ import { CapacityBanner } from "@/features/dispatch/capacity-banner";
 import { Can } from "@/shared/components/can";
 import { can, useMe } from "@/shared/lib/me";
 
+import { CandidateList, choiceCode, type BundleChoice } from "./bundle-choice";
 import { CameraScanner } from "./camera-scanner";
 import { createDeduper } from "./dedupe";
 import {
@@ -35,7 +36,7 @@ import {
   type BundleBlockCode,
   type CapacityReport } from "./scan-outcome";
 import { isSpeechOn, speak, toggleSpeech } from "./speak";
-import { useResolveScan, type ScanCandidate } from "./use-resolve-scan";
+import { useResolveScan } from "./use-resolve-scan";
 import { useFmt } from "@/shared/lib/fmt";
 import { kgGrouped3 } from "@/shared/lib/fmt-text";
 
@@ -246,22 +247,6 @@ function StatusRegion({ line }: { line: Line | null }) {
   );
 }
 
-function CandidateList({ candidates, onPick }: { candidates: ScanCandidate[]; onPick(c: ScanCandidate): void }) {
-  const { t } = useT();
-  return (
-    <ul aria-label={t("scan.ambiguous")} className="m-0 flex list-none flex-col gap-2 p-0">
-      {candidates.map((c) => (
-        <li key={c.bundleId}>
-          <Button variant="secondary" className="h-14 w-full justify-between px-5" onClick={() => onPick(c)}>
-            <span className="font-mono text-[17px]">{c.number}</span>
-            <span className="text-[14px] font-medium text-muted-foreground">{t("scan.madeIn", { year: c.year })}</span>
-          </Button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /* -------------------------------------------------------------------------- */
 /* Lookup: open the bundle page                                                */
 /* -------------------------------------------------------------------------- */
@@ -272,7 +257,7 @@ function LookupPanel({ active, onDone }: { active: boolean; onDone(): void }) {
   const resolve = useResolveScan();
   const fieldRef = useRef<HTMLInputElement>(null);
   const [line, setLine] = useState<Line | null>(null);
-  const [candidates, setCandidates] = useState<ScanCandidate[] | null>(null);
+  const [candidates, setCandidates] = useState<{ code: string; bundles: BundleChoice[] } | null>(null);
   // Only the newest scan may act (a wedge scanner or the camera can fire twice quickly).
   const latest = useRef(0);
 
@@ -299,7 +284,7 @@ function LookupPanel({ active, onDone }: { active: boolean; onDone(): void }) {
         setLine({ id: ticket, tone: "error", message: t("scan.notFound"), serial: result.code });
       } else {
         setLine({ id: ticket, tone: "neutral", message: t("scan.ambiguous"), serial: result.code });
-        setCandidates(result.candidates);
+        setCandidates({ code: result.code, bundles: result.candidates });
       }
     } catch (error) {
       if (ticket !== latest.current) return;
@@ -316,7 +301,7 @@ function LookupPanel({ active, onDone }: { active: boolean; onDone(): void }) {
         feedback={
           <>
             <StatusLine line={line} />
-            {candidates ? <CandidateList candidates={candidates} onPick={(c) => go(c.number)} /> : null}
+            {candidates ? <CandidateList label={t("scan.ambiguous")} candidates={candidates.bundles} onPick={(c) => go(choiceCode(c, candidates.code))} /> : null}
           </>
         }
       />
@@ -353,10 +338,10 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
   const [lastAdded, setLastAdded] = useState<string | null>(null);
   const [line, setLine] = useState<Line | null>(null);
   const [recent, setRecent] = useState<Recent[]>([]);
-  const [candidates, setCandidates] = useState<string[] | null>(null);
+  const [candidates, setCandidates] = useState<BundleChoice[] | null>(null);
   const [capacity, setCapacity] = useState<CapacityReport | null>(null);
   // A bundle with no order line, refused: the office may add it anyway (D12).
-  const [unassigned, setUnassigned] = useState<string | null>(null);
+  const [unassigned, setUnassigned] = useState<{ code: string; serial: string } | null>(null);
   const [speaking, setSpeaking] = useState(isSpeechOn);
   const seq = useRef(0);
   const countRef = useRef(0);
@@ -373,7 +358,8 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
   const remember = (serial: string, kind: ResultKind, extra: Pick<Recent, "code" | "note"> = {}) =>
     setRecent((list) => [{ id: ++seq.current, serial, kind, ...extra }, ...list].slice(0, RECENT_LIMIT));
 
-  const process = async (raw: string, opts: { allowUnassigned?: boolean } = {}) => {
+  // `serial` is the printed number when `raw` is a picked bundle's own id (two bundles share the number).
+  const process = async (raw: string, opts: { allowUnassigned?: boolean; serial?: string } = {}) => {
     const id = ++seq.current;
     const parsed = parseScan(raw);
     // A label link or a bare serial is cleaned up; anything else (a party number such as 2026-27/12) goes
@@ -384,7 +370,7 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
       setLine({ id, tone: "error", message: t("scan.unrecognised") });
       return;
     }
-    setLine({ id, tone: "progress", message: t("scan.continuous.adding", { serial: code }) });
+    setLine({ id, tone: "progress", message: t("scan.continuous.adding", { serial: opts.serial ?? code }) });
     setUnassigned(null);
     let addedReport: AddBundlesReport | null = null;
     try {
@@ -441,14 +427,14 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
           remember(outcome.serial, "rejected", { code: outcome.code });
           // The wording is spoken as well as shown (in the screen's language).
           speak(said, locale);
-          if (outcome.code === "ambiguous" && outcome.candidates?.length) setCandidates(outcome.candidates);
-          if (outcome.code === "unassigned") setUnassigned(outcome.serial);
+          if (outcome.code === "ambiguous" && outcome.choices?.length) setCandidates(outcome.choices);
+          if (outcome.code === "unassigned") setUnassigned({ code: result?.bundleId ?? outcome.serial, serial: outcome.serial });
           break;
         }
         case "notFound": {
           buzz([30, 50, 30]);
-          setLine({ id, tone: "error", message: t("scan.notFound"), serial: outcome.serial });
-          remember(outcome.serial, "notFound");
+          setLine({ id, tone: "error", message: t("scan.notFound"), serial: opts.serial ?? outcome.serial });
+          remember(opts.serial ?? outcome.serial, "notFound");
           speak(t("scan.notFound"), locale);
           break;
         }
@@ -456,7 +442,7 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
     } catch (error) {
       buzz([30, 50, 30]);
       const said = scanErrorText(t, error, "dispatch");
-      setLine({ id, tone: "error", message: said, serial: code });
+      setLine({ id, tone: "error", message: said, serial: opts.serial ?? code });
       speak(said, locale);
     }
     // Outside the try: a problem in the screen behind must not read as a failed add.
@@ -469,7 +455,7 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
     }
   };
 
-  const onScan = (raw: string, opts?: { allowUnassigned?: boolean }) => {
+  const onScan = (raw: string, opts?: { allowUnassigned?: boolean; serial?: string }) => {
     setCandidates(null);
     // One scan that throws must never stall the ones queued behind it.
     queue.current = queue.current
@@ -532,7 +518,7 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
             {unassigned && canAddAnyway ? (
               <Can do="order.manage">
                 <div className="flex min-w-0 flex-col gap-1.5">
-                  <Button variant="secondary" size="lg" onClick={() => onScan(unassigned, { allowUnassigned: true })} data-testid="add-anyway">
+                  <Button variant="secondary" size="lg" onClick={() => onScan(unassigned.code, { allowUnassigned: true, serial: unassigned.serial })} data-testid="add-anyway">
                     {t("scan.continuous.addAnyway")}
                   </Button>
                   <p className="m-0 text-[13px] leading-5 text-muted-foreground">{t("scan.continuous.addAnywayHint")}</p>
@@ -541,24 +527,17 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
             ) : null}
 
             {candidates ? (
-              <ul aria-label={t("scan.continuous.pickOne")} className="m-0 flex list-none flex-col gap-2 p-0">
-                {candidates.map((c) => (
-                  <li key={c}>
-                    <Button
-                      variant="secondary"
-                      className="h-14 w-full justify-between px-5"
-                      onClick={() => {
-                        onScan(c);
-                        // Keep focus in the sheet; on a phone, not on the field (no keyboard over the camera).
-                        if (coarse) statusRef.current?.focus();
-                        else fieldRef.current?.focus();
-                      }}
-                    >
-                      <span className="font-mono text-[17px]">{c}</span>
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+              <CandidateList
+                label={t("scan.continuous.pickOne")}
+                candidates={candidates}
+                onPick={(c) => {
+                  // The bundle's own id: its number may be the one just typed. The server still refuses a sold one.
+                  onScan(c.bundleId, { serial: c.serial });
+                  // Keep focus in the sheet; on a phone, not on the field (no keyboard over the camera).
+                  if (coarse) statusRef.current?.focus();
+                  else fieldRef.current?.focus();
+                }}
+              />
             ) : null}
           </>
         }

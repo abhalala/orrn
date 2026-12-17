@@ -241,6 +241,14 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   years), legacy cuids (`legacy_bundle_map`) and BG serials. The signed-out QR page
   (`resolve.publicBundle`) returns only `{ number, section }`; kg, pcs and status need a membership
   in that company. Numbers are sequential and there is no rate limit, so never add more public fields.
+- **Shared legacy numbers (owner decision 2026-12-17, migration 0065).** A legacy bundle keeps the number
+  printed on its label, so a live bundle and sold history (`bundle.historical = 1`) may share one. The unique
+  index covers live bundles only; a number made in orrn is new to the whole plant (`lib/bundleNumbers.ts`).
+  Never look a bundle up by `(company_id, serial)` and take the first row: use `resolveCode` (answers
+  `ambiguous` with `choices`), `bundleBySerial` (refuses a shared number) or, for work only stock can take
+  (yard move, count), `liveMatch`. `bundleCodes` gives the code that opens or adds one bundle (`code` on
+  list and suggestion rows): send that, show `serial`. A label for such a bundle shows its number and its
+  QR carries the old FCMS id. A sold bundle never goes on a dispatch, whichever way it is picked.
 - Tests that depend on "now" must pin it with `setClockForTests` (`lib/clock.ts`); `createReceipt`
   reads that clock.
 
