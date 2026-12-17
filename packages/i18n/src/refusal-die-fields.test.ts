@@ -57,7 +57,7 @@ describe("die field refusals", () => {
       const unnamed = mapSentence("This die belongs to a customer whose name is not filled in", createI18n(locale).t)!;
       expect(unnamed.key).toBe("refusal.ownedOther");
     }
-    expect(mapSentence("This die belongs to Rajhans", t)!.vars).toEqual({ name: "Rajhans" });
+    expect(mapSentence("This die belongs to Test Party", t)!.vars).toEqual({ name: "Test Party" });
   });
 
   test("both clashing numbers keep their code", () => {
