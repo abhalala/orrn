@@ -1,6 +1,6 @@
 /** The old sales sheet and its runner. Every name, number and id here is made up. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -206,13 +206,22 @@ describe("the runner", () => {
     expect(p.writes).toHaveLength(1);
   }, 30_000);
 
-  test("another plant, a folder inside the repository and odd words are refused before anything is sent", async () => {
+  test("another plant, a folder inside any git repository and odd words are refused before anything is sent", async () => {
     const p = await plant();
     await expect(p.run("--catch-up", "--wrtie")).rejects.toThrow("Unknown argument");
     await expect(p.run()).rejects.toThrow("Usage");
     const args = ["--url", "https://x.test", "--company", "other", "--company-slug", "other", "--catch-up", "--report"];
     const quiet = { log: () => {}, sleep: async () => {}, env: { ORRN_SESSION_COOKIE: "x" }, api: () => ({ me: async () => ({ company: { id: "a", slug: "b" } }) }) as never };
-    await expect(runOldSalesImport([...args, join(import.meta.dir, "report")], quiet)).rejects.toThrow("inside the repository");
+    await expect(runOldSalesImport([...args, join(import.meta.dir, "report")], quiet)).rejects.toThrow("inside a git repository");
+    // Another checkout, a linked worktree (its .git is a file), and a link that leads into one.
+    await mkdir(join(dir, "clone", ".git"), { recursive: true });
+    await mkdir(join(dir, "worktree"));
+    await writeFile(join(dir, "worktree", ".git"), "gitdir: elsewhere");
+    await symlink(join(dir, "clone"), join(dir, "link"));
+    for (const inside of ["clone", "clone/a/b", "worktree/a", "link/a"]) {
+      await expect(runOldSalesImport([...args, join(dir, inside)], quiet)).rejects.toThrow("inside a git repository");
+    }
+    expect(await readdir(join(dir, "clone"))).toEqual([".git"]);
     await expect(runOldSalesImport([...args, dir], quiet)).rejects.toThrow("not other");
     expect(p.writes).toEqual([]);
   }, 30_000);

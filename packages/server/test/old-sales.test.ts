@@ -6,7 +6,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { auditLog, bundle, bundleStatusEvent, company, customer, customerAlias, legacySale, stockLedger } from "@orrn/db/schema";
+import { approval, auditLog, bundle, bundleStatusEvent, company, customer, customerAlias, legacySale, stockLedger } from "@orrn/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
@@ -212,6 +212,68 @@ describe("legacy.markSoldBefore", () => {
     await expect(atomicBatch(env.db, statements)).rejects.toThrow();
     expect((await p.row(a!)).status).toBe("available");
     expect(await p.balance(a!)).toBe(50_001);
+  });
+
+  test("a catch-up void that a person restored and voided again between the check and the write stays a void", async () => {
+    const p = await plant();
+    const [a] = await p.live(1);
+    await p.owner.bundle.transitionStatus({ id: a!, toStatus: "void", reason: CATCH_UP });
+    const { total } = await p.owner.legacy.soldBeforeCheck({ bundleIds: [a!] });
+    expect(total).toMatchObject({ count: 1, fromVoid: 1 });
+    // The status reads void again; only the last reason tells it apart.
+    env.beforeNextBatch(async () => {
+      await p.owner.bundle.transitionStatus({ id: a!, toStatus: "available", reason: "Found in the yard" });
+      await p.owner.bundle.transitionStatus({ id: a!, toStatus: "void", reason: "Wrong weight" });
+    });
+    await expect(
+      p.owner.legacy.markSoldBefore({
+        clientRequestId: rid("revoid"),
+        reason: "Already sold in the old system",
+        rows: [{ bundleId: a! }],
+        expect: { count: 1, weightG: total.weightG, fromStock: 0, fromVoid: 1 },
+      }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await p.row(a!)).toMatchObject({ status: "void", historical: false });
+    expect((await p.owner.legacy.soldBeforeCheck({ bundleIds: [a!] })).rows[0]!.blocked).toBe("voided_by_hand");
+    expect(await env.db.select().from(stockLedger).where(and(eq(stockLedger.companyId, p.companyId), eq(stockLedger.voucherType, "sold_before")))).toHaveLength(0);
+  });
+
+  test("a reallocation asked between the check and the write stops it", async () => {
+    const p = await plant();
+    const [a] = await p.live(1);
+    env.beforeNextBatch(() =>
+      env.db.insert(approval).values({
+        id: crypto.randomUUID(),
+        companyId: p.companyId,
+        kind: "order_reallocate",
+        subjectId: rid("ask"),
+        meta: { bundleIds: [a!] },
+      }),
+    );
+    await expect(mark(p, [a!])).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await p.row(a!)).toMatchObject({ status: "available", historical: false });
+    expect(await p.balance(a!)).toBe(50_001);
+    expect((await p.owner.legacy.soldBeforeCheck({ bundleIds: [a!] })).rows[0]!.blocked).toBe("reallocation_pending");
+  });
+
+  test.each(["draft", "held"] as const)("a bundle marked sold while it is being added to a %s load is refused, not listed", async (state) => {
+    const p = await plant();
+    const [first, a, b, c] = await p.live(1, 2, 3, 4);
+    const { id } = await p.owner.dispatch.create({ customerId: p.customerId, vehicleNo: "GJ05AB1234" });
+    await p.owner.dispatch.addBundle({ id, bundleId: first!, allowUnassigned: true });
+    if (state === "held") await p.owner.dispatch.reserve({ id });
+
+    env.beforeNextBatch(() => mark(p, [a!]));
+    await expect(p.owner.dispatch.addBundle({ id, bundleId: a!, allowUnassigned: true })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    // By label: the sold one is named, the other one still goes on.
+    env.beforeNextBatch(() => mark(p, [b!]));
+    const report = await env.caller({ role: "packer", companyId: p.companyId }).dispatch.scan({ id, serials: [oldId(3), oldId(4)] });
+    expect(report.results.map((r) => r.outcome)).toEqual(["dispatched", "added"]);
+
+    const load = await p.owner.dispatch.getDispatch({ id });
+    expect(load.items.map((i) => i.bundleId).sort()).toEqual([first!, c!].sort());
+    for (const sold of [a!, b!]) expect(await p.row(sold)).toMatchObject({ status: "dispatched", historical: true, currentDispatchId: null });
   });
 
   test("the sale typed with it is kept; a date before packing or in the future is refused", async () => {

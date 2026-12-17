@@ -166,6 +166,25 @@ const EDITABLE_DISPATCH: DispatchStatus[] = ["draft", "reserved"];
 const GUARDED_IN_CHUNK = 80;
 
 /**
+ * Write-time guards of an add, ahead of its other statements: none of the bundles was held for another
+ * customer, sold, voided or put on another load since the read. Either one fails the add whole
+ * (`isBatchAbort(e, "sales_order_line")`); the caller reads again and the bundle is refused by name.
+ */
+function addGuards(db: OrrnDb, companyId: string, d: { id: string; customerId: string }, bundleIds: readonly string[]): SqliteBatchItem[] {
+  return chunk([...bundleIds], GUARDED_IN_CHUNK).flatMap((ids) => [
+    batchAbortUnless(db, "sales_order_line", sql`not ${heldForOtherCustomerSql(companyId, d.customerId, ids)}`),
+    batchAbortUnless(
+      db,
+      "sales_order_line",
+      sql`not exists (select 1 from bundle gb where gb.company_id = ${companyId} and gb.id in (${sql.join(
+        ids.map((id) => sql`${id}`),
+        sql`, `,
+      )}) and (gb.historical = 1 or not (gb.status = 'available' or (gb.status = 'reserved' and gb.current_dispatch_id = ${d.id}))))`,
+    ),
+  ]);
+}
+
+/**
  * EXISTS guard for bundle-reserving UPDATEs: the dispatch is live and reserved
  * at write time. With `serverSeq`, it must also be this request's own write.
  */
@@ -1231,11 +1250,7 @@ async function addByCodes(
     }
     const unassignedIds = new Set(results.filter((r) => r.outcome === "added" && r.note === "unassigned").map((r) => r.bundleId));
     const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
-    // Write time (FP-OP-17): a hold for another customer landing after the read fails the add whole.
-    const statements: SqliteBatchItem[] = chunk(
-      toAdd.map((b) => b.id),
-      GUARDED_IN_CHUNK,
-    ).map((ids) => batchAbortUnless(ctx.db, "sales_order_line", sql`not ${heldForOtherCustomerSql(ctx.companyId, d.customerId, ids)}`));
+    const statements: SqliteBatchItem[] = addGuards(ctx.db, ctx.companyId, d, toAdd.map((b) => b.id));
     const itemIdOf = new Map(toAdd.map((b) => [b.id, crypto.randomUUID()]));
     pushChunkedInserts(
       statements,
@@ -2490,6 +2505,7 @@ export const dispatchRouter = router({
         const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
         const itemId = crypto.randomUUID();
         const statements: SqliteBatchItem[] = [
+          ...addGuards(ctx.db, ctx.companyId, d, [b.id]),
           ctx.db.insert(dispatchItem).values({
             id: itemId,
             companyId: ctx.companyId,
@@ -2500,8 +2516,6 @@ export const dispatchRouter = router({
           ...(picks.size > 0 ? dropStaleSuggestions(ctx.db, ctx.companyId, d.id, [b.id]) : []),
           // Q36 decided: an off-band row goes on in a needs-approval state.
           ...offBandRequestStatements(ctx, d, offBandRowsOf([b], picks, new Map([[b.id, itemId]])), seq),
-          // Write time: a hold for another customer landing after the read fails the add whole.
-          batchAbortUnless(ctx.db, "sales_order_line", sql`not ${heldForOtherCustomerSql(ctx.companyId, d.customerId, [b.id])}`),
         ];
 
         if (d.status === "reserved") {

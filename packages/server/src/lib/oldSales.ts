@@ -34,7 +34,7 @@ import { soldBeforeRows, type PostingCtx } from "./ledger";
 import { batchAbortUnlessOn, isBatchAbortOn } from "./orders";
 import { nameKey } from "./purchase";
 import { openHolds } from "./qa";
-import { bundlesPendingReallocation } from "./reallocate";
+import { bundlesPendingReallocation, pendingReallocationOf } from "./reallocate";
 import { lostReplayRace, openReplay, readReplay, replayMeta } from "./requestReplay";
 import { nextCompanySeq } from "./sequence";
 
@@ -271,6 +271,9 @@ export function soldBeforeStatements(
         where i.company_id = ${companyId} and i.bundle_id = ${id} and d.status in ('draft', 'reserved') and d.deleted_at is null)`,
       sql`not exists (select 1 from qa_hold h where h.company_id = ${companyId} and h.bundle_id = ${id} and h.released_at is null)`,
       sql`not exists (select 1 from ageing_row r where r.company_id = ${companyId} and r.bundle_id = ${id} and r.status in ('pending', 'held'))`,
+      sql`not ${pendingReallocationOf(companyId, id)}`,
+      // Restored and voided again by a person since the check: still void, but no longer the catch-up's void.
+      status === "void" ? sql`${lastEventReason} = ${CATCH_UP_VOID_REASON}` : undefined,
     )!;
   for (const [ids, status] of [
     [input.fromStock, "available"],

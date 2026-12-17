@@ -424,7 +424,7 @@ Daily operations do not wait for this cleanup. Old stock keeps its old QR path; 
 Two jobs fill in what the sold-history import left out. `packages/server/scripts/old-sales-import.ts` does both, one at a time.
 It only counts unless the command says `--write --expect N`, where N is the number the dry run printed. If the count is
 different by then, it stops before the first write. Both jobs can be started again after a stop. The reports hold customer
-names: `--report` must be a folder outside this repository.
+names: `--report` must be a folder outside every git repository.
 
 1. **Check the sheet alone.** This needs no server and no sign-in.
 

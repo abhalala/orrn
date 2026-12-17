@@ -8,13 +8,14 @@
  *
  * Nothing is written unless the command says --write AND --expect N, where N is the count a dry run
  * printed. A different count now stops the run before the first write. Every step is safe to send again.
- * The reports hold customer names: they go to --report, which must be outside this repository.
+ * The reports hold customer names: they go to --report, which must be outside every git repository.
  *
  * Run --catch-up first, then --xlsx, so the moved bundles get their buyer too.
  */
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import * as XLSX from "xlsx";
@@ -30,7 +31,6 @@ const USAGE =
   "Without --write it only counts. --xlsx FILE --report DIR --read-only checks the sheet without a server";
 const VALUE_OPTIONS = new Set(["--url", "--company", "--company-slug", "--report", "--xlsx", "--sheet", "--names", "--min-gap-ms", "--expect"]);
 const SWITCHES = new Set(["--catch-up", "--replace", "--write", "--read-only"]);
-const REPO = resolve(import.meta.dir, "../../..");
 const SALES_PER_CALL = 200;
 const MOVES_PER_CALL = 90;
 /** A dry run only reads; it still leaves the database room to breathe. */
@@ -90,6 +90,19 @@ async function readWorkbook(path: string, wanted: string): Promise<Cell[][]> {
   return XLSX.utils.sheet_to_json<Cell[]>(sheet, { header: 1, raw: true, defval: null, blankrows: true });
 }
 
+/**
+ * The git work tree a folder is in or would be made in, or null. Links are followed, and `.git` may be a
+ * folder (a clone) or a file (a linked worktree).
+ */
+async function gitTreeOf(folder: string): Promise<string | null> {
+  let at = resolve(folder);
+  while (!existsSync(at)) at = dirname(at);
+  for (at = await realpath(at); ; at = dirname(at)) {
+    if (existsSync(join(at, ".git"))) return at;
+    if (at === dirname(at)) return null;
+  }
+}
+
 /** One run with `argv` (the words after the script path). Throws on any refusal or failure. */
 export async function runOldSalesImport(argv: readonly string[], overrides: Partial<RunnerDeps> = {}): Promise<void> {
   const deps: RunnerDeps = { ...realDeps(), ...overrides };
@@ -124,8 +137,8 @@ export async function runOldSalesImport(argv: readonly string[], overrides: Part
   if (write !== given.has("--expect")) throw new Error(`--write and --expect go together: run without them first and use the count it prints. ${USAGE}`);
   const expect = whole("--expect", 0, 1_000_000);
   const minGapMs = whole("--min-gap-ms", write ? DEFAULT_MIN_GAP_MS : DRY_RUN_GAP_MS, MAX_MIN_GAP_MS);
-  const inRepo = relative(REPO, resolve(report));
-  if (!inRepo.startsWith("..")) throw new Error("--report is inside the repository. The reports hold customer names; give a folder outside it");
+  const repo = await gitTreeOf(report);
+  if (repo) throw new Error(`--report is inside a git repository (${repo}). The reports hold customer names; give a folder outside it`);
   await mkdir(report, { recursive: true });
   const save = async (name: string, body: string) => {
     await writeFile(join(report, name), body, { mode: 0o600 });
