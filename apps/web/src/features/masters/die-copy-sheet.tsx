@@ -126,7 +126,7 @@ export function DieCopySheet({
   const update = useMutation(trpc.dieInstance.update.mutationOptions());
   const busy = create.isPending || update.isPending;
   // FTR and notes are on the die card only (not in the list rows).
-  const detail = useQuery({ ...trpc.dieInstance.get.queryOptions({ id: row?.id ?? "" }), enabled: open && Boolean(row) });
+  const detail = useQuery({ ...trpc.dieInstance.get.queryOptions({ id: row?.id ?? "", includeReturned: true }), enabled: open && Boolean(row) });
   const card = detail.data?.instance;
   const next = useNextDieCode(section?.id ?? null, open && !row);
   // A section that belongs to a customer says so for all its dies, so the owner is not asked again.

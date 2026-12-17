@@ -91,7 +91,7 @@ export function SectionDetail({ id }: { id: string }) {
   const [pending, setPending] = useState(false);
   const [retiring, setRetiring] = useState<BandView | null>(null);
 
-  const query = useQuery({ ...trpc.die.get.queryOptions({ id }), retry: false, meta: INLINE_ERROR_META });
+  const query = useQuery({ ...trpc.die.get.queryOptions({ id, includeReturned: true }), retry: false, meta: INLINE_ERROR_META });
   const hasCopies = (query.data?.copies.length ?? 0) > 0;
   const suggestion = useQuery({
     ...trpc.dieInstance.suggestFirst.queryOptions({ sectionId: id }),
@@ -529,7 +529,7 @@ function AddCopySheet({
     },
     onError: (e) => {
       setError(refusalText(e, t));
-      // The next number may have been taken meanwhile: ask again, so the box to type one shows.
+      // The next number may have been taken meanwhile: ask again, so the form names the new one.
       void next.refetch();
     },
   });

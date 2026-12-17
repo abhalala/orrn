@@ -10,9 +10,10 @@
  * - customer and vendor aliases (B13): an alias that is already the name of another customer or
  *   vendor, and an alias that belongs to another customer or vendor (never moved by an import).
  * - order groups (B1, B5): an order above 100 lines, one PO on two order dates.
- * - new die copies: a section that is archived, a new copy sent straight to nitriding.
+ * - new die copies: a section that is archived, a new copy sent straight to nitriding, a die number that
+ *   is missing, taken, or not the plant's to give.
  */
-import { DIE_COPY_HAND_STATUSES } from "@orrn/domain";
+import { DIE_COPY_HAND_STATUSES, normalizeDieCode, type DieNamingScheme } from "@orrn/domain";
 import { orderLineGrams } from "@orrn/ingest";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -123,6 +124,27 @@ export function newCopyCheck(sectionStatus: string | null | undefined, status: u
     return { code: "status_not_allowed", field: "status", message: "A new copy starts on the rack; send it to nitriding from its card" };
   }
   return null;
+}
+
+/** What the dry run knows of the plant's die numbers (`lib/dieNaming.ts`). Keys of `taken` are upper case. */
+export type DieNumbers = { naming: DieNamingScheme; taken: ReadonlyMap<string, unknown> };
+
+/**
+ * The number a new die of a sheet brings, checked as `dieInstance.create` checks it. A plant that types its
+ * numbers needs a free one on every row. Where orrn gives the numbers a row may leave it out, or name one
+ * of the section's own kind (`{section}-{n}`); whether it is the next one is known only at the merge.
+ */
+export function newDieNoCheck(dieNo: unknown, sectionCode: unknown, numbers: DieNumbers): RowCheck | null {
+  const field = "dieNo";
+  const typed = text(dieNo);
+  if (typed === null) return numbers.naming === "typed" ? { code: "blank_required", field, message: "Type a number for this die" } : null;
+  const code = normalizeDieCode(typed)?.toUpperCase();
+  if (!code) return { code: "die_no_invalid", field, message: `${typed} is not a die number orrn can use` };
+  if (numbers.taken.has(code)) return { code: "die_no_taken", field, message: `${typed} is already a section number or another die` };
+  if (numbers.naming === "typed") return null;
+  const own = `${(text(sectionCode) ?? "").toUpperCase()}-`;
+  if (code.startsWith(own) && /^[1-9][0-9]*$/.test(code.slice(own.length))) return null;
+  return { code: "die_no_by_orrn", field, message: "orrn numbers the dies of this plant" };
 }
 
 // ---------------------------------------------------------------------------

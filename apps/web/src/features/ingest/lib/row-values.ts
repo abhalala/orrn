@@ -40,7 +40,7 @@ export function rupeesFromPaise(paise: number): string {
 }
 
 /** Fields whose value is a code the person copies from the file, so it stays as written, in mono. */
-const CODE_FIELDS = new Set(["series", "sectionCode", "legacyId", "poNumber", "oldOrderNo", "makerDieNo", "makerProjectNo", "taxId", "gstin"]);
+const CODE_FIELDS = new Set(["series", "sectionCode", "legacyId", "poNumber", "oldOrderNo", "dieNo", "makerDieNo", "makerProjectNo", "taxId", "gstin"]);
 
 const NUMERIC = new Set(["length", "mass", "linear_mass", "price_per_mass", "count", "dimension"]);
 const isNumericDef = (def: TargetField | undefined): def is TargetField & { kind: "length" | "mass" | "linear_mass" | "price_per_mass" | "count" | "dimension" } =>

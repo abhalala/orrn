@@ -72,7 +72,7 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
   const refresh = useRefreshDieRoom();
   const refusal = useRefusal();
 
-  const query = useQuery({ ...trpc.dieInstance.get.queryOptions({ id: copyId }), retry: false, meta: INLINE_ERROR_META });
+  const query = useQuery({ ...trpc.dieInstance.get.queryOptions({ id: copyId, includeReturned: true }), retry: false, meta: INLINE_ERROR_META });
   const status = query.data?.instance.status;
   const issue = useQuery({
     ...trpc.dieInstance.issues.list.queryOptions({ dieInstanceId: copyId, status: "issued" }),

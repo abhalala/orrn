@@ -5,7 +5,7 @@ import { Chip } from "@/components/ui/chip";
 import { ListRow } from "@/components/ui/list-row";
 
 import type { AttentionReason, CopyStatus } from "./attention";
-import { pctTenthText, statusTone, toneToChip } from "./copy-model";
+import { isKnownStatus, pctTenthText, statusTone, toneToChip } from "./copy-model";
 import { dieOwnerText } from "./owner";
 import type { CopyRow } from "./use-attention";
 
@@ -31,8 +31,9 @@ const STATUS_KEY: Record<CopyStatus, MessageKey> = {
   returned_to_party: "dieRoom.status.returned_to_party",
 };
 
-export function statusKey(status: CopyStatus): MessageKey {
-  return STATUS_KEY[status];
+/** The words for a status; a status this build does not know (a newer server) gets a plain label, never a blank or a crash. */
+export function statusKey(status: string): MessageKey {
+  return isKnownStatus(status) ? STATUS_KEY[status] : "native.dies.statusUnknown";
 }
 
 /**
@@ -42,7 +43,7 @@ export function statusKey(status: CopyStatus): MessageKey {
 export function CopyListRow({ copy, reasons, onPress }: { copy: CopyRow; reasons?: readonly AttentionReason[]; onPress: () => void }) {
   const { t } = useT();
   const status = copy.status as CopyStatus;
-  const why = reasons && reasons.length > 0 ? reasons.map((r) => t(REASON_KEY[r])).join(", ") : t(STATUS_KEY[status]);
+  const why = reasons && reasons.length > 0 ? reasons.map((r) => t(REASON_KEY[r])).join(", ") : t(statusKey(status));
   const band = copy.bandText ? `${copy.bandText} ${t("units.kgPer12ft")}` : null;
   const drift =
     copy.latestMilli != null && copy.percentTenths != null ? (
@@ -56,7 +57,7 @@ export function CopyListRow({ copy, reasons, onPress }: { copy: CopyRow; reasons
       subtitle={[[why, band].filter(Boolean).join(", "), dieOwnerText(t, copy)].filter(Boolean).join("\n")}
       trailing={
         <View className="items-end gap-1">
-          <Chip tone={statusTone(status)} label={t(STATUS_KEY[status])} />
+          <Chip tone={statusTone(status)} label={t(statusKey(status))} />
           {drift}
         </View>
       }

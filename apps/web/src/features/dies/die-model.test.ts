@@ -66,6 +66,7 @@ describe("dieToDraft", () => {
       wall: "",
       ownerId: "",
       ownerName: "",
+      ownerUnknown: false,
     });
   });
 

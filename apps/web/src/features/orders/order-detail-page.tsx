@@ -611,7 +611,7 @@ function Fact({ label, value, mono }: { label: string; value: string; mono?: boo
 function CopyText({ sectionId, dieInstanceId, tierRank }: { sectionId: string; dieInstanceId: string | null; tierRank: number | null }) {
   const { t } = useT();
   const copies = useQuery({
-    ...trpc.dieInstance.list.queryOptions({ sectionId, limit: 200 }),
+    ...trpc.dieInstance.list.queryOptions({ sectionId, includeReturned: true, limit: 200 }),
     enabled: dieInstanceId != null,
     staleTime: 60_000,
   });

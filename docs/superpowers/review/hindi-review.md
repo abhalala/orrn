@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12493 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12500 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -868,7 +868,7 @@ Counts: 12493 screen strings in 60 groups, 45 guides with 866 strings.
 | `reject.noWeight` | no weight, so no {massUnit} row | वज़न नहीं, इसलिए {massUnit} की एंट्री नहीं |
 | `reject.unit` | pcs rejected | पीस रिजेक्ट |
 | `reject.piecesLabel` | Reject pieces | रिजेक्ट पीस |
-| `dieOwnedOther` | This die belongs to another customer | यह die किसी दूसरे ग्राहक की है |
+| `dieOwnedOther` | This die belongs to a customer whose name is not filled in | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया |
 | `partyNo1` | Party number {number} | पार्टी नंबर {number} |
 | `partyNos` | Party numbers {from} to {to} | पार्टी नंबर {from} से {to} |
 | `source.title` | Source | स्रोत |
@@ -962,7 +962,7 @@ Counts: 12493 screen strings in 60 groups, 45 guides with 866 strings.
 | `continuous.unassigned` | Not on a sales order | किसी सेल्स ऑर्डर पर नहीं |
 | `continuous.wrongCustomer` | Packed for {name} | {name} के लिए पैक हुआ |
 | `continuous.wrongCustomerOther` | Packed for another customer | किसी दूसरे ग्राहक के लिए पैक हुआ |
-| `continuous.dieOwnedOther` | This die belongs to another customer | यह die किसी दूसरे ग्राहक की है |
+| `continuous.dieOwnedOther` | This die belongs to a customer whose name is not filled in | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया |
 | `continuous.ambiguous` | More than one bundle has this number: {numbers} | इस नंबर के कई bundle हैं: {numbers} |
 | `continuous.ambiguousPlain` | More than one bundle has this number. Scan its label. | इस नंबर के कई bundle हैं। उसका लेबल स्कैन करें। |
 | `continuous.addAnyway` | Add anyway (not on a sales order) | फिर भी जोड़ें (सेल्स ऑर्डर पर नहीं) |
@@ -3766,7 +3766,7 @@ Counts: 12493 screen strings in 60 groups, 45 guides with 866 strings.
 | `terms.sections.availability.title` | Availability and termination | उपलब्धता और समाप्ति |
 | `terms.sections.availability.body` | The service is provided without a promise of uninterrupted availability. Planned maintenance, provider faults, and network failures can affect access. You may stop using orrn, and we may suspend access for breach or risk. Provisions about records and payment survive termination. | बिना रुकावट उपलब्धता का वादा नहीं किया जाता। Maintenance, प्रदाता की खराबी और network समस्या से उपयोग प्रभावित हो सकता है। आप orrn उपयोग बंद कर सकते हैं। उल्लंघन या जोखिम पर हम एक्सेस स्थगित कर सकते हैं। रिकॉर्ड और भुगतान की शर्तें समाप्ति के बाद भी लागू रहेंगी। |
 
-### refusal (196)
+### refusal (195)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3791,7 +3791,6 @@ Counts: 12493 screen strings in 60 groups, 45 guides with 866 strings.
 | `dieNumberShape` | A die number has letters, numbers, dots and hyphens, no spaces, up to 40. | Die नंबर में अक्षर, अंक, बिंदु और हाइफ़न होते हैं, खाली जगह नहीं, 40 तक। |
 | `dieNumberSection` | {code} is already a section number. Type another number for this die. | {code} पहले से एक सेक्शन नंबर है। इस die का दूसरा नंबर लिखें। |
 | `dieNumberTaken` | {code} is already the number of another die. Type another number for this die. | {code} पहले से दूसरी die का नंबर है। इस die का दूसरा नंबर लिखें। |
-| `dieNumbersClash` | These die numbers are already a section number or another die: {codes}. Add those dies by hand. | ये die नंबर पहले से किसी सेक्शन या दूसरी die के हैं: {codes}। उन die को हाथ से जोड़ें। |
 | `onlyBolsterDies` | Only a bolster has a list of dies. | Die की सूची सिर्फ बोल्स्टर की होती है। |
 | `shareNeedsOwner` | This die belongs to a customer. Fill in the owner before sharing its drawing. | यह die किसी कस्टमर की है। ड्रॉइंग शेयर करने से पहले मालिक का नाम भरें। |
 | `notCustomerDie` | {code} is the plant's own die. Mark it as a customer's die first. | {code} प्लांट की अपनी die है। पहले उसे कस्टमर की die लिखें। |
@@ -3857,7 +3856,7 @@ Counts: 12493 screen strings in 60 groups, 45 guides with 866 strings.
 | `trialNotClosed` | {run} is not closed yet. Close the trial first. | {run} अभी बंद नहीं हुआ। पहले ट्रायल बंद करें। |
 | `trialResult` | {run} has no matching trial result. Check the run. | {run} का ट्रायल नतीजा मेल नहीं खाता। रन देखें। |
 | `owned` | This die belongs to {name}. | यह die {name} की है। |
-| `ownedOther` | This die belongs to another customer. | यह die किसी दूसरे कस्टमर की है। |
+| `ownedOther` | This die belongs to a customer whose name is not filled in. | यह die एक कस्टमर की है जिसका नाम अभी भरा नहीं गया। |
 | `poOther` | PO {po} is already on another order of this customer. | PO {po} इस कस्टमर के दूसरे ऑर्डर पर पहले से है। |
 | `copyNotLive` | That copy is not a live copy of {section}. | वह कॉपी {section} की चालू कॉपी नहीं है। |
 | `onlyBookingConfirm` | Only a booking can be confirmed. This order is {status}. | सिर्फ बुकिंग कन्फर्म हो सकती है। यह ऑर्डर {status} है। |
@@ -3967,7 +3966,7 @@ Counts: 12493 screen strings in 60 groups, 45 guides with 866 strings.
 | `buddyConfirmBlocked` | This change cannot be undone and the card cannot show it plainly, so it cannot be confirmed here. Reject it, or make it on its own screen. | यह बदलाव वापस नहीं होता और कार्ड इसे साफ़ नहीं दिखा सकता, इसलिए यह यहां पक्का नहीं हो सकता। इसे नामंज़ूर करें, या इसकी अपनी स्क्रीन पर करें। |
 | `unknown` | orrn refused this. Check the details and try again. | orrn ने इसे मना किया। ब्योरा जांचकर फिर कोशिश करें। |
 
-### native (270)
+### native (271)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4146,6 +4145,7 @@ Counts: 12493 screen strings in 60 groups, 45 guides with 866 strings.
 | `dies.reason.open_issue` | On a press | प्रेस पर |
 | `dies.reason.stale_reading` | No reading in 30 days | 30 दिन से रीडिंग नहीं |
 | `dies.reason.never_read` | No reading yet | अभी रीडिंग नहीं |
+| `dies.statusUnknown` | Update the app to see this status | यह स्थिति देखने के लिए ऐप अपडेट करें |
 | `dies.pad.point` | Decimal point | दशमलव बिंदु |
 | `dies.saveReading` | Save reading | रीडिंग सेव करें |
 | `dies.chemicalsOnWeb` | Chemicals are written on the card on the web. | केमिकल वेब पर कार्ड में लिखे जाते हैं। |
@@ -4680,7 +4680,7 @@ Please check, Lalubhai:
 | `emptyBody` | Nothing matches this filter. | इस फ़िल्टर में कुछ नहीं मिला। |
 | `error` | The requests didn't load. Check the connection and try again. | रिक्वेस्ट लोड नहीं हुईं। कनेक्शन देखें और फिर से कोशिश करें। |
 
-### dieRoom (564)
+### dieRoom (563)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4981,7 +4981,6 @@ Please check, Lalubhai:
 | `naming.numberRequired` | Type a number for this die. | इस die का नंबर लिखें। |
 | `naming.numberInvalid` | Use letters, numbers, dots and hyphens, no spaces, up to 40. | अक्षर, अंक, बिंदु और हाइफ़न लिखें, खाली जगह नहीं, 40 तक। |
 | `naming.next` | This die will be {code} | इस die का नंबर {code} होगा |
-| `naming.clash` | {code} is already used. Type another number for this die. | {code} पहले से इस्तेमाल में है। इस die का दूसरा नंबर लिखें। |
 | `lookup.title` | {code} is more than one thing | {code} एक से ज़्यादा चीज़ों का नंबर है |
 | `lookup.body` | Pick the one you mean. | जो चाहिए उसे चुनें। |
 | `lookup.section` | Section {code} | सेक्शन {code} |
@@ -7695,7 +7694,7 @@ Please check, Lalubhai:
 | `enquiries.form.save` | Save enquiry | पूछताछ सेव करें |
 | `enquiries.form.errors.party` | Pick a customer or type the buyer's name. | ग्राहक चुनें या खरीदार का नाम लिखें। |
 
-### ingest (680)
+### ingest (685)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -8255,6 +8254,7 @@ Please check, Lalubhai:
 | `field.legMm` | Leg | लेग |
 | `field.status` | Status | स्थिति |
 | `field.tierRank` | Tier | टियर |
+| `field.dieNo` | Die number | Die नंबर |
 | `field.makerDieNo` | Maker die number | मेकर का die नंबर |
 | `field.makerProjectNo` | Maker project number | मेकर का प्रोजेक्ट नंबर |
 | `field.supplier` | Supplier | सप्लायर |
@@ -8309,6 +8309,10 @@ Please check, Lalubhai:
 | `refuse.filtered` | Left out by this layout. | इस लेआउट ने छोड़ दी। |
 | `refuse.over_dispatched` | More was dispatched than was ordered. | ऑर्डर से ज़्यादा dispatch हो चुका है। |
 | `refuse.no_quantity` | This line has no weight and no pieces. | इस लाइन में न वज़न है, न पीस। |
+| `refuse.die_no_invalid` | {field} can have letters, numbers, dots and hyphens, no spaces, up to 40. Fix it in the file. | {field} में अक्षर, अंक, बिंदु और हाइफ़न ही हों, बिना स्पेस के, 40 तक। फ़ाइल में ठीक करें। |
+| `refuse.die_no_taken` | This number is already a section or another die. Give this die another number in the file. | यह नंबर पहले से किसी सेक्शन या दूसरी die का है। फ़ाइल में इस die को दूसरा नंबर दें। |
+| `refuse.die_no_by_orrn` | orrn numbers the dies of this plant. Leave {field} empty, or let the plant type its numbers in Settings. | इस प्लांट में die के नंबर orrn देता है। {field} खाली छोड़ें, या सेटिंग्स में प्लांट को नंबर लिखने दें। |
+| `refuse.die_no_differs` | orrn has this maker die number under another die number. A die keeps its number. Fix the file, or skip the row. | यह मेकर die नंबर orrn में दूसरे die नंबर पर है। Die का नंबर नहीं बदलता। फ़ाइल ठीक करें, या लाइन छोड़ दें। |
 | `refuse.magnitude` | This number looks too large or too small for its unit. | यह संख्या अपनी यूनिट के हिसाब से बहुत बड़ी या बहुत छोटी लगती है। |
 | `refuse.magnitude_unit` | Read again in the unit you gave. | आपकी बताई यूनिट में फिर से पढ़ा गया। |
 | `refuse.magnitude_confirmed` | You said this number is right. | आपने कहा कि यह संख्या सही है। |
@@ -8713,7 +8717,7 @@ Please check, Lalubhai:
 | `floor.makers.noMaker` | No maker | मेकर नहीं |
 | `floor.makers.empty` | No copy has a cost yet | अभी किसी कॉपी की लागत दर्ज नहीं |
 
-### buddy (402)
+### buddy (405)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -8815,6 +8819,8 @@ Please check, Lalubhai:
 | `field.date` | Date | तारीख |
 | `field.days` | Days | दिन |
 | `field.dieInstanceId` | Die copy | Die कॉपी |
+| `field.diePlate` | Die plate | Die प्लेट |
+| `field.dieSizeId` | Die size | Die साइज़ |
 | `field.dieMakerId` | Die maker | Die मेकर |
 | `field.dieOwnerApprovalId` | Die owner's approval | Die मालिक की मंज़ूरी |
 | `field.dies` | Dies | Die |
@@ -8906,6 +8912,7 @@ Please check, Lalubhai:
 | `field.overdrawNote` | Note for going over the order | ऑर्डर से ज़्यादा भेजने का नोट |
 | `field.overridePin` | Override PIN | ओवरराइड PIN |
 | `field.ownerCustomerId` | Owner (customer) | मालिक (ग्राहक) |
+| `field.ownerUnknown` | Customer's die, owner to fill in | ग्राहक की die, मालिक का नाम बाकी |
 | `field.partyBillNo` | Party bill number | पार्टी का बिल नंबर |
 | `field.partyKgG` | Party's weight (g) | पार्टी का वज़न (g) |
 | `field.pcs` | Pieces | पीस |

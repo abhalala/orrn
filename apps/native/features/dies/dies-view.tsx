@@ -42,7 +42,7 @@ export function DiesView() {
   const [shown, setShown] = useState(PAGE_ROWS);
 
   const attention = useAttentionCopies();
-  const found = useQuery({ ...trpc.dieInstance.list.queryOptions({ search: typed, limit: 50 }), enabled: typed.length > 0 });
+  const found = useQuery({ ...trpc.dieInstance.list.queryOptions({ search: typed, includeReturned: true, limit: 50 }), enabled: typed.length > 0 });
   const { refreshing, onRefresh } = useRefresh([attention.refetch, found.refetch]);
 
   const rows = useMemo(() => rankAttention((attention.data?.items ?? []).map(asAttention), Date.now()), [attention.data]);

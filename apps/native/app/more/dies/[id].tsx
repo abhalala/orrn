@@ -27,7 +27,7 @@ export default function DieScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { unit } = useLengthUnit();
   const [refreshing, setRefreshing] = useState(false);
-  const query = useQuery({ ...trpc.die.get.queryOptions({ id: id ?? "" }), enabled: !!id, retry: false });
+  const query = useQuery({ ...trpc.die.get.queryOptions({ id: id ?? "", includeReturned: true }), enabled: !!id, retry: false });
 
   const refresh = () => {
     setRefreshing(true);

@@ -11,6 +11,7 @@ export const dieCopiesTarget: TargetDef = {
   fields: [
     field("series", { note: "Blank when the die has no series" }),
     field("sectionCode", { required: true, resolver: "section_by_code" }),
+    field("dieNo", { resolver: "die_copy_by_code", note: "The plant's own number of the die, permanent. Not the maker's number" }),
     field("tierRank", { kind: "count", check: rangeCheck(1, 99, "out_of_range") }),
     field("makerDieNo", { resolver: "die_copy_by_code" }),
     field("makerProjectNo"),
@@ -21,7 +22,7 @@ export const dieCopiesTarget: TargetDef = {
     field("status", { enum: DIE_COPY_STATUSES }),
     field("notes"),
   ],
-  keys: ["makerDieNo"],
-  keyResolvers: { makerDieNo: "die_copy_by_code" },
+  keys: ["dieNo", "makerDieNo"],
+  keyResolvers: { dieNo: "die_copy_by_code", makerDieNo: "die_copy_by_code" },
   checkRow: null,
 };

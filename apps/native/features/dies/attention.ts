@@ -1,4 +1,4 @@
-import { isDieCopyGone } from "@orrn/domain";
+import { DIE_COPY_STATUSES, isDieCopyGone } from "@orrn/domain";
 
 import { naturalCompare } from "@/lib/format";
 
@@ -32,9 +32,9 @@ export type AttentionCopy = {
   latestReadAt?: number | null;
 };
 
-/** Why a copy is on the list; an empty list means it does not belong there. Retired copies and copies back with their party never are. */
+/** Why a copy is on the list; an empty list means it does not belong there. Retired copies, copies back with their party and a status this build does not know never are. */
 export function attentionReasons(copy: AttentionCopy, nowMs: number): AttentionReason[] {
-  if (isDieCopyGone(copy.status)) return [];
+  if (isDieCopyGone(copy.status) || !(DIE_COPY_STATUSES as readonly string[]).includes(copy.status)) return [];
   const out: AttentionReason[] = [];
   if (copy.position === "above") out.push("above_band");
   if (copy.status === "at_nitriding") out.push("at_nitriding");

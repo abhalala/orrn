@@ -101,6 +101,16 @@ export async function loadCopies(ctx: Db, codes: readonly string[]): Promise<Cop
   return [...seen.values()];
 }
 
+/** The copies with these die numbers, as a new number is compared: trimmed, any case. Keys are upper case. */
+export async function loadCopiesByNo(ctx: Db, keys: readonly string[]): Promise<CopyRow[]> {
+  return mapInChunks([...new Set(keys)], (part) =>
+    ctx.db
+      .select({ id: dieInstance.id, code: dieInstance.code, makerDieNo: dieInstance.makerDieNo, sectionId: dieInstance.sectionId })
+      .from(dieInstance)
+      .where(and(eq(dieInstance.companyId, ctx.companyId), inArray(sql`upper(trim(${dieInstance.code}))`, part))),
+  );
+}
+
 export function resolveCopy(copies: readonly CopyRow[], code: string): Resolution {
   const hits = copies.filter((c) => c.makerDieNo === code || c.code === code);
   if (hits.length === 1) return { kind: "match", id: hits[0]!.id, label: hits[0]!.code };

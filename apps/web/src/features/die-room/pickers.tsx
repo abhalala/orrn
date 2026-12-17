@@ -51,7 +51,7 @@ export function CopyPicker({
   const { t } = useT();
   const seen = useRef(new Map<string, PickedCopy>());
   const first = useQuery({
-    ...trpc.dieInstance.list.queryOptions({ ...(statuses ? { statuses } : {}), ...(sectionId ? { sectionId } : {}), limit: PAGE }),
+    ...trpc.dieInstance.list.queryOptions({ ...(statuses ? { statuses } : { includeReturned: true }), ...(sectionId ? { sectionId } : {}), limit: PAGE }),
     meta: INLINE_ERROR_META,
   });
   const toOption = (c: CopyListItem): ComboboxOption<string> => {
@@ -81,7 +81,7 @@ export function CopyPicker({
         }}
         search={async (q) => {
           const res = await trpcClient.dieInstance.list.query({
-            ...(statuses ? { statuses } : {}),
+            ...(statuses ? { statuses } : { includeReturned: true }),
             ...(sectionId ? { sectionId } : {}),
             search: copyCodeQuery(q),
             limit: PAGE,

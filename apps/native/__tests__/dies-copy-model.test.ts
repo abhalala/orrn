@@ -11,6 +11,7 @@ import {
   copyAbilities,
   copyCodeQuery,
   copyIdFromLink,
+  isKnownStatus,
   issueActions,
   issueLine,
   issueTarget,
@@ -97,6 +98,29 @@ describe("figures are only worded, never worked out", () => {
     expect(statusTone("at_maker")).toBe("amber");
     expect(statusTone("retired")).toBe("neutral");
     expect(statusTone("returned_to_party")).toBe("neutral");
+  });
+
+  test("a status from a newer server is shown plainly and offers nothing", () => {
+    const later = "lent_out" as Parameters<typeof statusTone>[0];
+    expect(isKnownStatus(later)).toBe(false);
+    expect(isKnownStatus("returned_to_party")).toBe(true);
+    expect(statusTone(later)).toBe("neutral");
+    expect(copyAbilities(later, () => true)).toEqual({ reading: false, nitridingOut: false, nitridingBack: false, issue: false, maker: false });
+    const row = readFileSync(join(import.meta.dir, "../features/dies/copy-row.tsx"), "utf8");
+    expect(row).toContain('isKnownStatus(status) ? STATUS_KEY[status] : "native.dies.statusUnknown"');
+    // Every chip goes through statusKey: a template key would print the raw key for a new status.
+    for (const file of ["../features/dies/copy-card.tsx", "../features/dies/copy-row.tsx", "../features/pack/source-panel.tsx"]) {
+      expect(readFileSync(join(import.meta.dir, file), "utf8")).not.toContain("dieRoom.status.${");
+    }
+    for (const locale of ["en", "hi", "gu"] as const) expect(createI18n(locale).t("native.dies.statusUnknown")).not.toContain("native.");
+  });
+
+  test("the screens that know returned dies ask for them; the desk and the attention list do not", () => {
+    const read = (f: string) => readFileSync(join(import.meta.dir, "..", f), "utf8");
+    for (const f of ["features/dies/dies-view.tsx", "features/dies/copy-card.tsx", "features/pack/use-pack-server.ts", "app/more/dies/[id].tsx"]) {
+      expect({ f, asks: read(f).includes("includeReturned: true") }).toEqual({ f, asks: true });
+    }
+    for (const f of ["features/dies/press-desk.tsx", "features/dies/use-attention.ts"]) expect(read(f)).not.toContain("includeReturned");
   });
 });
 

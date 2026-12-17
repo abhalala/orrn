@@ -38,7 +38,7 @@ export function DieCopiesPage({ search, onSearch }: { search: DieCopiesSearch; o
   const statusId = `die-copies-status-${useId().replace(/:/g, "")}`;
   const offset = search.offset ?? 0;
   const list = useQuery({
-    ...trpc.dieInstance.list.queryOptions({ sectionId: search.section, status: search.status, limit: PAGE, offset }),
+    ...trpc.dieInstance.list.queryOptions({ sectionId: search.section, status: search.status, includeReturned: true, limit: PAGE, offset }),
     placeholderData: (prev) => prev,
   });
   const section = useQuery({

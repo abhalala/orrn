@@ -15,7 +15,6 @@ const EXTRA = [
   "Pick a die size from the list",
   "Pick the owner, or mark the name to fill in later, not both",
   "This die belongs to a customer; fill in the owner before sharing its drawing",
-  "These die numbers are already a section number or another die: S-1, S-2. Add those dies by hand.",
   "Only a bolster has a list of dies",
   "S-1 is already a section number; type another number for this die",
   "S-1 is already the number of another die; type another number for this die",
@@ -54,6 +53,11 @@ describe("die field refusals", () => {
     expect(t(hit.key, hit.vars)).toBe("This die belongs to a customer. Fill in the owner before sharing its drawing.");
     const other = mapSentence("This die belongs to another party; it goes back to its owner", t)!;
     expect(other.key).toBe("refusal.backToOwnerOnly");
+    for (const locale of LOCALES) {
+      const unnamed = mapSentence("This die belongs to a customer whose name is not filled in", createI18n(locale).t)!;
+      expect(unnamed.key).toBe("refusal.ownedOther");
+    }
+    expect(mapSentence("This die belongs to Rajhans", t)!.vars).toEqual({ name: "Rajhans" });
   });
 
   test("both clashing numbers keep their code", () => {

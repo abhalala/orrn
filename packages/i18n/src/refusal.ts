@@ -113,7 +113,6 @@ export const SERVER_REFUSALS: readonly RefusalEntry[] = [
   { id: "dieNumberShape", re: /^A die number has letters, numbers, dots and hyphens, no spaces, up to 40$/ },
   { id: "dieNumberSection", re: new RegExp(`^${S} is already a section number; type another number for this die$`), vars: (m) => ({ code: m[1]! }) },
   { id: "dieNumberTaken", re: new RegExp(`^${S} is already the number of another die; type another number for this die$`), vars: (m) => ({ code: m[1]! }) },
-  { id: "dieNumbersClash", re: /^These die numbers are already a section number or another die: (.+)\. Add those dies by hand\.$/, vars: (m) => ({ codes: m[1]! }) },
   { id: "onlyBolsterDies", re: /^Only a bolster has a list of dies$/ },
   { id: "shareNeedsOwner", re: /^This die belongs to a customer; fill in the owner before sharing its drawing$/ },
   { id: "notCustomerDie", re: new RegExp(`^${S} is the plant's own die; mark it as a customer's die first$`), vars: (m) => ({ code: m[1]! }) },
@@ -204,7 +203,7 @@ export const SERVER_REFUSALS: readonly RefusalEntry[] = [
   { id: "pickFileKind", re: /^Pick a \.(\w+) file$/, vars: (m) => ({ kind: m[1]! }) },
 
   // --- who owns the die ----------------------------------------------------------------
-  { id: "owned", re: /^This die belongs to another customer$/, key: "refusal.ownedOther" },
+  { id: "owned", re: /^This die belongs to a customer whose name is not filled in$/, key: "refusal.ownedOther" },
   { id: "owned", re: /^This die belongs to (.+)$/, vars: (m) => ({ name: m[1]! }) },
 
   // --- approvals --------------------------------------------------------------------------

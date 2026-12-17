@@ -336,7 +336,6 @@ export const guDieRoom = {
       numberRequired: "આ die નો નંબર લખો.",
       numberInvalid: "અક્ષર, અંક, ટપકું અને હાઇફન લખો, ખાલી જગ્યા નહીં, 40 સુધી.",
       next: "આ die નો નંબર {code} થશે",
-      clash: "{code} પહેલેથી વપરાય છે. આ die માટે બીજો નંબર લખો.",
     },
     lookup: {
       title: "{code} એક કરતાં વધુ વસ્તુનો નંબર છે",

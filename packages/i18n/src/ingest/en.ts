@@ -695,6 +695,7 @@ export const ingestEn = {
     legMm: "Leg",
     status: "Status",
     tierRank: "Tier",
+    dieNo: "Die number",
     makerDieNo: "Maker die number",
     makerProjectNo: "Maker project number",
     supplier: "Supplier",
@@ -752,6 +753,10 @@ export const ingestEn = {
     // screens work order: reasons the server sends now (PORTAL-X-FIX-REPORT.md "For the web lane")
     over_dispatched: "More was dispatched than was ordered.",
     no_quantity: "This line has no weight and no pieces.",
+    die_no_invalid: "{field} can have letters, numbers, dots and hyphens, no spaces, up to 40. Fix it in the file.",
+    die_no_taken: "This number is already a section or another die. Give this die another number in the file.",
+    die_no_by_orrn: "orrn numbers the dies of this plant. Leave {field} empty, or let the plant type its numbers in Settings.",
+    die_no_differs: "orrn has this maker die number under another die number. A die keeps its number. Fix the file, or skip the row.",
     magnitude: "This number looks too large or too small for its unit.",
     magnitude_unit: "Read again in the unit you gave.",
     magnitude_confirmed: "You said this number is right.",

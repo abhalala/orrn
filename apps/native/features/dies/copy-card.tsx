@@ -61,7 +61,7 @@ export function CopyCard({ id }: { id: string }) {
   const format = useFormat();
   const { data: me } = useMe();
   const [refreshing, setRefreshing] = useState(false);
-  const card = useQuery({ ...trpc.dieInstance.get.queryOptions({ id }), enabled: !!id, retry: false });
+  const card = useQuery({ ...trpc.dieInstance.get.queryOptions({ id, includeReturned: true }), enabled: !!id, retry: false });
   const runs = useQuery({ ...trpc.dieInstance.runs.queryOptions({ dieInstanceId: id, limit: 5 }), enabled: !!card.data });
 
   const refresh = () => {

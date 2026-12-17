@@ -463,7 +463,8 @@ function buildRow(kind: ImportKind, v: Values, companyUnit: LengthUnit): ParsedR
       throw new FieldReject("weight", new Reject("weightRange", { weight: `${kgText(v.weight as number)} kg` }));
     }
     return {
-      dieSeries: v.dieSeries as string,
+      // A die may have no series: the same empty text the server keys it by.
+      dieSeries: typeof v.dieSeries === "string" ? v.dieSeries : "",
       dieSectionCode: v.dieSectionCode as string,
       quantity: v.quantity as number,
       weightG: v.weight as number,

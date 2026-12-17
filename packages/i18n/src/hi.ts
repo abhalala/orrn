@@ -968,7 +968,7 @@ export const hi = {
       unit: "पीस रिजेक्ट",
       piecesLabel: "रिजेक्ट पीस",
     },
-    dieOwnedOther: "यह die किसी दूसरे ग्राहक की है",
+    dieOwnedOther: "यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया",
     partyNo1: "पार्टी नंबर {number}",
     partyNos: "पार्टी नंबर {from} से {to}",
     source: {
@@ -1065,7 +1065,7 @@ export const hi = {
       unassigned: "किसी सेल्स ऑर्डर पर नहीं",
       wrongCustomer: "{name} के लिए पैक हुआ",
       wrongCustomerOther: "किसी दूसरे ग्राहक के लिए पैक हुआ",
-      dieOwnedOther: "यह die किसी दूसरे ग्राहक की है",
+      dieOwnedOther: "यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया",
       ambiguous: "इस नंबर के कई bundle हैं: {numbers}",
       ambiguousPlain: "इस नंबर के कई bundle हैं। उसका लेबल स्कैन करें।",
       addAnyway: "फिर भी जोड़ें (सेल्स ऑर्डर पर नहीं)",
@@ -5154,7 +5154,6 @@ export const hi = {
       numberRequired: "इस die का नंबर लिखें।",
       numberInvalid: "अक्षर, अंक, बिंदु और हाइफ़न लिखें, खाली जगह नहीं, 40 तक।",
       next: "इस die का नंबर {code} होगा",
-      clash: "{code} पहले से इस्तेमाल में है। इस die का दूसरा नंबर लिखें।",
     },
     lookup: {
       title: "{code} एक से ज़्यादा चीज़ों का नंबर है",

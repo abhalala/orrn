@@ -39,6 +39,7 @@ export type RefEntity =
   | "melt"
   | "member"
   | "packingList"
+  | "plantMaster"
   | "pressAlert"
   | "pressDowntime"
   | "pressLine"
@@ -79,6 +80,7 @@ const BY_KEY: Record<string, RefEntity> = {
   dieId: "die",
   dieInstanceId: "dieInstance",
   dieMakerId: "dieMaker",
+  dieSizeId: "plantMaster",
   dieOwnerApprovalId: "approval",
   dispatchId: "dispatch",
   furnaceId: "furnace",

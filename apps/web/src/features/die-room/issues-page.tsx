@@ -425,7 +425,9 @@ function OwnerCheck() {
             <div role="alert" className="flex flex-col gap-3 rounded-card border border-border bg-tone-red-tint px-4 py-3 text-tone-red-ink">
               <p className="m-0 text-[15px] font-semibold">
                 {result.block === "owned"
-                  ? t("dieRoom.owner.belongsTo", { name: result.ownerName ?? "" })
+                  ? result.ownerName
+                    ? t("dieRoom.owner.belongsTo", { name: result.ownerName })
+                    : t("pack.dieOwnedOther")
                   : result.block === "no_copies"
                     ? t("dieRoom.owner.noCopies")
                     : t("dieRoom.owner.pickCopy")}

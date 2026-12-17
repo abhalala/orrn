@@ -152,10 +152,10 @@ export function OwnerUnknownBox({ id, checked, onChange }: { id: string; checked
 }
 
 /** What `dieInstance.nextCode` answers for a section. */
-export type NextDieCode = { naming: "oblique" | "typed"; code: string | null; clash: unknown };
+export type NextDieCode = { naming: "oblique" | "typed"; code: string | null };
 
-/** True when the person has to type this die's number: the plant types its numbers, or the next one is taken. */
-export const needsDieNumber = (next: NextDieCode | undefined): boolean => next !== undefined && (next.naming === "typed" || Boolean(next.clash));
+/** True when the person has to type this die's number: the plant types its numbers. orrn's own next number skips taken ones. */
+export const needsDieNumber = (next: NextDieCode | undefined): boolean => next?.naming === "typed";
 
 /** The first thing wrong with a typed die number, as a message key; null when it can be sent. */
 export function dieNumberError(text: string): MessageKey | null {
@@ -179,15 +179,8 @@ export function DieNumberField({ next, value, onChange, error }: { next: NextDie
     );
   }
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      {next.clash && next.code ? (
-        <p className="m-0 rounded-card bg-tone-amber-tint px-3 py-2 text-[14px] leading-5 text-tone-amber-ink" data-testid="die-code-clash">
-          {t("dieRoom.naming.clash", { code: next.code })}
-        </p>
-      ) : null}
-      <Field label={t("dieRoom.naming.number")} hint={t("dieRoom.naming.numberHint")} error={error}>
-        <TextInput value={value} onChangeText={onChange} maxLength={60} autoComplete="off" autoCapitalize="characters" className="font-mono" required data-testid="die-number" />
-      </Field>
-    </div>
+    <Field label={t("dieRoom.naming.number")} hint={t("dieRoom.naming.numberHint")} error={error}>
+      <TextInput value={value} onChangeText={onChange} maxLength={60} autoComplete="off" autoCapitalize="characters" className="font-mono" required data-testid="die-number" />
+    </Field>
   );
 }

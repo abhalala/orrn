@@ -141,7 +141,7 @@ function TripSheet({ kind, card, onClose }: { kind: "out" | "in"; card: CardData
       >
         {kind === "out" ? (
           ownerKnown ? (
-            <p className="m-0 text-[15px] leading-6">{t("dieRoom.owner.belongsTo", { name: card.owner?.name ?? "" })}</p>
+            <p className="m-0 text-[15px] leading-6">{card.owner?.name ? t("dieRoom.owner.belongsTo", { name: card.owner.name }) : t("pack.dieOwnedOther")}</p>
           ) : (
             <CustomerSearchPicker
               label={t("dieRoom.party.who")}

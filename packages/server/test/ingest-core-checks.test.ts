@@ -286,6 +286,29 @@ describe("dry run and merge agree: the die number of a die copies sheet", () => 
     await env.seedDie(p.companyId, { series: "R", sectionCode: "5410" });
     expect(await dry(p, [["R", "5410", ""], ["R", "5410", "5410-2"], ["R", "5410", "K7-9"]])).toEqual([["ready_create"], ["ready_create"], ["refused", "die_no_by_orrn:dieNo"]]);
   });
+
+  test("the maker's number of a die that has another number here is refused, never renamed or added twice", async () => {
+    const p = await plant();
+    const s = await env.seedDie(p.companyId, { series: "R", sectionCode: "5420" });
+    await p.owner.company.updateSettings({ dieRoom: { naming: "typed" } });
+    await p.owner.dieInstance.create({ sectionId: s, code: "K8-1", makerDieNo: "MK-77" });
+    const cols = ["Series", "Section", "Die number", "Maker die no"];
+    const recipe = layout(
+      "die_copies",
+      cols,
+      [
+        { field: "series", steps: [{ op: "trim" }, { op: "case", to: "upper" }] },
+        { field: "sectionCode", steps: [{ op: "trim" }, { op: "lookup", resolver: "section_by_code" }] },
+        { field: "dieNo", steps: trim },
+        { field: "makerDieNo", steps: trim },
+      ],
+      ["dieNo", "makerDieNo"],
+    );
+    await learnLayout(p.companyId, p.users.owner.id, recipe, "Both numbers");
+    const { candidates } = await upload(p.owner, [{ headers: cols, rows: [["R", "5420", "K8-2", "MK-77"], ["R", "5420", "K8-1", "MK-77"], ["R", "5420", "K8-3", "MK-78"]] }]);
+    await pump(p.owner, candidates[0]!.id);
+    expect((await rowsOf(p.owner, candidates[0]!.id)).map((r) => [r.state, ...r.reasons])).toEqual([["refused", "die_no_differs:dieNo"], ["unchanged"], ["ready_create"]]);
+  });
 });
 
 describe("dry run and merge agree: a die row with no series", () => {

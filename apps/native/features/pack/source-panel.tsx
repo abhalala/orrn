@@ -7,6 +7,7 @@ import { Can } from "@/components/can";
 import { Chip } from "@/components/ui/chip";
 import { LoadingBlock } from "@/components/ui/state";
 
+import { statusKey } from "@/features/dies/copy-row";
 import { dieOwnerText } from "@/features/dies/owner";
 
 import { ChoiceList, type Choice } from "./choice-list";
@@ -71,10 +72,10 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
         disabled: locked && c.id !== pinnedCopyId,
         label: c.code,
         tag:
-          c.status === "at_nitriding" || c.status === "returned_to_party" ? <Chip tone={c.status === "at_nitriding" ? "amber" : "neutral"} label={t(`dieRoom.status.${c.status}`)} /> : undefined,
+          c.status === "at_nitriding" || c.status === "returned_to_party" ? <Chip tone={c.status === "at_nitriding" ? "amber" : "neutral"} label={t(statusKey(c.status))} /> : undefined,
         detail: [
           c.tierRank != null ? t("dieRoom.copies.tier", { rank: c.tierRank }) : null,
-          t(`dieRoom.status.${c.status}`),
+          t(statusKey(c.status)),
           c.latestMilli != null ? t("pack.source.latest", { kg: kg12Text(c.latestMilli) ?? "" }) : null,
           dieOwnerText(t, c),
         ]

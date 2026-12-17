@@ -979,7 +979,7 @@ export const en = {
       unit: "pcs rejected",
       piecesLabel: "Reject pieces",
     },
-    dieOwnedOther: "This die belongs to another customer",
+    dieOwnedOther: "This die belongs to a customer whose name is not filled in",
     partyNo1: "Party number {number}",
     partyNos: "Party numbers {from} to {to}",
     source: {
@@ -1076,7 +1076,7 @@ export const en = {
       unassigned: "Not on a sales order",
       wrongCustomer: "Packed for {name}",
       wrongCustomerOther: "Packed for another customer",
-      dieOwnedOther: "This die belongs to another customer",
+      dieOwnedOther: "This die belongs to a customer whose name is not filled in",
       ambiguous: "More than one bundle has this number: {numbers}",
       ambiguousPlain: "More than one bundle has this number. Scan its label.",
       addAnyway: "Add anyway (not on a sales order)",
@@ -5172,7 +5172,6 @@ export const en = {
       numberRequired: "Type a number for this die.",
       numberInvalid: "Use letters, numbers, dots and hyphens, no spaces, up to 40.",
       next: "This die will be {code}",
-      clash: "{code} is already used. Type another number for this die.",
     },
     lookup: {
       title: "{code} is more than one thing",

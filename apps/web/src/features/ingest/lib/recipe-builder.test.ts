@@ -159,7 +159,7 @@ describe("buildRecipe", () => {
 describe("initial rows", () => {
   test("a block with no recipe starts with the required fields, unmapped", () => {
     const rows = initialMappings(block(["a"]), "dies", null);
-    expect(rows.map((r) => r.field)).toEqual(["series", "sectionCode", "weightMinG", "weightMaxG"]);
+    expect(rows.map((r) => r.field)).toEqual(["sectionCode", "weightMinG", "weightMaxG"]);
     expect(rows.every((r) => r.column === null && r.unit === null)).toBe(true);
   });
   test("a bot's recipe comes back as rows with its columns and units", () => {
