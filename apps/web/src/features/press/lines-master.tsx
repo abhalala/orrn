@@ -17,7 +17,7 @@ import { Can } from "@/shared/components/can";
 import { INLINE_ERROR_META, showsQueryError } from "@/shared/lib/query-errors";
 import { trpc } from "@/shared/utils/trpc";
 
-import { ErrorLines } from "./error-lines";
+import { ErrorLines, usePressError } from "./error-lines";
 import { pressErrorText, pressErrorToast, useHolds } from "./hooks";
 import { wholeText } from "./model";
 import type { LineRow } from "./types";
@@ -33,7 +33,7 @@ export function LinesMaster() {
   const lines = useQuery({ ...trpc.press.lines.list.queryOptions({ includeRetired: showRetired }), meta: INLINE_ERROR_META });
   const [editing, setEditing] = useState<Editing | null>(null);
   const [retiring, setRetiring] = useState<LineRow | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = usePressError();
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [tonnage, setTonnage] = useState("");
@@ -169,7 +169,7 @@ export function LinesMaster() {
           <Field label={t("press.lines.tonnage")} hint={t("press.linesPage.tonnageHint")}>
             <NumberInput value={tonnage} onValueChange={setTonnage} decimal={false} />
           </Field>
-          {error ? <ErrorLines message={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
+          {error ? <ErrorLines error={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
         </div>
       </Sheet>
 
@@ -191,7 +191,7 @@ export function LinesMaster() {
           </>
         }
       >
-        {error ? <ErrorLines message={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
+        {error ? <ErrorLines error={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
       </Dialog>
     </>
   );

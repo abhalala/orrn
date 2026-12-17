@@ -624,7 +624,7 @@ test.describe("Hindi on a phone", () => {
 
 test.describe("screens are clean at every width", () => {
   for (const width of WIDTHS) {
-    test(`${width}: issues, makers and the six tabs of a card`, async ({ page }) => {
+    test(`${width}: issues, makers and every tab of a card`, async ({ page }) => {
       await open(page, "/dies/issues", { role: "dieroom", width });
       await expectClean(page);
       await page.goto("/dies/makers");
@@ -633,7 +633,7 @@ test.describe("screens are clean at every width", () => {
       await page.goto("/dies");
       await openTee(page);
       await openCopy(page, "13090-1");
-      for (const tab of ["Readings", "Runs", "Nitriding", "Tier", "Maker", "Files"]) {
+      for (const tab of ["Readings", "Runs", "Nitriding", "Work", "Rank", "Maker", "Files"]) {
         await page.getByRole("tab", { name: tab }).click();
         await expect(page.getByRole("tab", { name: tab, selected: true })).toBeVisible();
         await expectClean(page);

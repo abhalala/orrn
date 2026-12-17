@@ -18,7 +18,7 @@ import { isDieCopyGone } from "@orrn/domain";
 import { dieOwnerText } from "@/shared/components/die-owner-tag";
 import { trpc } from "@/shared/utils/trpc";
 
-import { ErrorLines } from "./error-lines";
+import { ErrorLines, usePressError } from "./error-lines";
 import { pressErrorText, roleCan, useActionKey } from "./hooks";
 import { LATE_ENTRY_DAYS, lateCopyStatuses, lateEntryIssue, lateEntryPayload } from "./model";
 import type { QueueCard } from "./types";
@@ -70,7 +70,7 @@ export function LateEntrySheet({
   const [operatorId, setOperatorId] = useState(NONE);
   const [reliefId, setReliefId] = useState(NONE);
   const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = usePressError();
 
   useEffect(() => {
     if (open) setMode(queued.length > 0 ? "queue" : "copy");
@@ -234,7 +234,7 @@ export function LateEntrySheet({
         <Field label={t("press.late.reason")}>
           <TextArea value={reason} onChangeText={setReason} rows={3} maxLength={500} />
         </Field>
-        {error ? <ErrorLines message={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
+        {error ? <ErrorLines error={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
       </div>
     </Sheet>
   );
