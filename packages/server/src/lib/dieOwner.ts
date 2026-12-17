@@ -38,6 +38,13 @@ export function sectionCustomerOwnedSql(section: string): SQL {
   return sql`(${d}.owner_customer_id is not null or ${d}.owner_unknown = 1)`;
 }
 
+/** A customer's die with nobody named yet, as `dieOwnership` reads it (`ownerUnknown`): the copy's mark, or its section's. */
+export function copyOwnerToFillSql(copy: string, section: string): SQL {
+  const c = sql.identifier(copy);
+  const d = sql.identifier(section);
+  return sql`(${c}.owner_customer_id is null and (${c}.owner_unknown = 1 or (${d}.owner_customer_id is null and ${d}.owner_unknown = 1)))`;
+}
+
 /** What every list of dies sends about ownership; the screens turn it into the tag with `dieOwnerTag`. */
 export function ownershipFields(facts: DieOwnershipFacts, names: ReadonlyMap<string, string>) {
   const { customerOwned, ownerId, ownerUnknown } = dieOwnership(facts);
@@ -156,10 +163,15 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
 
   // No copy named, and the gate below counts no owned one: a copy waiting for review may still be a customer's.
   // Packing goes on with a warning (that copy can't be named yet); for another customer's load it is refused.
+  // "Setting up" lets a load have it when no such owner has a name yet (a reviewed copy counts the same): the
+  // dispatch asks the person first (`ownedDieBlocks`). A named other owner is refused either way.
   let unnamedCopyOwner: DieOwnerCheck["unnamedCopyOwner"];
-  if (!copy && !anyCopyOwned && section.ownerCustomerId === null && !section.ownerUnknown && (input.purpose === "pack" || input.purpose === "dispatch")) {
+  if (!copy && section.ownerCustomerId === null && !section.ownerUnknown && (input.purpose === "dispatch" || (input.purpose === "pack" && !anyCopyOwned))) {
     const ownerId = (await otherCopyOwners(db, companyId, [sectionId], input.customerId)).get(sectionId);
-    if (ownerId !== undefined) {
+    if (ownerId === null && input.purpose === "dispatch" && input.customerId !== null && (await isSettingUp(db, companyId))) {
+      return { ok: true, ownerCustomerId: null, viaGrant: false, sectionId, dieInstanceId: null, ownerName: null, ownerUnknown: true, grantId: null, setupNotes: ["no_copy", "owner_unknown"] };
+    }
+    if (ownerId !== undefined && !anyCopyOwned) {
       unnamedCopyOwner = { name: await ownerNameOf(db, companyId, ownerId) };
       if (input.purpose === "dispatch") {
         return { ok: false, block: "owned", ownerCustomerId: ownerId, sectionId, dieInstanceId: null, ownerName: unnamedCopyOwner.name, ownerUnknown: ownerId === null, grantId: null };

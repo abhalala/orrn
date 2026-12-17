@@ -72,6 +72,7 @@ type Row = {
   copyCount: number;
   companyCopyCount: number;
   customerCopyCount: number;
+  ownerToFillCopyCount: number;
   ownerName: string | null;
   customerOwned: boolean;
   worstTone: DriftTone;
@@ -169,6 +170,11 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
         <span className="flex min-w-0 flex-col tabular-nums">
           {d.copyCount === 0 ? <span className="text-muted-foreground">{t("dieRoom.board.noCopies")}</span> : <span data-no-truncate="">{countText(fmt, d.companyCopyCount)}</span>}
           <CustomerDieCount count={d.customerCopyCount} />
+          {d.ownerToFillCopyCount > 0 ? (
+            <span className="text-[12px] leading-4 text-tone-amber-ink" data-testid="owner-to-fill">
+              {t("dieRoom.board.filter.ownerToFill")}
+            </span>
+          ) : null}
         </span>
       ),
     },
@@ -325,6 +331,7 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
                 { value: "all", label: t("dieRoom.board.filter.all") },
                 { value: "plant", label: t("dieRoom.board.plantOwned") },
                 { value: "customer", label: t("dieRoom.board.filter.customerOwned") },
+                { value: "unnamed", label: t("dieRoom.board.filter.ownerToFill") },
               ]}
               width={190}
             />

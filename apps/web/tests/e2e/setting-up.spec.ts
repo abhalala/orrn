@@ -60,7 +60,7 @@ async function setUp(page: Page) {
         dieId: unnamed.id, dieInstanceId: unnamedCopy.id, unit: "pcs", source: "plant_stock", locationId: yard.id, rows: Array.from({ length: count }, () => bundleRow),
       })
     ).bundles;
-  return { customer, unnamed, unnamedCopy, pack };
+  return { customer, unnamed, unnamedCopy, pack, section, yardId: yard.id };
 }
 
 async function pickDie(page: Page, code: string) {
@@ -178,5 +178,47 @@ for (const width of [375, 1280] as const) {
     await expect.poll(async () => (await query<{ items: unknown[] }>(page, "dispatch.getDispatch", { id: d.id })).items.length).toBe(3);
     await page.getByRole("button", { name: "Undo" }).click();
     await expect.poll(async () => (await query<{ items: unknown[] }>(page, "dispatch.getDispatch", { id: d.id })).items.length).toBe(4);
+
+    // The plant's own dies, packed with no copy named: a copy of each turns out to be a customer's with no name.
+    const loose = async (code: string) => {
+      const die = await p.section(code);
+      const made = await call<{ bundles: { serial: string }[] }>(page, "bundle.createReceipt", { dieId: die.id, unit: "pcs", source: "plant_stock", locationId: p.yardId, rows: [bundleRow] });
+      return { die, serial: made.bundles[0]!.serial, mark: () => call(page, "dieInstance.create", { sectionId: die.id, ownerUnknown: true, status: "available" }) };
+    };
+    const [early, late] = [await loose("SU400"), await loose("SU500")];
+    const load = await call<{ id: string }>(page, "dispatch.create", { customerId: p.customer.id, vehicleNo: "GJ05AB1234" });
+    const added = await call<{ added: string[] }>(page, "dispatch.scan", { id: load.id, serials: [early.serial, late.serial] });
+    expect(added.added).toHaveLength(2);
+    await early.mark();
+
+    // Edit details: another customer. It asks; one tap saves.
+    await page.goto(`/dispatch/${load.id}`);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Edit details" }).click();
+    const edit = page.getByRole("dialog", { name: "Edit details" });
+    await edit.getByRole("combobox", { name: "Customer" }).fill("KD Extrusion");
+    await page.getByRole("option", { name: /KD Extrusion/ }).click();
+    await edit.getByRole("button", { name: "Save details" }).click();
+    await expect(edit.getByText(`${early.serial}: the die belongs to a customer whose name isn't filled in. Send it to KD Extrusion anyway?`)).toBeVisible();
+    await expect(askUnknown(page)).toBeInViewport();
+    await look(page, "customer-question", width);
+    await askUnknown(page).click();
+    await expect(edit).toHaveCount(0);
+
+    // Dispatch: only the bundle nobody was asked about yet.
+    await late.mark();
+    await page.getByRole("button", { name: "Dispatch", exact: true }).click();
+    const send = page.getByRole("dialog").filter({ has: page.getByTestId("confirm-dispatch") });
+    await send.getByTestId("confirm-dispatch").click();
+    await expect(send.getByText(`${late.serial}: the die belongs to a customer whose name isn't filled in. Send it to KD Extrusion anyway?`)).toBeVisible();
+    await expect(askUnknown(page)).toBeInViewport();
+    await look(page, "dispatch-question", width);
+    await askUnknown(page).click();
+    await expect.poll(async () => (await query<{ dispatch: { status: string } }>(page, "dispatch.getDispatch", { id: load.id })).dispatch.status).toBe("completed");
+
+    // The dies to name, in one list.
+    await page.goto("/dies?owner=unnamed");
+    await expect(page.getByTestId("owner-to-fill")).toHaveCount(3);
+    await look(page, "dies-owner-to-fill", width);
   });
 }

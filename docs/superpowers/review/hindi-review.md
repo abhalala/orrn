@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12666 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12669 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -698,7 +698,7 @@ Counts: 12666 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (281)
+### pack (282)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -978,6 +978,7 @@ Counts: 12666 screen strings in 60 groups, 45 guides with 866 strings.
 | `source.noCopies` | This die belongs to a customer and has no copies yet. Ask the die room. | यह die किसी ग्राहक की है और इसकी अभी कोई कॉपी नहीं है। Die रूम से कहें। |
 | `source.setup.noCopy` | This die belongs to a customer and no copy of it is ready yet. You can pack without naming one while the plant is being set up. | यह die किसी ग्राहक की है और इसकी कोई कॉपी अभी तैयार नहीं है। प्लांट का सेटअप चलने तक आप कॉपी चुने बिना पैक कर सकते हैं। |
 | `source.setup.pendingCopy` | This die copy is not reviewed yet. You can pack on it while the plant is being set up. | इस die कॉपी की जांच अभी नहीं हुई है। प्लांट का सेटअप चलने तक आप इस पर पैक कर सकते हैं। |
+| `source.setup.copyOwnerNoName` | A copy of this die belongs to a customer whose name isn't filled in. You can pack. You'll be asked before these bundles go on a load. | इस die की एक कॉपी एक ग्राहक की है जिसका नाम अभी भरा नहीं गया। आप पैक कर सकते हैं। ये bundle लोड पर जाने से पहले आपसे पूछा जाएगा। |
 | `source.setup.noOrder` | This die belongs to {name}. Packed without an order, it can go only to {name}. | यह die {name} की है। बिना ऑर्डर के पैक होने पर यह सिर्फ {name} को जा सकता है। |
 | `source.setup.ownerUnknown` | This die belongs to a customer whose name isn't filled in. You can pack it while the plant is being set up. | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया। प्लांट का सेटअप चलने तक आप इसे पैक कर सकते हैं। |
 | `source.ownedHint` | It can only be packed for that customer's order. | इसे सिर्फ उसी ग्राहक के ऑर्डर के लिए पैक किया जा सकता है। |
@@ -1300,7 +1301,7 @@ Counts: 12666 screen strings in 60 groups, 45 guides with 866 strings.
 | `ambiguousBody` | More than one bundle has the number {code}. Pick the right one. | {code} नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें। |
 | `byActor` | by {name} | {name} ने |
 
-### dispatch (253)
+### dispatch (254)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1525,6 +1526,7 @@ Counts: 12666 screen strings in 60 groups, 45 guides with 866 strings.
 | `errors.offBand` | Some bundles are off the order weight. A manager has to approve them before this dispatch can go. | कुछ bundle ऑर्डर के वज़न से हटकर हैं। यह dispatch जाने से पहले मैनेजर को मंज़ूर करना होगा। |
 | `errors.offBandRejected` | A bundle was rejected for the order weight. Take it off this dispatch, then try again. | एक bundle ऑर्डर के वज़न के लिए नामंज़ूर हुआ। उसे इस dispatch से हटाएं, फिर दोबारा करें। |
 | `errors.dieOwnedOther` | {serials}: the die belongs to another customer. Take them off this dispatch, then try again. | {serials}: यह die किसी दूसरे ग्राहक की है। इन्हें इस dispatch से हटाएं, फिर दोबारा करें। |
+| `errors.askUnknownOwner` | {serials}: the die belongs to a customer whose name isn't filled in. Send it to {customer} anyway? | {serials}: यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया। फिर भी {customer} को भेजें? |
 | `errors.overdraw` | This load is more than the order allows. A manager has to approve it first. Your note went with the request. | यह लोड ऑर्डर की छूट से ज़्यादा है। पहले मैनेजर को मंज़ूर करना होगा। आपका नोट मांग के साथ गया। |
 | `errors.lateEntry` | A manager has to approve the time the truck left. Press Dispatch again with the same time once it is approved. | गाड़ी निकलने का समय मैनेजर को मंज़ूर करना है। मंज़ूरी के बाद उसी समय के साथ Dispatch फिर दबाएं। |
 | `errors.orderEdited` | The order was edited while you pressed Dispatch. Press Dispatch again. | Dispatch दबाते समय ऑर्डर बदला गया। Dispatch फिर दबाएं। |
@@ -4822,7 +4824,7 @@ Please check, Lalubhai:
 | `emptyBody` | Nothing matches this filter. | इस फ़िल्टर में कुछ नहीं मिला। |
 | `error` | The requests didn't load. Check the connection and try again. | रिक्वेस्ट लोड नहीं हुईं। कनेक्शन देखें और फिर से कोशिश करें। |
 
-### dieRoom (571)
+### dieRoom (572)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -5216,6 +5218,7 @@ Please check, Lalubhai:
 | `board.filtersLabel` | Filters | फ़िल्टर |
 | `board.filter.all` | All | सभी |
 | `board.filter.customerOwned` | Owned by a customer | ग्राहक के मालिकाना |
+| `board.filter.ownerToFill` | Owner to fill in | मालिक का नाम भरना है |
 | `board.sortLabel` | Sort by | इस क्रम में |
 | `board.sort.newest` | Newest first | नया पहले |
 | `board.sort.code` | Series and section | सीरीज़ और सेक्शन |

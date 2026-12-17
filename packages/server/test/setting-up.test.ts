@@ -53,6 +53,116 @@ describe("a customer's die packed without an order", () => {
   }, SLOW);
 });
 
+describe("no copy named, the plant's own die, and another copy is a customer's", () => {
+  const OTHERS = /the die belongs to another customer/;
+  type Ready = "pending" | "available";
+  async function load(status: Ready, mark = true) {
+    const p = await opPlant();
+    const s = await p.section();
+    const c = await p.copy(s, { milli: 12_000 });
+    const owner = (set: { ownerUnknown: boolean; ownerCustomerId?: string | null }) =>
+      env.db.update(dieInstance).set({ ownerCustomerId: null, ...set, status }).where(eq(dieInstance.id, c));
+    const made = await p.owner.bundle.createReceipt({ dieId: s, unit: "pcs", locationId: p.yard, source: "plant_stock", rows: [row, row] });
+    if (mark) await owner({ ownerUnknown: true });
+    const [a, b] = made.bundles.map((x) => x.serial) as [string, string];
+    const { id } = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+    const log = async () => (await audits(p.companyId, "dispatch.add_owner_unknown")).map((x): Record<string, unknown> => ({ who: x.actorId, ...(x.meta as Record<string, unknown>) }));
+    const header = () => p.owner.dispatch.getDispatch({ id });
+    return { p, s, c, a, b, id, owner, log, header };
+  }
+  const why = { setupSkipped: ["no_copy", "owner_unknown"] };
+
+  for (const status of ["pending", "available"] as const) {
+    test(`add (copy ${status}): off refuses; on asks, then logs who and why; a named other customer is refused in both`, async () => {
+      const { p, a, b, id, owner, log } = await load(status);
+      const packer = p.as("packer");
+      const yes = { id, serials: [a], confirmUnknownOwner: true };
+      const off = await packer.dispatch.scan(yes);
+      expect(outcomes(off)).toEqual(["owned_die"]);
+      expect(off.refused![0]!.confirmFor).toBeUndefined();
+
+      await setup(p, true);
+      const asked = await packer.dispatch.scan({ id, serials: [a] });
+      expect(asked.added).toEqual([]);
+      expect(asked.refused![0]!.confirmFor).toBeTruthy();
+      expect(await log()).toEqual([]);
+      expect((await packer.dispatch.scan(yes)).added).toEqual([a]);
+      expect(await log()).toEqual([expect.objectContaining({ who: p.users.packer.id, serial: a, customerId: p.customerId, askedAt: "add", ...why })]);
+
+      await owner({ ownerUnknown: false, ownerCustomerId: p.otherCustomer });
+      for (const on of [true, false]) {
+        await setup(p, on);
+        const r = await packer.dispatch.scan({ id, serials: [b], confirmUnknownOwner: true });
+        expect(outcomes(r)).toEqual(["owned_die"]);
+        expect(r.refused![0]!.confirmFor).toBeUndefined();
+      }
+    }, SLOW);
+
+    test(`Complete (copy ${status} marked after the scan): the same, and a bundle asked about already is not asked again`, async () => {
+      const { p, a, b, id, owner, log, header } = await load(status, false);
+      // The copy is nobody's yet: both go on without a question.
+      expect((await p.as("packer").dispatch.scan({ id, serials: [a] })).added).toEqual([a]);
+      await setup(p, true);
+      await owner({ ownerUnknown: true });
+      expect((await p.as("packer").dispatch.scan({ id, serials: [b], confirmUnknownOwner: true })).added).toEqual([b]);
+      await p.owner.dispatch.reserve({ id });
+      const finish = (confirmUnknownOwner?: boolean) => p.owner.dispatch.complete({ id, confirmUnknownOwner });
+
+      await setup(p, false);
+      await expect(finish(true)).rejects.toThrow(OTHERS);
+      await owner({ ownerUnknown: false, ownerCustomerId: p.otherCustomer });
+      await expect(finish(true)).rejects.toThrow(OTHERS);
+      await setup(p, true);
+      await expect(finish(true)).rejects.toThrow(OTHERS);
+      await owner({ ownerUnknown: true });
+      await expect(finish()).rejects.toMatchObject({ code: "BAD_REQUEST", meta: { confirmFor: expect.any(String), serials: [a] } });
+      expect((await header()).dispatch.status).toBe("reserved");
+      expect(await log()).toHaveLength(1);
+      // Switched off between the check and the write: nothing leaves.
+      env.beforeNextBatch(() => setup(p, false));
+      await expect(finish(true)).rejects.toThrow(OTHERS);
+      await setup(p, true);
+      expect(await finish(true)).toMatchObject({ success: true });
+      expect((await log()).find((x) => x.askedAt === "complete")).toMatchObject({ who: p.users.owner.id, serial: a, customerId: p.customerId, ...why });
+      expect(await log()).toHaveLength(2);
+    }, SLOW);
+
+    test(`customer change (copy ${status}): the same, and Complete does not ask again`, async () => {
+      const { p, a, id, owner, log, header } = await load(status);
+      await setup(p, true);
+      expect((await p.as("packer").dispatch.scan({ id, serials: [a], confirmUnknownOwner: true })).added).toEqual([a]);
+      const change = (confirmUnknownOwner?: boolean) => p.owner.dispatch.update({ id, customerId: p.otherCustomer, confirmUnknownOwner });
+
+      await setup(p, false);
+      await expect(change(true)).rejects.toThrow(OTHERS);
+      await owner({ ownerUnknown: false, ownerCustomerId: p.customerId });
+      await expect(change(true)).rejects.toThrow(OTHERS);
+      await setup(p, true);
+      await expect(change(true)).rejects.toThrow(OTHERS);
+      await owner({ ownerUnknown: true });
+      await expect(change()).rejects.toMatchObject({ code: "BAD_REQUEST", meta: { confirmFor: expect.any(String), serials: [a] } });
+      expect((await header()).dispatch.customerId).toBe(p.customerId);
+      await change(true);
+      expect((await header()).dispatch.customerId).toBe(p.otherCustomer);
+      expect((await log()).find((x) => x.askedAt === "customer")).toMatchObject({ who: p.users.owner.id, serial: a, customerId: p.otherCustomer, ...why });
+      await p.owner.dispatch.reserve({ id });
+      expect(await p.owner.dispatch.complete({ id })).toMatchObject({ success: true });
+    }, SLOW);
+  }
+
+  test("the die is listed as needing its owner until the name is filled in", async () => {
+    const { p, s, c, owner } = await load("available");
+    await p.section();
+    const sections = async () => (await p.owner.die.list({ owner: "unnamed" })).items.map((d) => [d.id, d.ownerToFillCopyCount]);
+    const copies = async () => (await p.owner.dieInstance.list({ owner: "unnamed" })).items.map((x) => x.id);
+    expect(await sections()).toEqual([[s, 1]]);
+    expect(await copies()).toEqual([c]);
+    await owner({ ownerUnknown: false, ownerCustomerId: p.otherCustomer });
+    expect(await sections()).toEqual([]);
+    expect(await copies()).toEqual([]);
+  }, SLOW);
+});
+
 describe("a die whose owner has no name filled in", () => {
   async function unknown() {
     const p = await opPlant();

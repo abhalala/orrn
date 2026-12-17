@@ -12,7 +12,7 @@ import { trpcClient } from "@/shared/utils/trpc";
 
 import { CapacityBanner } from "./capacity-banner";
 import { dispatchNow } from "./dispatch-now";
-import { dispatchErrorText } from "./errors";
+import { dispatchErrorText, unknownOwnerAsk } from "./errors";
 import { groupItems, type DispatchItem } from "./group-items";
 import { plantTimeText } from "@/features/approvals/approval-view";
 import { toZonedInput } from "@/features/orders/view";
@@ -22,6 +22,7 @@ import { LATE_STATUS_KEY, lateBounds, lateCheck, type LateEntryAsk } from "./lat
 import { overdrawView, overLineText, type OverdrawState } from "./over-tolerance";
 import { useFmt } from "@/shared/lib/fmt";
 import { kgGrouped2 } from "@/shared/lib/fmt-text";
+import { UnknownOwnerButton } from "./unknown-owner-button";
 
 type Props = {
   open: boolean;
@@ -50,6 +51,8 @@ export function CompleteSheet({ open, onOpenChange, dispatch, customerName, item
   const fmt = useFmt();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  // "Setting up": the customer a die with no named owner would go to; yes presses Dispatch again.
+  const [ask, setAsk] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState(false);
   // BACKLOG 62: no vehicle in the header, so the sheet asks for it and saves it first.
@@ -74,6 +77,8 @@ export function CompleteSheet({ open, onOpenChange, dispatch, customerName, item
   useEffect(() => {
     if (open) {
       heldHere.current = { held: false };
+      setError(undefined);
+      setAsk(null);
       setReason("");
       setReasonError(false);
       setVehicle("");
@@ -101,7 +106,7 @@ export function CompleteSheet({ open, onOpenChange, dispatch, customerName, item
   const weightG = items.reduce((s, i) => s + i.weightG, 0);
   const kg = kgGrouped2(fmt, weightG);
 
-  const confirm = async () => {
+  const confirm = async (confirmUnknownOwner = false) => {
     const gate = vehicleGate(dispatch.vehicleNo, vehicle);
     if (gate.kind === "missing" || gate.kind === "invalid") {
       setVehicleError(gate.kind);
@@ -123,6 +128,7 @@ export function CompleteSheet({ open, onOpenChange, dispatch, customerName, item
     }
     setBusy(true);
     setError(undefined);
+    setAsk(null);
     try {
       if (gate.kind === "save") await trpcClient.dispatch.update.mutate({ id: dispatch.id, vehicleNo: gate.vehicleNo });
       await dispatchNow(dispatch.status, heldHere.current, {
@@ -135,12 +141,14 @@ export function CompleteSheet({ open, onOpenChange, dispatch, customerName, item
             ...(overOrder && overdrawNote.trim() ? { overdrawNote: overdrawNote.trim() } : {}),
             // Arch 52: the time the truck left and why; a second person approves that exact time.
             ...(lateSend?.kind === "ok" ? { occurredAt: lateSend.occurredAt, lateReason: lateSend.reason } : {}),
+            ...(confirmUnknownOwner ? { confirmUnknownOwner } : {}),
           }),
       });
       onOpenChange(false);
       onDispatched();
     } catch (err) {
       setError(dispatchErrorText(t, err));
+      setAsk(unknownOwnerAsk(err)?.customer ?? null);
       onRefresh();
     } finally {
       setBusy(false);
@@ -153,6 +161,7 @@ export function CompleteSheet({ open, onOpenChange, dispatch, customerName, item
       onOpenChange={(next) => {
         if (busy) return;
         setError(undefined);
+        setAsk(null);
         onOpenChange(next);
       }}
       title={t("dispatch.confirmTitle", { code: dispatch.code })}
@@ -326,6 +335,7 @@ export function CompleteSheet({ open, onOpenChange, dispatch, customerName, item
             {error}
           </p>
         ) : null}
+        {ask ? <UnknownOwnerButton customer={ask} loading={busy} onPress={() => void confirm(true)} /> : null}
       </div>
     </Sheet>
   );

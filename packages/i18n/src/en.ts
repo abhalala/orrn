@@ -1100,6 +1100,7 @@ export const en = {
       setup: {
         noCopy: "This die belongs to a customer and no copy of it is ready yet. You can pack without naming one while the plant is being set up.",
         pendingCopy: "This die copy is not reviewed yet. You can pack on it while the plant is being set up.",
+        copyOwnerNoName: "A copy of this die belongs to a customer whose name isn't filled in. You can pack. You'll be asked before these bundles go on a load.",
         noOrder: "This die belongs to {name}. Packed without an order, it can go only to {name}.",
         ownerUnknown: "This die belongs to a customer whose name isn't filled in. You can pack it while the plant is being set up.",
       },
@@ -1703,6 +1704,7 @@ export const en = {
       offBand: "Some bundles are off the order weight. A manager has to approve them before this dispatch can go.",
       offBandRejected: "A bundle was rejected for the order weight. Take it off this dispatch, then try again.",
       dieOwnedOther: "{serials}: the die belongs to another customer. Take them off this dispatch, then try again.",
+      askUnknownOwner: "{serials}: the die belongs to a customer whose name isn't filled in. Send it to {customer} anyway?",
       overdraw: "This load is more than the order allows. A manager has to approve it first. Your note went with the request.",
       lateEntry: "A manager has to approve the time the truck left. Press Dispatch again with the same time once it is approved.",
       orderEdited: "The order was edited while you pressed Dispatch. Press Dispatch again.",
@@ -5439,6 +5441,7 @@ export const en = {
       filter: {
         all: "All",
         customerOwned: "Owned by a customer",
+        ownerToFill: "Owner to fill in",
       },
       sortLabel: "Sort by",
       sort: {

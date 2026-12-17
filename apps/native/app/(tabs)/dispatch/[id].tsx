@@ -27,7 +27,7 @@ import { queryClient, trpc } from "@/utils/trpc";
 import { ActionBar } from "@/features/dispatch/action-bar";
 import { CapacityBanner } from "@/features/dispatch/capacity-banner";
 import { capacityView, completeExtras, overRaceAfterComplete, overReasonError } from "@/features/dispatch/capacity";
-import { completeRefusalText, offBandNote, offBandStops, overdrawExtras, overdrawLines } from "@/features/dispatch/off-band";
+import { completeRefusalText, offBandNote, offBandStops, overdrawExtras, overdrawLines, unknownOwnerAsk } from "@/features/dispatch/off-band";
 import { LATE_STATUS_KEY, lateCheck, lateExtras, lateStart, lockedCheck, type LateCheck } from "@/features/dispatch/late-entry";
 import { kgTotal } from "@/features/dispatch/format";
 import { hasTransport, transportFacts } from "@/features/dispatch/transport";
@@ -88,6 +88,8 @@ export default function DispatchDetailScreen() {
 
   const [sheet, setSheet] = useState<Sheet>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
+  // "Setting up": the customer a die with no named owner would go to; yes presses Dispatch again.
+  const [askOwner, setAskOwner] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Why the load goes over the truck's capacity: asked at Dispatch, kept with the dispatch (FP-PK-12).
   const [overReason, setOverReason] = useState("");
@@ -150,6 +152,7 @@ export default function DispatchDetailScreen() {
   const closeSheet = () => {
     setSheet(null);
     setSheetError(null);
+    setAskOwner(null);
   };
 
   /** A failed save, said honestly (unsure vs failed), on the page or inside the open sheet. */
@@ -232,7 +235,7 @@ export default function DispatchDetailScreen() {
     }
   };
 
-  const dispatchIt = async () => {
+  const dispatchIt = async (confirmUnknownOwner = false) => {
     const gate = vehicleGate(d.vehicleNo, vehicle);
     if (gate.kind === "missing" || gate.kind === "invalid") {
       setVehicleError(gate.kind);
@@ -252,12 +255,13 @@ export default function DispatchDetailScreen() {
     }
     setBusy(true);
     setSheetError(null);
+    setAskOwner(null);
     try {
       if (gate.kind === "save") await saveVehicle.mutateAsync({ id: d.id, vehicleNo: gate.vehicleNo });
       await dispatchNow(d.status, held.current, {
         reserve: () => reserve.mutateAsync({ id: d.id }),
         complete: () =>
-          complete.mutateAsync({ id: d.id, ...completeExtras(capacity, overReason), ...overdrawExtras(overOrder, overdrawNote), ...lateExtras(lateSend) }),
+          complete.mutateAsync({ id: d.id, ...completeExtras(capacity, overReason), ...overdrawExtras(overOrder, overdrawNote), ...lateExtras(lateSend), ...(confirmUnknownOwner ? { confirmUnknownOwner } : {}) }),
       });
       setJustDispatched(true);
       closeSheet();
@@ -281,6 +285,7 @@ export default function DispatchDetailScreen() {
         const text = completeRefusalText(t, error)!;
         feedback.error();
         setSheetError(text);
+        setAskOwner(unknownOwnerAsk(error)?.customer ?? null);
         announce(text, { shownInLiveRegion: true });
         refresh();
       } else {
@@ -553,6 +558,11 @@ export default function DispatchDetailScreen() {
         confirmLabel={t("dispatch.confirm")}
         loading={busy}
         error={sheetError}
+        errorAction={
+          askOwner ? (
+            <Button variant="secondary" size="lg" testID="send-unknown-owner" loading={busy} label={t("scan.continuous.sendUnknownOwner", { customer: askOwner })} onPress={() => void dispatchIt(true)} />
+          ) : null
+        }
         onConfirm={() => void dispatchIt()}
         onClose={closeSheet}
       >

@@ -133,7 +133,7 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
           <Text className="font-sans-medium text-[15px] leading-6 text-tone-amber-ink">
             {gate.owner.data.unnamedCopyOwner.name
               ? t("pack.source.copyOwnerWaiting", { name: gate.owner.data.unnamedCopyOwner.name })
-              : t("pack.source.copyOwnerWaitingNoName")}
+              : t(gate.settingUp ? "pack.source.setup.copyOwnerNoName" : "pack.source.copyOwnerWaitingNoName")}
           </Text>
         </View>
       ) : null}

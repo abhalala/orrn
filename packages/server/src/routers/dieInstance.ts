@@ -82,7 +82,7 @@ import {
 import { activeBands, ownRangeApplies, sectionTiers, shownRange, weightFit } from "../lib/weightTiers";
 import { signDieFileUrl } from "../lib/dieFiles";
 import { dieCodeClash, dieCodeClashMessage, dieCodeFreeSql, nextDieNoSql } from "../lib/dieNaming";
-import { checkDieAllowed, customerOwnedSql, nextOwnerUnknown, ownershipFields } from "../lib/dieOwner";
+import { checkDieAllowed, copyOwnerToFillSql, customerOwnedSql, nextOwnerUnknown, ownershipFields } from "../lib/dieOwner";
 import { loadTrialRun, trialMoveStatements, trialRunCheck } from "../lib/dieTrial";
 import { can, type CompanyRole } from "../lib/permissions";
 import { kindsRoleMayDecide, loadApprovalRules } from "../lib/approverRules";
@@ -328,8 +328,8 @@ export const dieInstanceRouter = router({
           statuses: z.array(z.enum(dieInstanceStatuses)).min(1).max(dieInstanceStatuses.length).optional(),
           /** A copy code as the floor writes it: `12170-2`, or `12170/2`. Matches anywhere in the code. */
           search: z.string().trim().max(40).optional(),
-          /** `plant`: the plant's own dies; `customer`: a customer's, named or still to name. Left out: all. */
-          owner: z.enum(["plant", "customer"]).optional(),
+          /** `plant`: the plant's own dies; `customer`: a customer's, named or still to name; `unnamed`: still to name. Left out: all. */
+          owner: z.enum(["plant", "customer", "unnamed"]).optional(),
           /** Dies handed back to their party too. Left out unless asked: see `includeReturnedInput`. */
           includeReturned: includeReturnedInput,
           limit: z.number().int().min(1).max(200).default(50),
@@ -346,6 +346,7 @@ export const dieInstanceRouter = router({
         input.statuses ? inArray(dieInstance.status, input.statuses) : undefined,
         input.search ? likeContains(dieInstance.code, normalizeDieCopySearch(input.search)) : undefined,
         input.owner === "customer" ? customerOwnedSql("die_instance", "die") : undefined,
+        input.owner === "unnamed" ? copyOwnerToFillSql("die_instance", "die") : undefined,
         input.owner === "plant" ? sql`not ${customerOwnedSql("die_instance", "die")}` : undefined,
       );
       const [items, [totalRow]] = await Promise.all([

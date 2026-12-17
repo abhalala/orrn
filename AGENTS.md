@@ -1574,8 +1574,12 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   scan path, which stays on no order (`unlinked_by` = the person), so no order's baki moves, never under `one_so`; an
   off-band row against an order line whose weight was a fallback guess (`guessedLines`: `band_start` with a `basis_note`).
   A die whose owner has no name yet (`owner_unknown`) packs, holds and confirms with a note; a dispatch refuses it with
-  `confirmFor` (the customer) and takes it only with `confirmUnknownOwner: true`, one tap by anyone who may add, audited
-  `dispatch.add_owner_unknown`. Press planning and die issue stay strict. Tests: `setting-up.test.ts`.
+  `confirmFor` (the customer) and takes it only with `confirmUnknownOwner: true`, one tap by anyone who may add. The same
+  goes for a bundle with no copy named on the plant's own section when another copy of it has such an owner (a copy of a
+  named other customer still refuses it). It is asked at the add, at a customer change (`dispatch.update`) and at
+  `dispatch.complete` (`meta.confirmFor`, `meta.serials`), once per bundle and customer; each yes is a
+  `dispatch.add_owner_unknown` audit row (`setupSkipped`, `askedAt` add | customer | complete) in the write's own batch.
+  The dies to name are `/dies?owner=unnamed` ("Owner to fill in"). Press planning and die issue stay strict. Tests: `setting-up.test.ts`.
 - **Releases and devices (FP-PF-11, D8).** `release.check` is public and returns no company data,
   only the gate, the latest version and the APK url. Lookups by install use `device_install_idx`.
   A build is Blocked below the effective `minBuild` (mandatory floors raise it) or when every plant

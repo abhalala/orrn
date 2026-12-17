@@ -27,7 +27,7 @@
  */
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
-import { bundleAllocation, dieOwnership, normalizeSerial, readFloorSettings } from "@orrn/domain";
+import { bundleAllocation, dieOwnership, normalizeSerial, readFloorSettings, type DieOwnerSetupNote } from "@orrn/domain";
 import { die } from "@orrn/db/schema/catalog";
 import { customer } from "@orrn/db/schema/customers";
 import { dieInstance } from "@orrn/db/schema/dies";
@@ -105,7 +105,7 @@ export type ScanResult = {
    */
   confirmFor?: string;
   /** Added after that question: who said yes is in the audit (`dispatch.add_owner_unknown`). */
-  ownerUnknown?: true;
+  ownerUnknown?: DieOwnerSetupNote[];
 };
 
 export type ScanBundle = typeof bundle.$inferSelect;
@@ -256,8 +256,8 @@ export async function ownedDieBlocks(
   customerId: string,
   bundles: readonly Pick<ScanBundle, "id" | "dieId" | "dieInstanceId">[],
   approvalId?: string | null,
-  /** Filled with the blocked bundles a person may still send after being asked ("Setting up", owner not named). */
-  confirmable?: Set<string>,
+  /** Filled with the blocked bundles a person may still send after being asked ("Setting up", owner not named), and what is missing. */
+  confirmable?: Map<string, DieOwnerSetupNote[]>,
 ): Promise<Map<string, string | null>> {
   const checks = new Map<string, Promise<DieOwnerCheck>>();
   const out = new Map<string, string | null>();
@@ -301,7 +301,7 @@ export async function ownedDieBlocks(
       }
       const check = await checks.get(key)!;
       if (check.ok && !check.setupNotes?.includes("owner_unknown")) continue;
-      if (check.ok) confirmable?.add(b.id);
+      if (check.ok) confirmable?.set(b.id, check.setupNotes!);
     }
     decided.set(b.id, owner);
     if (owner) owners.add(owner);
@@ -312,9 +312,11 @@ export async function ownedDieBlocks(
     return !(b.dieInstanceId && copies.has(b.dieInstanceId)) && section && section.owner === null && !section.unknown;
   });
   const others = unnamed.length > 0 ? await otherCopyOwners(db, companyId, unnamed.map((b) => b.dieId), customerId) : new Map<string, string | null>();
+  const ask = confirmable && [...others.values()].includes(null) && (await isSettingUp(db, companyId));
   for (const b of unnamed) {
     const owner = others.get(b.dieId);
     if (owner === undefined) continue;
+    if (owner === null && ask) confirmable.set(b.id, ["no_copy", "owner_unknown"]);
     decided.set(b.id, owner);
     if (owner) owners.add(owner);
   }
@@ -415,7 +417,7 @@ export async function classifyBundles(
   // FCMS sold history (`historical`) left the plant before ORRN; it is refused whatever its status reads.
   const live = bundles.filter((b) => !b.historical && b.status !== "void" && b.status !== "dispatched");
   const { lineCustomer, latestTransfer } = await allocations(ctx, live);
-  const confirmable = new Set<string>();
+  const confirmable = new Map<string, DieOwnerSetupNote[]>();
   const owned = await ownedDieBlocks(ctx.db, ctx.companyId, d.customerId, live, opts.approvalId, confirmable);
   let confirmFor: string | undefined;
   if (confirmable.size > 0) {
@@ -488,7 +490,7 @@ export async function classifyBundles(
       return result(code, "owned_die", { ...base, customerName: owned.get(b.id) ?? null, ...(confirmable.has(b.id) && confirmFor ? { confirmFor } : {}) });
     }
     if (onThisDispatch.has(b.id)) return result(code, "already_on_dispatch", base);
-    return result(code, "added", { ...base, note, ...(asked ? { ownerUnknown: true as const } : {}) });
+    return result(code, "added", { ...base, note, ...(asked ? { ownerUnknown: confirmable.get(b.id)! } : {}) });
   };
   for (const code of codes) {
     const amb = ambiguous.get(code);

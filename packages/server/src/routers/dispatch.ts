@@ -86,7 +86,7 @@ import {
   type OffBandRow,
   type OffBandState,
 } from "../lib/dispatchOffBand";
-import { dieOwnersStampSql, refuseOtherOwnersDies } from "../lib/dispatchOwners";
+import { dieOwnersStampSql, OWNER_UNKNOWN_ACTION, refuseOtherOwnersDies, type OwnerUnknownSend } from "../lib/dispatchOwners";
 import { can } from "../lib/permissions";
 import { bundlesPendingReallocation, pendingReallocationOf } from "../lib/reallocate";
 import {
@@ -617,6 +617,8 @@ const updateInput = z.object({
   transporterId: z.string().min(1).max(64).nullable().optional(),
   /** Vehicle capacity in grams (FP-PK-12); null = no warning. */
   vehicleCapacityG: capacityG,
+  /** "Setting up", a new customer: the person was asked about dies whose owner is not named yet (`meta.confirmFor`) and said yes. */
+  confirmUnknownOwner: z.boolean().optional(),
 });
 
 /** The transporter row for a dispatch (active, this company), or null to clear. */
@@ -1111,16 +1113,18 @@ function addUnassignedAudits(ctx: ScanCtx, dispatchId: string, bundles: readonly
   );
 }
 
-/** One `dispatch.add_owner_unknown` audit row per bundle whose owner is not named yet: who sent it, and to whom. */
-function ownerUnknownAudits(ctx: ScanCtx, d: { id: string; customerId: string }, results: readonly ScanResult[]) {
-  return results
-    .filter((r) => r.outcome === "added" && r.ownerUnknown)
-    .map((r) =>
-      auditInsert(
-        { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation },
-        { action: "dispatch.add_owner_unknown", subjectType: "dispatch", subjectId: d.id, meta: { bundleId: r.bundleId, serial: r.serial, customerId: d.customerId } },
-      ),
-    );
+/** The scanned bundles a person said yes to although the die's owner has no name yet. */
+const ownerUnknownAdds = (results: readonly ScanResult[]): OwnerUnknownSend[] =>
+  results.flatMap((r) => (r.outcome === "added" && r.ownerUnknown ? [{ bundleId: r.bundleId!, serial: r.serial!, setupSkipped: r.ownerUnknown }] : []));
+
+/** One audit row per bundle whose die's owner is not named yet: who sent it, to whom, what was missing and where it was asked. */
+function ownerUnknownAudits(ctx: ScanCtx, d: { id: string; customerId: string }, sends: readonly OwnerUnknownSend[], askedAt: "add" | "customer" | "complete") {
+  return sends.map((s) =>
+    auditInsert(
+      { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation },
+      { action: OWNER_UNKNOWN_ACTION, subjectType: "dispatch", subjectId: d.id, meta: { ...s, customerId: d.customerId, askedAt } },
+    ),
+  );
 }
 
 /** Fill the PL-8 lists of a report from the per-code results. */
@@ -1343,7 +1347,7 @@ async function addByCodes(
         },
       ),
       ...addUnassignedAudits(ctx, d.id, toAdd.filter((b) => unassignedIds.has(b.id))),
-      ...ownerUnknownAudits(ctx, d, results),
+      ...ownerUnknownAudits(ctx, d, ownerUnknownAdds(results), "add"),
       // Review m6: none went onto a trolley since the read (else re-read: refused by name).
       ...dispatchAgeingGuardStatements(ctx.db, ctx.companyId, toAdd.map((b) => b.id)),
       // XE QA (review B1): no quality hold landed since the read (else re-read: refused by name).
@@ -2034,7 +2038,7 @@ export const dispatchRouter = router({
           message: "This dispatch was opened from a sales order, so its customer is fixed. Start a new dispatch for another customer.",
         });
       }
-      let ownersStamp: string | null = null;
+      let owners: Awaited<ReturnType<typeof refuseOtherOwnersDies>> | null = null;
       if (input.customerId && input.customerId !== existing.customerId) {
         const newCustomer = await ctx.db.query.customer.findFirst({
           where: and(
@@ -2081,7 +2085,7 @@ export const dispatchRouter = router({
             message: "Bundles here are linked to this customer's orders. Unlink them before changing the customer.",
           });
         }
-        ownersStamp = await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: existing.id, customerId: input.customerId });
+        owners = await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: existing.id, customerId: input.customerId, confirmUnknownOwner: input.confirmUnknownOwner });
       }
 
       // A corrected customer gets the scan's suggestion for every bundle already on the dispatch
@@ -2130,7 +2134,7 @@ export const dispatchRouter = router({
                 ? sql`not exists (select 1 from dispatch_item di where di.company_id = ${ctx.companyId} and di.dispatch_id = ${existing.id} and di.sales_order_line_id is not null)`
                 : undefined,
               // Nor lands when a bundle, a die's owner or an exception changed after the owner check.
-              ownersStamp === null ? undefined : sql`${dieOwnersStampSql(ctx.companyId, existing.id)} = ${ownersStamp}`,
+              owners === null ? undefined : sql`${dieOwnersStampSql(ctx.companyId, existing.id)} = ${owners.stamp}`,
             ),
           ),
         // Nothing below lands (PL header, audit) unless that exact write did: an edit that lost a
@@ -2161,6 +2165,7 @@ export const dispatchRouter = router({
               ),
             ),
           ...relink.statements,
+          ...ownerUnknownAudits(ctx, { id: existing.id, customerId: input.customerId! }, owners?.confirmed ?? [], "customer"),
         );
       }
       if (existing.status === "completed" && (headerKeys.length > 0 || transport.transporterName !== undefined)) {
@@ -2253,7 +2258,7 @@ export const dispatchRouter = router({
         await atomicBatch(ctx.db, statements);
       } catch (e) {
         if (!isBatchAbort(e, "packing_list_line")) throw e;
-        if (ownersStamp !== null) await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: existing.id, customerId: input.customerId! });
+        if (owners !== null) await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: existing.id, customerId: input.customerId!, confirmUnknownOwner: input.confirmUnknownOwner });
         throw new TRPCError({ code: "CONFLICT", message: "This dispatch changed meanwhile. Reload and try again." });
       }
       if (relink.picks.size > 0) {
@@ -2591,7 +2596,7 @@ export const dispatchRouter = router({
             },
           ),
           ...addUnassignedAudits(ctx, d.id, verdict.note === "unassigned" ? [b] : []),
-          ...ownerUnknownAudits(ctx, d, results),
+          ...ownerUnknownAudits(ctx, d, ownerUnknownAdds(results), "add"),
           // Review m6: not put on a trolley since the read (else re-read: refused by name).
           ...dispatchAgeingGuardStatements(ctx.db, ctx.companyId, [b.id]),
           ...(await qaHoldGuardStatements(ctx.db, ctx.companyId, [b.id])),
@@ -2969,6 +2974,8 @@ export const dispatchRouter = router({
          */
         occurredAt: z.number().int().positive().optional(),
         lateReason: z.string().trim().max(LATE_REASON_MAX).optional(),
+        /** "Setting up": the person was asked about dies whose owner is not named yet (`meta.confirmFor`) and said yes. */
+        confirmUnknownOwner: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -3064,7 +3071,7 @@ export const dispatchRouter = router({
         });
       }
       // The die's owner may have been filled in, or an exception closed, after the bundle was let on.
-      const ownersStamp = await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: d.id, customerId: d.customerId, load: bundles });
+      const owners = await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: d.id, customerId: d.customerId, load: bundles, confirmUnknownOwner: input.confirmUnknownOwner });
 
       // Spec S-2: the link is decided again now, so kg that leave for a customer with an open line
       // for the section meet the order (an order entered after the scan, a reopened order).
@@ -3156,7 +3163,7 @@ export const dispatchRouter = router({
                 : undefined,
               sql`not ${dispatchHasForeignHoldSql(ctx.companyId, d.id, d.customerId)}`,
               // And no die's owner or exception changed since the owner check.
-              sql`${dieOwnersStampSql(ctx.companyId, d.id, bundles)} = ${ownersStamp}`,
+              sql`${dieOwnersStampSql(ctx.companyId, d.id, bundles)} = ${owners.stamp}`,
             ),
           ),
         batchAbortUnless(ctx.db, "packing_list_line", landed),
@@ -3268,6 +3275,7 @@ export const dispatchRouter = router({
               ),
             ]
           : []),
+        ...ownerUnknownAudits(ctx, d, owners.confirmed, "complete"),
         auditInsert(
           { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation },
           {
@@ -3306,7 +3314,7 @@ export const dispatchRouter = router({
         }
         if (!now.vehicleNo?.trim()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: NO_VEHICLE });
         // A die's owner filled in, or an exception closed, while completing.
-        await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: d.id, customerId: d.customerId, load: bundles });
+        await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: d.id, customerId: d.customerId, load: bundles, confirmUnknownOwner: input.confirmUnknownOwner });
         await refuseOffBand(ctx, d, await offBandStates(ctx.db, ctx.companyId, await offBandRows(ctx.db, ctx.companyId, d.id)));
         const again = await dispatchOverdraw(ctx.db, ctx.companyId, d.id, toleranceBp);
         if (again.some((l) => !l.covered)) {
