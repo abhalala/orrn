@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  accessErrorKey,
   inviteAcceptOutcome,
   inviteSignUpRefusal,
   isExistingAccount,
@@ -145,6 +146,13 @@ describe("sign-in with a WhatsApp code", () => {
     expect(refused("FORBIDDEN")).toBe("settings.signIn.phoneOff");
     expect(refused("INTERNAL_SERVER_ERROR")).toBe("errors.generic");
     expect(phoneRequestErrorKey(new TypeError("Failed to fetch"))).toBe("errors.network");
+  });
+
+  test("a refused invite or role change says it is the WhatsApp session, anything else keeps its own words", () => {
+    const refused = { data: { code: "FORBIDDEN", meta: { reason: "PHONE_SESSION_REFUSED" } } };
+    expect(accessErrorKey(refused, "settings.team.inviteFailed")).toBe("auth.errors.phoneSessionNoAccess");
+    expect(accessErrorKey({ data: { code: "FORBIDDEN" } }, "settings.team.inviteFailed")).toBe("settings.team.inviteFailed");
+    expect(accessErrorKey(new TypeError("offline"), "settings.team.roleFailed")).toBe("settings.team.roleFailed");
   });
 
   test("a plant that does not take codes says so on the sign-in page", () => {

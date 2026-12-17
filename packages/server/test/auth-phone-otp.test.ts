@@ -530,6 +530,28 @@ describe("what a session made with a code can never do", () => {
     expect(await refusal(env.caller({ platformRole: "super_admin", signInMethod: "whatsapp" }).platform.companiesGet({ id: p.companyId }))).toMatchObject(off);
   });
 
+  test("take the number off and stay signed in, or leave one behind when no number is saved", async () => {
+    const p = await codeSession();
+    expect(await env.callerForUser(p.userId, { signInMethod: "whatsapp" }).auth.phone.remove()).toEqual({ removed: true });
+    expect(await sessionsOf(p.userId)).toHaveLength(0);
+    await env.db.insert(session).values({ id: crypto.randomUUID(), token: crypto.randomUUID(), userId: p.userId, signInMethod: "whatsapp", expiresAt: new Date(Date.now() + 60_000), updatedAt: new Date() });
+    expect(await env.callerForUser(p.userId, { signInMethod: "google" }).auth.phone.remove()).toEqual({ removed: false });
+    expect(await sessionsOf(p.userId)).toHaveLength(0);
+  });
+
+  test("give anybody access, even as the owner", async () => {
+    const refused = { code: "FORBIDDEN", meta: { reason: "PHONE_SESSION_REFUSED" } };
+    const { companyId, users } = await env.seedCompany({ settings: { whatsappOtpLogin: true, portalEnabled: true } });
+    const owner = (signInMethod: string) => env.callerForUser(users.owner.id, { company: companyId, signInMethod });
+    const { inviteId } = await owner("google").invite.create({ email: "new.person@test.orrn", role: "packer" });
+    const target = await env.db.select().from(membership).where(and(eq(membership.companyId, companyId), eq(membership.userId, users.packer.id))).get();
+    const byCode = owner("whatsapp");
+    expect(await refusal(byCode.invite.create({ email: "thief@test.orrn", role: "owner" }))).toMatchObject(refused);
+    expect(await refusal(byCode.invite.resend({ inviteId }))).toMatchObject(refused);
+    expect(await refusal(byCode.company.membersUpdateRole({ membershipId: target!.id, role: "admin" }))).toMatchObject(refused);
+    expect(await refusal(byCode.portal.users.grant({ customerId: "none", email: "thief@test.orrn" }))).toMatchObject(refused);
+  });
+
   test("live on after the number is changed, moved or the plant is switched off", async () => {
     const changed = await codeSession();
     const next = newPhone();

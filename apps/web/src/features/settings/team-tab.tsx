@@ -17,6 +17,7 @@ import { Copy, UserPlus } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { accessErrorKey } from "@/features/auth/auth-errors";
 import { PortalLoginsSection } from "@/features/portal/staff-logins";
 import { useCompanyWhen } from "@/features/stock/use-company-when";
 import { Can } from "@/shared/components/can";
@@ -222,7 +223,7 @@ function ResendInvite({ invite, onResent }: { invite: Invite; onResent(link: Inv
         onResent({ email: invite.email, link: res.link, emailSent: res.emailSent, expiresAt: res.expiresAt, resent: true });
         void queryClient.invalidateQueries({ queryKey: trpc.invite.list.queryKey() });
       },
-      onError: () => toast.error(t("settings.team.resendFailed")),
+      onError: (e) => toast.error(t(accessErrorKey(e, "settings.team.resendFailed"))),
     }),
   );
   return (
@@ -326,7 +327,7 @@ function InviteSheet({ open, onOpenChange, onInvited }: { open: boolean; onOpenC
         setError(undefined);
         onOpenChange(false);
       },
-      onError: () => setError(t("settings.team.inviteFailed")),
+      onError: (e) => setError(t(accessErrorKey(e, "settings.team.inviteFailed"))),
     }),
   );
 
@@ -432,7 +433,7 @@ function RoleSheet({ member, onClose }: { member: Member | null; onClose(): void
         void queryClient.invalidateQueries({ queryKey: trpc.company.membersList.queryKey() });
         onClose();
       },
-      onError: () => toast.error(t("settings.team.roleFailed")),
+      onError: (e) => toast.error(t(accessErrorKey(e, "settings.team.roleFailed"))),
     }),
   );
   const name = member ? member.user.name || member.user.email : "";

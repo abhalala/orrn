@@ -85,6 +85,12 @@ export function phoneCodeErrorKey(error: AuthClientError): MessageKey {
   return status === 401 ? "auth.errors.phoneCodeWrong" : "errors.generic";
 }
 
+/** An invite, role change or party login refused because this session was made with a WhatsApp code; else `fallback`. */
+export function accessErrorKey(error: unknown, fallback: MessageKey): MessageKey {
+  const meta = (error as { data?: { meta?: { reason?: unknown } | null } | null } | null)?.data?.meta;
+  return meta?.reason === "PHONE_SESSION_REFUSED" ? "auth.errors.phoneSessionNoAccess" : fallback;
+}
+
 /** A failed `auth.phone.*` call (asking for a code, or proving a number in Settings), as words. */
 export function phoneRequestErrorKey(error: unknown): MessageKey {
   if (freshSignInNeeded(error)) return "auth.errors.signInAgain";

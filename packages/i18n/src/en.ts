@@ -418,6 +418,7 @@ export const en = {
       phoneCodeWrong: "That code is wrong or has expired. Try again, or ask for a new one.",
       phoneSignInOff: "This plant doesn't take sign-in with a WhatsApp code. Sign in another way.",
       phoneSessionRefused: "You signed in with a WhatsApp code. Sign in another way to change how you sign in.",
+      phoneSessionNoAccess: "You signed in with a WhatsApp code. Sign in another way to give people access.",
       passkeyCancelled: "Passkey sign-in was cancelled. Try again, or sign in another way.",
       passkeyNotFound: "orrn doesn't know this passkey. Try another one, or sign in another way.",
       signInFailed: "Sign-in didn't finish. Try again, or sign in another way.",

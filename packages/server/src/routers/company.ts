@@ -38,7 +38,7 @@ import { companyStandards, settingsPatchSql, shiftErrorMessage, shiftGapMinutes 
 import { errorText } from "../lib/pack";
 import { can } from "../lib/permissions";
 import { listActiveMemberships } from "../lib/tenantContext";
-import { actionProcedure, authedProcedure, companyProcedure, router } from "../index";
+import { actionProcedure, authedProcedure, companyProcedure, refusePhoneSession, router } from "../index";
 
 const THRESHOLD_MESSAGES: Record<ThresholdError, string> = {
   drift_range: "Drift limits are between 0 and 100 %",
@@ -599,6 +599,7 @@ export const companyRouter = router({
   membersUpdateRole: actionProcedure("member.updateRole")
     .input(z.object({ membershipId: z.string(), role: z.enum(companyRoles) }))
     .mutation(async ({ ctx, input }) => {
+      refusePhoneSession(ctx.session);
       const targetMembership = await ctx.db.query.membership.findFirst({
         where: and(
           eq(membership.id, input.membershipId),

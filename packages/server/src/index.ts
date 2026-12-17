@@ -189,6 +189,19 @@ export function anyActionProcedure(...actions: readonly Action[]) {
   );
 }
 
+/**
+ * Giving somebody access outlives the session that gave it, so a session made with a WhatsApp code never may (an invite
+ * to the thief's own email, say): `invite.create|resend`, `company.membersUpdateRole`, the party logins' grant.
+ */
+export function refusePhoneSession(session: { session?: unknown } | null): void {
+  if ((session?.session as { signInMethod?: unknown } | undefined)?.signInMethod !== "whatsapp") return;
+  throw new TRPCMetaError({
+    code: "FORBIDDEN",
+    message: "You signed in with a WhatsApp code. Sign in another way to give people access.",
+    meta: { reason: "PHONE_SESSION_REFUSED" },
+  });
+}
+
 export const platformProcedure = authedProcedure.use(({ ctx, next }) => {
   // Staff reach every plant, so never with a WhatsApp code (a person made staff while signed in with one).
   assertPhoneSignInTaken({ session: ctx.session });

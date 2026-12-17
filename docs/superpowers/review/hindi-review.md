@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12459 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12460 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -293,7 +293,7 @@ Counts: 12459 screen strings in 60 groups, 45 guides with 866 strings.
 | `keepOrder` | Keep my order | मेरा क्रम रखें |
 | `arrangeHint` | Items above More stay at the top of the menu. Drag an item across the line to move it. | "और" वाली रेखा के ऊपर के आइटम मेन्यू में सबसे ऊपर रहते हैं। किसी आइटम को रेखा के पार खींचकर ले जाएं। |
 
-### auth (175)
+### auth (176)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -365,6 +365,7 @@ Counts: 12459 screen strings in 60 groups, 45 guides with 866 strings.
 | `errors.phoneCodeWrong` | That code is wrong or has expired. Try again, or ask for a new one. | यह कोड गलत है या इसका समय खत्म हो गया है। फिर से कोशिश करें या नया कोड मांगें। |
 | `errors.phoneSignInOff` | This plant doesn't take sign-in with a WhatsApp code. Sign in another way. | यह प्लांट WhatsApp कोड से साइन इन नहीं लेता। दूसरे तरीके से साइन इन करें। |
 | `errors.phoneSessionRefused` | You signed in with a WhatsApp code. Sign in another way to change how you sign in. | आपने WhatsApp कोड से साइन इन किया है। साइन इन के तरीके बदलने के लिए दूसरे तरीके से साइन इन करें। |
+| `errors.phoneSessionNoAccess` | You signed in with a WhatsApp code. Sign in another way to give people access. | आपने WhatsApp कोड से साइन इन किया है। लोगों को एक्सेस देने के लिए दूसरे तरीके से साइन इन करें। |
 | `errors.passkeyCancelled` | Passkey sign-in was cancelled. Try again, or sign in another way. | पासकी से साइन इन रद्द हो गया। फिर से कोशिश करें, या दूसरे तरीके से साइन इन करें। |
 | `errors.passkeyNotFound` | orrn doesn't know this passkey. Try another one, or sign in another way. | orrn इस पासकी को नहीं पहचानता। दूसरी पासकी आज़माएं, या दूसरे तरीके से साइन इन करें। |
 | `errors.signInFailed` | Sign-in didn't finish. Try again, or sign in another way. | साइन इन पूरा नहीं हुआ। फिर से कोशिश करें, या दूसरे तरीके से साइन इन करें। |

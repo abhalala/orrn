@@ -136,19 +136,21 @@ export const phoneSignInRouter = router({
     return { phone };
   }),
 
-  /** Ends phone sign-in for the person, and every other session a code made (a lost phone). */
+  /**
+   * Ends phone sign-in for the person and every session a code made, the one calling included: whoever holds the phone
+   * must not take the number off and stay. Ends them also when no number is saved any more.
+   */
   remove: person.mutation(async ({ ctx }) => {
     const userId = assertPerson(ctx);
     const own = await ctx.db.select({ userId: userPhone.userId }).from(userPhone).where(eq(userPhone.userId, userId)).get();
-    if (!own) return { removed: false };
     await atomicBatch(ctx.db, [
       ctx.db.delete(userPhone).where(eq(userPhone.userId, userId)),
       ctx.db.update(phoneOtp).set({ usedAt: now() }).where(eq(phoneOtp.userId, userId)),
       ctx.db
         .delete(sessionTable)
-        .where(and(eq(sessionTable.userId, userId), eq(sessionTable.signInMethod, "whatsapp"), ne(sessionTable.id, ctx.session.session?.id ?? ""))),
-      auditInsert({ ...ctx, companyId: null } as never, { action: "auth.phone.remove", subjectType: "user", subjectId: userId }),
+        .where(and(eq(sessionTable.userId, userId), eq(sessionTable.signInMethod, "whatsapp"))),
+      ...(own ? [auditInsert({ ...ctx, companyId: null } as never, { action: "auth.phone.remove", subjectType: "user", subjectId: userId })] : []),
     ]);
-    return { removed: true };
+    return { removed: Boolean(own) };
   }),
 });
