@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { TierFitText, fitText } from "@/features/die-room/tier-fit";
 import { Can } from "@/shared/components/can";
 import { useFmt } from "@/shared/lib/fmt";
 import { countText, kgGrouped2, massUnit, sectionOrNull, sectionUnit } from "@/shared/lib/fmt-text";
@@ -164,14 +165,15 @@ export function ConfirmBundle({
                 ? t("pack.each.unchecked")
                 : !verdict
                   ? t("common.loading")
-                  : !band
-                    ? t("status.range.noRange")
+                  : !band || !verdict.position
+                    ? fitText(t, verdict.fit) || t("status.range.noRange")
                     : verdict.position === "below"
                       ? t("pack.each.below", { band })
                       : verdict.position === "above"
                         ? t("pack.each.above", { band })
                         : t("pack.each.inside", { band })}
             </p>
+            {verdict?.position && verdict.fit.count > 0 ? <TierFitText fit={verdict.fit} was={verdict.wasTier} /> : null}
           </div>
         </div>
 

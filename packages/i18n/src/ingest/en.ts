@@ -694,7 +694,7 @@ export const ingestEn = {
     thicknessMm: "Thickness",
     legMm: "Leg",
     status: "Status",
-    tierRank: "Tier",
+    tierRank: "Die rank",
     dieNo: "Die number",
     makerDieNo: "Maker die number",
     makerProjectNo: "Maker project number",

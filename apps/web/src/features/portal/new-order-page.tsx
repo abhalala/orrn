@@ -20,6 +20,7 @@ import {
   newPortalLine,
   PORTAL_MAX_LINES,
   portalOrderErrorKey,
+  portalOrderErrorVars,
   portalLineProblems,
   portalOrderBody,
   requestIdFor,
@@ -62,7 +63,7 @@ export function PortalNewOrderPage() {
       await queryClient.invalidateQueries({ queryKey: trpc.portal.orders.list.queryKey() });
       await queryClient.invalidateQueries({ queryKey: trpc.portal.today.queryKey() });
     },
-    onError: (e) => setError(t(portalOrderErrorKey(e))),
+    onError: (e) => setError(t(portalOrderErrorKey(e), portalOrderErrorVars(e))),
   });
 
   const back = { to: "/portal/orders", label: t("portal.orders.title") };

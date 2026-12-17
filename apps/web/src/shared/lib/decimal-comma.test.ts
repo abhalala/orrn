@@ -11,7 +11,7 @@ import { parseDecimal } from "@orrn/domain";
 
 import { kgFromText } from "@/features/ageing/model";
 import { readDecimal } from "@/features/dies/die-model";
-import { parseGrams, parseKgToMilli, parseWallTenths, parseWholeKgToGrams } from "@/features/die-room/die-room-model";
+import { parseGrams, parseKgToMilli, parseWallHundredths, parseWholeKgToGrams } from "@/features/die-room/die-room-model";
 import { parseCapacityKg } from "@/features/dispatch/transport";
 import { countedBillets } from "@/features/foundry/model";
 import { kgToG as meltKgToG } from "@/features/foundry/melt-form";
@@ -86,9 +86,9 @@ describe("a decimal comma or stray comma is refused with the field's own 'enter 
 });
 
 describe("the other form parsers with their own digit pattern follow the same rule", () => {
-  test("die-room wall tenths and grams", () => {
-    expect(parseWallTenths("1.5")).toBe(15);
-    expect(parseWallTenths("1,5")).toBeNull();
+  test("die-room wall and grams", () => {
+    expect(parseWallHundredths("1.5")).toBe(150);
+    expect(parseWallHundredths("1,5")).toBeNull();
     expect(parseGrams("1,000")).toBe(1000);
     expect(parseGrams("2,5")).toBeNull();
     expect(parseGrams("1,00,000")).toBe(100_000);

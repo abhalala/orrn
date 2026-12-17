@@ -28,7 +28,7 @@ function getOf(details: Record<string, unknown>[]): OrderGet {
 describe("FP-OP-19 print inputs", () => {
   test("copy or tier text", () => {
     expect(copyText({ dieInstanceId: "c", copyCode: "12170-2", tierRank: null })).toBe("12170-2");
-    expect(copyText({ dieInstanceId: null, tierRank: 1 })).toBe("Tier 1 or better");
+    expect(copyText({ dieInstanceId: null, tierRank: 1 })).toBe("Die rank 1");
     expect(copyText({ dieInstanceId: null, tierRank: null })).toBe("");
     expect(copyText(undefined)).toBe("");
   });
@@ -43,7 +43,7 @@ describe("FP-OP-19 print inputs", () => {
     );
     expect(input.lines.map((l) => [l.lineNo, l.copy, l.alloy])).toEqual([
       [1, "12170-2", "6063"],
-      [2, "Tier 2 or better", null],
+      [2, "Die rank 2", null],
     ]);
     expect(input.lines.every((l) => !("ratePaise" in l))).toBe(true);
     expect(input.lines[0]!.note).toBe("Pack in 10s");

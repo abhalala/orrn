@@ -178,7 +178,7 @@ export const priceDocsHi = {
       section: "सेक्शन",
       temper: "टेम्पर",
       cutLength: "कट लंबाई",
-      tier: "Die टियर",
+      tier: "Die रैंक",
       note: "नोट",
     },
   },

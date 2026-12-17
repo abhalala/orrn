@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { PressableScale } from "@/components/ui/pressable-scale";
 import { useFormat } from "@/lib/use-format";
+import { fitText, type Fit } from "@/features/dies/tier-fit";
 import { useLengthUnit } from "@/utils/length";
 
 import { pageWindow } from "./bundle-search";
@@ -39,7 +40,7 @@ export type BundleListItem = {
   /** kg per 12 ft in thousandths, as the server works it out. */
   kgPer12ftMilli?: number | null;
   /** The server's band verdict (D15): the same one the bundle page and the pack session show. */
-  band?: { position: ServerPosition } | null;
+  band?: { position: ServerPosition; fit?: Fit } | null;
 };
 
 /** Bundles as tappable rows: serial and status, then kg, pieces by cut length, kg/12ft and PO. Each opens the bundle page. */
@@ -55,6 +56,7 @@ export function BundleRows({ rows, showSection = true }: { rows: readonly Bundle
         const kg12 = kg12Text(r.kgPer12ftMilli ?? null);
         const status = t(`status.bundle.${r.status}`);
         const bandKey = positionKey(r.band?.position ?? null);
+        const tier = r.band?.fit && r.band.fit.count > 0 ? fitText(t, r.band.fit) : "";
         const party = partyNoLabel({ serial: r.serial, partyNo: r.partyNo ?? null });
         const facts = [
           showSection ? sectionLabel({ series: r.dieSeries, sectionCode: r.dieSectionCode }) : null,
@@ -75,7 +77,7 @@ export function BundleRows({ rows, showSection = true }: { rows: readonly Bundle
           <PressableScale
             key={r.id}
             accessibilityRole="button"
-            accessibilityLabel={[r.serial, status, r.stickerStale ? t("pack.stickerStale") : null, bandKey ? t(bandKey) : null, ...facts, more].filter(Boolean).join(", ")}
+            accessibilityLabel={[r.serial, status, r.stickerStale ? t("pack.stickerStale") : null, bandKey ? t(bandKey) : null, tier || null, ...facts, more].filter(Boolean).join(", ")}
             onPress={() => router.push(bundleHref(r))}
             className="min-h-14 gap-1.5 rounded-card border border-hairline bg-surface px-4 py-3"
           >
@@ -84,6 +86,7 @@ export function BundleRows({ rows, showSection = true }: { rows: readonly Bundle
               <View className="flex-row flex-wrap items-center gap-2">
                 {r.stickerStale ? <Chip tone="amber" label={t("pack.stickerStale")} /> : null}
                 {bandKey ? <Chip tone={positionTone(r.band?.position ?? null)} label={t(bandKey)} /> : null}
+                {tier ? <Chip tone="neutral" label={tier} /> : null}
                 <Chip tone={bundleTone(r.status)} label={status} />
               </View>
             </View>

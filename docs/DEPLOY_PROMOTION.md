@@ -89,6 +89,19 @@ lists every column). The same PRAGMA pattern is in `0028_fp_wave2` and applied c
 **Still true from before:** `0028` rebuilds `melt` and **refuses to run when any `melt` row exists** (NOT NULL failure on
 `__w2_melt_guard`). Production has never had a melt; the dev D1 is already past it.
 
+### Weight tiers (`*_weight_classes`)
+
+| File | Adds | Data step? |
+|---|---|---|
+| `*_weight_classes` | `die.wall_hundredth_mm`, `die.range_declared` (default 1), `die_band.wall_hundredth_mm` | **yes, see below** |
+
+**DATA STEP.** One `UPDATE die SET range_declared = 0` for the weight ranges orrn made up itself: a die a bundle import
+created and nobody has saved since (its exact name and import note, `updated_at = created_at`), and the 1 to 500000
+stand-in. No weight, wall or row is changed or removed, and a die a person has saved keeps its range as stated. After it those
+dies read "No known weight range", and an order for one that has no reading either is entered in kg until a range or a
+reading is typed. A plant whose ranges were guessed some other way runs `packages/server/scripts/weight-tiers-backfill.ts`
+(dry run by default, `--undo`) in the same window.
+
 ### Security fixes of 2026-11-04 (`sec/2026-11-04`)
 
 Four fixes from the 2026-11-04 security review. One of them changes data:

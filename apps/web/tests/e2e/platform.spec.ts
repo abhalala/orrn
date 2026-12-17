@@ -377,7 +377,7 @@ test.describe("modules", () => {
       const modules = page.getByTestId("settings-modules");
       await expect(modules.getByTestId("bought-modules").locator("li")).toHaveCount(10);
       await expect(modules.getByRole("switch")).toHaveCount(4);
-      await expect(modules.getByRole("switch", { name: "Die bands" })).toHaveAttribute("aria-checked", /true|false/);
+      await expect(modules.getByRole("switch", { name: "Die weight ranges" })).toHaveAttribute("aria-checked", /true|false/);
       await shot(page, "settings-modules", width);
       await expectContained(page);
     });
@@ -903,7 +903,7 @@ test.describe("audit viewer", () => {
       await expect(list.getByText("Details").first()).toBeVisible();
       // Details read as a label and a value, with old to new for a switch flip, never raw JSON.
       await list.getByText("Details").first().click();
-      await expect(list.getByTestId("audit-meta").first()).toContainText("Die bands");
+      await expect(list.getByTestId("audit-meta").first()).toContainText("Die weight ranges");
       await expect(list.getByTestId("audit-meta").first()).toContainText("none to Yes");
       await expect(list).not.toContainText('"changed"');
       // Nothing on the screen edits or removes an entry.
