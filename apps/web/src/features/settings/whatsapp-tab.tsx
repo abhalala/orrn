@@ -26,23 +26,21 @@ export function WhatsappTab() {
   return (
     <TabState query={status}>
       {status.data ? (
-        status.data.on ? (
-          <div className="flex min-w-0 flex-col gap-4" data-testid="settings-whatsapp">
-            <MyLink status={status.data} refetch={async () => (await status.refetch()).data?.link?.id ?? null} />
-            <Can do="users.manage">
-              <AddMember />
-              <Members />
-            </Can>
-          </div>
-        ) : (
-          <Note testId="whatsapp-off">{t("settings.whatsapp.off")}</Note>
-        )
+        <div className="flex min-w-0 flex-col gap-4" data-testid="settings-whatsapp">
+          {/* Off: nobody links, but a link that is there can still be ended. */}
+          {status.data.on ? null : <Note testId="whatsapp-off">{t("settings.whatsapp.off")}</Note>}
+          {status.data.on || status.data.link ? <MyLink status={status.data} refetch={async () => (await status.refetch()).data?.link?.id ?? null} /> : null}
+          <Can do="users.manage">
+            {status.data.on ? <AddMember /> : null}
+            <Members />
+          </Can>
+        </div>
       ) : null}
     </TabState>
   );
 }
 
-type Status = { botNumber: string | null; link: { id: string; phone: string } | null };
+type Status = { on: boolean; botNumber: string | null; link: { id: string; phone: string } | null };
 
 function MyLink({ status, refetch }: { status: Status; refetch(): Promise<string | null> }) {
   const { t } = useT();
@@ -128,7 +126,7 @@ function MyLink({ status, refetch }: { status: Status; refetch(): Promise<string
             </div>
           </>
         ) : null}
-        {made ? null : (
+        {made || !status.on ? null : (
           <form onSubmit={submit} className="flex min-w-0 flex-col gap-3">
             <Field label={t("settings.whatsapp.phone")} hint={t("settings.whatsapp.phoneHint")}>
               <TextInput type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={24} required />

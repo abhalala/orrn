@@ -43,9 +43,9 @@ import {
   type OwnerProcedure,
   type ToolMode,
 } from "./catalogue";
-import { contextFromOwnerMcpGrant, contextFromWhatsappPhone, type OwnerMcpContext } from "./grant";
+import { contextFromOwnerMcpGrant, contextFromWhatsapp, type OwnerMcpContext, type WhatsappSender } from "./grant";
 import { stripOwnerSecrets } from "./secrets";
-import { canConfirmInChat, draftsForNames, NEEDS_SCREEN, openInGroup, summaryForChat } from "../whatsapp/rules";
+import { canConfirmInChat, defaultRows, draftsForNames, NEEDS_SCREEN, notSent, openInGroup, summaryForChat } from "../whatsapp/rules";
 
 type Db = ReturnType<typeof createDb>;
 
@@ -60,8 +60,8 @@ export type OwnerMcpDeps = {
   bytesPerDay?: number;
   /** `whatsapp`: the bot's endpoint (`lib/whatsapp/http.ts`), which has checked the bot key already. Default `client`. */
   channel?: McpChannel;
-  /** WhatsApp only: the sender's number and the orrn user the bot took them for. */
-  person?: { phone: string; userId: string };
+  /** WhatsApp only: the sender, and the orrn user and link the bot took them for. */
+  person?: WhatsappSender & { userId: string; linkId: string };
   /** WhatsApp only: where the person wrote from, for the audit row. */
   chat?: "dm" | "group";
 };
@@ -107,7 +107,7 @@ export async function handleOwnerMcpRequest(request: Request, deps: OwnerMcpDeps
   const auth =
     deps.channel === "whatsapp"
       ? deps.person
-        ? await contextFromWhatsappPhone(deps.db, deps.person.phone, deps.person.userId)
+        ? await contextFromWhatsapp(deps.db, deps.person, deps.person)
         : { ok: false as const }
       : await contextFromOwnerMcpGrant(deps.db, bearer(request));
   if (!auth.ok) return new Response(null, { status: 401, headers: { "www-authenticate": 'Bearer realm="orrn"' } });
@@ -326,7 +326,7 @@ export async function me(ctx: OwnerMcpContext, role: CompanyRole) {
 /** WhatsApp: every path the role may use in one short list, so the model starts from real names. */
 async function catalogueFor(role: CompanyRole) {
   // A change whose summary can never be shown in a chat is left out, so the model does not offer it.
-  return { procedures: (await proceduresFor(role)).filter((p) => p.kind === "query" || canConfirmInChat(p)).map((p) => ({ path: p.path, kind: p.kind === "query" ? "read" : "change", fields: p.entry.fields })) };
+  return { procedures: (await proceduresFor(role)).filter((p) => p.kind === "query" || canConfirmInChat(p)).map((p) => ({ path: p.path, kind: p.kind === "query" ? "read" : "change", fields: p.entry.fields.filter((f) => !(REQUEST_KEYS as readonly string[]).includes(f)) })) };
 }
 
 /** The change as the person should see it before saying yes: field labels and values, ids shown with their names. */
@@ -360,7 +360,8 @@ async function runProcedure(
   let input = rawInput;
   if (input && typeof input === "object" && !Array.isArray(input)) {
     const filled = { ...(input as Record<string, unknown>) };
-    for (const key of REQUEST_KEYS) if (proc.entry.fields.includes(key) && filled[key] === undefined) filled[key] = confirmId ?? callId;
+    // Over WhatsApp the key is always ours: a key the model used twice would answer "done" for a change never made.
+    for (const key of REQUEST_KEYS) if (proc.entry.fields.includes(key) && (filled[key] === undefined || deps.channel === "whatsapp")) filled[key] = confirmId ?? callId;
     input = filled;
   }
   // zod drops an unknown key inside a list without a word, but the summary would show it as if it were saved.
@@ -373,7 +374,13 @@ async function runProcedure(
   if (proc.confirm && !confirmId) {
     // No confirm id without a summary the person can read (security review H4): a change too big for one is made on
     // its screen, like a buddy draft too big for its card.
-    const summary = await summaryOf(ctx, proc.path, rawInput, deps.channel === "whatsapp");
+    const chat = deps.channel === "whatsapp";
+    const left = chat ? notSent(proc, rawInput) : [];
+    if (left.length > 0) {
+      return { hash, envelope: statusEnvelope("invalid", `This change clears what is not sent. Read the row first, then send these too, with the values it has now (null for an empty one): ${left.join(", ")}.`) };
+    }
+    const shown = await summaryOf(ctx, proc.path, rawInput, chat);
+    const summary = shown && chat ? [...shown, ...defaultRows(proc, rawInput)] : shown;
     if (!summary) return { hash, envelope: statusEnvelope("invalid", deps.channel === "whatsapp" ? NEEDS_SCREEN : `${TOO_BIG_FOR_CARD} This change cannot be confirmed here.`) };
     return {
       hash,

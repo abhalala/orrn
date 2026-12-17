@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "65ee5469-c653-435a-ad92-2d728f73b923",
+  "id": "144c676c-c197-4019-8e13-01a8d79b5092",
   "prevId": "c78259be-e91d-4868-8b07-24b228ff5f92",
   "tables": {
     "die_copy_extra": {
@@ -16066,6 +16066,13 @@
         },
         "phone": {
           "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "wa_account": {
+          "name": "wa_account",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

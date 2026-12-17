@@ -17,12 +17,14 @@ import type { createDb } from "@orrn/db";
 import { company, mcpGrant, membership, user, type McpChannel, type McpGrantRevokeReason } from "@orrn/db/schema";
 import { companyRoles, type CompanyRole } from "@orrn/db/schema/tenant";
 import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 
 import type { Context } from "../../context";
 import { writeAudit } from "../audit";
 import { hashBuddyToken } from "../buddy/token";
 import { now } from "../clock";
 import { createId } from "../id";
+import { can } from "../permissions";
 import { whatsappOn } from "../whatsapp/config";
 
 type Db = ReturnType<typeof createDb>;
@@ -193,14 +195,31 @@ export async function contextFromOwnerMcpGrant(db: Db, token: string | null | un
   return contextFrom(db, "client", eq(mcpGrant.tokenHash, await hashOwnerMcpToken(token)));
 }
 
+/** A sender as WhatsApp names them: digits of the number, and the account behind it. */
+export type WhatsappSender = { phone: string; account: string };
+
 /**
  * The WhatsApp bot, which has proved itself with its key: the sender's number finds the live link, and the link says who
- * it is. `userId` is who the bot believes is writing; a number linked to somebody else since then is refused.
+ * it is. The first message ties the link to the WhatsApp account that sent it; the same number with another account is a
+ * reused SIM, and ends the link. `expect` is whom the bot asked for: a number linked again since then is refused.
  */
-export async function contextFromWhatsappPhone(db: Db, phone: string, userId?: string): Promise<OwnerMcpAuth> {
-  const auth = await contextFrom(db, "whatsapp", and(eq(mcpGrant.phone, phone), isNull(mcpGrant.revokedAt))!);
-  return auth.ok && userId !== undefined && auth.grant.userId !== userId ? { ok: false } : auth;
+export async function contextFromWhatsapp(db: Db, sender: WhatsappSender, expect?: { userId: string; linkId: string }): Promise<OwnerMcpAuth> {
+  const auth = await contextFrom(db, "whatsapp", and(eq(mcpGrant.phone, sender.phone), isNull(mcpGrant.revokedAt))!);
+  if (!auth.ok || (expect && (auth.grant.userId !== expect.userId || auth.grant.id !== expect.linkId))) return { ok: false };
+  const mine = eq(mcpGrant.id, auth.grant.id);
+  const tied = async () => (await db.select({ account: mcpGrant.waAccount }).from(mcpGrant).where(mine).get())?.account;
+  let account = await tied();
+  if (!account) {
+    await db.update(mcpGrant).set({ waAccount: sender.account }).where(and(mine, isNull(mcpGrant.waAccount)));
+    account = await tied();
+  }
+  return account === sender.account ? auth : revokeAndRefuse(db, auth.grant.id, "replaced", now());
 }
+
+/** A link nobody used for `WHATSAPP_IDLE_MS` is dead, though nothing ended it. */
+export const whatsappAwake = (g: { lastUsedAt: Date | null; createdAt: Date }): boolean => now().getTime() - (g.lastUsedAt ?? g.createdAt).getTime() <= WHATSAPP_IDLE_MS;
+
+const maker = alias(membership, "maker");
 
 async function contextFrom(db: Db, channel: McpChannel, which: SQL): Promise<OwnerMcpAuth> {
   const at = now();
@@ -209,6 +228,8 @@ async function contextFrom(db: Db, channel: McpChannel, which: SQL): Promise<Own
       id: mcpGrant.id,
       companyId: mcpGrant.companyId,
       userId: user.id,
+      createdBy: mcpGrant.createdBy,
+      makerRole: maker.role,
       revokedAt: mcpGrant.revokedAt,
       expiresAt: mcpGrant.expiresAt,
       lastUsedAt: mcpGrant.lastUsedAt,
@@ -229,17 +250,23 @@ async function contextFrom(db: Db, channel: McpChannel, which: SQL): Promise<Own
     .innerJoin(company, eq(company.id, mcpGrant.companyId))
     .leftJoin(membership, and(eq(membership.userId, mcpGrant.userId), eq(membership.companyId, mcpGrant.companyId)))
     // A grant works on its own channel only: a WhatsApp link is not an MCP client grant, nor the other way round.
+    .leftJoin(maker, and(eq(maker.userId, mcpGrant.createdBy), eq(maker.companyId, mcpGrant.companyId)))
     .where(and(which, eq(mcpGrant.channel, channel)))
     .orderBy(desc(mcpGrant.createdAt))
     .get();
   if (!row || row.revokedAt) return { ok: false };
-  if (channel === "whatsapp" && at.getTime() - (row.lastUsedAt ?? row.createdAt).getTime() > WHATSAPP_IDLE_MS) return { ok: false };
+  if (channel === "whatsapp" && !whatsappAwake(row)) return { ok: false };
   // Only a WhatsApp link has no end date; a client grant without one is refused.
   if (row.expiresAt ? row.expiresAt.getTime() <= at.getTime() : channel !== "whatsapp") return { ok: false };
   // Revoke, not only refuse (H1): lifting a suspension, a re-invite or a promotion back never revives the token.
   if (row.companyStatus === "suspended") return revokeAndRefuse(db, row.id, "plant_suspended", at);
   if (!row.membershipId || row.membershipId !== row.grantMembershipId) return revokeAndRefuse(db, row.id, "membership_removed", at);
   if (row.role !== row.roleAtMint) return revokeAndRefuse(db, row.id, "role_changed", at);
+  // A link an admin made lasts while that admin may still make one. Else an admin who left keeps their own phone linked
+  // as somebody else.
+  if (channel === "whatsapp" && row.createdBy !== row.userId && !(row.makerRole && can({ company: { role: row.makerRole }, isPlatformAdmin: false, platformRole: null }, "users.manage"))) {
+    return revokeAndRefuse(db, row.id, "membership_removed", at);
+  }
   if (row.companyStatus !== "active") return { ok: false };
   if (channel === "whatsapp" && !whatsappOn(row.companySlug)) return { ok: false };
   if (!row.role || !MCP_CHANNEL_ROLES[channel].includes(row.role)) return { ok: false };

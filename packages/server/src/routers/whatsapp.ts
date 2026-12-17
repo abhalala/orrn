@@ -12,7 +12,7 @@ import { now } from "../lib/clock";
 import { TRPCMetaError } from "../lib/errorMeta";
 import { normalPhone, whatsappBotNumber, whatsappOn } from "../lib/whatsapp/config";
 import { ADMIN_LINK_ROLES, createLinkCode, endLink, endLinkCodes, linkForMember } from "../lib/whatsapp/link";
-import { WHATSAPP_IDLE_MS } from "../lib/ownerMcp/grant";
+import { whatsappAwake } from "../lib/ownerMcp/grant";
 
 const FRESH_MS = 10 * 60 * 1000;
 const refuse = () => new TRPCError({ code: "FORBIDDEN", message: "You don't have permission to do that" });
@@ -24,7 +24,6 @@ function assertPerson(ctx: { impersonation?: unknown }): void {
 
 const linked = (companyId: string) =>
   and(eq(mcpGrant.companyId, companyId), eq(mcpGrant.channel, "whatsapp"), isNull(mcpGrant.revokedAt));
-const awake = (g: { lastUsedAt: Date | null; createdAt: Date }) => now().getTime() - (g.lastUsedAt ?? g.createdAt).getTime() <= WHATSAPP_IDLE_MS;
 
 async function onHere(ctx: { db: any; companyId: string }): Promise<boolean> {
   const row = await ctx.db.select({ slug: company.slug }).from(company).where(eq(company.id, ctx.companyId)).get();
@@ -66,7 +65,7 @@ export const whatsappRouter = router({
     return {
       on,
       botNumber: on ? whatsappBotNumber() : null,
-      link: g && awake(g) ? { id: g.id, phone: g.phone ?? "", since: g.createdAt.toISOString() } : null,
+      link: g && whatsappAwake(g) ? { id: g.id, phone: g.phone ?? "", since: g.createdAt.toISOString() } : null,
     };
   }),
 
@@ -103,11 +102,11 @@ export const whatsappRouter = router({
       .input(z.strictObject({ userId: z.string().min(1).max(64), phone: phoneInput }))
       .mutation(async ({ ctx, input }) => {
         assertPerson(ctx);
-        const { signInMethod } = await assertMayLink(ctx);
+        await assertMayLink(ctx);
         const phone = phoneOr400(input.phone);
-        const r = await linkForMember(ctx, { userId: input.userId, phone, signInMethod });
+        const r = await linkForMember(ctx, { userId: input.userId, phone });
         if (r === "not_found") throw new TRPCError({ code: "NOT_FOUND", message: "Not found" });
-        if (r !== "ok") throw new TRPCError({ code: "BAD_REQUEST", message: "That number or person needs a code. They get one in Settings > WhatsApp" });
+        if (r !== "ok") throw new TRPCError({ code: "BAD_REQUEST", message: "That person or number is already linked, or needs a code" });
         return { phone };
       }),
     list: actionProcedure("users.manage").query(async ({ ctx }) => {
@@ -119,7 +118,7 @@ export const whatsappRouter = router({
         .where(linked(ctx.companyId))
         .orderBy(desc(mcpGrant.createdAt))
         .all();
-      return rows.filter(awake).map((r) => ({ id: r.id, name: r.name, role: r.role, phone: r.phone ?? "", lastUsedAt: r.lastUsedAt?.toISOString() ?? null }));
+      return rows.filter(whatsappAwake).map((r) => ({ id: r.id, name: r.name, role: r.role, phone: r.phone ?? "", lastUsedAt: r.lastUsedAt?.toISOString() ?? null }));
     }),
     end: actionProcedure("users.manage").input(z.strictObject({ id: z.string().min(1).max(64) })).mutation(async ({ ctx, input }) => {
       assertPerson(ctx);

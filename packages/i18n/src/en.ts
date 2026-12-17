@@ -2645,7 +2645,7 @@ export const en = {
       theirPhone: "Their WhatsApp number",
       addButton: "Link number",
       added: "{phone} is linked to {name}.",
-      addFailed: "Not linked. Check the number. If somebody else already uses it, that person needs a code.",
+      addFailed: "Not linked. Check the number. If the person or the number is linked already, unlink that first.",
       nobodyToAdd: "There are no floor members in this plant yet. Add them in Team first.",
     },
     /** Settings > Security (plan 2026-11-18, Task 9). */

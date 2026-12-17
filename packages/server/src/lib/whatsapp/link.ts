@@ -17,6 +17,7 @@ import { auditInsert } from "../audit";
 import { hashBuddyToken } from "../buddy/token";
 import { now } from "../clock";
 import { createId } from "../id";
+import { whatsappAwake } from "../ownerMcp/grant";
 import { whatsappOn } from "./config";
 
 type Db = ReturnType<typeof createDb>;
@@ -81,7 +82,7 @@ export async function createLinkCode(
   return { code, expiresAt };
 }
 
-type LinkFor = { companyId: string; userId: string; membershipId: string; role: CompanyRole; phone: string; signInMethod: string | null; createdBy: string };
+type LinkFor = { companyId: string; userId: string; membershipId: string; role: CompanyRole; phone: string; account: string | null; signInMethod: string | null; createdBy: string };
 
 /** The statements that make a link: one per person in a plant, one person per number. */
 function linkStatements(db: Db, who: LinkFor, grantId: string, at: Date) {
@@ -103,13 +104,14 @@ function linkStatements(db: Db, who: LinkFor, grantId: string, at: Date) {
       createdAt: at,
       channel: "whatsapp",
       phone: who.phone,
+      waAccount: who.account,
     }),
     auditInsert(actor as never, { action: "whatsapp.link", subjectType: "whatsapp_link", subjectId: grantId, meta: { phone: who.phone, role: who.role, forUserId: who.userId } }),
   ];
 }
 
 /** The bot's side. One answer for every refusal, so a wrong number never learns that a code is right. */
-export async function redeemLinkCode(db: Db, input: { code: string; phone: string }): Promise<boolean> {
+export async function redeemLinkCode(db: Db, input: { code: string; phone: string; account: string }): Promise<boolean> {
   const at = now();
   const live = and(isNull(whatsappLinkCode.usedAt), gt(whatsappLinkCode.expiresAt, at), lt(whatsappLinkCode.failures, LINK_CODE_FAILURES));
   const row = await db
@@ -131,7 +133,7 @@ export async function redeemLinkCode(db: Db, input: { code: string; phone: strin
       // The code is spent in the same batch as the link: two redeems at once make one link, and a failed one spends nothing.
       db.update(whatsappLinkCode).set({ usedAt: at }).where(and(eq(whatsappLinkCode.id, c.id), live)),
       abortBatchUnlessChanged(db),
-      ...linkStatements(db, { companyId: c.companyId, userId: c.userId, membershipId: c.membershipId, role: row.role, phone: c.phone, signInMethod: c.signInMethod, createdBy: c.userId }, createId(), at),
+      ...linkStatements(db, { companyId: c.companyId, userId: c.userId, membershipId: c.membershipId, role: row.role, phone: c.phone, account: input.account, signInMethod: c.signInMethod, createdBy: c.userId }, createId(), at),
     ] as never);
   } catch (error) {
     if (isBatchAbort(error)) return false;
@@ -140,20 +142,29 @@ export async function redeemLinkCode(db: Db, input: { code: string; phone: strin
   return true;
 }
 
-/** An admin links a floor member's number for them. The caller has checked `users.manage` and the fresh sign-in. */
+/**
+ * An admin links a floor member's number for them. No sign-in method is kept: the member did not sign in, so a plant that asks
+ * for a secure sign-in refuses the link, and they use a code.
+ *
+ * The caller has checked `users.manage` and the fresh sign-in.
+ */
 export async function linkForMember(
   ctx: { db: Db; companyId: string } & Pick<Context, "session">,
-  input: { userId: string; phone: string; signInMethod: string | null },
+  input: { userId: string; phone: string },
 ): Promise<"ok" | "not_found" | "role" | "taken"> {
   const m = await ctx.db.select({ id: membership.id, role: membership.role }).from(membership).where(and(eq(membership.userId, input.userId), eq(membership.companyId, ctx.companyId))).get();
   if (!m) return "not_found";
   if (!ADMIN_LINK_ROLES.includes(m.role)) return "role";
-  // A typed number must not end the link of somebody who proved it is theirs, here or in another plant.
-  const held = await ctx.db.select({ userId: mcpGrant.userId, companyId: mcpGrant.companyId, role: mcpGrant.roleAtMint }).from(mcpGrant).where(and(eq(mcpGrant.phone, input.phone), eq(mcpGrant.channel, "whatsapp"), isNull(mcpGrant.revokedAt))).get();
-  if (held && (held.companyId !== ctx.companyId || !ADMIN_LINK_ROLES.includes(held.role))) return "taken";
+  // A typed number must not end a link that somebody proved with a code, nor one of another plant. Dead links do not count.
+  const held = await ctx.db
+    .select({ userId: mcpGrant.userId, createdBy: mcpGrant.createdBy, companyId: mcpGrant.companyId, lastUsedAt: mcpGrant.lastUsedAt, createdAt: mcpGrant.createdAt })
+    .from(mcpGrant)
+    .where(and(eq(mcpGrant.channel, "whatsapp"), isNull(mcpGrant.revokedAt), or(eq(mcpGrant.phone, input.phone), and(eq(mcpGrant.userId, input.userId), eq(mcpGrant.companyId, ctx.companyId)))))
+    .all();
+  if (held.some((g) => whatsappAwake(g) && (g.companyId !== ctx.companyId || g.createdBy === g.userId))) return "taken";
   await atomicBatch(
     ctx.db,
-    linkStatements(ctx.db, { companyId: ctx.companyId, userId: input.userId, membershipId: m.id, role: m.role, phone: input.phone, signInMethod: input.signInMethod, createdBy: ctx.session!.user.id }, createId(), now()) as never,
+    linkStatements(ctx.db, { companyId: ctx.companyId, userId: input.userId, membershipId: m.id, role: m.role, phone: input.phone, account: null, signInMethod: null, createdBy: ctx.session!.user.id }, createId(), now()) as never,
   );
   return "ok";
 }

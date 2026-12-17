@@ -38,6 +38,7 @@ CREATE TABLE `mcp_grant` (
 	`last_used_at` integer,
 	`channel` text DEFAULT 'client' NOT NULL,
 	`phone` text,
+	`wa_account` text,
 	FOREIGN KEY (`company_id`) REFERENCES `company`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`user_id`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE set null,
 	FOREIGN KEY (`created_by`) REFERENCES `user`(`id`) ON UPDATE no action ON DELETE set null

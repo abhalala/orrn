@@ -75,6 +75,8 @@ export const mcpGrant = sqliteTable(
     channel: text("channel", { enum: MCP_CHANNELS }).notNull().default("client"),
     /** WhatsApp only: the linked number, digits with the country code and no plus. */
     phone: text("phone"),
+    /** WhatsApp only: the account id behind the number, set by its first message. A reused SIM has another one. */
+    waAccount: text("wa_account"),
   },
   (table) => [
     uniqueIndex("mcp_grant_token_hash_unique").on(table.tokenHash),

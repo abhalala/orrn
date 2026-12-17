@@ -8,7 +8,7 @@
 import type { createDb } from "@orrn/db";
 
 import { handleOwnerMcpRequest, me } from "../ownerMcp/http";
-import { contextFromWhatsappPhone } from "../ownerMcp/grant";
+import { contextFromWhatsapp, type WhatsappSender } from "../ownerMcp/grant";
 import { normalPhone, whatsappBotKey } from "./config";
 import { endLink, normalCode, redeemLinkCode } from "./link";
 
@@ -33,50 +33,60 @@ const notBot = () => json({ error: "bot_key" }, 403);
 const phoneOf = (v: unknown): string | null => (typeof v === "string" && /^\d+$/.test(v) ? normalPhone(`+${v}`) : null);
 
 async function bodyOf(request: Request): Promise<Record<string, unknown>> {
-  const text = await request.text();
+  const raw = await request.text();
   try {
-    const body: unknown = text.length <= 1024 ? JSON.parse(text) : null;
+    const body: unknown = raw.length <= 1024 ? JSON.parse(raw) : null;
     return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
   } catch {
     return {};
   }
 }
 
-/** Who a number is linked to now, or that it is not. */
-async function whoIs(deps: Deps, phone: string) {
-  const auth = await contextFromWhatsappPhone(deps.db, phone);
+/** WhatsApp's number and account id of one sender, both digits; null when either is missing. */
+function senderOf(phone: unknown, account: unknown): WhatsappSender | null {
+  const digits = phoneOf(phone);
+  return digits && typeof account === "string" && /^\d{1,32}$/.test(account) ? { phone: digits, account } : null;
+}
+const text = (v: unknown): string | null => (typeof v === "string" && v.length > 0 && v.length <= 64 ? v : null);
+
+/** Who a sender is linked to now, or that they are not. */
+async function whoIs(deps: Deps, sender: WhatsappSender) {
+  const auth = await contextFromWhatsapp(deps.db, sender);
   return auth.ok ? { linked: true, linkId: auth.grant.id, me: await me(auth.ctx, auth.grant.role) } : { linked: false };
 }
 
-/** 403 = the bot key is wrong; 401 = this number is not linked to that person (any more). */
+/** 403 = the bot key is wrong; 401 = this sender is not linked to that person (any more). */
 export async function handleWhatsappMcp(request: Request, deps: Deps): Promise<Response> {
   if (!(await botKeyOk(request))) return notBot();
-  const phone = phoneOf(request.headers.get("x-orrn-phone"));
-  const userId = request.headers.get("x-orrn-user");
-  const chat = request.headers.get("x-orrn-chat") === "group" ? "group" : "dm";
-  return handleOwnerMcpRequest(request, { ...deps, channel: "whatsapp", chat, ...(phone && userId ? { person: { phone, userId } } : {}) });
+  const h = (name: string) => request.headers.get(name);
+  const sender = senderOf(h("x-orrn-phone"), h("x-orrn-account"));
+  const [userId, linkId] = [text(h("x-orrn-user")), text(h("x-orrn-link"))];
+  const chat = h("x-orrn-chat") === "group" ? "group" : "dm";
+  return handleOwnerMcpRequest(request, { ...deps, channel: "whatsapp", chat, ...(sender && userId && linkId ? { person: { ...sender, userId, linkId } } : {}) });
 }
 
 export async function handleWhatsappWho(request: Request, deps: Deps): Promise<Response> {
   if (!(await botKeyOk(request))) return notBot();
-  const phone = phoneOf((await bodyOf(request)).phone);
-  return json(phone ? await whoIs(deps, phone) : { linked: false });
+  const body = await bodyOf(request);
+  const sender = senderOf(body.phone, body.account);
+  return json(sender ? await whoIs(deps, sender) : { linked: false });
 }
 
 export async function handleWhatsappLink(request: Request, deps: Deps): Promise<Response> {
   if (!(await botKeyOk(request))) return notBot();
   const body = await bodyOf(request);
   const code = typeof body.code === "string" ? normalCode(body.code) : "";
-  const phone = phoneOf(body.phone);
-  if (!/^[2-9A-HJ-NP-Z]{8}$/.test(code) || !phone) return json({ linked: false });
-  return json((await redeemLinkCode(deps.db, { code, phone })) ? await whoIs(deps, phone) : { linked: false });
+  const sender = senderOf(body.phone, body.account);
+  if (!/^[2-9A-HJ-NP-Z]{8}$/.test(code) || !sender) return json({ linked: false });
+  return json((await redeemLinkCode(deps.db, { code, ...sender })) ? await whoIs(deps, sender) : { linked: false });
 }
 
 export async function handleWhatsappUnlink(request: Request, deps: Deps): Promise<Response> {
   if (!(await botKeyOk(request))) return notBot();
   const body = await bodyOf(request);
-  const phone = phoneOf(body.phone);
-  const auth = phone && typeof body.userId === "string" ? await contextFromWhatsappPhone(deps.db, phone, body.userId) : null;
+  const sender = senderOf(body.phone, body.account);
+  const [userId, linkId] = [text(body.userId), text(body.linkId)];
+  const auth = sender && userId && linkId ? await contextFromWhatsapp(deps.db, sender, { userId, linkId }) : null;
   if (auth?.ok) await endLink(auth.ctx as never, auth.grant.id);
   return json({ ok: true });
 }

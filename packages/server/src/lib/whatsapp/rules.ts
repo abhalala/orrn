@@ -10,7 +10,7 @@ import { canAny } from "../permissions";
 
 /**
  * Reads whose results a staff group may see: stock, bundles, dies, presses, ageing, foundry stock. No party contacts, GST
- * numbers, rates, people or audit (a customer's name on a bundle is on its label, so it is not private here). Any other read, and every read by somebody who can see money, is answered by DM.
+ * numbers, rates, member lists or audit (a customer's name on a bundle and who packed or pressed it are known on the floor). Any other read, and every read by somebody who can see money, is answered by DM.
  */
 const OPEN_IN_GROUP: ReadonlySet<string> = new Set([
   "bundle.getBundle",
@@ -100,8 +100,14 @@ function fieldRow(path: string, key: string, v: unknown, names: DraftNames): Row
     if (shown.some((n) => !n)) return null;
     return { label: fieldLabel(key.replace(/Ids?$/, "") || key), value: shown.map((n, i) => `${n} (id ${String(ids[i]).slice(-6)})`).join(", ") };
   }
+  // An id under a name we do not know is still an id: nobody can check it.
+  if ((Array.isArray(v) ? v : [v]).some((x) => typeof x === "string" && BARE_ID.test(x))) return null;
+  if (typeof v === "number" && v >= 1e11 && v < 1e13 && !UNITS.some(([end]) => end.test(key))) return { label: fieldLabel(key), value: INDIA.format(new Date(v)) };
   return inUnits(key, v) ?? { label: fieldLabel(key), value: valueText(v) };
 }
+/** The ids orrn makes (26 letters and digits), better-auth's (32) and UUIDs. */
+const BARE_ID = /^(?=.*\d)(?:[0-9a-z]{24,36}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+const INDIA = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
 
 /** Every object inside the input, so ids in order lines are looked up like the ones on top. */
 function objectsIn(v: unknown, out: Record<string, unknown>[] = []): Record<string, unknown>[] {
@@ -122,10 +128,54 @@ export const NEEDS_SCREEN = "This change cannot be made from WhatsApp. It is mad
  */
 const LISTS_IN_CHAT: ReadonlySet<string> = new Set(["orders.create", "plans.create", "die.create", "customer.addAliases", "bundle.createReceipt"]);
 
+/**
+ * Edits read line by line (2026-12-17): a field that is not sent keeps its value. Every other edit may clear it
+ * (`customer.update` empties the email, `die.update` the geometry), so over WhatsApp it must send every field, and the
+ * summary then shows them all. Add a path only after reading its `.set()`.
+ */
+const KEEPS_WHAT_IS_NOT_SENT: ReadonlySet<string> = new Set([
+  "die.bands.update",
+  "dieInstance.update",
+  "dispatch.update",
+  "foundry.alloys.update",
+  "foundry.furnaces.update",
+  "foundry.returnStreams.update",
+  "orders.update",
+  "press.lines.update",
+  "purchase.lots.update",
+  "purchase.scrapGrades.update",
+  "purchase.scrapItems.update",
+  "reasonCodes.rename",
+  "stock.locations.update",
+  "store.items.update",
+  "transporter.update",
+  "vendor.update",
+]);
+type Proc = { path: string; wrapped: boolean; inputSchema: Record<string, unknown> };
+const isRequestKey = (key: string) => (REQUEST_KEYS as readonly string[]).includes(key);
+const propsOf = (p: Proc) => (p.wrapped ? {} : ((p.inputSchema.properties ?? {}) as Record<string, { default?: unknown }>));
+const mustSendAll = (path: string) => /^(update|save|set|rename)/.test(path.split(".").at(-1)!) && !KEEPS_WHAT_IS_NOT_SENT.has(path);
+
+/** The fields an edit left out that it could clear. */
+export function notSent(p: Proc, input: unknown): string[] {
+  if (!mustSendAll(p.path)) return [];
+  const sent = isObject(input) ? input : {};
+  return Object.keys(propsOf(p)).filter((k) => !isRequestKey(k) && sent[k] === undefined);
+}
+
+/** What orrn fills in by itself, so the person sees that too. */
+export function defaultRows(p: Proc, input: unknown): Row[] {
+  const sent = isObject(input) ? input : {};
+  return Object.entries(propsOf(p)).flatMap(([k, s]) =>
+    sent[k] === undefined && (typeof s.default === "string" || typeof s.default === "number" || s.default === true) ? [inUnits(k, s.default) ?? { label: fieldLabel(k), value: valueText(s.default) }] : [],
+  );
+}
+
 /** False when the change always needs something a chat cannot show: a row with no name here, or a list that replaces. */
-export function canConfirmInChat(p: { path: string; wrapped: boolean; inputSchema: Record<string, unknown> }): boolean {
+export function canConfirmInChat(p: Proc): boolean {
   const props = (p.inputSchema.properties ?? {}) as Record<string, unknown>;
-  return ((p.inputSchema.required as string[] | undefined) ?? []).every((key) => {
+  const needed = mustSendAll(p.path) ? Object.keys(props) : ((p.inputSchema.required as string[] | undefined) ?? []);
+  return needed.every((key) => {
     if (isIdKey(key) && refEntity(p.path, key) === undefined) return false;
     return LISTS_IN_CHAT.has(p.path) || !JSON.stringify(props[key] ?? {}).includes('"properties"');
   });
@@ -141,7 +191,7 @@ export function summaryForChat(path: string, input: unknown, names: DraftNames):
   if (!isObject(input)) return nested(input) ? null : [{ label: "Input", value: oneLine(valueText(input)) }];
   const rows: Row[] = [];
   for (const [key, v] of Object.entries(input)) {
-    if ((REQUEST_KEYS as readonly string[]).includes(key)) continue;
+    if (isRequestKey(key)) continue;
     if (!nested(v)) {
       const row = fieldRow(path, key, v, names);
       if (!row) return null;

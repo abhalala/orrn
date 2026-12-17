@@ -1943,8 +1943,9 @@ Spec: `docs/superpowers/specs/2026-12-17-whatsapp-bot-design.md`. The bot itself
 - **It is a channel of the owner MCP**, not a second one: `POST /mcp/whatsapp` runs `handleOwnerMcpRequest` with
   `channel: "whatsapp"`. Decisions, confirm ids and the call log are shared. A grant works on its own channel only.
 - **One secret, the bot's.** `x-orrn-bot-key` (`WHATSAPP_BOT_KEY`) proves the bot; staff never handle a key or a token. A call
-  also names the sender's number and orrn user id (`x-orrn-phone`, `x-orrn-user`), and runs only while that number is linked
-  to that person. 403 = wrong bot key, 401 = not linked (any more). The key can act as any linked person, so it lives on the
+  also names the sender's number and WhatsApp account, the orrn user and the link (`x-orrn-phone`, `-account`, `-user`,
+  `-link`), and runs only while they belong together. The first message ties a link to its account; another account on the
+  same number (a reused SIM) ends it. 403 = wrong bot key, 401 = not linked (any more). The key can act as any linked person, so it lives on the
   bot's machine only.
 - **Every role may link** (`MCP_CHANNEL_ROLES`), and gets exactly that role's rights, because each call goes through
   `appRouter.createCaller` as that member. Never add a right here.
@@ -1952,8 +1953,10 @@ Spec: `docs/superpowers/specs/2026-12-17-whatsapp-bot-design.md`. The bot itself
   removal, password reset or suspension. A holder of `users.manage` types a floor member's number (`ADMIN_LINK_ROLES`,
   `whatsapp.links.add`). Owner, admin, manager, office and accountant link themselves: a code from Settings > WhatsApp sent
   from that number (one use, 10 minutes, burned after 5 tries from other numbers, hash only). Keep it so: a typed number
-  proves nothing about who holds it. Both need a sign-in at most 10 minutes old.
-- **Lists in changes.** Only the paths in `LISTS_IN_CHAT` (`rules.ts`) may carry a list; elsewhere a list can replace the saved
+  proves nothing about who holds it. An admin's link never replaces one a member proved, ends when that admin may no longer
+  link, and does not count as a secure sign-in. Both need a sign-in at most 10 minutes old.
+- **Edits in changes.** An edit outside `KEEPS_WHAT_IS_NOT_SENT` (`rules.ts`) must send every field, because many clear what is
+  not sent. Add a path there only after reading its `.set()`. **Lists in changes.** Only the paths in `LISTS_IN_CHAT` (`rules.ts`) may carry a list; elsewhere a list can replace the saved
   one and the summary would not show what goes away.
 - **Changes** answer `needs_confirm` with a summary made here (`summaryForChat`). `orrn_confirm` is not in the bot's
   `tools/list`: the bot calls it itself after the person's own YES, so the model cannot confirm for anybody.

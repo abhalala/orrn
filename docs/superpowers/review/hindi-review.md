@@ -2351,7 +2351,7 @@ Counts: 12454 screen strings in 60 groups, 45 guides with 866 strings.
 | `whatsapp.theirPhone` | Their WhatsApp number | उनका WhatsApp नंबर |
 | `whatsapp.addButton` | Link number | नंबर जोड़ें |
 | `whatsapp.added` | {phone} is linked to {name}. | {phone} अब {name} से जुड़ा है. |
-| `whatsapp.addFailed` | Not linked. Check the number. If somebody else already uses it, that person needs a code. | नहीं जुड़ा. नंबर देखें. अगर कोई और इसे इस्तेमाल करता है, तो उन्हें कोड चाहिए. |
+| `whatsapp.addFailed` | Not linked. Check the number. If the person or the number is linked already, unlink that first. | नहीं जुड़ा. नंबर देखें. अगर यह व्यक्ति या नंबर पहले से जुड़ा है, तो पहले उसे हटाएँ. |
 | `whatsapp.nobodyToAdd` | There are no floor members in this plant yet. Add them in Team first. | इस प्लांट में अभी फ़्लोर का कोई व्यक्ति नहीं है. पहले टीम में जोड़ें. |
 | `security.title` | Sign-in | साइन-इन |
 | `security.body` | How people in this plant sign in. | इस प्लांट के लोग कैसे साइन इन करते हैं। |

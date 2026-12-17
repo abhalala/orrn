@@ -52,7 +52,9 @@ afterEach(async () => {
 
 type Opts = { key?: string | null; chat?: string; headers?: Record<string, string> };
 /** What the bot sends for a sender: the number, and who orrn said it is. */
-type Who = { phone: string; userId: string };
+type Who = { phone: string; userId: string; linkId: string; account?: string };
+/** The stand-in account id behind a number. */
+const accountOf = (phone: string) => `7${phone}`;
 function request(path: string, body: unknown, o: Opts = {}): Request {
   const headers: Record<string, string> = { "content-type": "application/json", ...(o.headers ?? {}) };
   if (o.key !== null) headers["x-orrn-bot-key"] = o.key ?? KEY;
@@ -63,15 +65,15 @@ const http = () => import("../src/lib/whatsapp/http");
 type Linked = { linked: boolean; linkId?: string; me?: { userId: string; role: string; companyId: string } };
 
 async function redeem(code: string, phone: string, o: Opts = {}): Promise<{ status: number } & Linked> {
-  const res = await (await http()).handleWhatsappLink(request("/mcp/whatsapp/link", { code, phone }, o), { db: env.db });
+  const res = await (await http()).handleWhatsappLink(request("/mcp/whatsapp/link", { code, phone, account: accountOf(phone) }, o), { db: env.db });
   return { status: res.status, ...((await res.json()) as Linked) };
 }
-async function whoIs(phone: string, o: Opts = {}): Promise<{ status: number } & Linked> {
-  const res = await (await http()).handleWhatsappWho(request("/mcp/whatsapp/who", { phone }, o), { db: env.db });
+async function whoIs(phone: string, o: Opts = {}, account = accountOf(phone)): Promise<{ status: number } & Linked> {
+  const res = await (await http()).handleWhatsappWho(request("/mcp/whatsapp/who", { phone, account }, o), { db: env.db });
   return { status: res.status, ...((await res.json()) as Linked) };
 }
 async function raw(who: Partial<Who> | null, method: string, params: Record<string, unknown> = {}, o: Opts = {}): Promise<Response> {
-  const headers = { ...(who?.phone ? { "x-orrn-phone": who.phone } : {}), ...(who?.userId ? { "x-orrn-user": who.userId } : {}), ...(o.headers ?? {}) };
+  const headers = { ...(who?.phone ? { "x-orrn-phone": who.phone, "x-orrn-account": who.account ?? accountOf(who.phone) } : {}), ...(who?.userId ? { "x-orrn-user": who.userId } : {}), ...(who?.linkId ? { "x-orrn-link": who.linkId } : {}), ...(o.headers ?? {}) };
   return (await http()).handleWhatsappMcp(request("/mcp/whatsapp", { jsonrpc: "2.0", id: 1, method, params }, { ...o, headers }), { db: env.db });
 }
 async function rpc(who: Who, method: string, params: Record<string, unknown> = {}, o: Opts = {}): Promise<any> {
@@ -90,7 +92,7 @@ const codeFor = async (role: CompanyRole, phone: string, companyId = plant.compa
 async function link(role: CompanyRole, phone = nextPhone(), companyId = plant.companyId): Promise<Who> {
   const r = await redeem(await codeFor(role, phone, companyId), phone);
   expect(r.linked).toBe(true);
-  return { phone, userId: r.me!.userId };
+  return { phone, userId: r.me!.userId, linkId: r.linkId! };
 }
 
 describe("phone numbers", () => {
@@ -112,7 +114,7 @@ describe("linking", () => {
     const r = await redeem(`${code.slice(0, 4).toLowerCase()}-${code.slice(4)}`, phone);
     expect(r).toMatchObject({ linked: true, me: { userId: plant.users.packer.id, role: "packer", companyId: plant.companyId } });
     expect(JSON.stringify(r)).not.toContain("orrnm_");
-    const who = { phone, userId: plant.users.packer.id };
+    const who = { phone, userId: plant.users.packer.id, linkId: r.linkId! };
     expect((await as("packer").whatsapp.status()).link?.phone).toBe(phone);
     expect(await rpc(who, "orrn/me")).toMatchObject({ role: "packer" });
     await as("packer").whatsapp.unlink();
@@ -196,8 +198,8 @@ describe("linking", () => {
     const old = env.caller({ role: "owner", companyId: plant.companyId, sessionCreatedAt: new Date(Date.now() - 11 * 60_000) });
     await expect(old.whatsapp.code({ phone: "+919876543210" })).rejects.toThrow(/Sign in again/);
     const { appRouter } = await import("../src/routers/index");
-    const { contextFromWhatsappPhone } = await import("../src/lib/ownerMcp/grant");
-    const auth = await contextFromWhatsappPhone(env.db, (await link("owner")).phone);
+    const { contextFromWhatsapp } = await import("../src/lib/ownerMcp/grant");
+    const auth = await contextFromWhatsapp(env.db, await link("owner").then((w) => ({ phone: w.phone, account: accountOf(w.phone) })));
     if (!auth.ok) throw new Error("no context");
     const viaTool = appRouter.createCaller(auth.ctx);
     await expect(viaTool.whatsapp.code({ phone: "+919876543210" })).rejects.toThrow(/permission/);
@@ -234,7 +236,7 @@ describe("who may call", () => {
     expect((await whoIs(who.phone, { key: null })).status).toBe(403);
     expect((await redeem("ABCDEFGH", PHONE, { key: null })).status).toBe(403);
     expect((await raw(who, "ping", {}, { headers: { origin: "https://app.test" } })).status).toBe(403);
-    for (const w of [null, { phone: who.phone }, { userId: who.userId }]) expect((await raw(w, "ping")).status).toBe(401);
+    for (const w of [null, { phone: who.phone }, { userId: who.userId }, { ...who, linkId: undefined }, { ...who, linkId: "other" }]) expect((await raw(w, "ping")).status).toBe(401);
     expect(await whoIs(who.phone)).toMatchObject({ linked: true, me: { userId: plant.users.owner.id, role: "owner" } });
     expect(await works(who)).toBe(true);
   });
@@ -244,16 +246,16 @@ describe("who may call", () => {
     const packer = await link("packer");
     const stranger = nextPhone();
     expect(await whoIs(stranger)).toEqual({ status: 200, linked: false });
-    expect((await raw({ phone: stranger, userId: owner.userId }, "ping")).status).toBe(401);
+    expect((await raw({ ...owner, phone: stranger }, "ping")).status).toBe(401);
     // A packer's phone with the owner's id is refused, not quietly run as either.
-    expect((await raw({ phone: packer.phone, userId: owner.userId }, "ping")).status).toBe(401);
+    expect((await raw({ ...packer, userId: owner.userId }, "ping")).status).toBe(401);
   });
 
   test("a link is not an MCP client grant, and a client token is no way in here", async () => {
     const { handleOwnerMcpRequest } = await import("../src/lib/ownerMcp/http");
     const { mintOwnerMcpGrant } = await import("../src/lib/ownerMcp/grant");
     const who = await link("owner");
-    expect((await handleOwnerMcpRequest(request("/mcp/owner", { jsonrpc: "2.0", id: 1, method: "ping" }, { headers: { "x-orrn-phone": who.phone, "x-orrn-user": who.userId } }), { db: env.db })).status).toBe(401);
+    expect((await handleOwnerMcpRequest(request("/mcp/owner", { jsonrpc: "2.0", id: 1, method: "ping" }, { headers: { "x-orrn-phone": who.phone, "x-orrn-user": who.userId, "x-orrn-link": who.linkId, "x-orrn-account": accountOf(who.phone) } }), { db: env.db })).status).toBe(401);
     const client = await mintOwnerMcpGrant(env.db, { companyId: plant.companyId, userId: plant.users.owner.id, label: "c" });
     expect((await raw(null, "ping", {}, { headers: { authorization: `Bearer ${client.token}` } })).status).toBe(401);
   });
@@ -303,10 +305,11 @@ describe("who may call", () => {
     const who = await link("packer");
     const { handleWhatsappUnlink } = await http();
     const end = (body: unknown) => http().then(() => handleWhatsappUnlink(request("/mcp/whatsapp/unlink", body), { db: env.db }));
-    await end({ phone: who.phone, userId: plant.users.owner.id });
-    await end({ phone: who.phone });
+    const account = accountOf(who.phone);
+    await end({ ...who, account, userId: plant.users.owner.id });
+    await end({ phone: who.phone, account });
     expect(await works(who)).toBe(true);
-    await end(who);
+    await end({ ...who, account });
     expect(await works(who)).toBe(false);
   });
 });
@@ -331,6 +334,52 @@ describe("an admin links a floor member", () => {
     await expect(add("packer", plant.users.packer.id, nextPhone())).rejects.toThrow();
     const old = env.caller({ role: "owner", companyId: plant.companyId, sessionCreatedAt: new Date(Date.now() - 11 * 60_000) });
     await expect(old.whatsapp.links.add({ userId: plant.users.packer.id, phone: `+${nextPhone()}` })).rejects.toThrow(/Sign in again/);
+  });
+
+  test("the first message ties the link to its WhatsApp account; a reused SIM ends it", async () => {
+    const phone = nextPhone();
+    await add("admin", plant.users.packer.id, phone);
+    expect((await whoIs(phone)).linked).toBe(true);
+    expect((await whoIs(phone, {}, "999")).linked).toBe(false);
+    expect((await whoIs(phone)).linked).toBe(false);
+    const coded = await link("operator");
+    expect((await raw({ ...coded, account: "999" }, "ping")).status).toBe(401);
+    expect(await works(coded)).toBe(false);
+  });
+
+  test("it ends when the admin who made it leaves or may not link any more", async () => {
+    const phones = [nextPhone(), nextPhone()];
+    await add("admin", plant.users.packer.id, phones[0]!);
+    await add("admin", plant.users.supervisor.id, phones[1]!);
+    expect((await whoIs(phones[0]!)).linked).toBe(true);
+    const admin = and(eq(membership.companyId, plant.companyId), eq(membership.userId, plant.users.admin.id));
+    await env.db.update(membership).set({ role: "office" }).where(admin);
+    expect((await whoIs(phones[0]!)).linked).toBe(false);
+    await env.db.delete(membership).where(admin);
+    expect((await whoIs(phones[1]!)).linked).toBe(false);
+  });
+
+  test("a link the member proved is not replaced; a dead one does not block", async () => {
+    const { setClockForTests } = await import("../src/lib/clock");
+    const mine = await link("packer");
+    await expect(add("admin", plant.users.packer.id, nextPhone())).rejects.toThrow(/already linked/);
+    await expect(add("admin", plant.users.supervisor.id, mine.phone)).rejects.toThrow(/already linked/);
+    expect(await works(mine)).toBe(true);
+    const later = Date.now() + 61 * 24 * 60 * 60_000;
+    setClockForTests(new Date(later));
+    const admin = env.caller({ role: "admin", companyId: plant.companyId, sessionCreatedAt: new Date(later) });
+    await admin.whatsapp.links.add({ userId: plant.users.supervisor.id, phone: `+${mine.phone}` });
+    expect(await whoIs(mine.phone)).toMatchObject({ linked: true, me: { userId: plant.users.supervisor.id } });
+  });
+
+  test("a plant that asks for a secure sign-in does not take an admin's word for it", async () => {
+    const phone = nextPhone();
+    await env.db.update(company).set({ settings: { requireStrongSignIn: true } as never }).where(eq(company.id, plant.companyId));
+    const strong = env.caller({ role: "admin", companyId: plant.companyId, signInMethod: "passkey" } as never);
+    await strong.whatsapp.links.add({ userId: plant.users.packer.id, phone: `+${phone}` });
+    const w = await whoIs(phone);
+    const r = await call({ phone, userId: w.me!.userId, linkId: w.linkId! }, "orrn_read", { path: "die.list", input: {} });
+    expect(r.status).not.toBe("ok");
   });
 
   test("not somebody of another plant, and not a number an office role or another plant holds", async () => {
@@ -451,6 +500,42 @@ describe("what a call may do", () => {
     const offered = ((await rpc(owner, "orrn/catalogue")).procedures as { path: string }[]).map((p) => p.path);
     expect(offered).not.toContain("store.indents.approve");
     expect(cat.has("masters.bank.setActive")).toBe(false);
+  });
+
+  test("an edit that clears what is not sent must send every field", async () => {
+    const owner = await link("owner");
+    const id = (await as("owner").customer.create({ name: "Keep Mail", email: "keep@example.com" })).id;
+    const part = await call(owner, "orrn_change", { path: "customer.update", input: { id, name: "Keep Mail 2" } });
+    expect(part).toMatchObject({ status: "invalid", message: expect.stringMatching(/clears what is not sent.*email/) });
+    const { ownerCatalogue } = await import("../src/lib/ownerMcp/catalogue");
+    const { canConfirmInChat, notSent } = await import("../src/lib/whatsapp/rules");
+    const cat = await ownerCatalogue();
+    expect(canConfirmInChat(cat.get("die.update")!)).toBe(false);
+    expect(notSent(cat.get("vendor.update")!, { id: "x" })).toEqual([]);
+  });
+
+  test("a request key of the model is not used: the same one twice makes two changes", async () => {
+    const owner = await link("owner");
+    const customerId = (await as("owner").customer.create({ name: "Twice" })).id;
+    const input = { customerId, lines: [{ sectionId: await env.seedDie(plant.companyId), cutLengthMm: 3660, kgG: 500_000 }], clientRequestId: "same" };
+    const ids: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const asked = await call(owner, "orrn_change", { path: "orders.create", input });
+      const done = await call(owner, "orrn_confirm", { confirmId: asked.data.confirmId, path: "orders.create", input });
+      expect(done.status).toBe("ok");
+      ids.push(done.data.id);
+    }
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  test("times read as India time, what orrn fills in is shown, and a bare id anywhere gets no confirm", async () => {
+    const { summaryForChat, defaultRows } = await import("../src/lib/whatsapp/rules");
+    expect(summaryForChat("dispatch.create", { shipDate: Date.UTC(2026, 11, 17, 6, 30) }, new Map())![0]!.value).toMatch(/17 Dec 2026.*12:00/);
+    const { createId } = await import("../src/lib/id");
+    expect(summaryForChat("packingList.combine", { ids: [createId()] }, new Map())).toBeNull();
+    expect(summaryForChat("dispatch.create", { truckOf: crypto.randomUUID() }, new Map())).toBeNull();
+    const { ownerCatalogue } = await import("../src/lib/ownerMcp/catalogue");
+    expect(defaultRows((await ownerCatalogue()).get("die.create")!, {})).toContainEqual({ label: "Status", value: "active" });
   });
 
   test("a change that names an unknown id gets no confirm", async () => {
