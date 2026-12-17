@@ -14,7 +14,8 @@ type Db = ReturnType<typeof createDb>;
 export const PIN_SIGN_IN_PATH = "/sign-in/pin";
 export const PIN_REFUSED = "PIN_REFUSED";
 /**
- * Wrong tries from one place, so one person cannot stop everybody's PIN: at ten a PIN, that is two people's in a window.
+ * Wrong tries from one place, so one person cannot stop everybody's PIN: at ten a PIN, that is two people's in a window
+ * (six for somebody with device cookies of their own, `PIN_DEVICES_LIMIT`).
  * A right PIN is taken back out of the count. A device somebody has signed in on with a PIN counts on its own (a signed
  * cookie), so a stranger on the plant's Wi-Fi who uses up the address does not stop the plant's tablets.
  */

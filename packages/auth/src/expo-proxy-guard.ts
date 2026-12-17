@@ -15,7 +15,8 @@ type Db = ReturnType<typeof createDb>;
  * `authorizationURL`, the URL Better Auth's own `/sign-in/social` answered. So the proxy follows only
  * an `https://accounts.google.com` URL (exact origin: no other host, port or scheme, no user info), and
  * refuses `oauthState` outright. The proxy puts the URL's `state` in a signed cookie, so that must be the state of a
- * sign-in this server started and still waits for (its `verification` row). Runs in the auth `hooks.before`.
+ * sign-in this server started and still waits for (its `verification` row). It does not prove who
+ * started it. Runs in the auth `hooks.before`.
  */
 export const EXPO_PROXY_PATH = "/expo-authorization-proxy";
 export const EXPO_PROXY_REFUSED = "EXPO_PROXY_REFUSED";
