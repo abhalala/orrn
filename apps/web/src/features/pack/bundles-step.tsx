@@ -170,6 +170,27 @@ export function BundlesStep({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
   }, []);
 
+  // A row can leave the list by itself (a bundle made void elsewhere): the open card stays with its own bundle.
+  const rowsBefore = useRef(draft.bundles);
+  useLayoutEffect(() => {
+    const before = rowsBefore.current;
+    const now = draft.bundles;
+    rowsBefore.current = now;
+    if (now.length >= before.length) return;
+    const moved = (i: number) => {
+      const was = before[i];
+      return now.findIndex((b) => b === was || (b.saved !== undefined && b.saved.id === was?.saved?.id));
+    };
+    setPopped(null);
+    if (editIndex !== null) {
+      const i = moved(editIndex);
+      if (i < 0) resetCard();
+      else setEditIndex(i);
+    }
+    setConfirm((c) => (c && c.at !== null ? { ...c, at: Math.max(moved(c.at), 0) } : c));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the rows change
+  }, [draft.bundles]);
+
   // The popup closed (saved, or Go back): the cursor is in Weight, after the dialog has let go of focus.
   const wasOpen = useRef(false);
   useEffect(() => {

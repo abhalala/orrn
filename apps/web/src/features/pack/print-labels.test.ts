@@ -6,6 +6,9 @@ import { createPrintQueue, labelRun, printErrorKey, type PrintItem } from "./pri
 const items = (n: number): PrintItem[] =>
   Array.from({ length: n }, (_, i) => ({ bundleId: `b${i + 1}`, serial: `26I40${String(i + 1).padStart(2, "0")}` }));
 
+/** What orrn answers for a bundle made void. */
+const voided = Object.assign(new Error("Bundle 26I4002 is void; no label is printed for it"), { data: { code: "CONFLICT", meta: { reason: "BUNDLE_VOID" } } });
+
 /** A print function that records calls and fails for the listed bundle ids. */
 function fakePrinter(failIds: string[] = []) {
   const calls: string[] = [];
@@ -60,6 +63,23 @@ describe("createPrintQueue", () => {
     const final = await q.retryFailed();
     expect(calls).toEqual(["b2", "b3"]);
     expect(final).toMatchObject({ status: "done", total: 2, done: 2, failed: [] });
+  });
+
+  test("a void bundle gets no label: the rest of the run prints, and a retry leaves it out", async () => {
+    const calls: string[] = [];
+    let offline = true;
+    const q = createPrintQueue(async ({ bundleId }) => {
+      calls.push(bundleId);
+      if (bundleId === "b2") throw voided;
+      if (bundleId === "b3" && offline) throw new Error("offline");
+    });
+    const final = await q.run(items(4));
+    expect(calls).toEqual(["b1", "b2", "b3", "b4"]);
+    expect(final.failed.map((f) => printErrorKey(f.error))).toEqual(["pack.print.errors.void", "pack.print.errors.generic"]);
+    offline = false;
+    calls.length = 0;
+    expect(await q.retryFailed()).toMatchObject({ total: 1, failed: [] });
+    expect(calls).toEqual(["b3"]);
   });
 
   test("labels asked for while printing join the same run, without duplicates", async () => {

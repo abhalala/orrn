@@ -61,7 +61,7 @@ export type PrintQueue = {
    * stay listed until that label prints. Resolves with this label's own outcome.
    */
   add(item: PrintItem): Promise<{ ok: true; answer: unknown } | { ok: false; error: unknown }>;
-  /** Prints the last run's failed labels again, as a new run. */
+  /** Prints the last run's failed labels again, as a new run; void bundles are left out. */
   retryFailed(): Promise<PrintState>;
 };
 
@@ -130,7 +130,8 @@ export function createPrintQueue(print: (item: PrintItem) => Promise<unknown>): 
     },
     retryFailed() {
       if (running) return running;
-      return run(state.failed.map(({ bundleId, serial }) => ({ bundleId, serial })));
+      // A void bundle gets no label however often it is asked for.
+      return run(state.failed.filter((f) => !isVoidBundle(f.error)).map(({ bundleId, serial }) => ({ bundleId, serial })));
     },
   };
 }
@@ -154,7 +155,13 @@ export type PrintErrorKey =
   | "pack.print.errors.offline"
   | "pack.print.errors.forbidden"
   | "pack.print.errors.network"
+  | "pack.print.errors.void"
   | "pack.print.errors.generic";
+
+/** orrn refused the label because the bundle was made void. */
+export function isVoidBundle(error: unknown): boolean {
+  return error instanceof Error && (error as { data?: { meta?: { reason?: unknown } } }).data?.meta?.reason === "BUNDLE_VOID";
+}
 
 /**
  * What to tell the floor about a failed label, in plain words (the server's
@@ -162,6 +169,7 @@ export type PrintErrorKey =
  */
 export function printErrorKey(error: unknown): PrintErrorKey {
   if (isConnectionError(error)) return "pack.print.errors.network";
+  if (isVoidBundle(error)) return "pack.print.errors.void";
   if (!error || typeof error !== "object") return "pack.print.errors.generic";
   const code = (error as { data?: { code?: string } }).data?.code;
   const message = String((error as { message?: unknown }).message ?? "").toLowerCase();
