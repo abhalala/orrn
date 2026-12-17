@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12694 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12704 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -717,7 +717,7 @@ Counts: 12694 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (267)
+### pack (277)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -892,6 +892,16 @@ Counts: 12694 screen strings in 60 groups, 45 guides with 866 strings.
 | `each.yardClosed` | This yard is closed now. Finish this session and start a new one. | यह यार्ड अब बंद है। यह सेशन पूरा करें और नया शुरू करें। |
 | `each.full` | This session has had {max} bundles, the most one session can hold. Finish it, then start another. | इस सेशन में {max} bundle हो चुके हैं, एक सेशन में इतने ही आते हैं। इसे पूरा करें, फिर दूसरा शुरू करें। |
 | `each.unsavedHint` | {count} {count:bundle is\|bundles are} not saved yet. Tap {count:it\|each one} to check and save it. | {count} bundle अभी सेव नहीं हुए। जांचने और सेव करने के लिए उन पर दबाएं। |
+| `each.checkList` | Check the bundle list | bundle सूची देखें |
+| `each.startNew` | Start a new session | नया सेशन शुरू करें |
+| `each.startNewTitle` | Start a new session? | नया सेशन शुरू करें? |
+| `each.startNewBody` | {count} {count:bundle\|bundles} may be saved already. Check the bundle list first, and don't pack {count:it\|them} twice. Saved bundles stay in stock. | शायद {count} bundle पहले से सेव {count:है\|हैं}। पहले bundle सूची देखें और दोबारा पैक न करें। सेव हुए bundle स्टॉक में रहते हैं। |
+| `each.startNewUnsent` | {count} more {count:bundle\|bundles} typed here {count:was\|were} never saved and will be cleared. | यहाँ भरे {count} और bundle कभी सेव नहीं हुए, वे हट जाएँगे। |
+| `each.startNewRejects` | The rejects of this session may not be recorded. | इस सेशन के रिजेक्ट शायद दर्ज न हुए हों। |
+| `each.skipRejects` | Finish without the rejects | रिजेक्ट के बिना सेशन पूरा करें |
+| `each.skipRejectsTitle` | Finish without the rejects? | रिजेक्ट के बिना पूरा करें? |
+| `each.skipRejectsBody` | orrn gave no clear answer, so the rejects may or may not be recorded. The bundles are saved. | orrn से साफ जवाब नहीं आया, इसलिए रिजेक्ट दर्ज हुए भी हो सकते हैं और नहीं भी। bundle सेव हैं। |
+| `each.checkingOld` | Your last save got no answer. orrn is checking if its {count} {count:bundle is\|bundles are} saved. Nothing is saved twice. | आपके पिछले सेव का जवाब नहीं आया। orrn देख रहा है कि उसके {count} bundle सेव हैं या नहीं। कुछ भी दो बार सेव नहीं होता। |
 | `each.sessionOpen` | Session {code} is still open. Its bundles are saved. Carry on, or finish it. | सेशन {code} अभी खुला है। इसके bundle सेव हैं। आगे पैक करें या सेशन पूरा करें। |
 | `each.openChip` | Open | खुला |
 | `each.openBody` | {count} {count:bundle\|bundles} saved in session {code}. | सेशन {code} में {count} bundle सेव हैं। |
