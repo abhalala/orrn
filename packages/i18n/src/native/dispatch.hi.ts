@@ -27,7 +27,7 @@ export const dispatchHi = {
     pasteReady: "{count} serial जोड़ने के लिए तैयार",
     pasteChecking: "जांच हो रही है",
     pastePartial: "{count} serial भेजे नहीं {count:गया|गए}। Dispatch देखें, फिर इन्हें दोबारा पेस्ट करें।",
-    pasteAmbiguous: "{serials} एक से ज़्यादा bundle से मिलते हैं। पूरा नंबर लिखें।",
+    pasteAmbiguous: "{serials} एक से ज़्यादा bundle से मिलते हैं। हर लेबल स्कैन करें, या पूरा नंबर लिखें।",
     pasteAgain: "और पेस्ट करें",
     doneMeta: "{customer}",
     noPackingList: "अभी पैकिंग लिस्ट नहीं है।",
