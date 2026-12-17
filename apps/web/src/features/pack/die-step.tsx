@@ -18,7 +18,9 @@ import { dieListView, recentDieIds, type DieOption } from "./die-options";
 import { LengthThreeBoxes } from "./length-three-boxes";
 import { lengthMmOf, lengthTyped, lengthTypedFromMm } from "./length-three";
 import { chooseYard } from "./pack-math";
-import { PackBar, formatRangeKg } from "./pack-ui";
+import { rangeTitle } from "@/features/die-room/die-room-model";
+
+import { PackBar, dieRangeText } from "./pack-ui";
 import type { PackDraft } from "./use-pack-draft";
 import { DEFAULT_SOURCE, preselectSource, type SourceChoice } from "./source-gate";
 import { SourceExtras, useSourceGate } from "./source-extras";
@@ -405,11 +407,11 @@ function DieRow({
         <span className="text-[13px] font-semibold text-muted-foreground">{die.series}</span>
       </span>
       <span className="col-start-2 row-span-2 row-start-1 hidden text-right text-[13px] font-medium text-muted-foreground tabular-nums sm:block">
-        {t("pack.new.dieRange", { min: formatRangeKg(die.weightMinG, fmt), max: formatRangeKg(die.weightMaxG, fmt) })}
+        {dieRangeText(t, fmt, die)}
       </span>
       {die.name ? <span className="col-start-1 min-w-0 text-[14px] leading-5 break-words text-foreground">{die.name}</span> : null}
       <span className="col-span-2 text-[13px] font-medium text-muted-foreground tabular-nums sm:hidden">
-        {t("pack.new.dieRange", { min: formatRangeKg(die.weightMinG, fmt), max: formatRangeKg(die.weightMaxG, fmt) })}
+        {dieRangeText(t, fmt, die)}
       </span>
     </button>
   );
@@ -449,7 +451,13 @@ function ChosenDie({
             </p>
             {die.name ? <p className="m-0 text-[14px] break-words">{die.name}</p> : null}
             <p className="m-0 text-[13px] font-medium text-muted-foreground tabular-nums">
-              {t("pack.new.dieRange", { min: formatRangeKg(die.weightMinG, fmt), max: formatRangeKg(die.weightMaxG, fmt) })}
+              {(die.tiers?.length ?? 0) > 1
+                ? die.tiers!.map((r) => (
+                    <span key={r.id ?? "section"} className="block">
+                      {t("dieRoom.fit.in", { tier: r.tier })} · {rangeTitle(t, fmt, r)}
+                    </span>
+                  ))
+                : dieRangeText(t, fmt, die)}
             </p>
           </>
         )}

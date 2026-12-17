@@ -33,8 +33,8 @@ import { BandPositionChip, PercentChip, StatusChip } from "./drift-chips";
 import { SectionCategory } from "./section-category";
 import { ShareSheet } from "./share-sheet";
 import {
-  bandTitle,
-  formatBand,
+  rangeOrNone,
+  rangeTitle,
   kgPerMetreText,
   parseRank,
   refusalText,
@@ -42,12 +42,14 @@ import {
   type BandPosition,
   type CopyStatus,
   type DriftTone } from "./die-room-model";
+import { TierFitText, type Fit } from "./tier-fit";
 import { useFmt } from "@/shared/lib/fmt";
 import { altSectionText, geometryWithUnit, sectionText, sectionUnit } from "@/shared/lib/fmt-text";
 
 type BandView = {
   id: string | null;
   wallTenthMm: number;
+  wallHundredthMm: number;
   weightMinG: number;
   weightMaxG: number;
   label: string | null;
@@ -69,9 +71,10 @@ type CopyView = {
   tone: DriftTone;
   position: BandPosition | null;
   kgPerMetre: number | null;
+  fit: Fit;
 };
 
-/** `/dies/$id`: the section (existing die page) with its bands, copies and the copy to run first. */
+/** `/dies/$id`: the section (existing die page) with its weight ranges (tiers), copies and the copy to run first. */
 export function SectionDetail({ id }: { id: string }) {
   const fmt = useFmt();
   const { t } = useT();
@@ -174,6 +177,7 @@ export function SectionDetail({ id }: { id: string }) {
     primaryKgPerMetre: { min: number; max: number };
     bands: BandView[];
     copies: CopyView[];
+    tiers: { tier: number; id: string | null }[];
   };
   const code = dieCode(die);
   const units = { mm: t("units.mm"), inch: t("units.inch") };
@@ -190,6 +194,13 @@ export function SectionDetail({ id }: { id: string }) {
     die.cavityCount ? t("dieRoom.section.cavityCount", { count: die.cavityCount }) : null,
   ].filter(Boolean);
   const pick = suggestion.data;
+  // Lightest range first, as the tiers are numbered. The section's own range has no figures while nobody has
+  // stated it: then it only holds the dies whose weight range is not picked, and is left out when there is none.
+  const tierOf = new Map(die.tiers.map((x) => [x.id, x.tier]));
+  const cards = die.bands
+    .filter((b) => !b.primary || b.weightMaxG > 0 || die.tiers.length === 0 || b.copyIds.length > 0 || b.liftedOut.length > 0)
+    .sort((a, b) => (tierOf.get(a.id) ?? 999) - (tierOf.get(b.id) ?? 999));
+  const cardTitle = (b: BandView) => (b.weightMaxG > 0 || die.tiers.length === 0 ? rangeTitle(t, fmt, b) : t("dieRoom.copies.notPicked"));
 
   return (
     <>
@@ -293,18 +304,19 @@ export function SectionDetail({ id }: { id: string }) {
           </Card>
         ) : null}
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {die.bands.map((band) => (
+          {cards.map((band) => (
             <Card key={band.id ?? "primary"} className="min-w-0" data-testid={`band-${band.id ?? "primary"}`}>
               <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <CardTitle as="h3">
                     <span className="font-mono tabular-nums">
-                      {bandTitle(band, t("units.mm"), sectionUnit(fmt), fmt)}
+                      {cardTitle(band)}
                     </span>
                   </CardTitle>
                   {band.label ? <p className="m-0 text-[13px] text-muted-foreground">{band.label}</p> : null}
                 </div>
-                {band.primary ? <Badge tone="info">{t("dieRoom.bands.primary")}</Badge> : null}
+                {tierOf.has(band.id) ? <Badge tone="info">{t("dieRoom.fit.in", { tier: tierOf.get(band.id)! })}</Badge> : null}
+                {band.primary && band.weightMaxG > 0 ? <Badge tone="info">{t("dieRoom.bands.primary")}</Badge> : null}
                 {!band.active ? <Badge tone="neutral">{t("dieRoom.bands.retired")}</Badge> : null}
               </div>
               {band.copyIds.length === 0 && band.liftedOut.length === 0 ? (
@@ -321,7 +333,7 @@ export function SectionDetail({ id }: { id: string }) {
                 })}
                 {band.liftedOut.map((l) => (
                   <li key={l.dieInstanceId} className="text-[14px] leading-6 text-muted-foreground">
-                    {t("dieRoom.bands.liftedTo", { code: l.code, band: formatBand(l.toWeightMinG, l.toWeightMaxG, sectionUnit(fmt), fmt), date: shortDate(fmt, l.at) })}
+                    {t("dieRoom.bands.liftedTo", { code: l.code, band: rangeOrNone(t, fmt, l.toWeightMinG, l.toWeightMaxG), date: shortDate(fmt, l.at) })}
                   </li>
                 ))}
               </ul>
@@ -361,7 +373,7 @@ export function SectionDetail({ id }: { id: string }) {
           ) : (
             <p className="m-0 text-[15px] text-muted-foreground">{t("dies.detail.noMeasurements")}</p>
           )}
-          {fmt.unitOf("linear_mass").id === "kg_12ft" ? (
+          {fmt.unitOf("linear_mass").id === "kg_12ft" && die.primaryKgPerMetre.max > 0 ? (
             <p className="m-0 font-mono text-[13px] text-muted-foreground tabular-nums">
               {kgPerMetreText(die.primaryKgPerMetre.min)}–{kgPerMetreText(die.primaryKgPerMetre.max)} {t("units.kgPerMetre")}
             </p>
@@ -406,7 +418,7 @@ export function SectionDetail({ id }: { id: string }) {
       <ConfirmDialog
         open={retiring !== null}
         title={t("dieRoom.bands.retireTitle")}
-        body={retiring ? `${bandTitle(retiring, t("units.mm"), sectionUnit(fmt), fmt)}. ${t("dieRoom.bands.retireBody")}` : ""}
+        body={retiring ? `${rangeTitle(t, fmt, retiring)}. ${t("dieRoom.bands.retireBody")}` : ""}
         confirmLabel={t("dieRoom.bands.retire")}
         loading={retireBand.isPending}
         onConfirm={() => retiring?.id && retireBand.mutate({ id: retiring.id })}
@@ -468,6 +480,7 @@ function CopyRow({ copy }: { copy: CopyView }) {
             </span>
             <PercentChip tone={copy.tone} pctTenth={copy.pctTenth} position={copy.position} />
             <BandPositionChip position={copy.position} />
+            <TierFitText fit={copy.fit} />
           </>
         )}
       </div>
@@ -540,7 +553,7 @@ function AddCopySheet({
     .filter((b) => b.active)
     .map((b) => ({
       value: b.id ?? "primary",
-      label: bandTitle(b, t("units.mm"), sectionUnit(fmt), fmt),
+      label: b.weightMaxG > 0 ? rangeTitle(t, fmt, b) : t("dieRoom.copies.notPicked"),
     }));
 
   return (

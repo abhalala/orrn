@@ -295,6 +295,8 @@ async function quoteLine(
     ...basis,
     ...qty,
     locked: keepsBasis,
+    /** False = no known weight range for this die, so a kg from the band start is only an estimate. */
+    rangeKnown: section.rangeKnown,
     alloy: section.alloy ?? floor.floor.defaultAlloy,
     temper: section.temper ?? floor.floor.defaultTemper,
     lengthUnit: floor.unit,

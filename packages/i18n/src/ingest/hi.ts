@@ -687,7 +687,7 @@ export const ingestHi = {
     thicknessMm: "मोटाई",
     legMm: "लेग",
     status: "स्थिति",
-    tierRank: "टियर",
+    tierRank: "Die रैंक",
     makerDieNo: "मेकर का die नंबर",
     makerProjectNo: "मेकर का प्रोजेक्ट नंबर",
     supplier: "सप्लायर",

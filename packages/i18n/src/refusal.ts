@@ -101,7 +101,8 @@ export const SERVER_REFUSALS: readonly RefusalEntry[] = [
   { id: "notOnTrial", re: new RegExp(`^${S} is not on trial$`), vars: (m) => ({ code: m[1]! }) },
   { id: "stillOnPress", re: new RegExp(`^${S} is still on the press; take the die out and return it first$`), vars: (m) => ({ code: m[1]! }) },
   { id: "tierPending", re: new RegExp(`^${S} already has a tier change waiting for approval$`), vars: (m) => ({ code: m[1]! }) },
-  { id: "alreadyTier", re: new RegExp(`^${S} is already (?:on that band|tier \\d+)$`), vars: (m) => ({ code: m[1]! }) },
+  { id: "alreadyTier", re: new RegExp(`^${S} is already tier \\d+$`), vars: (m) => ({ code: m[1]! }) },
+  { id: "alreadyBand", re: new RegExp(`^${S} is already on that band$`), vars: (m) => ({ code: m[1]! }) },
 
   // --- die, tier, nitriding and card input --------------------------------------
   { id: "ownerSetManager", re: /^Only a manager or admin can set who owns a die$/ },
@@ -144,6 +145,8 @@ export const SERVER_REFUSALS: readonly RefusalEntry[] = [
 
   // --- die cards, bands and files (the die room's other routers) -----------------------
   { id: "minOverMax", re: /^Min weight cannot be greater than max weight$/ },
+  { id: "wallNeeded", re: /^Enter the wall thickness$/ },
+  { id: "bothWeights", re: /^Enter both the min and the max weight$/ },
   { id: "dieExists", re: /^(?:A|Another) die with this series and section code already exists$/ },
   { id: "copyOwnerClash", re: new RegExp(`^${S} belongs to another customer; clear that copy's owner first$`), vars: (m) => ({ code: m[1]! }) },
   {

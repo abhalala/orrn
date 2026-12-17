@@ -10,10 +10,11 @@ import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { wallTenthsOf } from "@orrn/domain";
 import { company } from "@orrn/db/schema";
 import { die } from "@orrn/db/schema/catalog";
 import { customer } from "@orrn/db/schema/customers";
-import { dieBand, dieFile, dieInstance, dieShare } from "@orrn/db/schema/dies";
+import { dieBand, dieFile, dieShare } from "@orrn/db/schema/dies";
 import { user } from "@orrn/db/schema/auth";
 
 import { anyActionProcedure, publicProcedure, router } from "../index";
@@ -35,6 +36,7 @@ import {
   sweepShareThrottle,
 } from "../lib/dieShare";
 import { createId } from "../lib/id";
+import { sectionTiers } from "../lib/weightTiers";
 import { errorText } from "../lib/pack";
 import { REPLAY_KEY_PATTERN, replayRowId, replayToken } from "../lib/replayToken";
 import { webBaseUrl } from "../lib/webUrl";
@@ -231,10 +233,10 @@ export const dieShareRouter = router({
   /**
    * PUBLIC (no session): what `/share/die/$token` shows. Unknown, revoked and expired links answer
    * the same NOT_FOUND "This link is no longer available". Limited per IP and per link. Returns the
-   * section number, the drawing (a signed URL minted now, 10 minutes), the band(s) and best tier, and
+   * section number, the drawing (a signed URL minted now, 10 minutes), the weight ranges (tiers), and
    * the owner only when the link was made for that owner. No costs, stock, customers or copies.
-   * The owner rule and a deleted party are re-checked on every view. "Best tier" counts every copy
-   * that is not retired, `on_trial` included (the same as the customer portal).
+   * The owner rule and a deleted party are re-checked on every view. The hand-set rank of a
+   * copy is not sent: the only tiers on the page are weight ranges.
    * A revoke is not instant for a page already open: a drawing URL minted before it keeps working for
    * its 10 minutes (`/files/dies` answers `private, max-age=600`); no new URL is minted after it.
    */
@@ -276,17 +278,11 @@ export const dieShareRouter = router({
       if (!party) throw gone();
     }
 
-    const [bandRows, [tierRow]] = await Promise.all([
-      ctx.db
-        .select({ wallTenthMm: dieBand.wallTenthMm, weightMinG: dieBand.weightMinG, weightMaxG: dieBand.weightMaxG, label: dieBand.label })
-        .from(dieBand)
-        .where(and(eq(dieBand.companyId, share.companyId), eq(dieBand.sectionId, section.id), eq(dieBand.active, true)))
-        .orderBy(asc(dieBand.weightMinG), asc(dieBand.weightMaxG)),
-      ctx.db
-        .select({ tier: sql<number | null>`min(${dieInstance.tierRank})` })
-        .from(dieInstance)
-        .where(and(eq(dieInstance.companyId, share.companyId), eq(dieInstance.sectionId, section.id), sql`${dieInstance.status} <> 'retired'`)),
-    ]);
+    const bandRows = await ctx.db
+      .select({ id: dieBand.id, wallTenthMm: dieBand.wallTenthMm, wallHundredthMm: dieBand.wallHundredthMm, weightMinG: dieBand.weightMinG, weightMaxG: dieBand.weightMaxG, label: dieBand.label })
+      .from(dieBand)
+      .where(and(eq(dieBand.companyId, share.companyId), eq(dieBand.sectionId, section.id), eq(dieBand.active, true)))
+      .orderBy(asc(dieBand.weightMinG), asc(dieBand.weightMaxG));
     // The owner is named only to the party the link was made for (the rule above leaves no other case).
     const owner = share.customerId && section.ownerCustomerId === share.customerId ? (party?.name ?? null) : null;
 
@@ -319,12 +315,16 @@ export const dieShareRouter = router({
         alloy: section.alloy,
         temper: section.temper,
       },
-      /** The section's own band (grams per 12 ft) first, then its other live bands. */
-      bands: [
-        { wallTenthMm: section.wallTenthMm ?? (section.thicknessMm != null ? Math.round(section.thicknessMm * 10) : null), weightMinG: section.weightMinG, weightMaxG: section.weightMaxG, label: null as string | null, primary: true },
-        ...bandRows.map((b) => ({ ...b, primary: false })),
-      ],
-      tier: tierRow?.tier ?? null,
+      /** The section's tiers (grams per 12 ft), lightest first. Empty when no weight range is known. */
+      bands: sectionTiers(section, bandRows).map((t) => ({
+        tier: t.tier,
+        wallTenthMm: wallTenthsOf(t.wallHundredthMm) || null,
+        wallHundredthMm: t.wallHundredthMm || null,
+        weightMinG: t.weightMinG,
+        weightMaxG: t.weightMaxG,
+        label: t.label,
+        primary: t.id === null,
+      })),
       owner,
       drawing,
     };

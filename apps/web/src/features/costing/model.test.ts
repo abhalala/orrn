@@ -46,7 +46,7 @@ describe("die lines", () => {
   test("drift lines", () => {
     const s = { t: say as never, kg };
     expect(driftLine({ state: "too_few", readings: 1, spanG: 0 } as never, s)).toBe("Needs 3 readings over 2000 kg of pressing (1 so far)");
-    expect(driftLine({ state: "toward_max", leftG: 3_000_000 } as never, s)).toBe("About 3000 kg left before it leaves the weight band");
+    expect(driftLine({ state: "toward_max", leftG: 3_000_000 } as never, s)).toBe("About 3000 kg left before it leaves the weight range");
     expect(driftLine({ state: "toward_max", leftG: 0 } as never, s)).toBe("Already outside the weight band");
     expect(driftLine({ state: "flat" } as never, s)).toBe("Weight is steady");
     // A flat line already outside the band reads as out, not steady.

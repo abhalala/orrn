@@ -35,6 +35,6 @@ export const dispatchEn = {
     sharing: "Preparing the file",
     plSection: "{label} · {count} {count:bundle|bundles}",
     plFacts: "{pcs} pcs, {length}, {kg12} kg/12ft",
-    plBand: "Band {band}",
+    plBand: "Range /12' {band}",
   },
 } as const;

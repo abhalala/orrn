@@ -1,0 +1,250 @@
+/**
+ * Tiers (owner, 2026-12-17): a tier is a weight range of a section (wall + kg per 12 ft), lightest
+ * first. Walls finer than 0.1 mm, a guessed range that is never shown as a tier, which tier a packed
+ * bundle or a weighed copy falls in, and nothing that ever blocks packing. All figures are made up.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
+import { die, dieBand, dieInstance, dieWeightReading } from "@orrn/db/schema";
+import { and, eq } from "drizzle-orm";
+
+import { createTestEnv, type TestEnv } from "./harness";
+
+let env: TestEnv;
+beforeAll(async () => {
+  env = await createTestEnv();
+});
+afterAll(async () => {
+  await env.dispose();
+});
+
+/** A section whose own range is only a guess (5.000 to 9.000), as an import leaves it. */
+async function plant(over: Parameters<TestEnv["seedDie"]>[1] = {}) {
+  const { companyId } = await env.seedCompany({ settings: { dieRoom: { newCopyOnTrial: false } } });
+  const sectionId = await env.seedDie(companyId, { series: "Demo", sectionCode: "90001", weightMinG: 5_000, weightMaxG: 9_000, rangeDeclared: false, ...over });
+  const owner = env.caller({ role: "owner", companyId });
+  const range = (wallHundredthMm: number, weightMinG: number, weightMaxG: number) => owner.die.bands.create({ sectionId, wallHundredthMm, weightMinG, weightMaxG });
+  const pack = async (kgPer12: number) => {
+    const res = await owner.bundle.createReceipt({ dieId: sectionId, unit: "pcs", rows: [{ quantity: 10, weightG: kgPer12 * 10, lengthMm: 3_658 }] });
+    return owner.bundle.getBySerial({ serial: res.bundles[0]!.serial });
+  };
+  const weigh = async (kgPer12ftMilli: number, n: number, values: Partial<typeof dieInstance.$inferInsert> = {}) => {
+    const id = crypto.randomUUID();
+    await env.db.insert(dieInstance).values({ id, companyId, sectionId, seqNo: n, code: `90001-${n}`, ...values });
+    await env.db.insert(dieWeightReading).values({ id: crypto.randomUUID(), companyId, dieInstanceId: id, kgPer12ftMilli, readAt: new Date() });
+    return id;
+  };
+  return { companyId, sectionId, owner, range, pack, weigh };
+}
+
+describe("walls finer than 0.1 mm", () => {
+  test("0.65 and 0.75 mm are stored exactly; the rounded tenths stay for older apps", async () => {
+    const p = await plant();
+    await p.range(75, 2_200, 2_500);
+    const { id } = await p.range(65, 2_000, 2_200);
+    const [row] = await env.db.select().from(dieBand).where(eq(dieBand.id, id));
+    expect(row).toMatchObject({ wallTenthMm: 7, wallHundredthMm: 65 });
+    const list = await p.owner.die.bands.list({ sectionId: p.sectionId });
+    expect(list.bands.map((b) => [b.wallHundredthMm, b.weightMinG])).toEqual([[65, 2_000], [75, 2_200]]);
+  });
+
+  test("a range from before the change, and a wall sent in tenths, read as before", async () => {
+    const p = await plant();
+    await env.db.insert(dieBand).values({ id: crypto.randomUUID(), companyId: p.companyId, sectionId: p.sectionId, wallTenthMm: 12, weightMinG: 3_000, weightMaxG: 3_300 });
+    await p.owner.die.bands.create({ sectionId: p.sectionId, wallTenthMm: 15, weightMinG: 4_000, weightMaxG: 4_300 });
+    const list = await p.owner.die.bands.list({ sectionId: p.sectionId });
+    expect(list.bands.map((b) => [b.wallTenthMm, b.wallHundredthMm])).toEqual([[12, 120], [15, 150]]);
+    await expect(p.owner.die.bands.create({ sectionId: p.sectionId, weightMinG: 1, weightMaxG: 2 } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  test("an older app that sends the rounded tenths back does not lose the exact wall", async () => {
+    const p = await plant();
+    const { id } = await p.range(65, 2_000, 2_200);
+    await p.owner.die.bands.update({ id, wallTenthMm: 7, weightMinG: 2_000, weightMaxG: 2_300 });
+    expect((await env.db.select().from(dieBand).where(eq(dieBand.id, id)))[0]).toMatchObject({ wallHundredthMm: 65, weightMaxG: 2_300 });
+    await p.owner.die.bands.update({ id, wallTenthMm: 9, weightMinG: 2_000, weightMaxG: 2_300 });
+    expect((await env.db.select().from(dieBand).where(eq(dieBand.id, id)))[0]).toMatchObject({ wallTenthMm: 9, wallHundredthMm: 90 });
+  });
+
+  test("the duplicate message names the exact wall", async () => {
+    const p = await plant();
+    await p.range(65, 2_000, 2_200);
+    await expect(p.range(65, 2_000, 2_200)).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("at 0.65 mm") });
+  });
+
+  test("a section's own wall takes hundredths too", async () => {
+    const p = await plant();
+    const { id } = await p.owner.die.create({ series: "Demo", sectionCode: "90002", dimensions: {}, weightMinG: 1_000, weightMaxG: 1_200, wallHundredthMm: 65 });
+    expect((await p.owner.die.get({ id })).wallHundredthMmEffective).toBe(65);
+    await p.owner.die.update({ id, series: "Demo", sectionCode: "90002", dimensions: {}, weightMinG: 1_000, weightMaxG: 1_200, name: "Renamed", wallTenthMm: 7 });
+    expect(await p.owner.die.get({ id })).toMatchObject({ name: "Renamed", wallHundredthMm: 65 });
+  });
+});
+
+describe("a guessed range is never shown", () => {
+  test("with no stated range the section, its bundles, its copies and the stock page show none", async () => {
+    const p = await plant();
+    const copyId = await p.weigh(6_000, 1);
+    const list = (await p.owner.die.list({})).items[0]!;
+    expect(list).toMatchObject({ weightMinG: 0, weightMaxG: 0, tiers: [], rangeDeclared: false, worstTone: "none" });
+    expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ weightMinG: 0, weightMaxG: 0, tiers: [] });
+    expect((await p.owner.dieInstance.get({ id: copyId }))).toMatchObject({ tone: "none", position: null, pctTenth: null, band: { text: "" }, fit: { state: "unknown", count: 0 } });
+    expect((await p.owner.dieInstance.list({})).items[0]).toMatchObject({ bandText: "", bandMinG: 0, position: null, fit: { count: 0 } });
+    // Packing goes through, with no verdict.
+    const packed = await p.pack(6_000);
+    expect(packed.band).toMatchObject({ source: null, minG: null, position: null, tone: "none", fit: { state: "unknown", count: 0 } });
+    expect(packed.die).toMatchObject({ weightMinG: 0, weightMaxG: 0 });
+    expect((await p.owner.bundle.stockSummary({})).items[0]).toMatchObject({ dieWeightMinG: 0, dieWeightMaxG: 0 });
+    // No surface carries the guess itself.
+    for (const shown of [list, packed, await p.owner.bundle.stockSummary({}), await p.owner.dieInstance.get({ id: copyId })]) {
+      expect(JSON.stringify(shown)).not.toMatch(/"(?:weight|band|dieWeight)?(?:Min|Max|min|max)G":(?:5000|9000)\b/);
+    }
+  });
+
+  test("a guess never blocks a real range with the same figures, and never becomes tier 1", async () => {
+    const p = await plant();
+    await p.range(100, 5_000, 9_000);
+    await p.range(120, 9_500, 9_900);
+    const got = await p.owner.die.get({ id: p.sectionId });
+    expect(got.tiers.map((t) => [t.tier, t.weightMinG])).toEqual([[1, 5_000], [2, 9_500]]);
+  });
+
+  test("a person who types a range makes it a tier; an unrelated edit does not", async () => {
+    const p = await plant();
+    const edit = { id: p.sectionId, series: "Demo", sectionCode: "90001", dimensions: {} };
+    await p.owner.die.update({ ...edit, name: "Renamed" }); // no range sent
+    await p.owner.die.update({ ...edit, name: "Again", weightMinG: 5_000, weightMaxG: 9_000 }); // an older app echoes it
+    expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ name: "Again", rangeDeclared: false, tiers: [] });
+    expect((await env.db.select().from(die).where(eq(die.id, p.sectionId)))[0]).toMatchObject({ weightMinG: 5_000, weightMaxG: 9_000 });
+    await p.owner.die.update({ ...edit, weightMinG: 6_100, weightMaxG: 6_300 });
+    expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ rangeDeclared: true, weightMinG: 6_100, tiers: [{ tier: 1, id: null }] });
+    await expect(p.owner.die.update({ ...edit, weightMinG: 6_100 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  test("a range a person imports is stated, even when it equals the guess", async () => {
+    const p = await plant();
+    const row = { existingId: p.sectionId, series: "Demo", sectionCode: "90001", weightMinG: 5_000, weightMaxG: 9_000 };
+    await p.owner.die.processImport({ newRows: [], updatedRows: [{ ...row, rangeStated: false, name: "Only a name" }] });
+    expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ name: "Only a name", tiers: [] });
+    await p.owner.die.processImport({ newRows: [], updatedRows: [row] });
+    expect((await p.owner.die.get({ id: p.sectionId })).tiers).toMatchObject([{ tier: 1, weightMinG: 5_000, weightMaxG: 9_000 }]);
+  });
+
+  test("a die made by a bundle import has a guessed range", async () => {
+    const p = await plant();
+    await p.owner.bundle.bulkImport({ rows: [{ dieSeries: "Demo", dieSectionCode: "90009", quantity: 10, weightG: 20_000, lengthMm: 3_658 }] });
+    const [made] = await env.db.select().from(die).where(and(eq(die.companyId, p.companyId), eq(die.sectionCode, "90009")));
+    expect(made).toMatchObject({ rangeDeclared: false });
+  });
+
+  test("an order line can still be entered, and the quote says its kg is only an estimate", async () => {
+    const p = await plant();
+    const ask = { sectionId: p.sectionId, cutLengthMm: 3_658, qtyBasis: "pcs" as const, pcs: 10 };
+    expect(await p.owner.orders.quote(ask)).toMatchObject({ rangeKnown: false });
+    await p.range(75, 2_200, 2_500);
+    await p.range(65, 2_000, 2_200);
+    expect(await p.owner.orders.quote(ask)).toMatchObject({ rangeKnown: true, basisMilli: 2_000 }); // tier 1's start
+  });
+});
+
+describe("which tier a weight falls in", () => {
+  async function withTiers() {
+    const p = await plant();
+    await p.range(120, 3_000, 3_300);
+    await p.range(65, 2_000, 2_200);
+    await p.range(75, 2_200, 2_500);
+    return p;
+  }
+
+  test("a packed bundle: in a tier, lighter, heavier, or in the gap between two", async () => {
+    const p = await withTiers();
+    const at = async (kg: number) => (await p.pack(kg)).band;
+    expect(await at(2_100)).toMatchObject({ source: "tier", minG: 2_000, maxG: 2_200, position: "in", tone: "none", fit: { state: "in", tiers: [1], count: 3 } });
+    expect(await at(2_400)).toMatchObject({ fit: { state: "in", tiers: [2], ranges: [{ wallHundredthMm: 75, weightMinG: 2_200 }] } });
+    expect(await at(1_800)).toMatchObject({ source: null, position: "below", fit: { state: "below", tiers: [1] } });
+    expect(await at(3_600)).toMatchObject({ source: null, position: "above", fit: { state: "above", tiers: [3] } });
+    expect(await at(2_700)).toMatchObject({ source: null, position: null, fit: { state: "between", tiers: [2, 3] } });
+    expect((await p.owner.bundle.previewLine({ dieId: p.sectionId, pcs: 10, weightG: 24_000, lengthMm: 3_658 })).fit).toMatchObject({ state: "in", tiers: [2] });
+    // Nothing above changed what is billed: the Range /12' text is worked out as before.
+    expect((await p.pack(2_100)).range12ft).toBe(2.1);
+  });
+
+  test("ranges that overlap, or share their kg at two walls, are all named, always in the same order", async () => {
+    const p = await plant();
+    await p.range(110, 2_500, 2_700);
+    await p.range(100, 2_500, 2_700);
+    await p.range(130, 2_600, 2_900);
+    expect((await p.pack(2_650)).band.fit).toMatchObject({ state: "in", tiers: [1, 2, 3], ranges: [{ wallHundredthMm: 100 }, { wallHundredthMm: 110 }, { wallHundredthMm: 130 }] });
+  });
+
+  test("a worn copy moves to a heavier tier by its reading; adding a copy changes no other copy", async () => {
+    const p = await withTiers();
+    const first = await p.weigh(2_100, 1, { tierRank: 1 });
+    const before = await env.db.select().from(dieInstance).where(eq(dieInstance.id, first));
+    expect((await p.owner.dieInstance.get({ id: first })).fit).toMatchObject({ state: "in", tiers: [1] });
+
+    const made = await p.owner.dieInstance.create({ sectionId: p.sectionId, tierRank: 1 });
+    expect(await env.db.select().from(dieInstance).where(eq(dieInstance.id, first))).toEqual(before);
+    expect((await p.owner.dieInstance.get({ id: made.id })).fit).toMatchObject({ state: "unknown", count: 3 }); // not weighed yet
+
+    await env.db.insert(dieWeightReading).values({ id: crypto.randomUUID(), companyId: p.companyId, dieInstanceId: first, kgPer12ftMilli: 2_300, readAt: new Date(Date.now() + 1_000) });
+    expect((await p.owner.dieInstance.get({ id: first })).fit).toMatchObject({ state: "in", tiers: [2] });
+    expect((await p.owner.dieInstance.list({})).items.map((i) => i.fit.tiers)).toEqual([[2], []]);
+  });
+
+  test("a section with one stated range and no other keeps the verdict it had", async () => {
+    const p = await plant({ rangeDeclared: true, weightMinG: 2_000, weightMaxG: 2_200 });
+    expect((await p.pack(2_100)).band).toMatchObject({ source: "section", bandStartMilli: 2_000, tone: "green", percentTenths: 50, fit: { state: "in", tiers: [1], count: 1 } });
+  });
+
+  test("a stated section range with heavier tiers: a good heavy bundle or die is its tier, never a drift warning", async () => {
+    const p = await plant({ rangeDeclared: true, weightMinG: 2_000, weightMaxG: 2_200 });
+    await p.range(75, 2_300, 2_500);
+    const heavy = await p.range(120, 3_000, 3_300);
+
+    // Nobody picked a range: the weight names the tier.
+    expect((await p.pack(3_100)).band).toMatchObject({ source: "tier", bandId: heavy.id, position: "in", tone: "none", percentTenths: null, fit: { tiers: [3] } });
+    // Past the section's own range but short of the next tier: between the two, and the drift still shows.
+    expect((await p.pack(2_250)).band).toMatchObject({ source: "section", position: "above", tone: "red", percentTenths: 125, fit: { state: "between", tiers: [1, 2] } });
+    expect((await p.pack(3_600)).band).toMatchObject({ source: null, position: "above", tone: "none", fit: { state: "above", tiers: [3] } });
+    const loose = await p.weigh(3_100, 1);
+    expect(await p.owner.dieInstance.get({ id: loose })).toMatchObject({ position: "in", tone: "none", pctTenth: null, fit: { tiers: [3] } });
+    const heaviest = await p.weigh(3_600, 2);
+    const { items } = await p.owner.dieInstance.drift({ sectionId: p.sectionId });
+    expect(items.find((i) => i.dieInstanceId === heaviest)).toMatchObject({ band: "above", offBandMilli: 300, tone: "none" });
+
+    // Inside the section's own range nothing changes: drift from its start, as before.
+    expect((await p.pack(2_190)).band).toMatchObject({ source: "section", tone: "amber", percentTenths: 95, fit: { tiers: [1] } });
+
+    // A die whose range somebody picked is judged against that range, so a worn one still warns.
+    const picked = await p.weigh(3_400, 3, { bandId: heavy.id });
+    expect(await p.owner.dieInstance.get({ id: picked })).toMatchObject({ position: "above", tone: "red", pctTenth: 133, fit: { state: "above", tiers: [3] } });
+    expect((await p.owner.die.list({})).items[0]).toMatchObject({ worstTone: "red" });
+  });
+
+  test("a section with one known range that nobody picked for the die: shown, with no drift", async () => {
+    const p = await plant();
+    await p.range(75, 2_200, 2_500);
+    const id = await p.weigh(2_480, 1);
+    expect(await p.owner.dieInstance.get({ id })).toMatchObject({ position: "in", tone: "none", pctTenth: null, band: { weightMinG: 2_200 }, fit: { tiers: [1] } });
+    expect((await p.pack(2_480)).band).toMatchObject({ source: "tier", position: "in", tone: "none", fit: { tiers: [1] } });
+  });
+
+  test("a die added with no weight range is saved as not known, never with a stand-in range", async () => {
+    const p = await plant();
+    const { id } = await p.owner.die.create({ series: "Demo", sectionCode: "90077", dimensions: {} });
+    expect(await p.owner.die.get({ id })).toMatchObject({ weightMinG: 0, weightMaxG: 0, rangeDeclared: false, tiers: [] });
+    expect((await p.owner.bundle.previewLine({ dieId: id, pcs: 10, weightG: 21_000, lengthMm: 3_658 })).fit).toMatchObject({ state: "unknown", count: 0 });
+    await expect(p.owner.die.create({ series: "Demo", sectionCode: "90078", dimensions: {}, weightMinG: 1_000 })).rejects.toThrow("Enter both the min and the max weight");
+    await p.owner.die.update({ id, series: "Demo", sectionCode: "90077", dimensions: {}, weightMinG: 1_000, weightMaxG: 1_200 });
+    expect(await p.owner.die.get({ id })).toMatchObject({ rangeDeclared: true, tiers: [{ tier: 1, weightMinG: 1_000, weightMaxG: 1_200 }] });
+  });
+
+  test("another plant's ranges never count", async () => {
+    const p = await plant();
+    const other = await plant();
+    await env.db.insert(dieBand).values({ id: crypto.randomUUID(), companyId: other.companyId, sectionId: p.sectionId, wallTenthMm: 10, weightMinG: 2_000, weightMaxG: 2_200 });
+    expect((await p.owner.die.get({ id: p.sectionId })).tiers).toEqual([]);
+    expect((await p.owner.bundle.previewLine({ dieId: p.sectionId, pcs: 10, weightG: 21_000, lengthMm: 3_658 })).fit.count).toBe(0);
+  });
+});

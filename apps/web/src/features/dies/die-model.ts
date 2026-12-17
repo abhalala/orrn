@@ -8,10 +8,10 @@
  *   from its display text. An inch company opening a die with a 10 mm thickness and saving it
  *   untouched must still store 10 mm (an inch display rounds, and a round trip would drift).
  */
-import { kgToG, MM_PER_INCH, parseDecimal, type LengthUnit } from "@orrn/domain";
+import { kgToG, MM_PER_INCH, parseDecimal, usableRange, wallMmText, type LengthUnit } from "@orrn/domain";
 import type { MessageKey } from "@orrn/i18n";
 
-import { parseWallTenths, wallMmText } from "@/features/die-room/die-room-model";
+import { parseWallHundredths } from "@/features/die-room/die-room-model";
 
 export type DieStatus = "active" | "archived";
 
@@ -26,6 +26,8 @@ export type StoredDie = {
   dimensions: Record<string, unknown> | null;
   weightMinG: number;
   weightMaxG: number;
+  /** False: nobody has stated this range (it is a guess, or there is none), so the form opens with it empty. */
+  rangeDeclared?: boolean;
   status: DieStatus;
   notes: string | null;
   /** Die room columns (D16). Absent on a die read from an older shape. */
@@ -33,6 +35,8 @@ export type StoredDie = {
   alloy?: string | null;
   temper?: string | null;
   wallTenthMm?: number | null;
+  /** The exact wall (0.65 mm = 65); null on a wall typed to one decimal. */
+  wallHundredthMm?: number | null;
   ownerCustomerId?: string | null;
   ownerName?: string | null;
 };
@@ -102,8 +106,9 @@ export type DieInput = {
   series: string;
   sectionCode: string;
   name: string | null;
-  weightMinG: number;
-  weightMaxG: number;
+  /** Both left out when the weight range is not known and was left empty (`rangeLeftEmpty`). */
+  weightMinG?: number;
+  weightMaxG?: number;
   status: DieStatus;
   notes: string | null;
   widthMm: number | null;
@@ -156,13 +161,23 @@ function storedGeometry(die: StoredDie, field: GeometryField): number | null {
   return null;
 }
 
+/** Whether the die's own weight range was stated by somebody; a guess is never shown or sent back as one. */
+export function rangeStated(die: Pick<StoredDie, "weightMinG" | "weightMaxG" | "rangeDeclared">): boolean {
+  return die.rangeDeclared !== false && usableRange(die.weightMinG, die.weightMaxG);
+}
+
+function storedWall(die: StoredDie): string {
+  const hundredth = die.wallHundredthMm ?? (die.wallTenthMm ?? 0) * 10;
+  return hundredth > 0 ? wallMmText(hundredth) : "";
+}
+
 export function dieToDraft(die: StoredDie, unit: LengthUnit): DieDraft {
   return {
     series: die.series,
     sectionCode: die.sectionCode,
     name: die.name ?? "",
-    weightMin: kgText(die.weightMinG),
-    weightMax: kgText(die.weightMaxG),
+    weightMin: rangeStated(die) ? kgText(die.weightMinG) : "",
+    weightMax: rangeStated(die) ? kgText(die.weightMaxG) : "",
     status: die.status,
     notes: die.notes ?? "",
     width: geometryText(storedGeometry(die, "width"), unit),
@@ -171,7 +186,7 @@ export function dieToDraft(die: StoredDie, unit: LengthUnit): DieDraft {
     profileKind: die.profileKind ?? "",
     alloy: die.alloy ?? "",
     temper: die.temper ?? "",
-    wall: die.wallTenthMm ? wallMmText(die.wallTenthMm) : "",
+    wall: storedWall(die),
     ownerId: die.ownerCustomerId ?? "",
     ownerName: die.ownerName ?? "",
   };
@@ -182,7 +197,7 @@ export type DieExtrasInput = {
   profileKind?: DieProfileKind | null;
   alloy?: string | null;
   temper?: string | null;
-  wallTenthMm?: number | null;
+  wallHundredthMm?: number | null;
   ownerCustomerId?: string | null;
 };
 
@@ -200,7 +215,7 @@ export function draftToExtrasInput(draft: DieDraft, unit: LengthUnit, original: 
   if (send("profileKind")) out.profileKind = draft.profileKind || null;
   if (send("alloy")) out.alloy = draft.alloy.trim() || null;
   if (send("temper")) out.temper = draft.temper.trim() || null;
-  if (send("wall")) out.wallTenthMm = parseWallTenths(draft.wall);
+  if (send("wall")) out.wallHundredthMm = parseWallHundredths(draft.wall);
   if (canSetOwner && send("ownerId")) out.ownerCustomerId = draft.ownerId || null;
   return out;
 }
@@ -236,12 +251,17 @@ export function draftToDieInput(draft: DieDraft, unit: LengthUnit, original?: St
 
   const name = draft.name.trim();
   const notes = draft.notes.trim();
+  const noRange = rangeLeftEmpty(draft, original);
   return {
     series: draft.series.trim(),
     sectionCode: draft.sectionCode.trim(),
     name: name || null,
-    weightMinG: original && untouched("weightMin") ? original.weightMinG : kgToGrams(draft.weightMin),
-    weightMaxG: original && untouched("weightMax") ? original.weightMaxG : kgToGrams(draft.weightMax),
+    ...(noRange
+      ? {}
+      : {
+          weightMinG: original && untouched("weightMin") ? original.weightMinG : kgToGrams(draft.weightMin),
+          weightMaxG: original && untouched("weightMax") ? original.weightMaxG : kgToGrams(draft.weightMax),
+        }),
     status: draft.status,
     notes: notes || null,
     widthMm: geometry.width,
@@ -253,8 +273,13 @@ export function draftToDieInput(draft: DieDraft, unit: LengthUnit, original?: St
 
 export type DieDraftErrors = Partial<Record<keyof DieDraft, MessageKey>>;
 
+/** Both weights left empty: nobody knows the range yet. Not on an edit of a die whose range was stated. */
+function rangeLeftEmpty(draft: DieDraft, original: StoredDie | undefined): boolean {
+  return (original === undefined || !rangeStated(original)) && !draft.weightMin.trim() && !draft.weightMax.trim();
+}
+
 /** Field errors as message keys; an empty object when the draft can be saved. */
-export function validateDieDraft(draft: DieDraft, unit: LengthUnit): DieDraftErrors {
+export function validateDieDraft(draft: DieDraft, unit: LengthUnit, original?: StoredDie): DieDraftErrors {
   const errors: DieDraftErrors = {};
   if (!draft.series.trim()) errors.series = "errors.required";
   if (!draft.sectionCode.trim()) errors.sectionCode = "errors.required";
@@ -277,13 +302,14 @@ export function validateDieDraft(draft: DieDraft, unit: LengthUnit): DieDraftErr
     }
     return n;
   };
-  const min = weight("weightMin");
-  const max = weight("weightMax");
+  const noRange = rangeLeftEmpty(draft, original);
+  const min = noRange ? null : weight("weightMin");
+  const max = noRange ? null : weight("weightMax");
   if (min !== null && max !== null && max < min) errors.weightMax = "dies.form.rangeOrder";
 
   for (const field of GEOMETRY_FIELDS) {
     if (parseGeometry(draft[field], unit) === "invalid") errors[field] = "errors.invalidNumber";
   }
-  if (draft.wall.trim() !== "" && parseWallTenths(draft.wall) === null) errors.wall = "dieRoom.band.wallInvalid";
+  if (draft.wall.trim() !== "" && parseWallHundredths(draft.wall) === null) errors.wall = "dieRoom.band.wallInvalid";
   return errors;
 }

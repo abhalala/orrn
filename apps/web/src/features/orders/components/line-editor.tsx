@@ -248,6 +248,7 @@ export function LineEditor({
                   ? t("orders.form.basisUsingCopy", { sectionUnit: sectionUnit(fmt), milli: sectionText(fmt, q.basisMilli), copy: q.copyCode ?? "" })
                   : t("orders.form.basisUsingBand", { sectionUnit: sectionUnit(fmt), milli: sectionText(fmt, q.basisMilli) })}
               {!q.locked && q.weightBasis === "band_start" && q.copyMilli == null ? ` ${t("orders.form.noReading")}` : ""}
+              {!q.locked && q.weightBasis === "band_start" && q.rangeKnown === false ? ` ${t("orders.form.rangeUnknown")}` : ""}
             </p>
             {line.basis === "kg" ? (
               <>

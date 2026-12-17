@@ -1,12 +1,14 @@
 import { useT } from "@orrn/i18n";
 
 import {
-  bandTitle,
   kgPerMetreText,
   pctTenthText,
   shortDate,
   shortDateTime,
-  wallMmText } from "./die-room-model";
+  rangeTitle,
+  wallMmText,
+  wallTenth } from "./die-room-model";
+import { fitText } from "./tier-fit";
 import type { CardData } from "./types";
 import { usePaperFmt } from "@/shared/lib/fmt";
 import { altSectionText, kgTrim, massUnit, paperT, sectionText, sectionUnit } from "@/shared/lib/fmt-text";
@@ -56,7 +58,7 @@ export function PrintCard({ card }: { card: CardData }) {
     .join(" · ");
   const facts: [string, string | null][] = [
     [t("dieRoom.card.cavities"), card.cavityCount == null ? null : String(card.cavityCount)],
-    [t("dieRoom.card.wall"), band && band.wallTenthMm > 0 ? `${wallMmText(band.wallTenthMm)} ${t("units.mm")}` : null],
+    [t("dieRoom.card.wall"), band && wallTenth(band) > 0 ? `${wallMmText(wallTenth(band))} ${t("units.mm")}` : null],
     [t("dieRoom.card.trial"), instance.trialKgPer12ftMilli == null ? null : `${sectionText(fmt, instance.trialKgPer12ftMilli)} ${sectionUnit(fmt)}`],
     [t("dieRoom.card.hardness"), instance.hardness == null ? null : String(instance.hardness)],
     [t("dieRoom.copies.rack"), instance.rackNo],
@@ -81,7 +83,7 @@ export function PrintCard({ card }: { card: CardData }) {
         {shape ? ` · ${shape}` : ""}
       </p>
       {band ? (
-        <p className="m-0 mt-2 font-mono text-[15px] font-semibold">{bandTitle(band, t("units.mm"), sectionUnit(fmt), fmt)}</p>
+        <p className="m-0 mt-2 font-mono text-[15px] font-semibold">{rangeTitle(t, fmt, band)}</p>
       ) : null}
       <p className="m-0 mt-2 text-[15px]">
         {card.currentMilli == null ? (
@@ -92,6 +94,7 @@ export function PrintCard({ card }: { card: CardData }) {
             {" · "}
             {altSectionText(fmt, card.currentMilli)}
             {card.pctTenth == null ? "" : ` · ${pctTenthText(card.pctTenth)}`}
+            {fitText(t, card.fit) ? ` · ${fitText(t, card.fit)}` : ""}
           </>
         )}
       </p>

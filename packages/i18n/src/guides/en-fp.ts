@@ -48,7 +48,7 @@ export const guidesEnFp: GuideBookFp = {
       },
       {
         title: "Read the figures orrn works out",
-        body: "Type pieces and orrn gives the kg, or type kg and it gives the pieces. The weight comes from the copy's latest reading, or from the start of the die's band if the copy has none. You never work these out yourself.",
+        body: "Type pieces and orrn gives the kg, or type kg and it gives the pieces. The weight comes from the copy's latest reading, or from the start of the die's weight range if the copy has none. You never work these out yourself.",
       },
       {
         title: "Book it",
@@ -373,7 +373,7 @@ export const guidesEnFp: GuideBookFp = {
       },
       {
         title: "Add the reading",
-        body: "On the \"Readings\" tab tap \"Add reading\" and type the weight of 12 ft. orrn shows the band and the last reading under the box.",
+        body: "On the \"Readings\" tab tap \"Add reading\" and type the weight of 12 ft. orrn shows the weight range and the last reading under the box.",
       },
       {
         title: "Save and read the colour",
@@ -1222,7 +1222,7 @@ export const guidesEnFp: GuideBookFp = {
     slug: "die-share-link",
     roles: DIE_SHARE,
     title: "Share a die drawing with a customer",
-    when: "Use this when a customer or a die maker needs to see the press drawing and weight band of a section, without an account.",
+    when: "Use this when a customer or a die maker needs to see the press drawing and weight ranges of a section, without an account.",
     steps: [
       {
         title: "Open the section",
@@ -1272,7 +1272,7 @@ export const guidesEnFp: GuideBookFp = {
     slug: "approvals-review",
     roles: APPROVERS,
     title: "Review and decide an approval",
-    when: "Use this when a request is waiting for a second person: a late press run, a move of bundles, a tier change, a cast close, a melt correction, or a dispatch with a bundle off its order weight, more than the order, or a packing list entered late.",
+    when: "Use this when a request is waiting for a second person: a late press run, a move of bundles, a die rank change, a cast close, a melt correction, or a dispatch with a bundle off its order weight, more than the order, or a packing list entered late.",
     steps: [
       {
         title: "Open the list",
@@ -1284,7 +1284,7 @@ export const guidesEnFp: GuideBookFp = {
       },
       {
         title: "Read the facts",
-        body: "Below the note are the facts as they are now: \"Where the bundles are now\" for a move, \"The run\" for a late entry, \"The copy now\" for a tier change, \"Figures\" for a cast close, \"The bundle now\" for a bundle off its order weight, and \"Truck left\" with \"On the dispatch when asked\" for a late packing list. Approve stays off until they load.",
+        body: "Below the note are the facts as they are now: \"Where the bundles are now\" for a move, \"The run\" for a late entry, \"The copy now\" for a die rank change, \"Figures\" for a cast close, \"The bundle now\" for a bundle off its order weight, and \"Truck left\" with \"On the dispatch when asked\" for a late packing list. Approve stays off until they load.",
       },
       {
         title: "Check what changed",

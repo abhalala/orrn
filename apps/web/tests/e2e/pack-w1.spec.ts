@@ -591,8 +591,8 @@ test.describe("pack: an order line that pins a die copy (D15)", () => {
       poNumber: null,
       lines: [{ sectionId, cutLengthMm: 3505, kgG: 500_000, pcs: null, finish: null, dieInstanceId: pin.id }],
     });
-    // A weight the pinned copy's band and the section's own band judge differently.
-    const kgG = 59_410;
+    // In tier 1 of the section, but lighter than the heavier range the pinned copy is on.
+    const kgG = 53_660;
     const onPin = await owner.query<{ position: string | null }>("bundle.previewLine", { dieId: sectionId, dieInstanceId: pin.id, lengthMm: 3505, weightG: kgG, pcs: 20 });
     const onSection = await owner.query<{ position: string | null }>("bundle.previewLine", { dieId: sectionId, lengthMm: 3505, weightG: kgG, pcs: 20 });
     expect(onPin.position).not.toBe(onSection.position);
@@ -616,7 +616,7 @@ test.describe("pack: an order line that pins a die copy (D15)", () => {
     await pickYard(page, "Y2");
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Bundles" })).toBeVisible();
-    await weight(page).fill("59.41");
+    await weight(page).fill("53.66");
     await pieces(page).fill("20");
     // The pack line's chip is the copy's band verdict (the same helper the saved bundle and /b use).
     await expect(live(page)).toHaveAttribute("data-verdict", onPin.position ?? "none", { timeout: 15_000 });

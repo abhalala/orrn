@@ -27,6 +27,7 @@ import { company } from "@orrn/db/schema/tenant";
 
 import type { OrrnDb } from "./atomic";
 import { companyTimezone } from "./dayWindow";
+import { activeBands, sectionTiers, shownRange } from "./weightTiers";
 
 export const NO_READING_NOTE = "No weight reading on the copy yet; band start used";
 
@@ -51,8 +52,14 @@ export async function companyFloor(db: OrrnDb, companyId: string): Promise<Compa
 export type SectionInfo = {
   id: string;
   sectionCode: string;
+  /** The range a line is estimated with: the stated one, else tier 1's start to the last tier's end. */
   weightMinG: number;
   weightMaxG: number;
+  /**
+   * False = nobody has stated a weight range for this die. The stored figures are then a guess: a line
+   * may still be entered (nothing is blocked), and the screen says its kg is only an estimate.
+   */
+  rangeKnown: boolean;
   alloy: string | null;
   temper: string | null;
   ownerCustomerId: string | null;
@@ -65,6 +72,10 @@ export async function loadSection(db: OrrnDb, companyId: string, sectionId: stri
       sectionCode: die.sectionCode,
       weightMinG: die.weightMinG,
       weightMaxG: die.weightMaxG,
+      rangeDeclared: die.rangeDeclared,
+      wallTenthMm: die.wallTenthMm,
+      wallHundredthMm: die.wallHundredthMm,
+      thicknessMm: die.thicknessMm,
       alloy: die.alloy,
       temper: die.temper,
       ownerCustomerId: die.ownerCustomerId,
@@ -73,7 +84,10 @@ export async function loadSection(db: OrrnDb, companyId: string, sectionId: stri
     .where(and(eq(die.id, sectionId), eq(die.companyId, companyId), isNull(die.deletedAt)))
     .limit(1);
   if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Section not found" });
-  return row;
+  const { rangeDeclared, wallTenthMm: _t, wallHundredthMm: _h, thicknessMm: _m, ...section } = row;
+  if (rangeDeclared) return { ...section, rangeKnown: true };
+  const tiers = sectionTiers(row, (await activeBands(db, companyId, [row.id])).get(row.id) ?? []);
+  return { ...section, ...(tiers.length ? shownRange(row, tiers) : {}), rangeKnown: tiers.length > 0 };
 }
 
 export type CopyInfo = {

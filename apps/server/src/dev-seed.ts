@@ -1089,7 +1089,7 @@ export async function seedDevData(db: Db, opts: { password: string; now?: number
   ];
 
   // Die room demo (FP-DR): Tee 13090 has its primary band 2.700-2.900 and a heavier band
-  // 2.900-3.100. 13090-1 is green, 13090-2 amber (above its band), 13090-3 on the heavy band red.
+  // 2.900-3.100. 13090-1 is green, 13090-2 in tier 2, 13090-3 past the end of the heavy range it was put on, red.
   // Channel 12230 belongs to KD Extrusion (owned section, one copy). Patti 14701-1 is issued to
   // Press 1 for run PR-1 (D13: an issue always targets a run that was queued on that section; the
   // run is now `die_issued`, so cancel puts it back in the queue). Readings are history; percent

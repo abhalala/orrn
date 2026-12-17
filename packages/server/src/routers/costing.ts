@@ -62,6 +62,7 @@ import {
 } from "../lib/costing";
 import { batchAbortUnlessOn, isBatchAbortOn, lineBalancePage, type LineBalance } from "../lib/orders";
 import { ymd } from "../lib/pricingKit";
+import { copyDefaultRangeSql } from "../lib/weightTiers";
 
 const viewProcedure = actionProcedure("cost.view");
 const manageProcedure = actionProcedure("cost.manage");
@@ -646,10 +647,13 @@ export const costingRouter = router({
       const RUN_AT = sql`coalesce(r.stopped_at, r.logged_at)`;
       const cumAt = (copyCol: string, atCol: string) =>
         sql`(select coalesce(sum(r.good_g), 0) from press_run r where r.company_id = ${cid} and r.die_instance_id = ${sql.raw(copyCol)} and r.status = 'logged' and ${RUN_AT} <= ${sql.raw(atCol)})`;
+      const range = copyDefaultRangeSql("d"); // 0/0 = no known weight range: no limit to project against
       const [copies, totals, nitrides, corrections, readings] = await Promise.all([
-        ctx.db.all<{ id: string; code: string; section_id: string; section_code: string; status: string; weight_min_g: number; weight_max_g: number; tier_rank: number | null }>(sql`
-          select di.id, di.code, di.section_id, d.section_code, di.status, d.weight_min_g, d.weight_max_g, di.tier_rank
+        ctx.db.all<{ id: string; code: string; section_id: string; section_code: string; status: string; weight_min_g: number; weight_max_g: number; picked: number; ranges: number; tier_rank: number | null }>(sql`
+          select di.id, di.code, di.section_id, d.section_code, di.status, coalesce(b.weight_min_g, ${range.min}) as weight_min_g, coalesce(b.weight_max_g, ${range.max}) as weight_max_g,
+            b.id is not null as picked, (select count(*) from die_band o where o.company_id = d.company_id and o.section_id = d.id and o.active = 1) as ranges, di.tier_rank
           from die_instance di join die d on d.id = di.section_id and d.company_id = di.company_id
+          left join die_band b on b.id = di.band_id and b.company_id = di.company_id and b.active = 1
           where di.company_id = ${cid} and di.status <> 'retired' and d.deleted_at is null
           order by d.section_code, di.seq_no`),
         ctx.db.all<{ copy_id: string; total_g: number; recent_g: number }>(sql`
@@ -729,7 +733,12 @@ export const costingRouter = router({
         const correct = est(cor, s.correctEveryKg);
         const lastCorrection = correct.lastAt ?? 0;
         const pts = (readBy.get(c.id) ?? []).filter((r) => r.at > lastCorrection).map((r) => ({ cumG: r.cumG, milli: r.milli }));
-        const drift = driftProjection(pts, { minMilli: Number(c.weight_min_g), maxMilli: Number(c.weight_max_g) }, t.totalG);
+        // The copy's own range, else the section's. With other tiers about and none picked, a weight outside
+        // the section's range is another tier (lib/weightTiers ownRangeApplies): no limit to project against.
+        const [minG, maxG] = [Number(c.weight_min_g), Number(c.weight_max_g)];
+        const last = pts.at(-1)?.milli;
+        const otherTier = !c.picked && Number(c.ranges) > 0 && last != null && (last < minG || last > maxG);
+        const drift = driftProjection(pts, otherTier ? { minMilli: null, maxMilli: null } : { minMilli: minG || null, maxMilli: maxG || null }, t.totalG);
         const rank = (x: { state: string }) => (x.state === "due" ? 0 : x.state === "soon" ? 1 : x.state === "ok" ? 2 : 3);
         return {
           copyId: c.id,

@@ -37,7 +37,7 @@ import { BulkDrawingsSheet } from "./bulk-drawings";
 import { TrialSetting } from "./trial-setting";
 import { copyBandCell } from "./copy-band";
 import { WorstToneChip } from "./drift-chips";
-import { formatBand, type DriftTone } from "./die-room-model";
+import { rangeOrNone, type DriftTone } from "./die-room-model";
 import { useFmt } from "@/shared/lib/fmt";
 import { countText, sectionUnit } from "@/shared/lib/fmt-text";
 
@@ -141,7 +141,7 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
       phoneWide: true,
       cell: (d) => (
         <span data-no-truncate="" data-testid="board-band" className="font-mono whitespace-nowrap tabular-nums">
-          {formatBand(d.weightMinG, d.weightMaxG, sectionUnit(fmt), fmt)}
+          {rangeOrNone(t, fmt, d.weightMinG, d.weightMaxG)}
         </span>
       ),
     },
@@ -189,7 +189,7 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
       phoneWide: true,
       cell: (c) => (
         <span data-no-truncate="" data-testid="copy-band" className="font-mono whitespace-nowrap tabular-nums">
-          {copyBandCell(c, fmt)}
+          {copyBandCell(c, fmt) || t("status.range.noRange")}
         </span>
       ),
     },

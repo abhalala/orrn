@@ -2,15 +2,22 @@ import { useT } from "@orrn/i18n";
 import { Text, View } from "react-native";
 
 import { Chip } from "@/components/ui/chip";
+import { fitText, TierFitText } from "@/features/dies/tier-fit";
 
 import { bandText, driftChipTone, driftText, kg12Text, positionKey, positionTone, type LineVerdict } from "./line-preview";
 
-/** The band word for a verdict ("In range", "Above range", ...) as a chip; nothing without a band. Colour comes from the server's position. */
+/** The word for a verdict ("In range", "Above range", ...) and the tier it falls in; only the tier words without a range. Colour comes from the server's position. */
 export function VerdictChip({ verdict }: { verdict: LineVerdict | null | undefined }) {
   const { t } = useT();
   const key = verdict ? positionKey(verdict.position) : null;
-  if (!verdict || !key) return null;
-  return <Chip tone={positionTone(verdict.position)} label={t(key)} />;
+  const tier = verdict && verdict.fit.count > 0 ? fitText(t, verdict.fit) : "";
+  if (!verdict || (!key && !tier)) return null;
+  return (
+    <>
+      {key ? <Chip tone={positionTone(verdict.position)} label={t(key)} /> : null}
+      {tier ? <Chip tone="neutral" label={tier} /> : null}
+    </>
+  );
 }
 
 /** "+4.1%" against the band start, tinted by the server's drift tone; nothing when there is no band. */
@@ -39,7 +46,12 @@ export function LiveReadout({ verdict, loading }: { verdict: LineVerdict | null;
             <VerdictChip verdict={verdict} />
             <DriftChip verdict={verdict} />
           </View>
-          {range ? <Text className="font-sans text-sm text-ink-muted">{range}</Text> : <Text className="font-sans text-sm text-ink-muted">{t("status.range.noRange")}</Text>}
+          {verdict.fit.state === "in" ? <TierFitText fit={verdict.fit} detail /> : null}
+          {verdict.band?.source === "tier" ? null : range ? (
+            <Text className="font-sans text-sm text-ink-muted">{range}</Text>
+          ) : verdict.fit.count === 0 ? (
+            <Text className="font-sans text-sm text-ink-muted">{t("status.range.noRange")}</Text>
+          ) : null}
         </>
       ) : (
         <Text className="font-sans text-sm text-ink-muted">{loading ? t("native.pack.liveChecking") : t("native.pack.readoutEmpty")}</Text>

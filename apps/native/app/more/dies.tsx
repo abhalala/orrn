@@ -1,3 +1,4 @@
+import { usableRange } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
@@ -16,7 +17,7 @@ import { trpc } from "@/utils/trpc";
 
 const PAGE = 50;
 
-/** Dies: search by code, series, section or name; tap one for its weight band and measurements. */
+/** Dies: search by code, series, section or name; tap one for its weight range and measurements. */
 export default function DiesScreen() {
   const { t } = useT();
   const router = useRouter();
@@ -60,7 +61,8 @@ export default function DiesScreen() {
           )
         }
         renderRow={(d) => {
-          const range = t("dies.rangeValue", { min: kgText(d.weightMinG), max: kgText(d.weightMaxG) });
+          const known = usableRange(d.weightMinG, d.weightMaxG);
+          const range = known ? t("dies.rangeValue", { min: kgText(d.weightMinG), max: kgText(d.weightMaxG) }) : t("status.range.noRange");
           const code = dieCode(d);
           const name = d.name ?? t("dies.unnamed");
           return (
@@ -68,12 +70,12 @@ export default function DiesScreen() {
               key={d.id}
               title={code}
               subtitle={name}
-              accessibilityLabel={`${code}, ${name}, ${range} ${t("units.kgPer12ft")}`}
+              accessibilityLabel={`${code}, ${name}, ${range}${known ? ` ${t("units.kgPer12ft")}` : ""}`}
               onPress={() => router.push({ pathname: "/more/dies/[id]", params: { id: d.id } })}
               trailing={
                 <>
                   {d.status === "archived" ? <Chip tone="neutral" label={t("status.die.archived")} /> : null}
-                  <Text className="font-mono-medium text-sm text-ink">
+                  <Text className={known ? "font-mono-medium text-sm text-ink" : "font-sans text-sm text-ink-muted"}>
                     {range}
                   </Text>
                 </>

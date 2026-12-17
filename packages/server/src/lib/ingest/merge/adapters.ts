@@ -575,6 +575,7 @@ const dies: Adapter = async (args) => {
                 dimensions: die.dimensions,
                 weightMinG: die.weightMinG,
                 weightMaxG: die.weightMaxG,
+                rangeDeclared: die.rangeDeclared,
                 status: die.status,
                 notes: die.notes,
               })
@@ -613,8 +614,8 @@ const dies: Adapter = async (args) => {
           widthMm: dims.widthMm ?? was.widthMm,
           thicknessMm: dims.thicknessMm ?? was.thicknessMm,
           legMm: dims.legMm ?? was.legMm,
-          weightMinG: was.weightMinG,
-          weightMaxG: was.weightMaxG,
+          weightMinG: was.rangeDeclared ? was.weightMinG : null,
+          weightMaxG: was.rangeDeclared ? was.weightMaxG : null,
           status: was.status,
           notes: was.notes,
         });
@@ -625,6 +626,7 @@ const dies: Adapter = async (args) => {
           sectionCode: text(v.sectionCode) ?? "",
           weightMinG: has("weightMinG") ? (num(p.weightMinG) ?? was.weightMinG) : was.weightMinG,
           weightMaxG: has("weightMaxG") ? (num(p.weightMaxG) ?? was.weightMaxG) : was.weightMaxG,
+          rangeStated: has("weightMinG") || has("weightMaxG"),
           ...(has("name") ? { name: nullable(p.name) } : {}),
           ...(has("widthMm") ? { widthMm: num(p.widthMm) } : {}),
           ...(has("thicknessMm") ? { thicknessMm: num(p.thicknessMm) } : {}),

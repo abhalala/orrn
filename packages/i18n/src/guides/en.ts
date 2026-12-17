@@ -306,7 +306,7 @@ const guidesEnBase: GuideBookBase = {
       },
       {
         title: "Save",
-        body: "Tap \"Save die\". The die's page opens with its weight band and measurements.",
+        body: "Tap \"Save die\". The die's page opens with its weight range and measurements.",
       },
     ],
     problems: [

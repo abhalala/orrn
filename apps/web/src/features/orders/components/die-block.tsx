@@ -34,6 +34,8 @@ type Quote = {
   copyCode: string | null;
   locked: boolean;
   weightBasis: string;
+  /** False: no known weight range and no reading, so the kg rests on a guess. */
+  rangeKnown?: boolean;
   alloy?: string | null;
   temper?: string | null;
 };
@@ -435,6 +437,7 @@ function LengthRow({
                     ? t("orders.form.basisUsingCopy", { sectionUnit: sectionUnit(fmt), milli: sectionText(fmt, q.basisMilli), copy: q.copyCode ?? "" })
                     : t("orders.form.basisUsingBand", { sectionUnit: sectionUnit(fmt), milli: sectionText(fmt, q.basisMilli) })}
                 {!q.locked && q.weightBasis === "band_start" && q.copyMilli == null ? ` ${t("orders.form.noReading")}` : ""}
+                {!q.locked && q.weightBasis === "band_start" && q.rangeKnown === false ? ` ${t("orders.form.rangeUnknown")}` : ""}
               </p>
             ) : null}
             {row.basis === "kg" ? (

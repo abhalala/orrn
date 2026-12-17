@@ -60,11 +60,6 @@ export function pctTenthText(tenth: number): string {
   return `${sign}${Math.floor(abs / 10)}.${abs % 10}%`;
 }
 
-/** Wall in tenths of a mm: 12 -> "1.2". */
-export function wallMmText(tenth: number): string {
-  return (tenth / 10).toFixed(1);
-}
-
 /** Whole kg with Indian grouping, for life and output: 8_000_000 g -> "8,000". */
 export function kgGroupedText(grams: number): string {
   return new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 }).format(grams / 1000);

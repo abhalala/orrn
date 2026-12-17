@@ -262,6 +262,7 @@ export const CARD_INPUT_KEYS = [
   "vehicleCapacityG",
   "vehicleNo",
   "vendorId",
+  "wallHundredthMm",
   "wallTenthMm",
   "weightBasis",
   "weightMaxG",

@@ -51,8 +51,8 @@ export const guDies = {
       name: "નામ",
       weightMin: "ઓછામાં ઓછું વજન ({sectionUnit})",
       weightMax: "વધુમાં વધુ વજન ({sectionUnit})",
-      rangeHint: "12 ft લંબાઈનું વજન, {massUnit} માં.",
-      rangeHintUnit: "વજન {sectionUnit} માં.",
+      rangeHint: "12 ft લંબાઈનું વજન, {massUnit} માં. રેન્જ ખબર ન હોય તો બંને ખાલી રાખો.",
+      rangeHintUnit: "વજન {sectionUnit} માં. રેન્જ ખબર ન હોય તો બંને ખાલી રાખો.",
       rangeOrder: "વધુમાં વધુ વજન ઓછામાં ઓછા વજન કરતાં ઓછું ન હોઈ શકે.",
       status: "સ્થિતિ",
       statusHint: "બંધ die પૅકિંગમાં દેખાતી નથી.",
@@ -83,12 +83,12 @@ export const guDies = {
     dieCopies: {
       columns: {
         section: "સેક્શન",
-        tier: "ટિયર",
+        tier: "રૅન્ક",
         supplier: "સપ્લાયર",
       },
       noReading: "હજી કોઈ રીડિંગ નથી",
-      notRanked: "ટિયર નથી",
-      tier: "ટિયર {rank}",
+      notRanked: "રૅન્ક નથી",
+      tier: "રૅન્ક {rank}",
     },
   },
 } as const satisfies DeepPartial<Messages>;

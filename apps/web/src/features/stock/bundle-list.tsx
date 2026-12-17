@@ -5,6 +5,7 @@ import { ResponsiveList, type ResponsiveListColumn, type ResponsiveListPage } fr
 import { breakpoints, useMediaQuery } from "@orrn/ui/hooks/use-media-query";
 import type { ReactNode } from "react";
 
+import { TierFitText, type Fit } from "@/features/die-room/tier-fit";
 import { positionKey, positionTone, type ServerPosition } from "@/features/pack/line-preview";
 import { partyNoLabel } from "@/features/pack/party";
 import { useLengthUnit } from "@/shared/lib/length";
@@ -38,7 +39,7 @@ export type BundleListItem = {
   plantStock?: boolean;
   kgPer12ftMilli?: number | null;
   /** The server's band verdict (D15): the same one `/b/$serial` and the pack session show. */
-  band?: { position: ServerPosition };
+  band?: { position: ServerPosition; fit?: Fit };
 };
 
 /**
@@ -165,6 +166,7 @@ export function BundleList({
                 {t(key)}
               </Chip>
             ) : null}
+            {r.band?.fit && r.band.fit.count > 0 ? <TierFitText fit={r.band.fit} /> : null}
           </span>
         );
       },

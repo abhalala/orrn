@@ -9,9 +9,9 @@ export const diesHi = {
     partial: "पहली {count} कॉपी दिख रही हैं। बाकी खोजने के लिए सर्च करें।",
     showMore: "{count} और दिखाएं",
     nothingTitle: "किसी पर ध्यान की जरूरत नहीं",
-    nothingBody: "हर कॉपी अपने बैंड में है, इस महीने नापी गई है और रैक में है।",
+    nothingBody: "हर कॉपी अपनी वज़न रेंज में है, इस महीने नापी गई है और रैक में है।",
     reason: {
-      above_band: "बैंड से ऊपर",
+      above_band: "रेंज से ऊपर",
       at_nitriding: "नाइट्राइडिंग पर",
       at_maker: "डाई मेकर के पास",
       on_trial: "ट्रायल पर",

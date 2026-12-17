@@ -234,7 +234,7 @@ function DiePicker({ line, error, onPick, onClear }: { line: LineDraft; error: s
   );
 }
 
-/** Any copy (the die room picks), one copy, or "tier N or better" for a tier some copy holds. */
+/** Any copy (the die room picks), one copy, or a die rank some copy holds (the old hand-set rank, not a weight range). */
 function CopyChoice({ sectionId, value, onChange }: { sectionId: string; value: string; onChange: (v: string) => void }) {
   const { t } = useT();
   const copies = useQuery(trpc.dieInstance.list.queryOptions({ sectionId, limit: 100 }));
@@ -335,6 +335,7 @@ function QuoteView({ line, onChange }: { line: LineDraft; onChange: (patch: Part
         {typedKg ? t("orders.form.impliedLine", { pcs: pcsText(q.pcs), implied: orderKgText(q.impliedG), kg: typedKg }) : t("orders.form.quoteLine", { pcs: pcsText(q.pcs), kg: orderKgText(q.kgG) })}
       </Text>
       <Text className="font-sans text-sm text-ink-muted">{basisLine}</Text>
+      {!q.locked && q.weightBasis === "band_start" && !q.rangeKnown ? <Text className="font-sans text-sm text-ink-muted">{t("orders.form.rangeUnknown")}</Text> : null}
       {q.copyMilli != null ? (
         <SegmentedControl<WeightBasis>
           label={t("orders.form.weightBasis")}

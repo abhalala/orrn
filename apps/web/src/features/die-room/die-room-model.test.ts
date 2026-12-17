@@ -24,7 +24,7 @@ import {
   milliKgText,
   parseKgToMilli,
   parseRank,
-  parseWallTenths,
+  parseWallHundredths,
   pctTenthText,
   refusalText,
   statusTone,
@@ -70,6 +70,9 @@ describe("formatting server numbers", () => {
   test("wall in mm from tenths", () => {
     expect(wallMmText(12)).toBe("1.2");
     expect(wallMmText(30)).toBe("3.0");
+    // A wall finer than a tenth keeps its hundredth: 0.65 mm and 0.75 mm are two ranges.
+    expect(wallMmText(6.5)).toBe("0.65");
+    expect(bandTitle({ wallTenthMm: 7, wallHundredthMm: 65, weightMinG: 1_000, weightMaxG: 1_100 }, "mm", "kg/12ft")).toBe("0.65 mm \u00b7 1.000\u20131.100 kg/12ft");
   });
 
   test("kg grouping and file sizes", () => {
@@ -102,11 +105,12 @@ describe("parsing what a person types", () => {
   });
 
   test("a wall in mm becomes tenths, one decimal at most", () => {
-    expect(parseWallTenths("1.2")).toBe(12);
-    expect(parseWallTenths("3")).toBe(30);
-    expect(parseWallTenths("1.25")).toBeNull();
-    expect(parseWallTenths("0")).toBeNull();
-    expect(parseWallTenths("")).toBeNull();
+    expect(parseWallHundredths("1.2")).toBe(120);
+    expect(parseWallHundredths("3")).toBe(300);
+    expect(parseWallHundredths("0.65")).toBe(65);
+    expect(parseWallHundredths("1.255")).toBeNull();
+    expect(parseWallHundredths("0")).toBeNull();
+    expect(parseWallHundredths("")).toBeNull();
   });
 
   test("a tier rank is a whole number from 1", () => {

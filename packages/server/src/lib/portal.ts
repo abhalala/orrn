@@ -12,7 +12,7 @@
  * - archived / deleted sections and retired copies never show;
  * - anything outside these rules answers NOT_FOUND "Not found" (never FORBIDDEN, never a hint).
  */
-import { readFloorSettings, type FloorSettings } from "@orrn/domain";
+import { readFloorSettings, usableRange, type FloorSettings } from "@orrn/domain";
 import { customer } from "@orrn/db/schema/customers";
 import { customerPortalUser } from "@orrn/db/schema/portal";
 import { company, membership } from "@orrn/db/schema/tenant";
@@ -20,6 +20,7 @@ import { TRPCError } from "@trpc/server";
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 
 import type { OrrnDb } from "./atomic";
+import { copyDefaultRangeSql, shownRangeSql } from "./weightTiers";
 
 /** The one answer a portal caller gets for anything it may not see (rule: miss = Not found). */
 export const PORTAL_NOT_FOUND = "Not found";
@@ -205,8 +206,12 @@ export async function visibleSections(
 ): Promise<{ sections: PortalSection[]; copies: PortalCopy[] }> {
   const { companyId, customerId } = access;
   const only = opts.sectionId ? sql` and d.id = ${opts.sectionId}` : sql``;
+  // A guessed range never reaches the party: 0/0 leaves the server as "no band".
+  const shown = shownRangeSql("d");
+  const own = copyDefaultRangeSql("d");
+  const range = (minG: number, maxG: number) => (usableRange(minG, maxG) ? { minG, maxG } : null);
   const sections = await db.all<SectionRow>(sql`
-    select d.id, d.series, d.section_code, d.name, d.profile_kind, d.alloy, d.temper, d.weight_min_g, d.weight_max_g,
+    select d.id, d.series, d.section_code, d.name, d.profile_kind, d.alloy, d.temper, ${shown.min} as weight_min_g, ${shown.max} as weight_max_g,
       exists (select 1 from customer_portal_section g where g.company_id = d.company_id and g.customer_id = ${customerId}
         and g.die_id = d.id and g.revoked_at is null) as granted,
       (d.owner_customer_id = ${customerId} or exists (select 1 from die_instance ci where ci.company_id = d.company_id
@@ -219,7 +224,7 @@ export async function visibleSections(
     select ci.id, ci.section_id, ci.code,
       (select r.kg_per_12ft_milli from die_weight_reading r where r.company_id = ci.company_id and r.die_instance_id = ci.id
         order by r.read_at desc, r.id desc limit 1) as latest,
-      b.weight_min_g as band_min, b.weight_max_g as band_max, d.weight_min_g, d.weight_max_g
+      b.weight_min_g as band_min, b.weight_max_g as band_max, ${own.min} as weight_min_g, ${own.max} as weight_max_g
     from die_instance ci
     join die d on d.id = ci.section_id and d.company_id = ci.company_id
     left join die_band b on b.id = ci.band_id and b.company_id = ci.company_id
@@ -236,7 +241,7 @@ export async function visibleSections(
       profileKind: r.profile_kind,
       alloy: r.alloy,
       temper: r.temper,
-      band: showBand ? { minG: Number(r.weight_min_g), maxG: Number(r.weight_max_g) } : null,
+      band: showBand ? range(Number(r.weight_min_g), Number(r.weight_max_g)) : null,
       granted: Boolean(Number(r.granted)),
       owned: Boolean(Number(r.owned)),
     })),
@@ -245,9 +250,7 @@ export async function visibleSections(
       sectionId: r.section_id,
       code: r.code,
       latestKgPer12ftMilli: r.latest == null ? null : Number(r.latest),
-      band: showBand
-        ? { minG: Number(r.band_min ?? r.weight_min_g), maxG: Number(r.band_max ?? r.weight_max_g) }
-        : null,
+      band: showBand ? range(Number(r.band_min ?? r.weight_min_g), Number(r.band_max ?? r.weight_max_g)) : null,
     })),
   };
 }

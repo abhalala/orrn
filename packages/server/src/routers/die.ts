@@ -11,6 +11,8 @@ import {
   kgPerMetre,
   kgPerMetreToG12ft,
   normalizeDieCopySearch,
+  wallHundredthsOf,
+  WALL_HUNDREDTH_MAX,
   type DriftTone,
 } from "@orrn/domain";
 import { actionProcedure, companyProcedure, router } from "../index";
@@ -27,8 +29,10 @@ import {
   primaryBand,
   requireLiveCustomer,
   sectionWallTenth,
+  wallColumns,
   worstTone,
 } from "../lib/dieRoom";
+import { activeBands, sectionTiers, declaredWhenChanged, sectionWallHundredth, shownRange, weightFit } from "../lib/weightTiers";
 import { dieBandRouter, duplicateBandError, findDuplicateBand } from "./dieBand";
 import { dieShareRouter } from "./dieShare";
 import { likeContains } from "../lib/search";
@@ -94,6 +98,8 @@ export const dieImportUpdateSchema = z.object({
   dimensions: dimensionsSchema.optional(),
   weightMinG: dieWeightG,
   weightMaxG: dieWeightG,
+  /** False = the two weights are only orrn's own figures sent back (the file import does that when the sheet has another column). */
+  rangeStated: z.boolean().default(true),
   status: z.enum(dieStatuses).optional(),
   notes: z.string().max(500).nullable().optional(),
 });
@@ -103,6 +109,8 @@ function dieImportUpdateSet(row: z.infer<typeof dieImportUpdateSchema>, serverSe
   const set: SQLiteUpdateSetSource<typeof die> = {
     weightMinG: row.weightMinG,
     weightMaxG: row.weightMaxG,
+    // A range a person imports is stated, even when it equals what was guessed.
+    rangeDeclared: row.rangeStated ? true : declaredWhenChanged(row.weightMinG, row.weightMaxG),
     serverSeq,
   };
   if (row.name !== undefined) set.name = row.name;
@@ -163,6 +171,8 @@ const dieExtraFields = {
   ownerCustomerId: z.string().min(1).nullable().optional(),
   cavityCount: z.number().int().min(1).max(32).nullable().optional(),
   wallTenthMm: z.number().int().min(1).max(10_000).nullable().optional(),
+  /** The exact wall (0.65 mm = 65). Wins over `wallTenthMm`, which older phones send. */
+  wallHundredthMm: z.number().int().min(1).max(WALL_HUNDREDTH_MAX).nullable().optional(),
 };
 
 const auditOf = (ctx: { db: OrrnDb; companyId: string; session: Parameters<typeof auditInsert>[0]["session"]; impersonation?: Parameters<typeof auditInsert>[0]["impersonation"] }) => ({
@@ -262,6 +272,7 @@ export const dieRouter = router({
                 sectionId: dieInstance.sectionId,
                 status: dieInstance.status,
                 latest: latestReadingSql(),
+                bandId: dieBand.id,
                 bandMinG: dieBand.weightMinG,
                 bandMaxG: dieBand.weightMaxG,
                 bandActive: dieBand.active,
@@ -272,6 +283,8 @@ export const dieRouter = router({
           )
         : [];
       const bands = await loadDriftBands(ctx.db, ctx.companyId);
+      const sectionBands = await activeBands(ctx.db, ctx.companyId, sectionIds);
+      const tiers = new Map(items.map((d) => [d.id, sectionTiers(d, sectionBands.get(d.id) ?? [])]));
       const names = await customerNames(ctx.db, ctx.companyId, items.map((d) => d.ownerCustomerId));
       const bySection = new Map<string, { count: number; tones: DriftTone[] }>();
       const byId = new Map(items.map((d) => [d.id, d]));
@@ -280,8 +293,9 @@ export const dieRouter = router({
         if (c.status !== "retired") entry.count += 1;
         if (c.status === "available") {
           const section = byId.get(c.sectionId)!;
-          const start = c.bandActive && c.bandMinG != null ? c.bandMinG : section.weightMinG;
-          entry.tones.push(copyFigures(c.latest, { weightMinG: start, weightMaxG: c.bandMaxG ?? section.weightMaxG }, bands).tone);
+          const fallback = effectiveBand(section, null, tiers.get(c.sectionId) ?? []);
+          const own = c.bandActive && c.bandId != null && c.bandMinG != null && c.bandMaxG != null ? { id: c.bandId, weightMinG: c.bandMinG, weightMaxG: c.bandMaxG } : null;
+          entry.tones.push(copyFigures(c.latest, own ?? fallback, bands, tiers.get(c.sectionId) ?? []).tone);
         }
         bySection.set(c.sectionId, entry);
       }
@@ -289,6 +303,8 @@ export const dieRouter = router({
       return {
         items: items.map((d) => ({
           ...d,
+          ...shownRange(d, tiers.get(d.id) ?? []),
+          tiers: tiers.get(d.id) ?? [],
           copyCount: bySection.get(d.id)?.count ?? 0,
           ownerName: d.ownerCustomerId ? (names.get(d.ownerCustomerId) ?? null) : null,
           worstTone: worstTone(bySection.get(d.id)?.tones ?? []),
@@ -392,17 +408,21 @@ export const dieRouter = router({
       ]);
 
       const primary = primaryBand(item);
+      const tiers = sectionTiers(item, bandRows.filter((b) => b.active));
+      const shown = shownRange(item, tiers);
       const bandById = new Map(bandRows.map((b) => [b.id, b]));
       const names = await customerNames(ctx.db, ctx.companyId, [item.ownerCustomerId, ...copyRows.map((c) => c.ownerCustomerId)]);
       const copies = copyRows.map((c) => {
-        const band = effectiveBand(item, c.bandId ? bandById.get(c.bandId) : null);
+        const band = effectiveBand(item, c.bandId ? bandById.get(c.bandId) : null, tiers);
         const ownerId = effectiveDieOwner(c.ownerCustomerId, item.ownerCustomerId);
         return {
           ...c,
           effectiveBandId: band.id,
           ownerCustomerIdEffective: ownerId,
           ownerName: ownerId ? (names.get(ownerId) ?? null) : null,
-          ...copyFigures(c.latest, band, driftBands),
+          ...copyFigures(c.latest, band, driftBands, tiers),
+          /** The tier its latest reading falls in. */
+          fit: weightFit(c.latest, tiers),
         };
       });
       const liftedOut = (bandId: string | null) =>
@@ -410,7 +430,7 @@ export const dieRouter = router({
           .filter((l) => (l.fromBandId ?? null) === bandId)
           .map((l) => {
             const to = l.toBandId ? bandById.get(l.toBandId) : null;
-            const toBand = to ? effectiveBand(item, { ...to, active: true }) : primary;
+            const toBand = to ? effectiveBand(item, { ...to, active: true }, tiers) : primary;
             return { dieInstanceId: l.dieInstanceId, code: l.code, toBandId: l.toBandId, toBand: bandText(toBand), toWeightMinG: toBand.weightMinG, toWeightMaxG: toBand.weightMaxG, at: l.effectiveAt };
           });
       const bandsOut = [
@@ -418,6 +438,7 @@ export const dieRouter = router({
         ...bandRows.map((b) => ({
           id: b.id,
           wallTenthMm: b.wallTenthMm,
+          wallHundredthMm: wallHundredthsOf(b),
           weightMinG: b.weightMinG,
           weightMaxG: b.weightMaxG,
           label: b.label,
@@ -430,9 +451,12 @@ export const dieRouter = router({
 
       return {
         ...item,
+        ...shown,
+        tiers,
         ownerName: item.ownerCustomerId ? (names.get(item.ownerCustomerId) ?? null) : null,
         wallTenthMmEffective: primary.wallTenthMm,
-        primaryKgPerMetre: { min: kgPerMetre(item.weightMinG), max: kgPerMetre(item.weightMaxG) },
+        wallHundredthMmEffective: primary.wallHundredthMm,
+        primaryKgPerMetre: { min: kgPerMetre(shown.weightMinG), max: kgPerMetre(shown.weightMaxG) },
         bands: bandsOut,
         copies,
         files,
@@ -440,9 +464,19 @@ export const dieRouter = router({
     }),
 
   create: actionProcedure("die.create")
-    .input(dieBaseSchema.extend(dieExtraFields))
+    .input(
+      dieBaseSchema.extend({
+        ...dieExtraFields,
+        /** Both left out = nobody knows the weight range yet: the die is saved without one, never with a dummy. */
+        weightMinG: dieWeightG.optional(),
+        weightMaxG: dieWeightG.optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
-      if (input.weightMinG > input.weightMaxG) {
+      if ((input.weightMinG === undefined) !== (input.weightMaxG === undefined)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Enter both the min and the max weight" });
+      }
+      if (input.weightMinG !== undefined && input.weightMaxG !== undefined && input.weightMinG > input.weightMaxG) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Min weight cannot be greater than max weight" });
       }
 
@@ -486,8 +520,9 @@ export const dieRouter = router({
             widthMm: input.widthMm ?? input.dimensions.widthMm,
             thicknessMm: input.thicknessMm ?? input.dimensions.thicknessMm,
           },
-          weightMinG: input.weightMinG,
-          weightMaxG: input.weightMaxG,
+          weightMinG: input.weightMinG ?? 0,
+          weightMaxG: input.weightMaxG ?? 0,
+          rangeDeclared: input.weightMinG !== undefined,
           status: input.status,
           notes: input.notes,
           alloy: input.alloy === undefined ? settings.defaultAlloy : input.alloy,
@@ -495,7 +530,7 @@ export const dieRouter = router({
           profileKind: input.profileKind ?? null,
           ownerCustomerId,
           cavityCount: input.cavityCount ?? null,
-          wallTenthMm: input.wallTenthMm ?? null,
+          ...wallColumns(input),
         }),
         auditInsert(
           auditOf(ctx),
@@ -522,9 +557,20 @@ export const dieRouter = router({
     }),
 
   update: actionProcedure("die.update")
-    .input(dieBaseSchema.extend({ id: z.string(), ...dieExtraFields }))
+    .input(
+      dieBaseSchema.extend({
+        id: z.string(),
+        ...dieExtraFields,
+        /** Both left out = the range stays as it is (a die with no known weight range can be edited without one). */
+        weightMinG: dieWeightG.optional(),
+        weightMaxG: dieWeightG.optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
-      if (input.weightMinG > input.weightMaxG) {
+      if ((input.weightMinG === undefined) !== (input.weightMaxG === undefined)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Enter both the min and the max weight" });
+      }
+      if (input.weightMinG !== undefined && input.weightMaxG !== undefined && input.weightMinG > input.weightMaxG) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Min weight cannot be greater than max weight" });
       }
 
@@ -555,20 +601,40 @@ export const dieRouter = router({
         }
       }
 
+      const wall =
+        input.wallHundredthMm === undefined && input.wallTenthMm === undefined
+          ? { wallTenthMm: existing.wallTenthMm, wallHundredthMm: existing.wallHundredthMm }
+          : // An older app sends the rounded tenths back with every save: the exact wall survives that.
+            input.wallHundredthMm === undefined && input.wallTenthMm != null && input.wallTenthMm === existing.wallTenthMm
+            ? { wallTenthMm: existing.wallTenthMm, wallHundredthMm: existing.wallHundredthMm }
+            : wallColumns(input);
+      // A range somebody typed is a tier of the section. Figures sent back as they were stored or
+      // shown (an older app does that on every save) state nothing.
+      const range = { weightMinG: input.weightMinG ?? existing.weightMinG, weightMaxG: input.weightMaxG ?? existing.weightMaxG };
+      const echoes = (r: { weightMinG: number; weightMaxG: number }) => range.weightMinG === r.weightMinG && range.weightMaxG === r.weightMaxG;
+      let rangeDeclared = existing.rangeDeclared;
+      if (!existing.rangeDeclared && !echoes(existing)) {
+        const bands = await activeBands(ctx.db, ctx.companyId, [existing.id]);
+        if (echoes(shownRange(existing, sectionTiers(existing, bands.get(existing.id) ?? [])))) {
+          range.weightMinG = existing.weightMinG;
+          range.weightMaxG = existing.weightMaxG;
+        } else rangeDeclared = true;
+      }
+
       // The primary band takes part in the band duplicate guard (FP-DR-02).
       const next = {
         ...existing,
         series: input.series,
         sectionCode: input.sectionCode,
         thicknessMm: input.thicknessMm ?? null,
-        wallTenthMm: input.wallTenthMm === undefined ? existing.wallTenthMm : input.wallTenthMm,
-        weightMinG: input.weightMinG,
-        weightMaxG: input.weightMaxG,
+        ...wall,
+        ...range,
+        rangeDeclared,
       };
-      const nextKey = { wallTenthMm: sectionWallTenth(next), weightMinG: next.weightMinG, weightMaxG: next.weightMaxG };
+      const nextKey = { wallHundredthMm: sectionWallHundredth(next), weightMinG: next.weightMinG, weightMaxG: next.weightMaxG };
       const primaryMoved =
-        nextKey.wallTenthMm !== sectionWallTenth(existing) || nextKey.weightMinG !== existing.weightMinG || nextKey.weightMaxG !== existing.weightMaxG;
-      if (primaryMoved) {
+        sectionWallTenth(next) !== sectionWallTenth(existing) || rangeDeclared !== existing.rangeDeclared || nextKey.weightMinG !== existing.weightMinG || nextKey.weightMaxG !== existing.weightMaxG;
+      if (primaryMoved && rangeDeclared) {
         const clash = await findDuplicateBand(ctx.db, ctx.companyId, next, nextKey, { skipPrimary: true });
         if (clash) throw duplicateBandError(clash);
       }
@@ -615,8 +681,8 @@ export const dieRouter = router({
               widthMm: input.widthMm ?? input.dimensions.widthMm,
               thicknessMm: input.thicknessMm ?? input.dimensions.thicknessMm,
             },
-            weightMinG: input.weightMinG,
-            weightMaxG: input.weightMaxG,
+            ...range,
+            rangeDeclared,
             status: input.status,
             notes: input.notes,
             alloy: pick("alloy"),
@@ -624,7 +690,7 @@ export const dieRouter = router({
             profileKind: pick("profileKind"),
             ownerCustomerId: pick("ownerCustomerId"),
             cavityCount: pick("cavityCount"),
-            wallTenthMm: pick("wallTenthMm"),
+            ...wall,
             serverSeq,
           })
           .where(and(eq(die.id, input.id), eq(die.companyId, ctx.companyId))),
@@ -815,6 +881,7 @@ export const dieRouter = router({
           },
           weightMinG: row.weightMinG,
           weightMaxG: row.weightMaxG,
+          rangeDeclared: true,
           status: row.status,
           notes: row.notes,
         }));

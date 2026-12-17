@@ -158,13 +158,31 @@ describe("validateDieDraft", () => {
     expect(validateDieDraft(ok, "mm")).toEqual({});
   });
 
-  test("series, section code and both weights are required", () => {
+  test("series and section code are required; the weight range may be left empty when nobody knows it", () => {
     expect(validateDieDraft(EMPTY_DIE_DRAFT, "mm")).toEqual({
       series: "errors.required",
       sectionCode: "errors.required",
-      weightMin: "errors.required",
-      weightMax: "errors.required",
     });
+    const unknown = { ...ok, weightMin: "", weightMax: " " };
+    expect(validateDieDraft(unknown, "mm")).toEqual({});
+    const input = draftToDieInput(unknown, "mm");
+    expect(input).not.toHaveProperty("weightMinG");
+    expect(input).not.toHaveProperty("weightMaxG");
+  });
+
+  test("half a weight range is refused", () => {
+    expect(validateDieDraft({ ...ok, weightMax: "" }, "mm")).toEqual({ weightMax: "errors.required" });
+    expect(validateDieDraft({ ...ok, weightMin: "" }, "mm")).toEqual({ weightMin: "errors.required" });
+  });
+
+  test("a stated range can't be emptied; a guessed one opens empty and stays untouched", () => {
+    const empty = { ...dieToDraft(DIE, "mm"), weightMin: "", weightMax: "" };
+    expect(validateDieDraft(empty, "mm", DIE)).toEqual({ weightMin: "errors.required", weightMax: "errors.required" });
+    const guessed = { ...DIE, rangeDeclared: false };
+    const draft = dieToDraft(guessed, "mm");
+    expect([draft.weightMin, draft.weightMax]).toEqual(["", ""]);
+    expect(validateDieDraft(draft, "mm", guessed)).toEqual({});
+    expect(draftToDieInput(draft, "mm", guessed)).not.toHaveProperty("weightMinG");
   });
 
   test("weights must be above zero and max can't be below min", () => {
@@ -200,12 +218,12 @@ describe("draftToExtrasInput (D16: shape, alloy, temper, wall, owner)", () => {
 
   test("a changed field is sent; the wall is typed in mm and stored in tenths", () => {
     const draft = { ...dieToDraft(SHAPED, "mm"), profileKind: "solid" as const, alloy: " 6061 ", temper: "T5", wall: "1.4" };
-    expect(draftToExtrasInput(draft, "mm", SHAPED, true)).toEqual({ profileKind: "solid", alloy: "6061", temper: "T5", wallTenthMm: 14 });
+    expect(draftToExtrasInput(draft, "mm", SHAPED, true)).toEqual({ profileKind: "solid", alloy: "6061", temper: "T5", wallHundredthMm: 140 });
   });
 
   test("an emptied field is sent as null so the server clears it", () => {
     const draft = { ...dieToDraft(SHAPED, "mm"), alloy: "", wall: "", profileKind: "" as const, ownerId: "", ownerName: "" };
-    expect(draftToExtrasInput(draft, "mm", SHAPED, true)).toEqual({ profileKind: null, alloy: null, wallTenthMm: null, ownerCustomerId: null });
+    expect(draftToExtrasInput(draft, "mm", SHAPED, true)).toEqual({ profileKind: null, alloy: null, wallHundredthMm: null, ownerCustomerId: null });
   });
 
   test("the owner is never sent by a role that cannot publish masters", () => {
@@ -216,7 +234,7 @@ describe("draftToExtrasInput (D16: shape, alloy, temper, wall, owner)", () => {
 
   test("a new die sends only what was filled, so a blank alloy takes the plant default", () => {
     const draft = { ...EMPTY_DIE_DRAFT, series: "TEE", sectionCode: "1", profileKind: "semi" as const, wall: "2" };
-    expect(draftToExtrasInput(draft, "mm", undefined, true)).toEqual({ profileKind: "semi", wallTenthMm: 20 });
+    expect(draftToExtrasInput(draft, "mm", undefined, true)).toEqual({ profileKind: "semi", wallHundredthMm: 200 });
   });
 
   test("a wall that is not a number of mm is a field error", () => {

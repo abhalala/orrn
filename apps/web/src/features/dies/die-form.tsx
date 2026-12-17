@@ -27,6 +27,7 @@ import { trpc } from "@/shared/utils/trpc";
 import {
   dieToDraft,
   draftToDieInput,
+  rangeStated,
   draftToExtrasInput,
   EMPTY_DIE_DRAFT,
   GEOMETRY_FIELDS,
@@ -104,7 +105,7 @@ export function DieForm({ formId, unit, die, onSaved, onPendingChange }: DieForm
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (pending) return;
-    const found = validateDieDraft(draft, unit);
+    const found = validateDieDraft(draft, unit, die);
     setErrors(found);
     const keys = Object.keys(found) as (keyof DieDraft)[];
     if (keys.length > 0) {
@@ -151,10 +152,10 @@ export function DieForm({ formId, unit, die, onSaved, onPendingChange }: DieForm
         <legend className="sr-only">{t("dies.detail.band")}</legend>
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <Field label={t("dies.form.weightMin")} error={err("weightMin")} id={`${formId}-weightMin`}>
-            <PlantInput spec={SECTION_KG12} value={draft.weightMin} onValueChange={set("weightMin")} required />
+            <PlantInput spec={SECTION_KG12} value={draft.weightMin} onValueChange={set("weightMin")} required={die !== undefined && rangeStated(die)} />
           </Field>
           <Field label={t("dies.form.weightMax")} error={err("weightMax")} id={`${formId}-weightMax`}>
-            <PlantInput spec={SECTION_KG12} value={draft.weightMax} onValueChange={set("weightMax")} required />
+            <PlantInput spec={SECTION_KG12} value={draft.weightMax} onValueChange={set("weightMax")} required={die !== undefined && rangeStated(die)} />
           </Field>
         </div>
         <p className="m-0 text-[13px] leading-5 text-muted-foreground">{fmt.unitOf("linear_mass").id === "kg_12ft" ? t("dies.form.rangeHint", { massUnit: "kg" }) : t("dies.form.rangeHintUnit")}</p>
