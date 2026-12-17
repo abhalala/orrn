@@ -124,6 +124,20 @@ describe("a die number that equals a section number", () => {
     await expect(p.dieRoom.dieInstance.create({ sectionId: s, code: "K-1" })).rejects.toMatchObject({ code: "CONFLICT", message: "K-1 is already a section number; type another number for this die" });
   });
 
+  test("a number a sheet names is never saved as another one when someone takes it in between", async () => {
+    const p = await plant();
+    const s = await p.section("81021");
+    await p.manager.dieInstance.create({ sectionId: s });
+    env.beforeNextBatch(() => p.manager.dieInstance.create({ sectionId: s }));
+    await expect(p.manager.dieInstance.create({ sectionId: s, code: "81021-2" })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "orrn numbers the dies of this plant; the next one is 81021-3",
+    });
+    const codes = await env.db.select({ code: dieInstance.code }).from(dieInstance).where(eq(dieInstance.sectionId, s));
+    expect(codes.map((c) => c.code).sort()).toEqual(["81021-1", "81021-2"]);
+    expect((await p.manager.dieInstance.create({ sectionId: s, code: "81021-3" })).code).toBe("81021-3");
+  });
+
   test("a scan, a search and a file name show both; none picks one", async () => {
     const p = await plant();
     const x = await plant();

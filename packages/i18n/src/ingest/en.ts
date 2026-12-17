@@ -756,6 +756,7 @@ export const ingestEn = {
     die_no_invalid: "{field} can have letters, numbers, dots and hyphens, no spaces, up to 40. Fix it in the file.",
     die_no_taken: "This number is already a section or another die. Give this die another number in the file.",
     die_no_by_orrn: "orrn numbers the dies of this plant. Leave {field} empty, or let the plant type its numbers in Settings.",
+    die_no_not_next: "orrn numbers the dies of this plant, and this one would not be the next of its section. Put the rows in order with no gaps, or leave {field} empty.",
     die_no_differs: "orrn has this maker die number under another die number. A die keeps its number. Fix the file, or skip the row.",
     magnitude: "This number looks too large or too small for its unit.",
     magnitude_unit: "Read again in the unit you gave.",

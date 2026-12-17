@@ -196,8 +196,9 @@ async function nextObliqueCode(ctx: { db: OrrnDb; companyId: string }, section: 
 }
 
 /**
- * The typed number of a new die, or null when the insert takes the section's next free one. Refuses a number
- * that is taken. Under oblique numbering orrn gives the number: a sheet may name it, and any other is refused.
+ * The number asked for, or null when nobody named one and the insert takes the section's next free one.
+ * Refuses a number that is taken. Under oblique numbering orrn gives the number: a sheet may name it, and any
+ * other is refused. A named number is the one saved: if it goes to another die before the insert, nothing is.
  */
 async function newDieCode(
   ctx: { db: OrrnDb; companyId: string },
@@ -208,7 +209,7 @@ async function newDieCode(
   if (input.naming === "oblique") {
     if (!typed) return null;
     const next = await nextObliqueCode(ctx, input.section);
-    if (normalizeDieCode(typed)?.toUpperCase() === next.trim().toUpperCase()) return null;
+    if (normalizeDieCode(typed)?.toUpperCase() === next.trim().toUpperCase()) return next;
     throw bad(`orrn numbers the dies of this plant; the next one is ${next}`);
   }
   if (!typed) throw bad("Type a number for this die");
@@ -278,6 +279,15 @@ function copyBusyMessage(instance: { code: string; status: string }, what: strin
   };
   return `${instance.code} ${where[instance.status] ?? `is ${instance.status}`}; it cannot be ${what}`;
 }
+
+/** Why a die that is not here takes no reading, nitriding or tier change; null while it is here. */
+function goneMessage(instance: { code: string; status: string }, retired = "is retired"): string | null {
+  if (instance.status === "returned_to_party") return `${instance.code} was returned to its party`;
+  return instance.status === "retired" ? `${instance.code} ${retired}` : null;
+}
+
+/** `goneMessage` for the write itself. */
+const copyIsHere = notInArray(dieInstance.status, [...DIE_COPY_GONE]);
 
 /** FP-DR-08: one row of `dieInstance.runs` (contract for FP-PR). */
 export type DieRunRow = {
@@ -976,9 +986,8 @@ export const dieInstanceRouter = router({
       };
       if (replay?.prior) return await replayed(replay);
       const instance = await loadInstance(ctx, input.dieInstanceId);
-      if (instance.status === "retired") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `${instance.code} is retired; it takes no readings` });
-      }
+      const gone = goneMessage(instance, "is retired; it takes no readings");
+      if (gone) throw new TRPCError({ code: "BAD_REQUEST", message: gone });
       const id = crypto.randomUUID();
       const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
       const nowMs = clockNow().getTime();
@@ -1006,7 +1015,7 @@ export const dieInstanceRouter = router({
               and(
                 eq(dieInstance.id, instance.id),
                 eq(dieInstance.companyId, ctx.companyId),
-                ne(dieInstance.status, "retired"),
+                copyIsHere,
               ),
             ),
         ),
@@ -1044,9 +1053,10 @@ export const dieInstanceRouter = router({
         .from(dieWeightReading)
         .where(and(eq(dieWeightReading.id, id), eq(dieWeightReading.companyId, ctx.companyId)))
         .limit(1);
-      // Retired between the read and the write.
+      // Retired or returned to its party between the read and the write.
       if (!row) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `${instance.code} is retired; it takes no readings` });
+        const now = await loadInstance(ctx, instance.id);
+        throw new TRPCError({ code: "BAD_REQUEST", message: goneMessage(now, "is retired; it takes no readings") ?? `${now.code} changed meanwhile; open the card again` });
       }
       return {
         id,
@@ -1077,9 +1087,8 @@ export const dieInstanceRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const instance = await loadInstance(ctx, input.dieInstanceId);
-      if (instance.status === "retired") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `${instance.code} is retired` });
-      }
+      const gone = goneMessage(instance);
+      if (gone) throw new TRPCError({ code: "BAD_REQUEST", message: gone });
       const at = clockNow().getTime();
       // The paper sheet is often filled in later, never ahead of time (a day of clock slack).
       if (input.nitridedAt !== undefined && input.nitridedAt > at + 86_400_000) {
@@ -1122,7 +1131,7 @@ export const dieInstanceRouter = router({
               and(
                 eq(dieInstance.id, instance.id),
                 eq(dieInstance.companyId, ctx.companyId),
-                ne(dieInstance.status, "retired"),
+                copyIsHere,
               ),
             ),
         ),
@@ -1142,7 +1151,10 @@ export const dieInstanceRouter = router({
         .from(nitridingLog)
         .where(and(eq(nitridingLog.id, id), eq(nitridingLog.companyId, ctx.companyId)))
         .limit(1);
-      if (!row) throw new TRPCError({ code: "BAD_REQUEST", message: `${instance.code} is retired` });
+      if (!row) {
+        const now = await loadInstance(ctx, instance.id);
+        throw new TRPCError({ code: "BAD_REQUEST", message: goneMessage(now) ?? `${now.code} changed meanwhile; open the card again` });
+      }
       return { id };
     }),
 
@@ -1166,9 +1178,8 @@ export const dieInstanceRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const instance = await loadInstance(ctx, input.dieInstanceId);
-      if (instance.status === "retired") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: `${instance.code} is retired` });
-      }
+      const gone = goneMessage(instance);
+      if (gone) throw new TRPCError({ code: "BAD_REQUEST", message: gone });
       if (!input.lift && input.toBandId != null) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "A band is only given with a lift" });
       }

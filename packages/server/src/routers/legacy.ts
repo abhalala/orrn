@@ -185,6 +185,7 @@ async function importDieCopies(ctx: ImportContext, input: DieCopyInput) {
         tierRank: null,
         trialKgPer12ftMilli: null,
         cavityCount: null,
+        ownerUnknown: false,
         notes: `${LEGACY_COPY_NOTES}; ${row.reviewReason} section band. Review actual copy weight, tier, cavities, supplier and rack before production.`,
         createdBy: userId,
         createdAt: now,

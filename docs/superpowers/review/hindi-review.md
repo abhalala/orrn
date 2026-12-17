@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12504 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12505 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -7698,7 +7698,7 @@ Please check, Lalubhai:
 | `enquiries.form.save` | Save enquiry | पूछताछ सेव करें |
 | `enquiries.form.errors.party` | Pick a customer or type the buyer's name. | ग्राहक चुनें या खरीदार का नाम लिखें। |
 
-### ingest (685)
+### ingest (686)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -8316,6 +8316,7 @@ Please check, Lalubhai:
 | `refuse.die_no_invalid` | {field} can have letters, numbers, dots and hyphens, no spaces, up to 40. Fix it in the file. | {field} में अक्षर, अंक, बिंदु और हाइफ़न ही हों, बिना स्पेस के, 40 तक। फ़ाइल में ठीक करें। |
 | `refuse.die_no_taken` | This number is already a section or another die. Give this die another number in the file. | यह नंबर पहले से किसी सेक्शन या दूसरी die का है। फ़ाइल में इस die को दूसरा नंबर दें। |
 | `refuse.die_no_by_orrn` | orrn numbers the dies of this plant. Leave {field} empty, or let the plant type its numbers in Settings. | इस प्लांट में die के नंबर orrn देता है। {field} खाली छोड़ें, या सेटिंग्स में प्लांट को नंबर लिखने दें। |
+| `refuse.die_no_not_next` | orrn numbers the dies of this plant, and this one would not be the next of its section. Put the rows in order with no gaps, or leave {field} empty. | इस प्लांट में die के नंबर orrn देता है, और यह अपने सेक्शन का अगला नंबर नहीं है। लाइनें क्रम में रखें, बीच में नंबर न छूटे, या {field} खाली छोड़ें। |
 | `refuse.die_no_differs` | orrn has this maker die number under another die number. A die keeps its number. Fix the file, or skip the row. | यह मेकर die नंबर orrn में दूसरे die नंबर पर है। Die का नंबर नहीं बदलता। फ़ाइल ठीक करें, या लाइन छोड़ दें। |
 | `refuse.magnitude` | This number looks too large or too small for its unit. | यह संख्या अपनी यूनिट के हिसाब से बहुत बड़ी या बहुत छोटी लगती है। |
 | `refuse.magnitude_unit` | Read again in the unit you gave. | आपकी बताई यूनिट में फिर से पढ़ा गया। |
@@ -13016,7 +13017,7 @@ Please check, Lalubhai:
 | Step 1 | Open Dies | Die खोलें |
 | Step 1 text | Open "More", then "Dies". Tap "New die". To change a die, open it and tap "Edit die". | "और" खोलें, फिर "Die"। "नया die" दबाएं। किसी die को बदलने के लिए उसे खोलें और "Die बदलें" दबाएं। |
 | Step 2 | Enter the code | कोड डालें |
-| Step 2 text | Fill in the series, section code and name. The floor sees the section code when picking a die in Pack. | सीरीज़, सेक्शन कोड और नाम भरें। पैकिंग में die चुनते समय फ़्लोर को सेक्शन कोड ही दिखता है। |
+| Step 2 text | Fill in the section code and name, and the series if the die has one. The floor sees the section code when picking a die in Pack. | सेक्शन कोड और नाम भरें, और die की सीरीज़ हो तो वह भी। पैकिंग में die चुनते समय फ़्लोर को सेक्शन कोड ही दिखता है। |
 | Step 3 | Set the weight range | वज़न रेंज डालें |
 | Step 3 text | Enter the min and max weight in kg for one 12 ft length. Pack uses this range for the green or amber kg/12ft chip. | 12 ft लंबाई का कम से कम और ज़्यादा से ज़्यादा वज़न kg में डालें। पैकिंग में kg/12ft का हरा या पीला निशान इसी रेंज से आता है। |
 | Step 4 | Set the status | स्टेटस चुनें |

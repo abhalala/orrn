@@ -911,6 +911,7 @@ export const dieRouter = router({
           weightMinG: row.weightMinG,
           weightMaxG: row.weightMaxG,
           status: row.status,
+          ownerUnknown: false,
           notes: row.notes,
         }));
         pushChunkedInserts(statements, (rows) => ctx.db.insert(die).values(rows), values);
