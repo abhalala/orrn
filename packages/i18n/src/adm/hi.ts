@@ -16,12 +16,14 @@ export const admHi = {
     designation: "पद",
     packing_mode: "पैकिंग के तरीके",
     die_category: "Die की श्रेणियां",
+    die_size: "Die साइज़",
   },
   kindOne: {
     department: "विभाग",
     designation: "पद",
     packing_mode: "पैकिंग का तरीका",
     die_category: "Die की श्रेणी",
+    die_size: "Die साइज़",
   },
   tooling: {
     bolster: "बोल्स्टर",

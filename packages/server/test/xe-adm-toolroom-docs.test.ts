@@ -153,7 +153,7 @@ describe("die category (#57) and die cost (#60)", () => {
     expect(floor).toMatchObject({ category: { name: "Hollow", expectedLifeG: 30_000_000 }, seesCost: false, costPaise: null, costPerKgPaise: null, producedG: 12_345_678 });
     const mgr = await p.manager.toolRoom.copy({ dieInstanceId: copy.id });
     expect(mgr).toMatchObject({ seesCost: true, costPaise: 15_000_000, costPerKgPaise: 1215 });
-    expect(await p.manager.toolRoom.cost.byMaker()).toEqual([{ makerId: maker, makerName: "Shree Dies", copies: 1, costPaise: 15_000_000, producedG: 12_345_678, costPerKgPaise: 1215 }]);
+    expect(await p.manager.toolRoom.cost.byMaker()).toEqual([{ makerId: maker, makerName: "Shree Dies", copies: 1, customerCopies: 0, costPaise: 15_000_000, producedG: 12_345_678, costPerKgPaise: 1215 }]);
     await expect(p.dieRoom.toolRoom.cost.byMaker()).rejects.toMatchObject({ code: "FORBIDDEN" });
     // Money never rides on the copy rows every role reads.
     const card = await p.as("viewer").dieInstance.get({ id: copy.id });

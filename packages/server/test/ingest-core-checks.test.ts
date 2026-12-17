@@ -12,7 +12,8 @@ import { putBlocksPicked, putRowsAs } from "./ingest-portal-helpers";
 import { createTestEnv, type CompanyRole, type TestEnv } from "./harness";
 
 import { fingerprint, type Recipe } from "@orrn/ingest";
-import { ingestOrderKey } from "@orrn/db/schema/ingest";
+import { ingestOrderKey, ingestStagedRow } from "@orrn/db/schema/ingest";
+import { asc, eq } from "drizzle-orm";
 
 import { liveOrderKey, normOrderNo, orderFyOf } from "../src/lib/ingest/orderid";
 
@@ -239,6 +240,128 @@ describe("dry run and merge agree: die copies (B10, B12)", () => {
     await pump(p.owner, b.candidates[0]!.id);
     const bc = await p.owner.ingest.candidate.get({ candidateId: b.candidates[0]!.id });
     expect(bc.questions.some((q) => q.code === "create_legacy_die" && q.subject === "9998")).toBe(true);
+  });
+});
+
+describe("dry run and merge agree: the die number of a die copies sheet", () => {
+  const headers = ["Series", "Section", "Die number"];
+  const numberLayout = () =>
+    layout(
+      "die_copies",
+      headers,
+      [
+        { field: "series", steps: [{ op: "trim" }, { op: "case", to: "upper" }] },
+        { field: "sectionCode", steps: [{ op: "trim" }, { op: "lookup", resolver: "section_by_code" }] },
+        { field: "dieNo", steps: trim },
+      ],
+      ["dieNo"],
+    );
+  async function dry(p: Awaited<ReturnType<typeof plant>>, rows: string[][]) {
+    await learnLayout(p.companyId, p.users.owner.id, numberLayout(), "Numbers");
+    const { candidates } = await upload(p.owner, [{ headers, rows }]);
+    await pump(p.owner, candidates[0]!.id);
+    return (await rowsOf(p.owner, candidates[0]!.id)).map((r) => [r.state, ...r.reasons]);
+  }
+
+  test("a plant that types its numbers: one is needed, well formed and free; one already in orrn is that die", async () => {
+    const p = await plant();
+    const s = await env.seedDie(p.companyId, { series: "R", sectionCode: "5400" });
+    const other = await env.seedDie(p.companyId, { series: "R", sectionCode: "5401" });
+    await p.owner.company.updateSettings({ dieRoom: { naming: "typed" } });
+    await p.owner.dieInstance.create({ sectionId: s, code: "K7-1" });
+    await p.owner.dieInstance.create({ sectionId: other, code: "K7-2" });
+    expect(
+      await dry(p, [["R", "5400", "K7-9"], ["R", "5400", ""], ["R", "5400", "a*b"], ["R", "5400", "5401"], ["R", "5400", "K7/2"], ["R", "5400", "K7/1"]]),
+    ).toEqual([
+      ["ready_create"],
+      ["refused", "blank_required:dieNo"],
+      ["refused", "die_no_invalid:dieNo"],
+      ["refused", "die_no_taken:dieNo"],
+      ["refused", "die_no_taken:dieNo"],
+      ["unchanged"],
+    ]);
+  });
+
+  test("a plant orrn numbers: no number is needed, its own kind of number is kept for the merge, any other is refused", async () => {
+    const p = await plant();
+    await env.seedDie(p.companyId, { series: "R", sectionCode: "5410" });
+    expect(await dry(p, [["R", "5410", ""], ["R", "5410", "5410-2"], ["R", "5410", "K7-9"]])).toEqual([["ready_create"], ["ready_create"], ["refused", "die_no_by_orrn:dieNo"]]);
+  });
+
+  test("a plant orrn numbers: a gap or a number out of order is marked before the merge, per section, past taken numbers", async () => {
+    const p = await plant();
+    const a = await env.seedDie(p.companyId, { series: "R", sectionCode: "5430" });
+    await env.seedDie(p.companyId, { series: "R", sectionCode: "5431" });
+    await env.seedDie(p.companyId, { series: "R", sectionCode: "5430-3" });
+    await p.owner.dieInstance.create({ sectionId: a });
+    const notNext = ["refused", "die_no_not_next:dieNo"];
+    expect(
+      await dry(p, [
+        ["R", "5430", "5430-5"], // 2 is next
+        ["R", "5431", "5431-1"],
+        ["R", "5430", "5430-2"],
+        ["R", "5430", ""], // takes 4: 3 is a section
+        ["R", "5430", "5430-6"],
+        ["R", "5430", "5430/5"],
+        ["R", "5431", "5431-3"],
+      ]),
+    ).toEqual([notNext, ["ready_create"], ["ready_create"], ["ready_create"], notNext, ["refused", "in_file_duplicate"], notNext]);
+  });
+
+  test("the numbers are followed across pages, and worked out again after a row is skipped", async () => {
+    const p = await plant();
+    await env.seedDie(p.companyId, { series: "R", sectionCode: "5440" });
+    await learnLayout(p.companyId, p.users.owner.id, numberLayout(), "Numbers");
+    const { candidates } = await upload(p.owner, [{ headers, rows: Array.from({ length: 205 }, (_, i) => ["R", "5440", `5440-${i + 1}`]) }]);
+    const id = candidates[0]!.id;
+    await pump(p.owner, id);
+    const c = await p.owner.ingest.candidate.get({ candidateId: id });
+    expect(c.counts).toMatchObject({ create: 205, refused: 0 });
+    const rows = await env.db.select().from(ingestStagedRow).where(eq(ingestStagedRow.candidateId, id)).orderBy(asc(ingestStagedRow.rowIndex));
+    await p.owner.ingest.rows.decide({ candidateId: id, rowIds: [rows[202]!.id], decision: "skip", expectSeq: c.serverSeq });
+    await pump(p.owner, id);
+    const after = await env.db.select().from(ingestStagedRow).where(eq(ingestStagedRow.candidateId, id)).orderBy(asc(ingestStagedRow.rowIndex));
+    expect(after.slice(201).map((r) => [r.state, ...(r.reasons ?? [])])).toEqual([["ready_create"], ["skipped"], ["refused", "die_no_not_next:dieNo"], ["refused", "die_no_not_next:dieNo"]]);
+    expect((await p.owner.ingest.candidate.get({ candidateId: id })).counts).toMatchObject({ create: 202, refused: 2, skipped: 1 });
+  });
+
+  test("the maker's number of a die that has another number here is refused, never renamed or added twice", async () => {
+    const p = await plant();
+    const s = await env.seedDie(p.companyId, { series: "R", sectionCode: "5420" });
+    await p.owner.company.updateSettings({ dieRoom: { naming: "typed" } });
+    await p.owner.dieInstance.create({ sectionId: s, code: "K8-1", makerDieNo: "MK-77" });
+    const cols = ["Series", "Section", "Die number", "Maker die no"];
+    const recipe = layout(
+      "die_copies",
+      cols,
+      [
+        { field: "series", steps: [{ op: "trim" }, { op: "case", to: "upper" }] },
+        { field: "sectionCode", steps: [{ op: "trim" }, { op: "lookup", resolver: "section_by_code" }] },
+        { field: "dieNo", steps: trim },
+        { field: "makerDieNo", steps: trim },
+      ],
+      ["dieNo", "makerDieNo"],
+    );
+    await learnLayout(p.companyId, p.users.owner.id, recipe, "Both numbers");
+    const { candidates } = await upload(p.owner, [{ headers: cols, rows: [["R", "5420", "K8-2", "MK-77"], ["R", "5420", "K8-1", "MK-77"], ["R", "5420", "K8-3", "MK-78"]] }]);
+    await pump(p.owner, candidates[0]!.id);
+    expect((await rowsOf(p.owner, candidates[0]!.id)).map((r) => [r.state, ...r.reasons])).toEqual([["refused", "die_no_differs:dieNo"], ["unchanged"], ["ready_create"]]);
+  });
+});
+
+describe("dry run and merge agree: a die row with no series", () => {
+  test("a new number is ready; a number already here under a series needs its series", async () => {
+    const p = await plant();
+    await env.seedDie(p.companyId, { series: "R", sectionCode: "5300" });
+    const headers = ["Section", "Min (kg/12ft)", "Max (kg/12ft)"];
+    const mass = [{ op: "number" as const, kind: "linear_mass" as const, unit: "kg/12ft" as const }];
+    const recipe = layout("dies", headers, [{ field: "sectionCode", steps: trim }, { field: "weightMinG", steps: mass }, { field: "weightMaxG", steps: mass }], ["sectionCode"]);
+    await learnLayout(p.companyId, p.users.owner.id, recipe, "Dies");
+    const { candidates } = await upload(p.owner, [{ headers, rows: [["5300", "5.9", "6.2"], ["5301", "5.9", "6.2"]] }]);
+    await pump(p.owner, candidates[0]!.id);
+    const rows = await rowsOf(p.owner, candidates[0]!.id);
+    expect(rows.map((r) => r.state)).toEqual(["refused", "ready_create"]);
+    expect(rows[0]!.reasons).toContain("blank_required:series");
   });
 });
 

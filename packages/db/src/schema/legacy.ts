@@ -38,7 +38,7 @@ export const legacySaleSources = ["sheet", "manual"] as const;
 export type LegacySaleSource = (typeof legacySaleSources)[number];
 
 /**
- * What the old books say about a bundle sold before orrn (migration 0074): when, to whom, on which
+ * What the old books say about a bundle sold before orrn (migration 0072): when, to whom, on which
  * invoice. The text is kept as the book has it. `customer_id` is set only when the name is certain
  * (it reads the same as exactly one live customer, or a person confirmed the merge), never guessed.
  * Every fact may be missing: a null `sold_on` means the book gives no usable date, and the screens

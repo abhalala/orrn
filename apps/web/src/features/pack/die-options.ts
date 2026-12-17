@@ -14,6 +14,8 @@ export type DieOption = {
   weightMinG: number;
   weightMaxG: number;
   status: string;
+  customerOwned?: boolean;
+  ownerName?: string | null;
 };
 
 /** Recent dies shown first: the dies of the latest sessions, newest first. */

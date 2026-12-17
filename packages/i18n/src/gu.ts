@@ -574,7 +574,7 @@ const guBase = {
       unit: "પીસ રિજેક્ટ",
       piecesLabel: "રિજેક્ટ પીસ",
     },
-    dieOwnedOther: "આ die બીજા ગ્રાહકની છે",
+    dieOwnedOther: "આ die એક ગ્રાહકની છે જેનું નામ હજી ભર્યું નથી",
     partyNo1: "પાર્ટી નંબર {number}",
     partyNos: "પાર્ટી નંબર {from} થી {to}",
     source: {
@@ -681,7 +681,7 @@ const guBase = {
       unassigned: "કોઈ સેલ્સ ઓર્ડર પર નથી",
       wrongCustomer: "{name} માટે પૅક થયું",
       wrongCustomerOther: "બીજા ગ્રાહક માટે પૅક થયું",
-      dieOwnedOther: "આ die બીજા ગ્રાહકની છે",
+      dieOwnedOther: "આ die એક ગ્રાહકની છે જેનું નામ હજી ભર્યું નથી",
       ambiguous: "આ નંબરના ઘણા bundle છે: {numbers}",
       ambiguousPlain: "આ નંબરના ઘણા bundle છે. તેનું લેબલ સ્કેન કરો.",
       addAnyway: "તો પણ ઉમેરો (સેલ્સ ઓર્ડર પર નથી)",

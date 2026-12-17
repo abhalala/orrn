@@ -27,7 +27,10 @@ import { isNotFound } from "@/shared/lib/session-errors";
 import { INLINE_ERROR_META, showsQueryError } from "@/shared/lib/query-errors";
 import { trpc } from "@/shared/utils/trpc";
 
+import { DieOwnerTag, DieSplitLine } from "@/shared/components/die-owner-tag";
+
 import { ConfirmDialog } from "./confirm-dialog";
+import { BolsterField, copyFieldsInput, CopyOwnerFields, DieNumberField, dieNumberError, DieSizeFields, EMPTY_COPY_FIELDS, needsDieNumber, useNextDieCode, type CopyFieldsDraft } from "./copy-fields";
 import { useNewCopyOnTrial } from "./use-die-room";
 import { BandPositionChip, PercentChip, StatusChip } from "./drift-chips";
 import { SectionCategory } from "./section-category";
@@ -64,6 +67,7 @@ type CopyView = {
   tierRank: number | null;
   rackNo: string | null;
   ownerName: string | null;
+  customerOwned: boolean;
   currentMilli: number | null;
   pctTenth: number | null;
   tone: DriftTone;
@@ -87,7 +91,7 @@ export function SectionDetail({ id }: { id: string }) {
   const [pending, setPending] = useState(false);
   const [retiring, setRetiring] = useState<BandView | null>(null);
 
-  const query = useQuery({ ...trpc.die.get.queryOptions({ id }), retry: false, meta: INLINE_ERROR_META });
+  const query = useQuery({ ...trpc.die.get.queryOptions({ id, includeReturned: true }), retry: false, meta: INLINE_ERROR_META });
   const hasCopies = (query.data?.copies.length ?? 0) > 0;
   const suggestion = useQuery({
     ...trpc.dieInstance.suggestFirst.queryOptions({ sectionId: id }),
@@ -171,6 +175,8 @@ export function SectionDetail({ id }: { id: string }) {
     temper: string | null;
     cavityCount: number | null;
     ownerName: string | null;
+    ownerUnknown: boolean;
+    customerOwned: boolean;
     primaryKgPerMetre: { min: number; max: number };
     bands: BandView[];
     copies: CopyView[];
@@ -247,15 +253,7 @@ export function SectionDetail({ id }: { id: string }) {
         {facts.map((f, i) => (
           <span key={i}>{f}</span>
         ))}
-        <span>
-          {die.ownerName ? (
-            <>
-              {t("dieRoom.card.ownerLabel")} <span className="font-semibold text-foreground">{die.ownerName}</span>
-            </>
-          ) : (
-            t("dieRoom.board.plantOwned")
-          )}
-        </span>
+        {die.customerOwned ? <DieOwnerTag die={die} /> : <span>{t("dieRoom.board.plantOwned")}</span>}
       </p>
 
       <Can do={["die.card", "masters.publish"]}>
@@ -279,6 +277,7 @@ export function SectionDetail({ id }: { id: string }) {
         <h2 id={`${formId}-bands`} className="m-0 text-[17px] leading-6 font-semibold tracking-[-0.01em]">
           {t("dieRoom.section.bandsAndCopies")}
         </h2>
+        <DieSplitLine own={die.copies.filter((c) => !c.customerOwned).length} customers={die.copies.filter((c) => c.customerOwned).length} />
         {die.copies.length === 0 ? (
           <Card>
             <EmptyState
@@ -413,7 +412,7 @@ export function SectionDetail({ id }: { id: string }) {
         onClose={() => setRetiring(null)}
       />
 
-      <AddCopySheet open={adding} onOpenChange={setAdding} sectionId={die.id} sectionCode={die.sectionCode} bands={die.bands} />
+      <AddCopySheet open={adding} onOpenChange={setAdding} sectionId={die.id} sectionCode={die.sectionCode} bands={die.bands} owner={die} />
 
       <Dialog
         open={deleting}
@@ -453,7 +452,7 @@ function CopyRow({ copy }: { copy: CopyView }) {
         <span className="text-[13px] text-muted-foreground">
           {copy.tierRank == null ? t("dieRoom.copies.untiered") : t("dieRoom.copies.tier", { rank: copy.tierRank })}
         </span>
-        {copy.ownerName ? <span className="text-[13px] text-muted-foreground">{copy.ownerName}</span> : null}
+        <DieOwnerTag die={copy} />
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {copy.currentMilli == null ? (
@@ -481,12 +480,15 @@ function AddCopySheet({
   sectionId,
   sectionCode,
   bands,
+  owner,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   sectionId: string;
   sectionCode: string;
   bands: BandView[];
+  /** The section, when it belongs to a customer: its dies do too. */
+  owner: { customerOwned: boolean; ownerName: string | null };
 }) {
   const fmt = useFmt();
   const { t } = useT();
@@ -499,6 +501,12 @@ function AddCopySheet({
   const [error, setError] = useState<string | null>(null);
   const formId = useId();
   const startsOnTrial = useNewCopyOnTrial();
+  const { data: me } = useMe();
+  const [fields, setFields] = useState<CopyFieldsDraft>(EMPTY_COPY_FIELDS);
+  const setField = (patch: Partial<CopyFieldsDraft>) => setFields((f) => ({ ...f, ...patch }));
+  const [number, setNumber] = useState("");
+  const [numberError, setNumberError] = useState<string | undefined>();
+  const next = useNextDieCode(sectionId, open);
 
   const create = useMutation({
     ...trpc.dieInstance.create.mutationOptions(),
@@ -513,13 +521,24 @@ function AddCopySheet({
       setMakerDie("");
       setMakerProject("");
       setBandId("primary");
+      setFields(EMPTY_COPY_FIELDS);
+      setNumber("");
+      setNumberError(undefined);
       setError(null);
       onOpenChange(false);
     },
-    onError: (e) => setError(refusalText(e, t)),
+    onError: (e) => {
+      setError(refusalText(e, t));
+      // The next number may have been taken meanwhile: ask again, so the form names the new one.
+      void next.refetch();
+    },
   });
 
   const submit = () => {
+    const typed = needsDieNumber(next.data);
+    const bad = typed ? dieNumberError(number) : null;
+    setNumberError(bad ? t(bad) : undefined);
+    if (bad) return;
     const rank = tier.trim() === "" ? undefined : parseRank(tier);
     if (rank === null) {
       setError(t("dieRoom.tier.rankInvalid"));
@@ -528,6 +547,8 @@ function AddCopySheet({
     setError(null);
     create.mutate({
       sectionId,
+      ...(typed ? { code: number.trim() } : {}),
+      ...copyFieldsInput(fields, EMPTY_COPY_FIELDS, !owner.customerOwned && can(me, "masters.publish")),
       ...(rank !== undefined ? { tierRank: rank } : {}),
       ...(bandId !== "primary" ? { bandId } : {}),
       ...(rack.trim() ? { rackNo: rack.trim() } : {}),
@@ -554,7 +575,7 @@ function AddCopySheet({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
-          <Button onClick={submit} loading={create.isPending}>
+          <Button onClick={submit} loading={create.isPending} disabled={next.isPending}>
             {t("dieRoom.copies.add")}
           </Button>
         </>
@@ -568,6 +589,10 @@ function AddCopySheet({
           submit();
         }}
       >
+        <DieNumberField next={next.data} value={number} onChange={setNumber} error={numberError} />
+        <CopyOwnerFields draft={fields} onChange={setField} section={owner} />
+        <DieSizeFields draft={fields} onChange={setField} />
+        <BolsterField draft={fields} onChange={setField} />
         <Field label={t("dieRoom.section.tierOptional")} error={error === t("dieRoom.tier.rankInvalid") ? error : undefined}>
           <NumberInput value={tier} onValueChange={setTier} decimal={false} />
         </Field>

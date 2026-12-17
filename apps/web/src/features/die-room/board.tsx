@@ -14,6 +14,8 @@ import { ListSearch } from "@/features/catalog/list-search";
 import { OverflowMenu } from "@/features/catalog/overflow-menu";
 import { dieCode } from "@/features/dies/die-display";
 import { Can } from "@/shared/components/can";
+import { CustomerDieCount, DieOwnerTag, DieSplitLine } from "@/shared/components/die-owner-tag";
+import { countText, sectionUnit } from "@/shared/lib/fmt-text";
 import { ImportSheet } from "@/features/imports/import-sheet";
 import { can, useMe } from "@/shared/lib/me";
 import { INLINE_ERROR_META } from "@/shared/lib/query-errors";
@@ -34,12 +36,12 @@ import {
   type BoardSort,
   type BoardTile } from "./board-model";
 import { BulkDrawingsSheet } from "./bulk-drawings";
+import { NamingSetting } from "./naming-setting";
 import { TrialSetting } from "./trial-setting";
 import { copyBandCell } from "./copy-band";
 import { WorstToneChip } from "./drift-chips";
 import { formatBand, type DriftTone } from "./die-room-model";
 import { useFmt } from "@/shared/lib/fmt";
-import { countText, sectionUnit } from "@/shared/lib/fmt-text";
 
 const PAGE = 50;
 
@@ -52,6 +54,8 @@ type CopyRow = {
   /** The same band's ends in grams per 12 ft: the cell writes them in the plant's section unit. */
   bandMinG: number;
   bandMaxG: number;
+  ownerName: string | null;
+  customerOwned: boolean;
 };
 
 type Row = {
@@ -66,7 +70,10 @@ type Row = {
   alloy: string | null;
   temper: string | null;
   copyCount: number;
+  companyCopyCount: number;
+  customerCopyCount: number;
   ownerName: string | null;
+  customerOwned: boolean;
   worstTone: DriftTone;
 };
 
@@ -149,8 +156,8 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
       key: "owner",
       header: t("dieRoom.board.columns.owner"),
       cell: (d) => (
-        <span data-testid="board-owner" className={d.ownerName ? "font-semibold" : "text-muted-foreground"}>
-          {d.ownerName ?? t("dieRoom.board.plantOwned")}
+        <span data-testid="board-owner" className="min-w-0">
+          {d.customerOwned ? <DieOwnerTag die={d} /> : <span className="text-muted-foreground">{t("dieRoom.board.plantOwned")}</span>}
         </span>
       ),
     },
@@ -159,8 +166,9 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
       header: t("dieRoom.board.columns.copies"),
       align: "end",
       cell: (d) => (
-        <span data-no-truncate="" className="tabular-nums">
-          {d.copyCount === 0 ? <span className="text-muted-foreground">{t("dieRoom.board.noCopies")}</span> : d.copyCount}
+        <span className="flex min-w-0 flex-col tabular-nums">
+          {d.copyCount === 0 ? <span className="text-muted-foreground">{t("dieRoom.board.noCopies")}</span> : <span data-no-truncate="">{countText(fmt, d.companyCopyCount)}</span>}
+          <CustomerDieCount count={d.customerCopyCount} />
         </span>
       ),
     },
@@ -176,12 +184,15 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
       key: "copy",
       header: t("dieRoom.board.columns.copy"),
       cell: (c) => (
-        <span data-no-truncate="" className="font-mono whitespace-nowrap">
-          {c.code}
+        <span className="flex min-w-0 flex-col items-start gap-1">
+          <span data-no-truncate="" className="font-mono whitespace-nowrap">
+            {c.code}
+          </span>
+          <DieOwnerTag die={c} />
         </span>
       ),
     },
-    { key: "series", header: t("dieRoom.board.columns.series"), cell: (c) => c.sectionSeries },
+    { key: "series", header: t("dieRoom.board.columns.series"), cell: (c) => c.sectionSeries || <span className="text-muted-foreground">{"—"}</span> },
     {
       key: "range",
       header: t("dieRoom.board.columns.band"),
@@ -272,7 +283,7 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
             <TileButton
               key={id}
               id={id}
-              count={tileCount(id, counts.data)}
+              {...tileCount(id, counts.data)}
               pressed={tile === id}
               onPress={() => onFilter(tilePatch(tile, id))}
             />
@@ -335,6 +346,11 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
           ) : null}
         </div>
       )}
+
+      <DieSplitLine
+        own={(copyInput ? copyList.data : sectionList.data)?.companyCount}
+        customers={(copyInput ? copyList.data : sectionList.data)?.customerOwnedCount}
+      />
 
       {copyInput ? (
         <ResponsiveList
@@ -449,6 +465,7 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
       )}
 
       <TrialSetting />
+      <NamingSetting />
 
       <ImportSheet
         kind="dies"
@@ -465,12 +482,12 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
   );
 }
 
-/** One tile of the board: a count, pressed to filter the list to it. */
-function TileButton({ id, count, pressed, onPress }: { id: BoardTile; count: number; pressed: boolean; onPress(): void }) {
+/** One tile of the board: the plant's own count with the customers' dies beside it, pressed to filter the list to it. */
+function TileButton({ id, own, customers, pressed, onPress }: { id: BoardTile; own: number; customers: number; pressed: boolean; onPress(): void }) {
   const fmt = useFmt();
   const { t } = useT();
   const label = t(`dieRoom.board.tiles.${id}`);
-  const warm = id === "on_trial" && count > 0;
+  const warm = id === "on_trial" && own > 0;
   return (
     <button
       type="button"
@@ -484,9 +501,10 @@ function TileButton({ id, count, pressed, onPress }: { id: BoardTile; count: num
       ].join(" ")}
     >
       <span data-no-truncate="" className="font-mono text-[24px] leading-none font-semibold tabular-nums">
-        {countText(fmt, count)}
+        {countText(fmt, own)}
       </span>
       <span className="text-[13px] leading-4 font-medium text-muted-foreground">{label}</span>
+      <CustomerDieCount count={customers} />
     </button>
   );
 }

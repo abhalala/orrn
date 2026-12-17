@@ -106,13 +106,14 @@ export const PASSKEY_REGISTER_PATH = "/passkey/verify-registration";
  */
 export async function writeUserAudit(
   db: Db,
-  input: { userId: string; action: "auth.passkey.add" | "auth.passkey.remove" | "auth.google.link"; meta?: Record<string, unknown> },
+  input: { userId: string; action: "auth.passkey.add" | "auth.passkey.remove" | "auth.google.link" | "auth.pin.locked" | "auth.pin.plantLimited"; companyId?: string; meta?: Record<string, unknown> },
 ): Promise<void> {
   try {
     await db.insert(auditLog).values({
       id: crypto.randomUUID(),
-      companyId: null,
-      actorId: input.userId,
+      companyId: input.companyId ?? null,
+      // Whoever guessed is unknown.
+      actorId: input.action.startsWith("auth.pin.") ? null : input.userId,
       action: input.action,
       subjectType: "user",
       subjectId: input.userId,
