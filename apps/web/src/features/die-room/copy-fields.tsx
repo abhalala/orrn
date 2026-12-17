@@ -104,6 +104,23 @@ export function BolsterField({ draft, onChange }: Props) {
   );
 }
 
+/** Supplier: the names already on this plant's dies are offered, a new name can still be typed. */
+export function SupplierField({ value, onChange }: { value: string; onChange(value: string): void }) {
+  const { t } = useT();
+  const listId = `suppliers-${useId().replace(/:/g, "")}`;
+  const suppliers = useQuery({ ...trpc.dieInstance.suppliers.queryOptions(), meta: INLINE_ERROR_META });
+  return (
+    <Field label={t("dieRoom.card.supplier")}>
+      <TextInput value={value} onChangeText={onChange} maxLength={200} list={listId} autoComplete="off" data-testid="die-supplier" />
+      <datalist id={listId}>
+        {(suppliers.data ?? []).map((name) => (
+          <option key={name} value={name} />
+        ))}
+      </datalist>
+    </Field>
+  );
+}
+
 /**
  * Whose die it is. A section that belongs to a customer says so for all its dies, so only the tag shows
  * then. Masters publishers only, like the section's own owner.

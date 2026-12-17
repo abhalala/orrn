@@ -12,7 +12,7 @@ import { dieOwnerText } from "@/features/dies/owner";
 
 import { ChoiceList, type Choice } from "./choice-list";
 import { kg12Text } from "./line-preview";
-import { castRequired, copyLocked, packableCopy, sourceBlockers, withCast, withCopy, withPinOverride, withPinnedLine, type SourceBlocker, type SourceChoice } from "./source-gate";
+import { castRequired, copyLocked, dropUnpackableCopy, packableCopy, sourceBlockers, withCast, withCopy, withPinOverride, withPinnedLine, type SourceBlocker, type SourceChoice } from "./source-gate";
 import { useCasts, useDieCopies, useOpenLines, useOwnerCheck } from "./use-pack-server";
 
 const NONE = "";
@@ -50,6 +50,13 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
   useEffect(() => {
     if (pinnedCopyId && !choice.overridePin && choice.dieInstanceId !== pinnedCopyId) onChange(withCopy(choice, pinnedCopyId));
   }, [pinnedCopyId, choice, onChange]);
+  // A kept draft may name a copy that cannot be packed from any more (it is not in the list below either).
+  const copyItems = gate.copies.data?.items;
+  useEffect(() => {
+    if (pinnedCopyId && !choice.overridePin) return;
+    const next = dropUnpackableCopy(choice, copyItems);
+    if (next !== choice) onChange(next);
+  }, [pinnedCopyId, choice, copyItems, onChange]);
 
   const lineChoices: Choice[] = [
     // D20: a deliberate choice; the server writes these bundles as plant stock.
@@ -114,6 +121,16 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
           value={choice.dieInstanceId ?? NONE}
           onChange={(v) => onChange(withCopy(choice, v || undefined))}
         />
+      ) : null}
+
+      {gate.owner.data?.unnamedCopyOwner ? (
+        <View accessibilityLiveRegion="polite" testID="copy-owner-waiting" className="rounded-card bg-tone-amber-tint px-4 py-3">
+          <Text className="font-sans-medium text-[15px] leading-6 text-tone-amber-ink">
+            {gate.owner.data.unnamedCopyOwner.name
+              ? t("pack.source.copyOwnerWaiting", { name: gate.owner.data.unnamedCopyOwner.name })
+              : t("pack.source.copyOwnerWaitingNoName")}
+          </Text>
+        </View>
       ) : null}
 
       {pinnedCopyId ? (

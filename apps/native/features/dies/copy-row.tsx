@@ -7,6 +7,7 @@ import { ListRow } from "@/components/ui/list-row";
 import type { AttentionReason, CopyStatus } from "./attention";
 import { isKnownStatus, pctTenthText, statusTone, toneToChip } from "./copy-model";
 import { dieOwnerText } from "./owner";
+import { fitText, wasTierText } from "./tier-fit";
 import type { CopyRow } from "./use-attention";
 
 export const REASON_KEY: Record<AttentionReason, MessageKey> = {
@@ -54,7 +55,7 @@ export function CopyListRow({ copy, reasons, onPress }: { copy: CopyRow; reasons
   return (
     <ListRow
       title={copy.code}
-      subtitle={[[why, band].filter(Boolean).join(", "), dieOwnerText(t, copy)].filter(Boolean).join("\n")}
+      subtitle={[[why, band, fitText(t, copy.fit), wasTierText(t, copy.wasTier)].filter(Boolean).join(", "), dieOwnerText(t, copy)].filter(Boolean).join("\n")}
       trailing={
         <View className="items-end gap-1">
           <Chip tone={statusTone(status)} label={t(statusKey(status))} />

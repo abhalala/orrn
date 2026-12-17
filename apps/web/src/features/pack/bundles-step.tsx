@@ -17,11 +17,17 @@ import {
   positionKey,
   positionTone,
   type LineVerdict } from "./line-preview";
+import { TierFitText, fitText } from "@/features/die-room/tier-fit";
 import { LengthThreeBoxes } from "./length-three-boxes";
 import { EMPTY_LENGTH, lengthMmOf, lengthTyped, lengthTypedFromMm, type LengthTyped } from "./length-three";
 import { parsePieces, parseWeightG } from "./pack-math";
-import { Measure, PackBar, formatRangeKg, type RangeState } from "./pack-ui";
+import { Measure, PackBar, dieRangeText, type RangeState } from "./pack-ui";
+import { ConfirmBundle } from "./confirm-bundle";
+import { LabelFallback } from "./print-panel";
 import { RejectsPanel } from "./rejects-panel";
+import { RemoveBundle } from "./remove-bundle";
+import { FinishNotice } from "./save-error-notice";
+import type { Outcome, PackEach, SaveProblem } from "./use-pack-each";
 import {
   gramsToFieldText,
   gramsToKgText,
@@ -32,13 +38,14 @@ import { useLinePreview, useLinesPreview, useScale } from "./use-pack-server";
 import { focusSelected, stillMayFocus } from "./focus-weight";
 import {
   MAX_BUNDLES,
-  addBundle,
   addReject,
   removeBundle,
   removeReject,
-  replaceBundle,
+  sessionFull,
+  sessionOpen,
   type DraftBundle,
   type PackDraft } from "./use-pack-draft";
+import { Can } from "@/shared/components/can";
 import { useFmt } from "@/shared/lib/fmt";
 import { countText, kgGrouped1, kgGrouped2, kgGrouped3, massUnit, sectionOrNull, sectionUnit } from "@/shared/lib/fmt-text";
 import { PlantInput } from "@/shared/components/plant-input";
@@ -58,17 +65,34 @@ type Props = {
   onChangeDefaults(): void;
   onReview(): void;
   announce(message: string): void;
+  /** Saves each bundle and prints its label. */
+  each: PackEach;
+  canPrint: boolean;
+  checking: boolean;
+  /** Ends a session with no bundle left in it (Review has nothing to show). */
+  onFinish(): void;
+  finishing: boolean;
+  finishProblem: SaveProblem | null;
+  onSkipRejects(): void;
+  /** Asks before the stuck session is left behind. */
+  onStartNew(): void;
+  /** That question is open: the popup makes room for it. */
+  leaving: boolean;
 };
+
+/** The bundle in the popup: a new one (`at` null), a row typed earlier but not saved, or a saved one changed. */
+type Confirming = { bundle: DraftBundle; at: number | null; saved: DraftBundle["saved"] | null };
 
 /** "52.4" for the weight field from stored grams (no grouping, no trailing zeros). */
 const weightText = (g: number) => String(Number(gToKg(g).toFixed(3)));
 
 /**
  * Step 2: one open card per bundle with just Weight (kg) and Pieces. Enter in
- * Weight moves to Pieces; Enter in Pieces saves the bundle and opens the next
- * card. kg/12ft is worked out live and coloured against the die's range.
- * Saved bundles collapse to rows above the card; a row opens that bundle
- * for editing or removal. The bar keeps the running total and Review in reach.
+ * Weight moves to Pieces; Enter in Pieces opens the popup that shows the bundle
+ * large. Its button saves the bundle, prints its label and empties the card for
+ * the next one. kg/12ft is worked out live and coloured against the die's range.
+ * Saved bundles are rows above the card, each with its number and its label; a
+ * row opens that bundle for changes (a new label) or removal (void). The bar keeps the running total and Review in reach.
  */
 export function BundlesStep({
   draft,
@@ -82,6 +106,15 @@ export function BundlesStep({
   onChangeDefaults,
   onReview,
   announce,
+  each,
+  canPrint,
+  checking,
+  onFinish,
+  finishing,
+  finishProblem,
+  onSkipRejects,
+  onStartNew,
+  leaving,
 }: Props) {
   const fmt = useFmt();
   const { t } = useT();
@@ -112,7 +145,14 @@ export function BundlesStep({
   const reasonRef = useRef<HTMLTextAreaElement | null>(null);
 
   const defaultLength = draft.defaults.lengthMm;
-  const full = editIndex === null && draft.bundles.length >= MAX_BUNDLES;
+  const full = editIndex === null && sessionFull(draft);
+  // A save without an answer (a reload in the middle of it) opens on its popup again.
+  const [confirm, setConfirm] = useState<Confirming | null>(() =>
+    draft.pending?.unsure ? { bundle: draft.pending.bundle, at: draft.pending.at, saved: null } : null,
+  );
+  const [failed, setFailed] = useState<Extract<Outcome, { ok: false }> | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; serial: string } | null>(null);
+  const [removeProblem, setRemoveProblem] = useState<SaveProblem | null>(null);
 
   /**
    * Focus Weight without the browser's own scroll (it can leave it under the sticky bar), its text
@@ -123,10 +163,23 @@ export function BundlesStep({
     setRevealTick((n) => n + 1);
   };
 
-  // Land on the weight field when the step opens.
+  // Land on the weight field when the step opens, with a bundle that did not get saved back in the card.
   useEffect(() => {
+    if (draft.pending) fillCard(draft.pending.bundle, draft.pending.at);
     focusWeight();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
   }, []);
+
+  // The popup closed (saved, or Go back): the cursor is in Weight, after the dialog has let go of focus.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const open = confirm !== null;
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (!closed) return;
+    const id = window.setTimeout(focusWeight, 0);
+    return () => window.clearTimeout(id);
+  }, [confirm]);
 
   // Keep the whole open card above the sticky bar and tab bar (its scroll margins), once rows above it have rendered.
   useLayoutEffect(() => {
@@ -158,14 +211,15 @@ export function BundlesStep({
       setArmed(true);
       return;
     }
-    if (editIndex !== null || !armed) return;
+    // Nor while the popup is open: Go back finds the card as it was.
+    if (editIndex !== null || !armed || confirm !== null) return;
     const { weight: w, filledFrom: f } = latest.current;
     const holdsScaleFill = f !== null && w === gramsToFieldText(f);
     if (w.trim() !== "" && !holdsScaleFill) return;
     setWeight(gramsToFieldText(stable));
     setFilledFrom(stable);
     setErrors((x) => (x.weight ? { ...x, weight: undefined } : x));
-  }, [stable, armed, editIndex]);
+  }, [stable, armed, editIndex, confirm]);
 
   const overrideLengthTyped = override && lengthTyped(len);
   const overrideLength = overrideLengthTyped ? lengthMmOf(len) : null;
@@ -228,31 +282,59 @@ export function BundlesStep({
     };
   };
 
-  const save = (): boolean => {
-    const b = readCard();
-    if (!b) return false;
-    if (editIndex !== null) {
-      update((d) => replaceBundle(d, editIndex, b));
-      announce(t("pack.new.bundleUpdated", { n: editIndex + 1 }));
-      setPopped(editIndex);
-    } else {
-      const n = draft.bundles.length + 1;
-      update((d) => addBundle(d, b));
-      // The saved sentence names the server's verdict for this bundle when it is on screen.
-      const word = live.verdict && positionKey(live.verdict.position) ? t(positionKey(live.verdict.position)!) : t("status.range.noRange");
-      announce(t("pack.new.bundleSaved", { massUnit: massUnit(fmt), n, kg: kgGrouped2(fmt, (b.weightG)), pieces: b.pieces, status: word }));
-      setPopped(n - 1);
+  /** Opens the popup for the card; nothing is saved yet. */
+  const check = () => {
+    if (confirm || each.busy) return;
+    const old = editIndex !== null ? draft.bundles[editIndex] : undefined;
+    // Nothing changed on a saved bundle: nothing to save and no new label.
+    if (old?.saved && !cardDirty()) {
+      resetCard();
+      focusWeight();
+      return;
     }
+    const b = readCard();
+    if (!b) return;
+    setFailed(null);
+    setConfirm({ bundle: b, at: old?.saved ? null : editIndex, saved: old?.saved ?? null });
+  };
+
+  const settle = (res: Outcome | null) => {
+    if (!res) return;
+    if (!res.ok) {
+      setFailed(res);
+      return;
+    }
+    const was = confirm;
+    const row = was?.saved ? draft.bundles.findIndex((b) => b.saved?.id === was.saved?.id) : (was?.at ?? draft.bundles.length);
+    announce(t(was?.saved ? "pack.each.changed" : "pack.each.saved", { serial: res.serial }));
+    setPopped(row);
+    setFailed(null);
+    setConfirm(null);
     resetCard();
     // The bundle stays on the scale for a moment: wait for the next steady weight.
     setArmed(false);
-    focusWeight();
-    return true;
+    // Bundles typed before orrn saved each one at once: the next of them opens by itself.
+    const next = draft.bundles.findIndex((b, i) => !b.saved && i !== was?.at);
+    if (was && !was.saved && was.at !== null && next >= 0) fillCard(draft.bundles[next]!, next);
   };
+
+  const go = async () => {
+    if (!confirm) return;
+    settle(confirm.saved ? await each.correct(confirm.bundle, confirm.saved) : await each.save(confirm.bundle, confirm.at));
+  };
+
+  // The save sent again after a reload has its answer.
+  const { resent, clearResent } = each;
+  useEffect(() => {
+    if (!resent) return;
+    clearResent();
+    settle(resent);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per answer
+  }, [resent]);
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    save();
+    check();
   };
 
   const onWeightKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -285,11 +367,7 @@ export function BundlesStep({
     );
   };
 
-  const startEdit = (i: number) => {
-    const b = draft.bundles[i];
-    if (!b || i === editIndex) return;
-    // Never drop typing silently: save the open card first (its field error shows if it can't be saved).
-    if (cardDirty() && !save()) return;
+  const fillCard = (b: DraftBundle, i: number | null) => {
     setEditIndex(i);
     setWeight(weightText(b.weightG));
     setPieces(String(b.pieces));
@@ -302,6 +380,17 @@ export function BundlesStep({
     setReason(b.weightOverrideReason ?? "");
     setReasonError(false);
     setRecut(b.recutReason ?? "");
+  };
+
+  const startEdit = (i: number) => {
+    const b = draft.bundles[i];
+    if (!b || i === editIndex || each.busy) return;
+    // Never drop typing silently: the open card is checked first.
+    if (cardDirty()) {
+      check();
+      return;
+    }
+    fillCard(b, i);
     // After React has written the bundle's values; skipped if the person moved on in that frame.
     const before = typeof document === "undefined" ? null : document.activeElement;
     requestAnimationFrame(() => {
@@ -309,8 +398,15 @@ export function BundlesStep({
     });
   };
 
+  const editing = editIndex !== null ? draft.bundles[editIndex] : undefined;
+
   const remove = () => {
     if (editIndex === null) return;
+    if (editing?.saved) {
+      setRemoveProblem(null);
+      setRemoving(editing.saved);
+      return;
+    }
     const n = editIndex + 1;
     update((d) => removeBundle(d, editIndex));
     announce(t("pack.new.bundleRemoved", { n }));
@@ -319,10 +415,31 @@ export function BundlesStep({
     focusWeight();
   };
 
+  const removeSaved = async (reason: string) => {
+    if (!removing) return;
+    const res = await each.remove(removing, reason);
+    if (!res) return;
+    if (!res.ok) {
+      setRemoveProblem(res.problem);
+      return;
+    }
+    announce(t("pack.each.removed", { serial: res.serial }));
+    setRemoving(null);
+    setPopped(null);
+    resetCard();
+    window.setTimeout(focusWeight, 0);
+  };
+
+  const unsaved = draft.bundles.filter((b) => !b.saved).length;
+  const open = sessionOpen(draft);
+  const emptied = open && draft.bundles.length === 0;
+
   const review = () => {
-    // A bundle typed (or a correction made) but not saved yet is saved first, so Review never drops it.
-    if (cardDirty() && !save()) return;
-    onReview();
+    // A bundle typed (or changed) but not saved yet is checked first, so Review never drops it.
+    if (cardDirty() || (editing && !editing.saved)) check();
+    else if (unsaved > 0) startEdit(draft.bundles.findIndex((b) => !b.saved));
+    else if (emptied) onFinish();
+    else onReview();
   };
 
   const totals = draft.bundles.reduce(
@@ -341,7 +458,8 @@ export function BundlesStep({
         die={die}
         dieLoading={dieLoading}
         yardCode={yardCode}
-        onChange={onChangeDefaults}
+        // Saved bundles fix the die, the yard and the order: another source is another session.
+        onChange={open ? null : onChangeDefaults}
       />
 
       {rangeState === "failed" ? (
@@ -363,9 +481,15 @@ export function BundlesStep({
         {draft.bundles.length === 0 ? (
           <p className="m-0 text-[14px] text-muted-foreground">{t("pack.new.noBundlesYet")}</p>
         ) : (
+          <>
+          {unsaved > 0 ? (
+            <p role="status" className="m-0 rounded-card bg-tone-amber-tint px-4 py-3 text-[14px] font-medium text-tone-amber-ink">
+              {t("pack.each.unsavedHint", { count: unsaved })}
+            </p>
+          ) : null}
           <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
             {draft.bundles.map((b, i) => (
-              <li key={`${i}-${b.weightG}-${b.pieces}`}>
+              <li key={b.saved?.id ?? `${i}-${b.weightG}-${b.pieces}`} className="flex flex-col gap-1.5 md:flex-row md:items-center md:gap-3">
                 <SavedRow
                   index={i}
                   bundle={b}
@@ -376,9 +500,16 @@ export function BundlesStep({
                   popped={popped === i}
                   onEdit={() => startEdit(i)}
                 />
+                <LabelCell
+                  bundle={b}
+                  sending={Boolean(b.saved && each.sending.has(b.saved.id))}
+                  canPrint={canPrint}
+                  onPrint={() => each.printAgain(b)}
+                />
               </li>
             ))}
           </ol>
+          </>
         )}
       </section>
 
@@ -387,7 +518,7 @@ export function BundlesStep({
           role="status"
           className="m-0 rounded-card bg-tone-amber-tint px-4 py-3 text-[14px] font-medium text-tone-amber-ink"
         >
-          {t("pack.new.maxReached", { max: MAX_BUNDLES })}
+          {t("pack.each.full", { max: MAX_BUNDLES })}
         </p>
       ) : (
         <form
@@ -404,7 +535,9 @@ export function BundlesStep({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 id={`${uid}-card`} className="m-0 font-display text-[20px] font-bold tracking-[-0.02em]">
-              {editIndex !== null
+              {editing?.saved
+                ? t("pack.each.changeTitle", { serial: editing.saved.serial })
+                : editIndex !== null
                 ? t("pack.new.editingBundle", { n: cardNumber })
                 : t("pack.new.bundleNumber", { n: cardNumber })}
             </h3>
@@ -539,18 +672,35 @@ export function BundlesStep({
 
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" size="lg" className="max-sm:flex-1 sm:min-w-[200px]">
-              {t("pack.new.saveBundle")}
+              {t("pack.each.check")}
             </Button>
+            {editing?.saved && canPrint ? (
+              <Can do="spool.create_jobs">
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  disabled={each.sending.has(editing.saved.id)}
+                  onClick={() => each.printAgain(editing, editing.label?.state === "sent" || editing.label?.state === "printed")}
+                >
+                  {t("pack.each.printAgain")}
+                </Button>
+              </Can>
+            ) : null}
             {editIndex !== null ? (
-              <Button variant="ghost" size="lg" onClick={remove} className="text-destructive">
-                {t("pack.new.removeBundle")}
-              </Button>
+              <Can do={editing?.saved ? "bundle.void" : "bundle.pack"}>
+                <Button variant="ghost" size="lg" onClick={remove} className="text-destructive">
+                  {t("pack.new.removeBundle")}
+                </Button>
+              </Can>
             ) : null}
           </div>
         </form>
       )}
 
+      {!canPrint && !checking && draft.groupId ? <LabelFallback groupId={draft.groupId} /> : null}
+
       <RejectsPanel
+        locked={draft.rejectsSent === true}
         rejects={draft.rejects ?? []}
         onAdd={(r) => {
           update((d) => addReject(d, r));
@@ -560,6 +710,7 @@ export function BundlesStep({
       />
 
       <PackBar
+        notice={finishProblem ? <FinishNotice problem={finishProblem} onSkip={onSkipRejects} /> : null}
         summary={
           <div className="flex min-w-0 flex-col">
             <span className="text-[12px] font-medium text-muted-foreground max-sm:sr-only">
@@ -576,10 +727,34 @@ export function BundlesStep({
           </div>
         }
       >
-        <Button size="lg" onClick={review} disabled={draft.bundles.length === 0 && !(weight.trim() && pieces.trim())}>
-          {t("pack.new.review")}
+        <Button size="lg" onClick={review} loading={finishing} disabled={draft.bundles.length === 0 && !open && !(weight.trim() && pieces.trim())}>
+          {emptied && !cardDirty() ? t("pack.each.finish") : t("pack.new.review")}
         </Button>
       </PackBar>
+
+      {confirm && !leaving ? (
+        <ConfirmBundle
+          bundle={confirm.bundle}
+          draft={draft}
+          dieCode={die?.sectionCode ?? ""}
+          serial={confirm.saved?.serial ?? null}
+          canPrint={canPrint}
+          checking={checking}
+          // A save left from before a reload is sent again by itself.
+          busy={each.busy || (Boolean(draft.pending?.unsure) && !failed)}
+          problem={failed?.problem ?? null}
+          mustRetry={failed?.unsure === true}
+          onConfirm={() => void go()}
+          onStartNew={onStartNew}
+          onBack={() => {
+            setConfirm(null);
+            setFailed(null);
+          }}
+        />
+      ) : null}
+      {removing ? (
+        <RemoveBundle serial={removing.serial} busy={each.busy} problem={removeProblem} onRemove={(reason) => void removeSaved(reason)} onClose={() => setRemoving(null)} />
+      ) : null}
     </div>
   );
 }
@@ -685,9 +860,11 @@ function LiveReadout({
   const drift = verdict ? driftText(verdict.driftPercentTenths) : null;
   // The copy's band when the bundle names a copy, else the section's; the die range text until the server answers.
   const range = verdict?.band
-    ? t(verdict.band.source === "copy" ? "pack.new.liveBandCopy" : "pack.new.liveBand", { band: bandText(verdict.band, fmt) })
+    ? verdict.band.source === "tier"
+      ? null // the tier line under the figure already names its range
+      : t(verdict.band.source === "copy" ? "pack.new.liveBandCopy" : "pack.new.liveBand", { band: bandText(verdict.band, fmt) })
     : die
-      ? t("pack.new.liveRange", { min: formatRangeKg(die.weightMinG, fmt), max: formatRangeKg(die.weightMaxG, fmt) })
+      ? dieRangeText(t, fmt, die)
       : null;
   void copyCode;
   return (
@@ -719,11 +896,12 @@ function LiveReadout({
             </span>
             <span className="inline-flex items-center gap-1.5 text-[14px] font-bold">
               {key ? <Icon aria-hidden="true" strokeWidth={2} className="size-[18px]" /> : null}
-              {key ? t(key) : t("status.range.noRange")}
+              {key ? t(key) : fitText(t, verdict.fit) || t("status.range.noRange")}
             </span>
           </>
         )}
       </div>
+      {verdict && verdict.fit.count > 0 ? <TierFitText fit={verdict.fit} was={verdict.wasTier} detail /> : null}
       {verdict && chip && drift ? (
         <p className="m-0 flex flex-wrap items-center gap-2 text-[13px] leading-5 text-muted-foreground" data-slot="drift">
           <Chip tone={chip} data-testid="drift-chip" data-drift-tone={verdict.driftTone}>
@@ -905,6 +1083,16 @@ function SavedRow({
         {index + 1}
       </span>
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5 text-[15px]">
+        {bundle.saved ? (
+          <span data-slot="bundle-serial" className="font-mono font-bold whitespace-nowrap">
+            {bundle.saved.serial}
+          </span>
+        ) : null}
+        {bundle.saved?.partyNo ? (
+          <span className="text-[13px] text-muted-foreground">
+            {t("pack.partyNo")} <span className="font-mono font-semibold text-foreground">{bundle.saved.partyNo}</span>
+          </span>
+        ) : null}
         <Measure value={kgGrouped2(fmt, (bundle.weightG))} unit={massUnit(fmt)} className="font-semibold" />
         <Measure value={String(bundle.pieces)} unit={t("units.pcs")} />
         <span className="font-mono text-[14px] whitespace-nowrap">{fmt.q("bundle.length", lengthMm)}</span>
@@ -921,22 +1109,52 @@ function SavedRow({
         ) : null}
       </span>
       <span className="flex items-center gap-2">
-        <VerdictChip verdict={verdict} />
+        {/* Phones: the tier goes under the chip, so the row keeps room for the length. */}
+        <VerdictChip verdict={verdict} className="max-md:flex-col max-md:items-end" />
         <Pencil aria-hidden="true" strokeWidth={2} className="hidden size-4 text-muted-foreground sm:block" />
       </span>
     </button>
   );
 }
 
-/** The server's band position as a chip ("In range" / "Below range" / "Above range" / "No range set"). */
-export function VerdictChip({ verdict, className }: { verdict: { position: LineVerdict["position"] } | null; className?: string }) {
+/** How this bundle's label is doing, with the button that prints one that is missing. */
+function LabelCell({ bundle, sending, canPrint, onPrint }: { bundle: DraftBundle; sending: boolean; canPrint: boolean; onPrint(): void }) {
+  const { t } = useT();
+  const state = !bundle.saved ? "unsaved" : sending || !bundle.label ? "sending" : bundle.label.state;
+  const missing = state === "failed" || state === "unknown" || state === "none";
+  // With no printer there is nothing to say per row: the label sheet below prints them all.
+  if (state === "none" && !canPrint) return null;
+  const tone = state === "printed" || state === "sent" ? "green" : state === "sending" ? "blue" : state === "none" ? "neutral" : "amber";
+  return (
+    <span data-slot="label-state" data-label={state} className="flex shrink-0 flex-wrap items-center gap-2 max-md:pl-3 md:min-w-[9rem] md:justify-end">
+      <Chip tone={tone}>{t(state === "unsaved" ? "pack.draft.chip" : `pack.each.label.${state}`)}</Chip>
+      {missing && bundle.saved && canPrint ? (
+        <Can do="spool.create_jobs">
+          <Button variant="secondary" onClick={onPrint} aria-label={t("pack.each.printFor", { serial: bundle.saved.serial })}>
+            {t("pack.each.print")}
+          </Button>
+        </Can>
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * The server's position as a chip ("In range" / "Below range" / "Above range" / "No known weight range"), and the tier
+ * the weight falls in beside it. Between two tiers there is no position: the chip says which two.
+ */
+export function VerdictChip({ verdict, className }: { verdict: { position: LineVerdict["position"]; fit?: LineVerdict["fit"] } | null; className?: string }) {
   const { t } = useT();
   if (!verdict) return <Skeleton aria-hidden="true" className={cn("inline-block h-6 w-20 rounded-full", className)} />;
   const key = positionKey(verdict.position);
+  const tier = verdict.fit && verdict.fit.count > 0 ? verdict.fit : null;
   return (
-    <Chip tone={positionTone(verdict.position)} className={className} data-verdict={verdict.position ?? "none"}>
-      {key ? t(key) : t("status.range.noRange")}
-    </Chip>
+    <span className={cn("inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5", className)}>
+      <Chip tone={positionTone(verdict.position)} data-verdict={verdict.position ?? "none"}>
+        {key ? t(key) : fitText(t, tier) || t("status.range.noRange")}
+      </Chip>
+      {key ? <TierFitText fit={tier} /> : null}
+    </span>
   );
 }
 
@@ -953,7 +1171,8 @@ function SessionStrip({
   die: DieOption | null;
   dieLoading: boolean;
   yardCode: string | null;
-  onChange(): void;
+  /** Null once bundles are saved: their source can't change. */
+  onChange: (() => void) | null;
 }) {
   const fmt = useFmt();
   const { t } = useT();
@@ -992,9 +1211,11 @@ function SessionStrip({
           </dd>
         </div>
       </dl>
-      <Button variant="ghost" onClick={onChange} className="-mr-2">
-        {t("pack.new.change")}
-      </Button>
+      {onChange ? (
+        <Button variant="ghost" onClick={onChange} className="-mr-2">
+          {t("pack.new.change")}
+        </Button>
+      ) : null}
     </div>
   );
 }

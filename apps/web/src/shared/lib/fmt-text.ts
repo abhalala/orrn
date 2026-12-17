@@ -15,7 +15,7 @@
  *   rateText    rateText                                            rupees per kg, two decimals, plain
  *   countText   pcsText, countText                                  whole pieces, grouped
  */
-import type { Fmt } from "@orrn/domain";
+import { wallMmText, type Fmt } from "@orrn/domain";
 import type { Translate } from "@orrn/i18n";
 
 import { dateTimeJoiner, isValidZone, yearInZone as yearIn } from "./plant-calendar";
@@ -206,10 +206,10 @@ export const dayOf = dayText;
 export const paperT = (t: Translate): Translate => (key, vars) => t(key, { massUnit: "kg", sectionUnit: "kg/12ft", lengthUnit: "mm", ...vars });
 
 /**
- * Wall thickness from tenths of a mm, with its unit word ("1.2 mm"). A die wall is a small dimension that every plant,
+ * Wall thickness from tenths of a mm, with its unit word ("1.2 mm"; 6.5 tenths is "0.65 mm"). A die wall is a small dimension that every plant,
  * feet and inches and metres ones too, has always read in mm, so it is "1.2 mm" whatever the plant's length unit.
  */
-export const wallWithUnit = (_fmt: Fmt, tenthMm: number, withUnit = true): string => `${(tenthMm / 10).toFixed(1)}${withUnit ? " mm" : ""}`;
+export const wallWithUnit = (_fmt: Fmt, tenthMm: number, withUnit = true): string => `${wallMmText(Math.round(tenthMm * 10))}${withUnit ? " mm" : ""}`;
 /** A die width, thickness or leg as the die screens write it: mm on a plant that reads mm or metres, inches on feet and inches. */
 export const geometryWithUnit = (fmt: Fmt, mm: number): string => (fmt.unitOf("length").id === "m" ? `${Math.round(mm * 10) / 10} mm` : fmt.geometry(mm));
 /** The second section weight beside the first (kg per metre beside kg per 12 ft). */

@@ -5,6 +5,7 @@ import { expect, request as pwRequest, test, type Browser, type BrowserContext, 
 
 import { localPassword, type LocalRole } from "./helpers/accounts";
 import { fillVehicleIfAsked } from "./helpers/dispatch-vehicle";
+import { confirmBundle } from "./helpers/pack-each";
 import { API_URL, WEB_ORIGIN } from "./helpers/ports";
 import { expectNoHorizontalScroll } from "../helpers/layout-guards";
 
@@ -53,10 +54,11 @@ const FT12_MM = 3658;
 const ORDER_KG_G = 8_000_000;
 const BAND = { minG: 11_500, maxG: 12_500 };
 /** The three bundles, in the order they are packed. */
+/** `k12` is the pack screen's figure on the stored 3658 mm; `listK12` the packing list's, on the 12 ft as typed (3657.6 mm, `typedFeetMm`). */
 const BUNDLES = [
-  { kg: "69.60", g: 69_600, range: "11.6", k12: "11.599" },
-  { kg: "69.50", g: 69_500, range: "11.5", k12: "11.582" },
-  { kg: "69.04", g: 69_040, range: "11.5", k12: "11.505" },
+  { kg: "69.60", g: 69_600, range: "11.6", k12: "11.599", listK12: "11.600" },
+  { kg: "69.50", g: 69_500, range: "11.5", k12: "11.582", listK12: "11.583" },
+  { kg: "69.04", g: 69_040, range: "11.5", k12: "11.505", listK12: "11.507" },
 ] as const;
 const PCS_PER_BUNDLE = 6;
 const PACKED_G = 69_600 + 69_500 + 69_040; // 208,140
@@ -455,7 +457,7 @@ for (const width of WIDTHS) {
       await page.getByRole("textbox", { name: "PO number" }).fill(po);
       await page.getByRole("combobox", { name: "Die", exact: true }).fill(fx.sectionCode);
       await page.getByRole("option", { name: new RegExp(escape(fx.sectionCode)) }).first().click();
-      await page.getByLabel("Die copy").selectOption({ label: "Tier 1 or better" });
+      await page.getByLabel("Die copy").selectOption({ label: "Die rank 1" });
       await page.getByRole("button", { name: "12 ft" }).click();
       await page.getByRole("textbox", { name: "kg", exact: true }).fill("8000");
       // The server's quote on the band start (no reading yet): 8,000 kg at 11.500 kg/12 ft = 696 pcs, 8,004 kg.
@@ -772,8 +774,11 @@ for (const width of WIDTHS) {
       await expect(trolleyLine).toBeAttached({ timeout: 15_000 });
       await trolleyLine.check({ force: true });
       await expect(page.locator("[data-slot='pack-source']")).toContainText("Trolley");
-      await page.getByLabel("Feet", { exact: true }).fill("12");
-      await page.getByLabel("Inches", { exact: true }).fill("0");
+      // The trolley line's cut length fills the mm box; 12 in Feet is the same length in all three boxes.
+      const boxes = page.getByRole("group", { name: "Cut length" });
+      await boxes.getByLabel("Feet").fill("12");
+      await expect(boxes.getByLabel("Inch")).toHaveValue("144");
+      await expect(boxes.getByLabel("mm")).toHaveValue(String(FT12_MM));
       const yard = page.locator("input[type='radio'][value$='-Y2']");
       await expect(yard).toBeAttached({ timeout: 15_000 });
       await yard.focus();
@@ -782,28 +787,7 @@ for (const width of WIDTHS) {
       await page.getByRole("button", { name: "Next", exact: true }).click();
       await expect(page.getByRole("heading", { level: 2, name: "Bundles" })).toBeVisible();
 
-      const weight = page.getByLabel("Weight (kg)", { exact: true });
-      const pieces = page.getByLabel("Pieces", { exact: true });
-      for (const [i, b] of BUNDLES.entries()) {
-        await weight.fill(b.kg);
-        await pieces.fill(String(PCS_PER_BUNDLE));
-        // The live chip is the server's kg/12 ft for exactly these figures, inside the 11.5–12.5 band.
-        await expect(page.getByTestId("live-k12-value")).toHaveText(b.k12);
-        await expect(page.locator("[data-slot='live-k12']")).toContainText("In range");
-        await page.getByRole("button", { name: "Save bundle" }).click();
-        await expect(page.locator("[data-slot='saved-bundle']")).toHaveCount(i + 1);
-      }
-      await page.getByRole("button", { name: "Add reject" }).click();
-      await page.getByLabel("Reject pieces", { exact: true }).fill(String(REJECT.pcs));
-      await page.getByLabel("kg", { exact: true }).last().fill("1.5");
-      await page.getByLabel("Reason", { exact: true }).selectOption("bend");
-      await page.getByRole("button", { name: "Save reject" }).click();
-      await expect(page.locator("[data-slot='reject-row']")).toContainText("2 pieces rejected");
-      await page.getByRole("button", { name: "Review", exact: true }).click();
-      await expect(page.locator("[data-slot='review-rejects']")).toContainText("1.5 kg at plant scrap");
-      await shot(page, width, "pack-review");
-
-      // The first save reaches orrn and packs, but the reply is lost; Save again replays the same key.
+      // The first save reaches orrn and packs, but the reply is lost; the screen sends the same key again.
       const sent: { key: string; body: string }[] = [];
       let cut = true;
       await page.route("**/trpc/bundle.createReceipt*", async (route) => {
@@ -819,16 +803,35 @@ for (const width of WIDTHS) {
         }
         await route.fulfill({ response });
       });
-      await page.getByRole("button", { name: "Save session" }).click();
-      await expect(page.locator("[data-slot='pack-save-error']")).toContainText("Tap Save again", { timeout: 15_000 });
-      await page.getByRole("button", { name: "Save session" }).click();
-      await page.waitForURL((url) => /^\/pack\/[^/]+$/.test(url.pathname) && url.pathname !== "/pack/new", { timeout: 20_000 });
+      const weight = page.getByLabel("Weight (kg)", { exact: true });
+      const pieces = page.getByLabel("Pieces", { exact: true });
+      for (const [i, b] of BUNDLES.entries()) {
+        await weight.fill(b.kg);
+        await pieces.fill(String(PCS_PER_BUNDLE));
+        // The live chip is the server's kg/12 ft for exactly these figures, inside the 11.5–12.5 band.
+        await expect(page.getByTestId("live-k12-value")).toHaveText(b.k12);
+        await expect(page.locator("[data-slot='live-k12']")).toContainText("In range");
+        await page.getByRole("button", { name: "Check bundle" }).click();
+        await confirmBundle(page);
+        await expect(page.locator("[data-slot='saved-bundle']")).toHaveCount(i + 1);
+      }
       await page.unroute("**/trpc/bundle.createReceipt*");
       expect(sent).toHaveLength(2);
       expect(sent[1]!.key).toBe(sent[0]!.key);
       expect(sent[0]!.body).toContain('"replayed":false');
       expect(sent[1]!.body).toContain('"replayed":true');
-      await expect(page.locator("[data-sonner-toast]").filter({ hasText: /Party number/ })).toBeVisible();
+      await page.getByRole("button", { name: "Add reject" }).click();
+      await page.getByLabel("Reject pieces", { exact: true }).fill(String(REJECT.pcs));
+      await page.getByLabel("kg", { exact: true }).last().fill("1.5");
+      await page.getByLabel("Reason", { exact: true }).selectOption("bend");
+      await page.getByRole("button", { name: "Save reject" }).click();
+      await expect(page.locator("[data-slot='reject-row']")).toContainText("2 pieces rejected");
+      await page.getByRole("button", { name: "Review", exact: true }).click();
+      await expect(page.locator("[data-slot='review-rejects']")).toContainText("1.5 kg at plant scrap");
+      await shot(page, width, "pack-review");
+
+      await page.getByRole("button", { name: "Finish session" }).click();
+      await page.waitForURL((url) => /^\/pack\/[^/]+$/.test(url.pathname) && url.pathname !== "/pack/new", { timeout: 20_000 });
       const groupId = new URL(page.url()).pathname.split("/").pop()!;
       await expectNoHorizontalScroll(page);
       await shot(page, width, "pack-saved");
@@ -852,9 +855,10 @@ for (const width of WIDTHS) {
         expect(byWeight.map((b) => b.partyNo)).toEqual(["1", "2", "3"]);
         fx.bundles = byWeight.map((b) => ({ id: b.id, serial: b.serial, partyNo: b.partyNo, weightG: b.weightG }));
         created.bundles.push({ id: byWeight[2]!.id, serial: byWeight[2]!.serial });
-        fx.packedAt = new Date(byWeight[0]!.createdAt).getTime();
         const rej = await o.q<{ items: { pcs: number; weightG: number | null; reason: string; groupId: string; createdAt: string }[] }>("stock.rejections", { dieId: fx.sectionId, limit: 10 });
         expect(rej.items.filter((r) => r.groupId === groupId).map((r) => [r.pcs, r.weightG, r.reason])).toEqual([[REJECT.pcs, REJECT.g, "bend"]]);
+        // Each bundle posts as it is packed; the reject posts last, when the session is finished.
+        fx.packedAt = new Date(rej.items.find((r) => r.groupId === groupId)!.createdAt).getTime();
         const strip = (await o.q<{ lineDetails: { strip: Strip }[] }>("orders.get", { id: fx.order!.id })).lineDetails[0]!.strip;
         expect(strip).toMatchObject({ producedG: PACKED_G, packedG: PACKED_G, inStockG: PACKED_G, pressedG: PRESS.goodG - PACKED_G, agedG: 0 });
         // The 18 packed + 2 rejected pieces were the trolley line's 20: the line and the batch closed.
@@ -1005,7 +1009,7 @@ for (const width of WIDTHS) {
         const row = rows.filter({ hasText: b.serial });
         const tokens = (await row.innerText()).split(/[\t\n]+/).map((s) => s.trim());
         expect(tokens, `${b.serial} row`).toContain(want.range);
-        expect(tokens, `${b.serial} row`).toContain(want.k12);
+        expect(tokens, `${b.serial} row`).toContain(want.listK12);
         if (want.range === "11.5") expect(tokens).not.toContain("11.6");
         // The party's own number shows beside the serial.
         await expect(row).toContainText(b.partyNo!);

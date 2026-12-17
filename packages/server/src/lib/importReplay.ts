@@ -31,6 +31,7 @@ export type ImportReplayKind =
   | "die.import"
   // BACKLOG 50: floor writes, recorded by `lib/requestReplay.ts`.
   | "bundle.receipt"
+  | "bundle.receipt.add"
   | "dispatch.add"
   | "stock.move"
   // BACKLOG 47.

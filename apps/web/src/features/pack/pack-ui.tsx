@@ -1,4 +1,5 @@
-import { formatKg, type LengthUnit } from "@orrn/domain";
+import { formatKg, usableRange, type LengthUnit } from "@orrn/domain";
+import type { Translate } from "@orrn/i18n";
 import { useToastLift } from "@orrn/ui/hooks/use-toast-lift";
 import { cn } from "@orrn/ui/lib/utils";
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
@@ -11,6 +12,12 @@ export function formatRangeKg(g: number, fmt?: Fmt): string {
   if (fmt && fmt.unitOf("linear_mass").id !== "kg_12ft") return fmt.n("die.band", g, "screen");
   const kg = g / 1000;
   return Number.isInteger(kg * 10) ? kg.toFixed(1) : formatKg(kg, 2);
+}
+
+/** "Range 2.4 to 2.6 kg/12ft", or "No known weight range": a guess is never shown as a range, and it never stops packing. */
+export function dieRangeText(t: Translate, fmt: Fmt, die: { weightMinG: number; weightMaxG: number }): string {
+  if (!usableRange(die.weightMinG, die.weightMaxG)) return t("status.range.noRange");
+  return t("pack.new.dieRange", { min: formatRangeKg(die.weightMinG, fmt), max: formatRangeKg(die.weightMaxG, fmt) });
 }
 
 /**

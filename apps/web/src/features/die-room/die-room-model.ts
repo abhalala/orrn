@@ -3,7 +3,7 @@
  * band position and kg/m arrive from the server (`dieInstance.get`, `.drift`, `die.get`) and are
  * only formatted. What IS parsed here is what a person types (a weight in kg, a wall in mm).
  */
-import { withoutGrouping, type Fmt } from "@orrn/domain";
+import { usableRange, wallMmText as wallText, withoutGrouping, type Fmt } from "@orrn/domain";
 import { dateText, dayTimeText, pinned, sectionText, sectionUnit, wallWithUnit } from "@/shared/lib/fmt-text";
 import type { StatusTone } from "@orrn/domain";
 import type { Translate } from "@orrn/i18n";
@@ -105,15 +105,34 @@ export function formatBand(minG: number, maxG: number, unit: string, fmt?: Fmt):
  * or just the band when the section has no wall written (the server sends 0 then). `mm` and
  * `kg12` are the translated units.
  */
-export function bandTitle(band: { wallTenthMm: number; weightMinG: number; weightMaxG: number }, mm: string, kg12: string, fmt?: Fmt): string {
+export function bandTitle(band: RangeLike, mm: string, kg12: string, fmt?: Fmt): string {
   const range = formatBand(band.weightMinG, band.weightMaxG, kg12, fmt);
-  if (band.wallTenthMm <= 0) return range;
-  return fmt ? `${wallWithUnit(fmt, band.wallTenthMm)} \u00b7 ${range}` : `${wallMmText(band.wallTenthMm)} ${mm} \u00b7 ${range}`;
+  const wall = wallTenth(band);
+  if (wall <= 0) return range;
+  return fmt ? `${wallWithUnit(fmt, wall)} \u00b7 ${range}` : `${wallMmText(wall)} ${mm} \u00b7 ${range}`;
 }
 
-/** Wall in tenths of a mm: 12 -> "1.2". */
+/** A weight range as the server sends it: the exact wall in hundredths of a mm beside the older tenths. */
+export type RangeLike = { wallTenthMm?: number | null; wallHundredthMm?: number | null; weightMinG: number; weightMaxG: number };
+
+/** The wall in tenths of a mm, not rounded: 0.65 mm is 6.5. 0 = no wall written. */
+export function wallTenth(band: Pick<RangeLike, "wallTenthMm" | "wallHundredthMm">): number {
+  return band.wallHundredthMm ? band.wallHundredthMm / 10 : (band.wallTenthMm ?? 0);
+}
+
+/** `bandTitle` for a screen: "No known weight range" where the server has none (it sends 0 and 0, never a guess). */
+export function rangeTitle(t: Translate, fmt: Fmt, band: RangeLike): string {
+  return usableRange(band.weightMinG, band.weightMaxG) ? bandTitle(band, t("units.mm"), sectionUnit(fmt), fmt) : t("status.range.noRange");
+}
+
+/** The kg range alone, or "No known weight range". */
+export function rangeOrNone(t: Translate, fmt: Fmt, minG: number, maxG: number): string {
+  return usableRange(minG, maxG) ? formatBand(minG, maxG, sectionUnit(fmt), fmt) : t("status.range.noRange");
+}
+
+/** Wall in tenths of a mm: 12 -> "1.2", 6.5 -> "0.65". */
 export function wallMmText(tenth: number): string {
-  return (tenth / 10).toFixed(1);
+  return wallText(Math.round(tenth * 10));
 }
 
 /** Percent drift from the server's tenths: 11 -> "+1.1%", -4 -> "-0.4%", 0 -> "0.0%". */
@@ -154,12 +173,12 @@ export function parseKgToMilli(text: string): number | null {
   return milli >= 1 && milli <= MAX_MILLI ? milli : null;
 }
 
-/** Wall in mm typed by a person -> tenths of a mm. One decimal at most. */
-export function parseWallTenths(text: string): number | null {
+/** Wall in mm typed by a person -> hundredths of a mm (walls come as fine as 0.65 mm). Two decimals at most. */
+export function parseWallHundredths(text: string): number | null {
   const clean = withoutGrouping(text);
-  if (clean === null || !/^\d{1,3}(\.\d)?$/.test(clean)) return null;
-  const tenth = Math.round(Number(clean) * 10);
-  return tenth >= 1 ? tenth : null;
+  if (clean === null || !/^\d{1,3}(\.\d{1,2})?$/.test(clean)) return null;
+  const hundredth = Math.round(Number(clean) * 100);
+  return hundredth >= 1 ? hundredth : null;
 }
 
 /** A whole number >= 1 (tier rank). */
@@ -184,7 +203,7 @@ export function lifeText(producedG: number, lifeG: number | null): { produced: s
 type MetaCarrier = { data?: { meta?: unknown; code?: string } | null; message?: string };
 
 /** The existing band or copy a CONFLICT names (`meta.existing`), when the server sent one. */
-export function conflictExisting(error: unknown): { sectionCode: string; weightMinG: number; weightMaxG: number; wallTenthMm: number; bandId: string } | null {
+export function conflictExisting(error: unknown): { sectionCode: string; weightMinG: number; weightMaxG: number; wallTenthMm: number; wallHundredthMm?: number; bandId: string } | null {
   const meta = (error as MetaCarrier | null)?.data?.meta as { existing?: Record<string, unknown> } | undefined;
   const e = meta?.existing;
   if (!e || typeof e.sectionCode !== "string") return null;
@@ -193,6 +212,7 @@ export function conflictExisting(error: unknown): { sectionCode: string; weightM
     weightMinG: Number(e.weightMinG),
     weightMaxG: Number(e.weightMaxG),
     wallTenthMm: Number(e.wallTenthMm),
+    ...(typeof e.wallHundredthMm === "number" ? { wallHundredthMm: e.wallHundredthMm } : {}),
     bandId: String(e.bandId),
   };
 }

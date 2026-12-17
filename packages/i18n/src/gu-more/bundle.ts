@@ -15,7 +15,7 @@ export const guBundle = {
       section: "સેક્શન",
       po: "PO",
       session: "પૅકિંગ સેશન",
-      dieBand: "Die રેન્જ /12'",
+      dieBand: "સેક્શનની વજન રેન્જ",
       packed: "પૅક થયું",
     },
     history: "ઇતિહાસ",
