@@ -676,10 +676,10 @@ describe("hotfix fix/waitlist-signin-details on the merged behaviour", () => {
     const first = await verify();
     expect(first.status).toBe(200);
     expect(await sessions()).toBe(1);
-    // Spent: Better Auth allows one attempt per token (the row keeps `attempt: 1` until the next try).
-    expect(await attempts()).toEqual([[token, 1]]);
+    // Spent: Better Auth deletes the row in the statement that reads it, so two taps at once cannot both sign in.
+    expect(await attempts()).toEqual([]);
 
-    // A second tap (or a bot replaying the verify address) gets nothing, and the row is gone.
+    // A second tap (or a bot replaying the verify address) gets nothing.
     const second = await verify();
     expect(second.status).not.toBe(200);
     expect(await sessions()).toBe(1);
