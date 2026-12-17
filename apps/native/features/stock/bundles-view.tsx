@@ -12,7 +12,7 @@ import { ErrorBlock, LoadingBlock } from "@/components/ui/state";
 import { trpc } from "@/utils/trpc";
 
 import { BundleRows, Pager } from "./bundle-list";
-import { offsetOf, PAGE_SIZE, pageWithinTotal, parseBundlesParams, type BundlesParams, type StatusFilterValue } from "./bundle-search";
+import { bundlesDefaultStatus, offsetOf, PAGE_SIZE, pageWithinTotal, parseBundlesParams, type BundlesParams, type StatusFilterValue } from "./bundle-search";
 import { failedWithoutData } from "./section-page";
 import { sectionLabel } from "./sections";
 import { StatusFilter } from "./status-filter";
@@ -21,7 +21,7 @@ import { YardFilter } from "./yard-filter";
 
 const SEARCH_DEBOUNCE_MS = 250;
 
-/** `/stock/bundles`: every bundle, newest first, 50 a page. Params `status`, `q`, `dieId`, `groupId` set the starting view. */
+/** `/stock/bundles`: bundles, newest first, 50 a page, opening on what is in stock. Params `status`, `q`, `dieId`, `groupId` set the starting view. */
 export function BundlesView() {
   const raw = useLocalSearchParams();
   const initial = parseBundlesParams(raw);
@@ -31,11 +31,12 @@ export function BundlesView() {
 
 function BundlesList({ initial }: { initial: BundlesParams }) {
   const { t } = useT();
-  const [status, setStatus] = useState<StatusFilterValue>(initial.status ?? "all");
-  const [text, setText] = useState(initial.q ?? "");
+    const [text, setText] = useState(initial.q ?? "");
   const [q, setQ] = useState(initial.q);
   const [dieId, setDieId] = useState(initial.dieId);
   const [groupId, setGroupId] = useState(initial.groupId);
+  const [picked, setPicked] = useState(initial.status);
+  const status: StatusFilterValue = picked ?? bundlesDefaultStatus({ q, groupId });
   const [yard, setYard] = useState<string | undefined>(undefined);
   const [pageNo, setPageNo] = useState(1);
 
@@ -98,7 +99,7 @@ function BundlesList({ initial }: { initial: BundlesParams }) {
       <StatusFilter
         value={status}
         onChange={(next) => {
-          setStatus(next);
+          setPicked(next);
           setPageNo(1);
         }}
       />
