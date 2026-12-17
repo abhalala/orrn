@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   PAGE_SIZE,
+  bundlesDefaultStatus,
   offsetOf,
   pageWithinTotal,
   sectionDefaultStatus,
@@ -10,9 +11,9 @@ import {
 } from "./bundle-search";
 
 describe("validateBundlesSearch (/stock/bundles)", () => {
-  test("keeps a known status, drops unknown ones and the 'all' default", () => {
+  test("keeps a known status, keeps 'all', drops unknown ones", () => {
     expect(validateBundlesSearch({ status: "void" })).toEqual({ status: "void" });
-    expect(validateBundlesSearch({ status: "all" })).toEqual({});
+    expect(validateBundlesSearch({ status: "all" })).toEqual({ status: "all" });
     expect(validateBundlesSearch({ status: "lost" })).toEqual({});
     expect(validateBundlesSearch({ status: 3 })).toEqual({});
   });
@@ -53,6 +54,16 @@ describe("validateSectionSearch (/stock/$dieId)", () => {
     expect(validateSectionSearch({ status: "all" })).toEqual({ status: "all" });
     expect(validateSectionSearch({ status: "reserved", page: 2 })).toEqual({ status: "reserved", page: 2 });
     expect(validateSectionSearch({ status: "gone" })).toEqual({});
+  });
+});
+
+describe("bundlesDefaultStatus (no chip in the URL)", () => {
+  test("opens on what is in stock, so sold bundles are not in the total", () => {
+    expect(bundlesDefaultStatus({})).toBe("available");
+  });
+  test("a search or a packing session shows every status", () => {
+    expect(bundlesDefaultStatus({ q: "26L17" })).toBe("all");
+    expect(bundlesDefaultStatus({ groupId: "g1" })).toBe("all");
   });
 });
 

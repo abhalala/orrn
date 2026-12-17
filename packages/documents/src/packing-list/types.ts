@@ -39,6 +39,8 @@ const itemSchema = z.object({
   quantity: z.number().finite().nonnegative(),
   weightG: z.number().finite().nonnegative(),
   lengthMm: z.number().finite().nonnegative(),
+  /** kg/12ft and range already saved on the list; printed as they are. Absent: worked out from the mm length. */
+  saved: z.object({ kg12: z.number().nullable(), band: z.number().nullable() }).optional(),
 });
 
 export const packingListSnapshotSchema = z.object({

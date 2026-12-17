@@ -11,7 +11,7 @@ const MAX_QUERY = 100;
 const MAX_ID = 64;
 
 /** `/stock/bundles` search params as expo-router hands them (strings, or arrays when repeated). */
-export type BundlesParams = { status?: BundleStatus; q?: string; dieId?: string; groupId?: string };
+export type BundlesParams = { status?: StatusFilterValue; q?: string; dieId?: string; groupId?: string };
 
 function first(v: unknown): string | undefined {
   const x = Array.isArray(v) ? v[0] : v;
@@ -32,13 +32,22 @@ export function parseBundlesParams(raw: Record<string, unknown>): BundlesParams 
   const status = first(raw.status);
   const q = first(raw.q)?.trim().slice(0, MAX_QUERY);
   const out: BundlesParams = {};
-  if (isStatus(status)) out.status = status;
+  if (status === "all" || isStatus(status)) out.status = status;
   if (q) out.q = q;
   const dieId = id(raw.dieId);
   if (dieId) out.dieId = dieId;
   const groupId = id(raw.groupId);
   if (groupId) out.groupId = groupId;
   return out;
+}
+
+/**
+ * The chip the Bundles list opens on when none is picked: In stock, so bundles that already left (sold,
+ * dispatched, void) never sit in the figure under the list. A serial/PO search or a packing session shows
+ * every status: the bundle someone looks for may be gone.
+ */
+export function bundlesDefaultStatus(s: { q?: string; groupId?: string }): StatusFilterValue {
+  return s.q || s.groupId ? "all" : "available";
 }
 
 /** The chip a section opens on: In stock, or Held when every bundle is held, or All when nothing is on the floor. */

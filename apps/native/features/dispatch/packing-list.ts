@@ -20,10 +20,14 @@ export function toPlSnapshot(raw: unknown): PLSnapshot | null {
   const customer = isObject(d.customer) ? d.customer : {};
   const company = isObject(raw.company) ? raw.company : {};
   const items: PLSnapshot["items"] = [];
+  const figures = savedPlFigures(raw);
   for (const entry of raw.items) {
     if (!isObject(entry)) return null;
     const die = isObject(entry.die) ? entry.die : {};
+    // The shared PDF and Excel print the figures saved on the list, as the phone screen and the web do.
+    const saved = figures.get(str(entry.bundleSerial));
     items.push({
+      ...(saved ? { saved } : {}),
       bundleSerial: str(entry.bundleSerial),
       die: { series: str(die.series), sectionCode: str(die.sectionCode) },
       groupId: str(entry.groupId),

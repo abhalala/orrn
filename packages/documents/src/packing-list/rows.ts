@@ -167,7 +167,7 @@ export function packingListModel(pl: PackingListSnapshot, opts: PackingListModel
       sr += 1;
       groupG += item.weightG;
       groupPieces += item.quantity;
-      const kg12 = kgPer12ft({ weightG: item.weightG, pieces: item.quantity, lengthMm: item.lengthMm });
+      const kg12 = item.saved ? item.saved.kg12 : kgPer12ft({ weightG: item.weightG, pieces: item.quantity, lengthMm: item.lengthMm });
       const length = cutLength(item.lengthMm);
       return {
         sr,
@@ -179,7 +179,7 @@ export function packingListModel(pl: PackingListSnapshot, opts: PackingListModel
         cutLengthIn: length.inches,
         pcs: item.quantity,
         kgPer12ft: kg12 === null ? null : round(kg12, 3),
-        weightRange12ft: kg12 === null ? null : weightRange12ft(kg12),
+        weightRange12ft: item.saved ? item.saved.band : kg12 === null ? null : weightRange12ft(kg12),
         kgPerPiece: kgPerPieceOf(item.weightG, item.quantity),
       };
     });
