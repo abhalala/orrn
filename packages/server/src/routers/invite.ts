@@ -16,6 +16,7 @@ import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { sendEmail, renderOrrnEmailHtml } from "../lib/email";
 import { webBaseUrl } from "../lib/webUrl";
 import { errorText } from "../lib/pack";
+import { can } from "../lib/permissions";
 import { REPLAY_KEY_PATTERN, replayRowId, replayToken } from "../lib/replayToken";
 import type { OrrnDb } from "../lib/atomic";
 import { actionProcedure, companyProcedure, publicProcedure, router } from "../index";
@@ -116,7 +117,8 @@ async function sendInviteEmail(email: string, role: CompanyRole, inviteUrl: stri
 
 export const inviteRouter = router({
   list: companyProcedure.query(async ({ ctx }) => {
-    return ctx.db.query.invite.findMany({
+    const rows = await ctx.db.query.invite.findMany({
+      columns: { tokenHash: false },
       where: and(
         eq(invite.companyId, ctx.companyId),
         // Party logins are listed by portal.users.list (Team tab second list), not here.
@@ -125,6 +127,9 @@ export const inviteRouter = router({
         isNull(invite.revokedAt)
       ),
     });
+    // The plant was never given the waiting email: only someone who can confirm it reads it.
+    const mayConfirm = can({ company: { role: ctx.role }, isPlatformAdmin: false }, "member.invite");
+    return mayConfirm ? rows : rows.map((row) => ({ ...row, claimEmail: null, claimAt: null }));
   }),
 
   create: actionProcedure("member.invite")
@@ -291,7 +296,7 @@ export const inviteRouter = router({
           { action: "member.invite.confirmEmail", subjectType: "invite", subjectId: target.id, meta: { email, invitedEmail: target.email, role: target.role } },
           { from: invite, where: claimed },
         ),
-        ctx.db.update(invite).set({ email, claimEmail: null, claimAt: null }).where(claimed),
+        ctx.db.update(invite).set({ email, claimEmail: null, claimAt: null, claimConfirmedAt: now }).where(claimed),
       ]);
       const after = await read();
       if (after?.email !== email) throw changed();
@@ -322,7 +327,7 @@ export const inviteRouter = router({
       const token = crypto.randomUUID();
       const tokenHash = await hashInviteToken(token);
       const expiresAt = new Date(Date.now() + INVITE_DAYS * DAY_MS);
-      const pending = and(eq(invite.id, target.id), eq(invite.companyId, ctx.companyId), isNull(invite.acceptedAt), isNull(invite.revokedAt));
+      const pending = and(eq(invite.id, target.id), eq(invite.companyId, ctx.companyId), eq(invite.email, target.email), isNull(invite.acceptedAt), isNull(invite.revokedAt));
       // The pending check is in the write itself, and the audit row is written only when it landed, so a
       // resend that races an accept or a revoke changes nothing.
       await atomicBatch(ctx.db, [
@@ -448,6 +453,10 @@ export const inviteRouter = router({
 
       if (!emailMatches) {
           throw new TRPCError({ code: "FORBIDDEN", message: "Invite email does not match logged in user" });
+      }
+      // The link went to another mailbox first (`confirmEmail`), so this account must have proven its email.
+      if (targetInvite.claimConfirmedAt && !currentUser?.emailVerified) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Use Continue with Google to join with this invite" });
       }
 
       return acceptInvite(ctx.db, { session: ctx.session, impersonation: ctx.impersonation }, targetInvite, userId);

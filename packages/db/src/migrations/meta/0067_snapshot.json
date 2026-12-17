@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f977d747-5e42-4862-a8af-8408a5645ff1",
+  "id": "5d271ed6-ca93-43b3-8da5-8ac187500609",
   "prevId": "c78259be-e91d-4868-8b07-24b228ff5f92",
   "tables": {
     "die_copy_extra": {
@@ -32776,6 +32776,13 @@
         },
         "claim_at": {
           "name": "claim_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claim_confirmed_at": {
+          "name": "claim_confirmed_at",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

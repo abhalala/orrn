@@ -62,6 +62,7 @@ export const guAuth = {
       twoFactorExpired: "બહુ વાર લાગી. તમારા પાસવર્ડથી ફરી સાઇન ઇન કરો.",
       googleNotInvited: "આ Google અકાઉન્ટ માટે orrn નું કોઈ ઇનવાઇટ નથી. તમારા એડમિનને આ ઇમેઇલને ઇનવાઇટ કરવા કહો, અથવા બીજી રીતે સાઇન ઇન કરો.",
       googleInviteWaiting: "આ ઇનવાઇટ બીજા ઇમેઇલ પર મોકલ્યું હતું. હવે તમારા એડમિને સેટિંગ્સ > ટીમમાં આ ઇમેઇલ કન્ફર્મ કરવો પડશે. પછી Google વાળું બટન ફરી દબાવો.",
+      inviteGoogleOnly: "આ ઇનવાઇટ ફક્ત Google થી ચાલે છે. નીચે \"Google થી આગળ વધો\" દબાવો.",
       googleNotForStaff: "Godseye સ્ટાફ અકાઉન્ટ Google થી સાઇન ઇન કરી શકતા નથી. પાસકીથી, અથવા તમારા પાસવર્ડ અને કોડથી સાઇન ઇન કરો.",
       googleEmailNotVerified: "Google એ આ ઇમેઇલની ખાતરી કરી નથી. બીજી રીતે સાઇન ઇન કરો.",
       // Council r1 Lane A (2026-11-18): Google never links itself at sign-in to an account with a passkey or code.

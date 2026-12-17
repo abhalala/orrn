@@ -266,3 +266,89 @@ describe("invite.confirmEmail", () => {
     expect((await rowOf(inv.id))?.claimEmail).toBeNull();
   });
 });
+
+describe("after a confirm, the old link holder has no way in", () => {
+  const PASSWORD = "link-holder-password-1";
+  const confirm = (inv: { id: string; companyId: string }, email: string) =>
+    env.caller({ role: "owner", companyId: inv.companyId }).invite.confirmEmail({ inviteId: inv.id, email });
+  const claimed = async () => {
+    const claimEmail = unique("claimed");
+    return { claimEmail, inv: await makeInvite({ claimEmail, claimAt: new Date() }) };
+  };
+  async function signUp(email: string, inviteToken: string) {
+    const handler = (await import("@orrn/auth")).createAuth().handler;
+    return handler(
+      new Request("https://api.test/api/auth/sign-up/email", {
+        method: "POST",
+        headers: { origin: "https://app.test", "content-type": "application/json" },
+        body: JSON.stringify({ name: "Link Holder", email, password: PASSWORD, inviteToken }),
+      }),
+    );
+  }
+
+  test("a password sign-up with the confirmed email and the link is refused, and says the same for a wrong guess", async () => {
+    const { inv, claimEmail } = await claimed();
+    await confirm(inv, claimEmail);
+    for (const email of [claimEmail, unique("guess")]) {
+      const res = await signUp(email, inv.token);
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { code?: string }).code).toBe("SIGN_UP_INVITE_GOOGLE_ONLY");
+      expect(await userByEmail(email)).toBeUndefined();
+    }
+  }, 30_000);
+
+  test("an account on the confirmed email that never proved its mailbox cannot accept; a proven one can", async () => {
+    const { inv, claimEmail } = await claimed();
+    const id = crypto.randomUUID();
+    await env.db.insert(user).values({ id, name: "Unproven", email: claimEmail, emailVerified: false } as never);
+    await confirm(inv, claimEmail);
+    const accept = () => env.callerForUser(id).invite.acceptByToken({ token: inv.token });
+    expect(await codeOf(accept())).toBe("FORBIDDEN");
+    expect((await rowOf(inv.id))?.acceptedAt).toBeNull();
+    await env.db.update(user).set({ emailVerified: true }).where(eq(user.id, id));
+    expect(await codeOf(accept())).toBe("OK");
+  });
+
+  test("an accept by the first email that read the invite before the confirm does not land", async () => {
+    const { inv, claimEmail } = await claimed();
+    const id = crypto.randomUUID();
+    await env.db.insert(user).values({ id, name: "First", email: inv.email, emailVerified: true } as never);
+    env.beforeNextBatch(() => confirm(inv, claimEmail));
+    expect(await codeOf(env.callerForUser(id).invite.acceptByToken({ token: inv.token }))).toBe("BAD_REQUEST");
+    expect(await rowOf(inv.id)).toMatchObject({ email: claimEmail, acceptedAt: null });
+    expect(await env.db.select().from(membership).where(eq(membership.userId, id)).all()).toHaveLength(0);
+  });
+
+  test("a resend that read the invite before the confirm changes nothing and mails nobody", async () => {
+    const { inv, claimEmail } = await claimed();
+    const before = (await rowOf(inv.id))!.tokenHash;
+    env.beforeNextBatch(() => confirm(inv, claimEmail));
+    expect(await codeOf(env.caller({ role: "owner", companyId: inv.companyId }).invite.resend({ inviteId: inv.id }))).toBe("BAD_REQUEST");
+    expect(await rowOf(inv.id)).toMatchObject({ email: claimEmail, tokenHash: before });
+  });
+
+  test("a claim, revoke or resend that lands between the confirm's read and its write wins", async () => {
+    const changes: ((id: string) => Promise<unknown>)[] = [
+      (id) => env.db.update(invite).set({ claimEmail: "newer@test.orrn" }).where(eq(invite.id, id)),
+      (id) => env.db.update(invite).set({ revokedAt: new Date() }).where(eq(invite.id, id)),
+      (id) => env.db.update(invite).set({ tokenHash: crypto.randomUUID() }).where(eq(invite.id, id)),
+      (id) => env.db.update(invite).set({ acceptedAt: new Date() }).where(eq(invite.id, id)),
+    ];
+    for (const change of changes) {
+      const { inv, claimEmail } = await claimed();
+      env.beforeNextBatch(() => change(inv.id));
+      expect(await codeOf(confirm(inv, claimEmail))).toBe("CONFLICT");
+      expect((await rowOf(inv.id))?.email).toBe(inv.email);
+      expect(await confirmAudit(inv.id)).toHaveLength(0);
+    }
+  }, 30_000);
+});
+
+test("invite.list never hands out the token hash, and the waiting email only to a role that can invite", async () => {
+  const claimEmail = unique("private");
+  const inv = await makeInvite({ claimEmail, claimAt: new Date() });
+  const seen = async (role: "admin" | "viewer") => (await env.caller({ role, companyId: inv.companyId }).invite.list()).find((i) => i.id === inv.id)!;
+  expect(await seen("admin")).toMatchObject({ email: inv.email, claimEmail });
+  expect(await seen("viewer")).toMatchObject({ email: inv.email, claimEmail: null });
+  expect(Object.keys(await seen("admin"))).not.toContain("tokenHash");
+});

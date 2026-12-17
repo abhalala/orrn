@@ -1487,7 +1487,8 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   A different Google account that started from a live member invite link is refused as well (`GOOGLE_INVITE_WAITING`,
   no account made), but its verified email is noted on the invite (`invite.claim_email`, browser flow only). An admin
   confirms it in Settings > Team (`invite.confirmEmail`, audit `member.invite.confirmEmail`), which moves the invite to
-  that email; only `invite.email` ever lets anyone in (`invite-google-mismatch.test.ts`).
+  that email; only `invite.email` ever lets anyone in. The first mailbox still holds the link, so a confirmed invite
+  (`claim_confirmed_at`) makes no password account and needs a proven email to accept (`invite-google-mismatch.test.ts`).
   Council round 1: Google never links itself at sign-in to an account found by email that has a passkey or the
   authenticator app on (`GOOGLE_LINK_FROM_SETTINGS`, A6); linking from Settings with `linkSocial` while signed in
   stays allowed, and only for the signed-in person's own account (the redirect's OAuth state carries

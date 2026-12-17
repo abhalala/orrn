@@ -29,6 +29,8 @@ const METHOD_ERRORS: Record<string, MessageKey> = {
   GOOGLE_NOT_INVITED: "auth.errors.googleNotInvited",
   // The invite was for another email; this one now waits for an admin to confirm it.
   GOOGLE_INVITE_WAITING: "auth.errors.googleInviteWaiting",
+  // Sign-up on an invite whose Google email an admin confirmed (sign-up-guard.ts).
+  SIGN_UP_INVITE_GOOGLE_ONLY: "auth.errors.inviteGoogleOnly",
   GOOGLE_NOT_FOR_STAFF: "auth.errors.googleNotForStaff",
   GOOGLE_EMAIL_NOT_VERIFIED: "auth.errors.googleEmailNotVerified",
   // Council r1 A6: the account has a passkey or the authenticator app; link Google from Settings.

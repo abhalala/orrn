@@ -125,6 +125,11 @@ export const invite = sqliteTable(
      */
     claimEmail: text("claim_email"),
     claimAt: integer("claim_at", { mode: "timestamp_ms" }),
+    /**
+     * Set once an admin has confirmed such an email. The link went to someone else's mailbox first, so from then
+     * on it proves nothing: only an account whose email is proven joins, and no password account is made from it.
+     */
+    claimConfirmedAt: integer("claim_confirmed_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     index("invite_company_idx").on(table.companyId),

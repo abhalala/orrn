@@ -28,6 +28,7 @@ describe("signInErrorKey", () => {
 
 describe("signInErrorKey: passkey and Google (plan 2026-11-18)", () => {
   test("Google refusals from the server get their own words", () => {
+    expect(signInErrorKey({ code: "SIGN_UP_INVITE_GOOGLE_ONLY", status: 403 })).toBe("auth.errors.inviteGoogleOnly");
     expect(signInErrorKey({ code: "GOOGLE_NOT_INVITED", status: 403 })).toBe("auth.errors.googleNotInvited");
     expect(signInErrorKey({ code: "GOOGLE_NOT_FOR_STAFF", status: 403 })).toBe("auth.errors.googleNotForStaff");
     expect(signInErrorKey({ code: "GOOGLE_EMAIL_NOT_VERIFIED", status: 403 })).toBe("auth.errors.googleEmailNotVerified");
