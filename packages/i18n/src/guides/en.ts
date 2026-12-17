@@ -221,7 +221,7 @@ const guidesEnBase: GuideBookBase = {
       },
       {
         title: "Get the packing list",
-        body: "The packing list opens. Tap \"Download PDF\" to print it, or \"Download Excel\" for the office. For a generic copy, first turn off \"Our company details\" and anything else under \"What to print\". On the phone app, tap \"Share\" to send it.",
+        body: "The packing list opens. Tap \"Download PDF\" to print it, or \"Download Excel\" for the office. To leave out PO numbers or our company details, open the three-dot menu, tap \"What to print\", turn them off and save. That changes this list only; a client's defaults are on the client's page. On the phone app, tap \"Share\" to send it.",
       },
     ],
     problems: [

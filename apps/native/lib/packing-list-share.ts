@@ -10,7 +10,7 @@ export const PL_SHARE_TARGETS = {
 
 export type PlShareKind = keyof typeof PL_SHARE_TARGETS;
 
-/** `packing-list-D-0007.xlsx`: the dispatch code with anything unsafe in a file name turned into dashes. */
+/** `packing-list-PL-2026-27-14.xlsx`: the PL number with anything unsafe in a file name turned into dashes. */
 export function plFileName(code: string, kind: PlShareKind): string {
   const safe = code.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "dispatch";
   return `packing-list-${safe}.${PL_SHARE_TARGETS[kind].extension}`;

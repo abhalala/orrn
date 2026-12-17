@@ -13,6 +13,8 @@ export type DispatchItemLike = {
   dieId: string;
   dieSeries: string;
   dieSectionCode: string;
+  /** The client's PO this bundle belongs to; null without one. */
+  poNumber?: string | null;
   kgPer12ftMilli?: number | null;
   lineKgPer12ftMilli?: number | null;
   offBand?: boolean;
