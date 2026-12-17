@@ -352,7 +352,7 @@ Counts: 12461 screen strings in 60 groups, 45 guides with 866 strings.
 | `validation.passwordShort` | Use at least 8 characters. | कम से कम 8 अक्षर रखें। |
 | `validation.name` | Enter your name. | अपना नाम डालें। |
 | `validation.company` | Enter your company's name. | अपनी कंपनी का नाम डालें। |
-| `errors.tooMany` | Too many tries. Wait a minute, then try again. | बहुत बार कोशिश हो गई। एक मिनट रुकें, फिर कोशिश करें। |
+| `errors.tooMany` | Too many tries. Wait 15 minutes, then try again. | बहुत बार कोशिश हो गई। 15 मिनट रुकें, फिर कोशिश करें। |
 | `errors.twoFactorExpired` | That took too long. Sign in again with your password. | बहुत देर हो गई। अपने पासवर्ड से फिर से साइन इन करें। |
 | `errors.googleNotInvited` | This Google account has no orrn invite. Ask your admin to invite this email, or sign in another way. | इस Google अकाउंट के लिए orrn का कोई इनवाइट नहीं है। अपने एडमिन से इस ईमेल को इनवाइट करने को कहें, या दूसरे तरीके से साइन इन करें। |
 | `errors.googleInviteWaiting` | This invite was sent to a different email. Your admin now has to confirm this one in Settings > Team. After that, tap Continue with Google again. | यह इनवाइट किसी दूसरे ईमेल पर भेजा गया था। अब आपके एडमिन को सेटिंग्स > टीम में इस ईमेल की पुष्टि करनी होगी। उसके बाद Google वाला बटन फिर दबाएं। |

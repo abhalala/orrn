@@ -215,13 +215,14 @@ jobs:
       # The e2e project depends on e2e-setup (seeds via POST /dev/seed), and the config starts
       # the wrangler API (local D1, migrations applied) and Vite itself. Calling playwright
       # directly: `bun run test:e2e -- <spec>` can run the whole suite (scripts/e2e-group.sh).
-      - name: Smoke specs (session, front door, redirects)
+      - name: Smoke specs (session, front door, redirects, PIN sign-in)
         working-directory: apps/web
         run: >-
           bunx playwright test --project=e2e
           tests/e2e/session.spec.ts
           tests/e2e/front-door.spec.ts
           tests/e2e/redirects.spec.ts
+          tests/e2e/pin-sign-in.spec.ts
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
