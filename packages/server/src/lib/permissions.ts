@@ -98,7 +98,8 @@ export const PLANT_ACTIONS = [
   "invoice.link", // tax invoice number on a dispatch (Tally is the invoice of record, P12)
   "masters.draft", // propose customers, vendors, sections, prices
   "masters.publish", // publish masters
-  "users.manage", // users, PINs, phones, printers
+  "users.manage", // users, phones, printers
+  "member.pin", // a floor member's username and PIN (docs/PIN_LOGIN.md)
   "export.accounts", // GST returns JSON, Tally export
   "reports.read",
   "qc.enter", // QC station (P9: press + supervisor)
@@ -292,6 +293,7 @@ const PLANT_ACTION_ROLES: Record<PlantAction | "dispatch.complete", readonly Com
   "masters.draft": ["office", "manager", "admin"],
   "masters.publish": ["manager", "admin"],
   "users.manage": ["admin"],
+  "member.pin": ["manager", "admin"],
   "export.accounts": ["office", "accountant"],
   "reports.read": ["supervisor", "office", "manager", "admin", "accountant", "viewer"],
   "qc.enter": ["press", "supervisor"],
@@ -577,6 +579,8 @@ export type Me = {
     hasPasskey?: boolean;
     /** A Google account is linked (plan 2026-11-18). */
     hasGoogle?: boolean;
+    /** Signed in with a username and PIN (docs/PIN_LOGIN.md). */
+    pinSession?: boolean;
   };
   company: {
     id: string;
