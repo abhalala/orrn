@@ -5,6 +5,7 @@ import { dieFile } from "@orrn/db/schema/dies";
 import { bundle } from "@orrn/db/schema/inventory";
 import { labelTemplate, printerProfile, printLog } from "@orrn/db/schema/printing";
 import { salesOrder, salesOrderLine } from "@orrn/db/schema/sales";
+import { edgeSnapshot, edgeSnapshotChunk } from "@orrn/db/schema/spool";
 
 import {
   buildOrGetCompanySnapshotManifest,
@@ -15,6 +16,49 @@ import {
 import { createTestEnv, type TestEnv } from "./harness";
 
 let env: TestEnv;
+
+/** The same database through a binding that counts trips (a batch is one) and the most rows one statement returned. */
+async function countingDb(d1: D1Database) {
+  const { createDb } = await import("@orrn/db");
+  const trips = { count: 0, mostRows: 0 };
+  const seen = (rows: unknown) => {
+    if (Array.isArray(rows)) trips.mostRows = Math.max(trips.mostRows, rows.length);
+  };
+  const real = new WeakMap<object, D1PreparedStatement>();
+  const wrap = (stmt: D1PreparedStatement): D1PreparedStatement => {
+    const proxy = new Proxy(stmt, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target);
+        if (typeof value !== "function") return value;
+        if (prop === "bind") return (...args: unknown[]) => wrap(target.bind(...args));
+        return async (...args: unknown[]) => {
+          trips.count += 1;
+          const result = await value.apply(target, args);
+          seen(Array.isArray(result) ? result : (result as { results?: unknown } | null)?.results);
+          return result;
+        };
+      },
+    });
+    real.set(proxy, stmt);
+    return proxy;
+  };
+  const binding = new Proxy(d1, {
+    get(target, prop) {
+      if (prop === "prepare") return (query: string) => wrap(target.prepare(query));
+      if (prop === "batch") {
+        return async (statements: D1PreparedStatement[]) => {
+          trips.count += 1;
+          const results = await target.batch(statements.map((s) => real.get(s) ?? s));
+          for (const r of results) seen(r.results);
+          return results;
+        };
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return { db: createDb(binding), trips };
+}
 
 beforeAll(async () => {
   env = await createTestEnv();
@@ -195,6 +239,70 @@ describe("edge v1 sanitized snapshots", () => {
       inPlantBundles: 2,
       statusTotals: { available: { count: 2 }, dispatched: { count: 3 } },
     });
+  });
+
+  test("a large plant is rebuilt in few round trips to D1, and never reads every bundle ever made", async () => {
+    const { companyId } = await env.seedCompany();
+    const dieId = await env.seedDie(companyId);
+    // 24 dies with 40 KB of notes: 24 chunks, one insert each before.
+    for (let i = 0; i < 24; i += 1) await env.seedDie(companyId, { notes: `${i} ${"n".repeat(40_000)}` });
+    const gone = await env.seedBundles(companyId, dieId, 60, "dispatched");
+    const templateId = crypto.randomUUID();
+    const profileId = crypto.randomUUID();
+    await env.db.insert(labelTemplate).values({ id: templateId, companyId, name: "Bundle Label", kind: "bundle", schema: {} });
+    await env.db.insert(printerProfile).values({ id: profileId, companyId, name: "Packing Printer", spoolPrinterId: "tsc-1", templateId });
+    await env.db.insert(printLog).values({ id: crypto.randomUUID(), companyId, bundleId: gone[0]!.id, templateId, profileId, status: "sent", variables: {} });
+
+    const { db, trips } = await countingDb(env.d1);
+    const manifest = await buildOrGetCompanySnapshotManifest(db, { companyId });
+    const dies = manifest.sections.find((s) => s.section === "dies")!;
+    expect(dies.chunkCount).toBeGreaterThanOrEqual(24);
+    // Each trip from the Worker to the database costs a network round trip; the agent waits 15 s in all.
+    expect(trips.count).toBeLessThanOrEqual(22);
+    // The 60 dispatched bundles are never sent to the Worker, not even to name one printed label.
+    expect(trips.mostRows).toBeLessThan(60);
+
+    for (const descriptor of dies.chunks) {
+      const chunk = await getSnapshotChunkForNode(env.db, { companyId, snapshotId: dies.snapshotId, sequence: descriptor.sequence });
+      expect(chunk.ok && chunk.body.sha256).toBe(descriptor.sha256);
+    }
+    const prints = manifest.sections.find((s) => s.section === "print_status")!;
+    const printChunk = await getSnapshotChunkForNode(env.db, { companyId, snapshotId: prints.snapshotId, sequence: 0 });
+    expect(printChunk.ok && (printChunk.body.records[0]!.dto as { bundleSerial: string }).bundleSerial).toBe(gone[0]!.serial);
+
+    trips.count = 0;
+    const cached = await buildOrGetCompanySnapshotManifest(db, { companyId });
+    expect(cached.sections).toEqual(manifest.sections);
+    expect(trips.count).toBeLessThanOrEqual(2);
+  });
+
+  test("old generations go after the retention hour, except the newest two complete ones of each section", async () => {
+    const { companyId } = await env.seedCompany();
+    const { companyId: otherId } = await env.seedCompany();
+    const t0 = 1_700_000_000_000;
+    const minute = 60_000;
+    const rebuild = (id: string, nowMs: number) => buildOrGetCompanySnapshotManifest(env.db, { companyId: id, forceRebuild: true, nowMs });
+    const idsOf = async (id: string) => (await env.db.select({ id: edgeSnapshot.id }).from(edgeSnapshot).where(eq(edgeSnapshot.companyId, id))).map((r) => r.id).sort();
+    const sectionIds = (...manifests: Awaited<ReturnType<typeof rebuild>>[]) => manifests.flatMap((m) => m.sections.map((s) => s.snapshotId));
+
+    const other = await rebuild(otherId, t0);
+    const first = await rebuild(companyId, t0);
+    const second = await rebuild(companyId, t0 + minute);
+    const third = await rebuild(companyId, t0 + 2 * minute);
+    // Within the hour a third generation stays: an agent may still be downloading it.
+    expect(await idsOf(companyId)).toEqual(sectionIds(first, second, third).sort());
+
+    // Requests cut short: one long ago, one that may still be writing.
+    const cutShort = (id: string, at: number) => ({ id, companyId, section: "stock", contentSha256: "x", complete: false, generatedAt: new Date(at) });
+    const [abandoned, writing] = [crypto.randomUUID(), crypto.randomUUID()];
+    await env.db.insert(edgeSnapshot).values([cutShort(abandoned, t0), cutShort(writing, t0 + 175 * minute)]);
+
+    const fourth = await rebuild(companyId, t0 + 180 * minute);
+    expect(await idsOf(companyId)).toEqual([...sectionIds(third, fourth), writing].sort());
+    expect(await idsOf(otherId)).toEqual(sectionIds(other).sort());
+    // The chunks of a removed generation go with it.
+    const chunkOwners = await env.db.select({ id: edgeSnapshotChunk.snapshotId }).from(edgeSnapshotChunk).where(eq(edgeSnapshotChunk.companyId, companyId));
+    expect([...new Set(chunkOwners.map((c) => c.id))].sort()).toEqual(sectionIds(third, fourth).sort());
   });
 
   test("hashes the complete canonical wire documents without digest self-reference", async () => {
