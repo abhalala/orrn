@@ -293,7 +293,7 @@ describe("parseImport bundles: lengths never 25.4x off (Review Focus 4)", () => 
         bundle({ Pieces: "12.5" }),
         bundle({ Pieces: "0" }),
         bundle({ "Weight (kg)": "0.0004" }),
-        bundle({ "Die series": "" }),
+        bundle({ "Section code": "" }),
       ],
       mm,
     );
@@ -305,8 +305,14 @@ describe("parseImport bundles: lengths never 25.4x off (Review Focus 4)", () => 
       [5, "imports.reason.notWhole", "Pieces"],
       [6, "imports.reason.notPositive", "Pieces"],
       [7, "imports.reason.notPositive", "Weight (kg)"],
-      [8, "imports.reason.blank", "Die series"],
+      [8, "imports.reason.blank", "Section code"],
     ]);
+  });
+
+  test("a bundle of a die with no series keeps an empty series, the key the server answers with", () => {
+    const res = parseImport("bundles", [bundle({ "Die series": "" })], mm);
+    expect(res.rejected).toEqual([]);
+    expect((res.ok[0] as { dieSeries: string }).dieSeries).toBe("");
   });
 
   test("thousands commas are fine; fully blank rows are skipped, not rejected, and keep row numbers", () => {

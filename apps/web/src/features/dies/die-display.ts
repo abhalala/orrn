@@ -1,13 +1,13 @@
 /** Display helpers shared by the dies list and a die's page. */
-import type { Fmt, LengthUnit } from "@orrn/domain";
+import { dieLabel, type Fmt, type LengthUnit } from "@orrn/domain";
 import { sectionPlainTrim } from "@/shared/lib/fmt-text";
 import type { Translate } from "@orrn/i18n";
 
 import { geometryText, kgText } from "./die-model";
 
-/** "PATTI 14701": how the floor names a die. */
+/** "PATTI 14701": how the floor names a die; "14701" when it has no series. */
 export function dieCode(d: { series: string; sectionCode: string }): string {
-  return `${d.series} ${d.sectionCode}`;
+  return dieLabel(d.series, d.sectionCode);
 }
 
 /** "2.4-2.6" (the list's range column, kg/12ft in the header). */

@@ -4,7 +4,7 @@ export const admMastersEn = {
   hub: {
     group: "Plant",
     lists: "Plant lists",
-    listsHint: "Departments, designations, modes of packing and die categories",
+    listsHint: "Departments, designations, modes of packing, die categories and die sizes",
     listsNoun: "{count:entry|entries}",
     bank: "Bank accounts",
     bankHint: "Where customers pay, and which account is the default",

@@ -690,6 +690,7 @@ const dieCopies: Adapter = async (args) => {
           .limit(1);
         if (!c) throw new TRPCError({ code: "NOT_FOUND", message: `File row ${row.rowIndex + 1}: that die copy is no longer in orrn` });
         assertNotStale(row, {
+          makerDieNo: c.makerDieNo,
           supplier: c.supplier,
           makerProjectNo: c.makerProjectNo,
           trialKgPer12ft: c.trialKgPer12ftMilli,
@@ -721,6 +722,7 @@ const dieCopies: Adapter = async (args) => {
     const res = await caller.dieInstance.create({
       clientRequestId: await rowKey(row),
       sectionId,
+      ...(text(v.dieNo) ? { code: text(v.dieNo)! } : {}),
       ...(num(v.tierRank) !== null ? { tierRank: num(v.tierRank)! } : {}),
       ...copyFields(v),
       ...(status ? { status: status as "available" | "at_nitriding" | "retired" } : {}),

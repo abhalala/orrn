@@ -16,11 +16,16 @@ import { toast } from "sonner";
 
 import { OverflowMenu } from "@/features/catalog/overflow-menu";
 import { Can } from "@/shared/components/can";
+import { DieOwnerTag } from "@/shared/components/die-owner-tag";
 import { can, useMe } from "@/shared/lib/me";
 import { INLINE_ERROR_META, showsQueryError } from "@/shared/lib/query-errors";
 import { isNotFound } from "@/shared/lib/session-errors";
 import { trpc } from "@/shared/utils/trpc";
 
+import { dieLabel, isDieCopyGone } from "@orrn/domain";
+
+import { BolsterDiesSheet } from "./bolster-dies";
+import { PartyPanel } from "./party-panel";
 import { EditCardSheet } from "./card-edit";
 import { FilesPanel } from "./card-files";
 import { MakerPanel } from "./card-maker";
@@ -63,10 +68,11 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
   const [editing, setEditing] = useState(false);
   const [retiring, setRetiring] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [bolster, setBolster] = useState<{ id: string; code: string } | null>(null);
   const refresh = useRefreshDieRoom();
   const refusal = useRefusal();
 
-  const query = useQuery({ ...trpc.dieInstance.get.queryOptions({ id: copyId }), retry: false, meta: INLINE_ERROR_META });
+  const query = useQuery({ ...trpc.dieInstance.get.queryOptions({ id: copyId, includeReturned: true }), retry: false, meta: INLINE_ERROR_META });
   const status = query.data?.instance.status;
   const issue = useQuery({
     ...trpc.dieInstance.issues.list.queryOptions({ dieInstanceId: copyId, status: "issued" }),
@@ -126,8 +132,8 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
 
   const card: CardData = query.data;
   const { instance, section, band } = card;
-  const retired = instance.status === "retired";
-  const sectionBack = section ? { to: `/dies/${section.id}`, label: `${section.series} ${section.sectionCode}` } : back;
+  const gone = isDieCopyGone(instance.status);
+  const sectionBack = section ? { to: `/dies/${section.id}`, label: dieLabel(section.series, section.sectionCode) } : back;
   const shape = [
     section?.profileKind ? t(`dieRoom.card.${section.profileKind}`) : null,
     [section?.alloy, section?.temper].filter(Boolean).join(" ") || null,
@@ -185,7 +191,7 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
               <StatusChip status={instance.status} />
               <OverflowMenu items={overflow} />
               <Can do="die.reading">
-                <Button onClick={() => setPadOpen(true)} disabled={retired}>
+                <Button onClick={() => setPadOpen(true)} disabled={gone}>
                   <Plus aria-hidden="true" strokeWidth={2} />
                   {t("dieRoom.reading.add")}
                 </Button>
@@ -242,21 +248,20 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
               </Link>
             </p>
           ) : null}
-          {card.owner ? (
-            <p className="m-0 text-[14px] text-muted-foreground">
-              {t("dieRoom.card.ownerLabel")} <span className="font-semibold text-foreground">{card.owner.name ?? ""}</span>
-            </p>
-          ) : null}
+          <DieOwnerTag die={card} className="self-start" />
         </div>
 
         <TrialPanel card={card} />
         <PendingPanel card={card} />
+        <PartyPanel card={card} />
 
         <Card className="min-w-0">
           <CardTitle>{t("dieRoom.card.cardTitle")}</CardTitle>
           <dl className="m-0 grid grid-cols-2 gap-3 md:grid-cols-3">
             <Fact label={t("dieRoom.card.cavities")} value={card.cavityCount == null ? null : String(card.cavityCount)} />
-            <Fact label={t("dieRoom.card.bolster")} value={instance.bolster} mono />
+            <Fact label={t("dieRoom.card.dieSize")} value={card.dieSizeName} mono />
+            <Fact label={t("dieRoom.card.diePlate")} value={instance.diePlate == null ? null : t(instance.diePlate ? "dieRoom.card.diePlateYes" : "dieRoom.card.diePlateNo")} />
+            <BolsterFact typed={instance.bolster} item={card.bolsterItem} onOpen={setBolster} />
             <Fact label={t("dieRoom.card.wall")} value={band && band.wallTenthMm > 0 ? `${wallMmText(band.wallTenthMm)} ${t("units.mm")}` : null} />
             <Fact label={t("dieRoom.card.trial")} value={instance.trialKgPer12ftMilli == null ? null : `${sectionText(fmt, instance.trialKgPer12ftMilli)} ${sectionUnit(fmt)}`} mono />
             <Fact label={t("dieRoom.card.hardness")} value={instance.hardness == null ? null : String(instance.hardness)} />
@@ -301,6 +306,7 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
         </Can>
         <EditCardSheet open={editing} onOpenChange={setEditing} card={card} />
         <ShareSheet open={sharing} onOpenChange={setSharing} sectionId={instance.sectionId} />
+        <BolsterDiesSheet bolster={bolster} onClose={() => setBolster(null)} />
       </div>
       <PrintCard card={card} />
       <Dialog
@@ -320,6 +326,36 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
         }
       />
     </>
+  );
+}
+
+/** The bolster the card names: pressing it opens every die that uses the same one. */
+function BolsterFact({ typed, item, onOpen }: { typed: string | null; item: { id: string; code: string } | null; onOpen(b: { id: string; code: string }): void }) {
+  const { t } = useT();
+  if (!item) {
+    return (
+      <div className="min-w-0">
+        <Fact label={t("dieRoom.card.bolster")} value={typed} mono />
+        {typed ? <p className="m-0 text-[12px] leading-4 text-muted-foreground">{t("dieRoom.bolsterDies.notListed", { code: typed })}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="min-w-0">
+      <dt className="text-[12px] font-medium text-muted-foreground">{t("dieRoom.card.bolster")}</dt>
+      <dd className="m-0">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={t("dieRoom.bolsterDies.open", { code: item.code })}
+          onClick={() => onOpen({ id: item.id, code: item.code })}
+          className="-mx-1 inline-flex min-h-11 items-center rounded-input px-1 font-mono text-[14px] font-semibold break-words text-foreground underline decoration-border decoration-2 underline-offset-4 hover:decoration-foreground"
+          data-testid="bolster-open"
+        >
+          {item.code}
+        </button>
+      </dd>
+    </div>
   );
 }
 

@@ -295,6 +295,13 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 - FCMS-seeded copies enter only through `legacy.importDieCopies` as `pending`: no tier, measured weight or
   cavities, no production transition and no bundle copy link. Sections can still pack without them. `releasePending`
   (masters.publish) requires an active section, measured kg/12ft, effective cavity count, approved tier and a review note.
+- **How a new die is numbered** (`settings.dieRoom.naming`, owner and admin; `lib/dieNaming.ts` is the one rule). `oblique`
+  (default): orrn gives the next number and passes over any number a live section or another die has, so nobody is
+  asked for one. `typed`: the person adding the die types it (`code` on `dieInstance.create`). Either way a die is never
+  renamed, and a new number may not equal a section number or another die's. Older rows may clash: `resolve.dieCode`
+  (`lib/dieLookup.ts`) returns every match and the person picks. The die copies sheet import has a `dieNo` column under
+  the same rule (`newDieNoCheck`); a row whose maker number names a die with another number here is refused
+  (`die_no_differs`).
 - The oblique code `{sectionCode}-{n}` and `n` are allocated inside the insert (`INSERT … SELECT`),
   unique per section, permanent, never reused; `update` cannot change them.
 - A tier (`tier_rank`, 1 = best, several copies may share one) changes only through `die_tier_change`:
@@ -318,6 +325,13 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   on a copy that is back on the rack (`runIssueClose` asserts it).
 - Multi-row die room writes use `dieRoomAbortUnless(db, landedSql)` as the last guard of the batch
   (D1 has no transactions); catch with `isDieRoomAbort` and re-read to give the precise refusal.
+- **Back with the party.** `dieInstance.party.giveBack` / `cameBack` (`routers/diePartyReturn.ts`, table `die_party_return`)
+  move a customer's die to `returned_to_party` and back to the status it left from. `isDieCopyGone` (retired or returned)
+  is the one test for "not here". A phone in use may not know the status, so the server only sends it when asked:
+  `dieInstance.list` and `die.get` leave such copies out, and `dieInstance.get` says `retired`, unless the caller sends
+  `includeReturned: true` (a status filter also counts as asking). A screen that shows or names dies asks; one that
+  picks a die to press does not. A new copy status follows the same rule, and the phone shows a status it does not
+  know with a plain label and no action (`isKnownStatus`).
 - Copy status by hand: the card (`dieInstance.update`) can only retire a copy from the rack. Nitriding
   moves only through `nitridingOut` / `nitridingBack`, issue through `issues.*`, maker through
   `maker.jobs.*`.
@@ -390,6 +404,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 ## Die room rules that live elsewhere
 
 - Owner gate: `assertDieAllowed` (`lib/dieOwner.ts`) is called for purposes `plan`, `press`, `pack` and `dispatch`; a customer's own die never goes to another party's order, run, bundle or load unless an approved `die_owner_override` exists. A section grant in the portal never overrides another party's ownership (see Customer portal).
+- **A customer's die with no name yet** (`owner_unknown` on `die` and `die_instance`): `dieOwnership` in `@orrn/domain` decides whose die it is. Such a die is nobody's until the name is filled in: press, pack and dispatch refuse it for every customer without an approved `die_owner_override`. The refusal meta has `ownerUnknown: true` and `ownerName: null`, and screens say "a customer whose name is not filled in", never "belongs to" with a blank. Customers' dies are counted beside the plant's own, never inside them.
 - A press run's close reaches the copy through `applyTrialVerdictOnReturn` (see Press); drift on a reading is never stored (above); die life (`life_g` against logged runs) is a report (see Analytics).
 - Nitriding: maker send/receive (on trial) and nitriding out/back (server-derived close) are covered by `die-room-flows.spec.ts`.
 - Nitriding close is server-derived: the client sends `openG` and `usedG` and the server derives `closeG = open - used` (a `closeG` still sent must equal it; used above open is refused).

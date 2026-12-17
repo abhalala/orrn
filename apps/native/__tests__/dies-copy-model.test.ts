@@ -11,11 +11,13 @@ import {
   copyAbilities,
   copyCodeQuery,
   copyIdFromLink,
+  isKnownStatus,
   issueActions,
   issueLine,
   issueTarget,
   kgGroupedText,
   looksLikeCopyCode,
+  mayBeDieNumber,
   milliKgText,
   parseHardness,
   parseKgToMilli,
@@ -95,6 +97,30 @@ describe("figures are only worded, never worked out", () => {
     expect(statusTone("in_use")).toBe("blue");
     expect(statusTone("at_maker")).toBe("amber");
     expect(statusTone("retired")).toBe("neutral");
+    expect(statusTone("returned_to_party")).toBe("neutral");
+  });
+
+  test("a status from a newer server is shown plainly and offers nothing", () => {
+    const later = "lent_out" as Parameters<typeof statusTone>[0];
+    expect(isKnownStatus(later)).toBe(false);
+    expect(isKnownStatus("returned_to_party")).toBe(true);
+    expect(statusTone(later)).toBe("neutral");
+    expect(copyAbilities(later, () => true)).toEqual({ reading: false, nitridingOut: false, nitridingBack: false, issue: false, maker: false });
+    const row = readFileSync(join(import.meta.dir, "../features/dies/copy-row.tsx"), "utf8");
+    expect(row).toContain('isKnownStatus(status) ? STATUS_KEY[status] : "native.dies.statusUnknown"');
+    // Every chip goes through statusKey: a template key would print the raw key for a new status.
+    for (const file of ["../features/dies/copy-card.tsx", "../features/dies/copy-row.tsx", "../features/pack/source-panel.tsx"]) {
+      expect(readFileSync(join(import.meta.dir, file), "utf8")).not.toContain("dieRoom.status.${");
+    }
+    for (const locale of ["en", "hi", "gu"] as const) expect(createI18n(locale).t("native.dies.statusUnknown")).not.toContain("native.");
+  });
+
+  test("the screens that know returned dies ask for them; the desk and the attention list do not", () => {
+    const read = (f: string) => readFileSync(join(import.meta.dir, "..", f), "utf8");
+    for (const f of ["features/dies/dies-view.tsx", "features/dies/copy-card.tsx", "features/pack/use-pack-server.ts", "app/more/dies/[id].tsx"]) {
+      expect({ f, asks: read(f).includes("includeReturned: true") }).toEqual({ f, asks: true });
+    }
+    for (const f of ["features/dies/press-desk.tsx", "features/dies/use-attention.ts"]) expect(read(f)).not.toContain("includeReturned");
   });
 });
 
@@ -106,6 +132,7 @@ describe("what the card offers (permission matrix x status)", () => {
     expect(copyAbilities("available", all).reading).toBe(true);
     expect(copyAbilities("in_use", all).reading).toBe(true);
     expect(copyAbilities("retired", all).reading).toBe(false);
+    expect(copyAbilities("returned_to_party", all)).toEqual({ reading: false, nitridingOut: false, nitridingBack: false, issue: false, maker: false });
     expect(copyAbilities("available", none).reading).toBe(false);
   });
 
@@ -190,6 +217,19 @@ describe("scanning a copy label (scan a copy code opens its card)", () => {
     expect(looksLikeCopyCode("BG-123")).toBe(false);
     expect(looksLikeCopyCode("2026-27/12")).toBe(false);
     expect(looksLikeCopyCode("")).toBe(false);
+  });
+
+  test("a typed die number or a section number is tried after the bundle lookup; a bundle number never is", () => {
+    expect(["AB-7", "K7.2", "90001"].map(mayBeDieNumber)).toEqual([true, true, true]);
+    expect(["26I4086", "26J12", "", "two words"].map(mayBeDieNumber)).toEqual([false, false, false, false]);
+  });
+
+  test("a number that names a section and a die opens neither: the scan tab lists every match", async () => {
+    const scan = await Bun.file(new URL("../features/scan/scan-view.tsx", import.meta.url)).text();
+    expect(scan).toMatch(/trpc\.resolve\.dieCode\.queryOptions/);
+    expect(scan).toMatch(/if \(matches\.length === 1\)/);
+    expect(scan).toMatch(/ask\(id, code, bundlesOf\(hit\), matches\)/);
+    expect(scan).not.toMatch(/dieInstance\.list/);
   });
 
   test("a QR holding a card link gives the copy id", () => {

@@ -6,6 +6,7 @@
  */
 import { matchName, nameKey as engineNameKey, type NameEntry } from "@orrn/ingest";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { dieLabel } from "@orrn/domain";
 
 import { die, dieInstance, legacyBundleMap } from "@orrn/db/schema";
 
@@ -71,10 +72,10 @@ export function resolveSection(sections: readonly SectionRow[], series: string |
   const byCode = sections.filter((s) => norm(s.sectionCode) === norm(code));
   if (series) {
     const exact = byCode.filter((s) => norm(s.series) === norm(series));
-    if (exact.length === 1) return { kind: "match", id: exact[0]!.id, label: `${exact[0]!.series} ${exact[0]!.sectionCode}` };
+    if (exact.length === 1) return { kind: "match", id: exact[0]!.id, label: dieLabel(exact[0]!.series, exact[0]!.sectionCode) };
   }
-  if (byCode.length === 1) return { kind: "match", id: byCode[0]!.id, label: `${byCode[0]!.series} ${byCode[0]!.sectionCode}` };
-  if (byCode.length > 1) return { kind: "ambiguous", options: byCode.map((s) => ({ id: s.id, label: `${s.series} ${s.sectionCode}` })) };
+  if (byCode.length === 1) return { kind: "match", id: byCode[0]!.id, label: dieLabel(byCode[0]!.series, byCode[0]!.sectionCode) };
+  if (byCode.length > 1) return { kind: "ambiguous", options: byCode.map((s) => ({ id: s.id, label: dieLabel(s.series, s.sectionCode) })) };
   return { kind: "none" };
 }
 
@@ -98,6 +99,16 @@ export async function loadCopies(ctx: Db, codes: readonly string[]): Promise<Cop
   const seen = new Map<string, CopyRow>();
   for (const r of [...byMaker, ...byCode]) seen.set(r.id, r);
   return [...seen.values()];
+}
+
+/** The copies with these die numbers, as a new number is compared: trimmed, any case. Keys are upper case. */
+export async function loadCopiesByNo(ctx: Db, keys: readonly string[]): Promise<CopyRow[]> {
+  return mapInChunks([...new Set(keys)], (part) =>
+    ctx.db
+      .select({ id: dieInstance.id, code: dieInstance.code, makerDieNo: dieInstance.makerDieNo, sectionId: dieInstance.sectionId })
+      .from(dieInstance)
+      .where(and(eq(dieInstance.companyId, ctx.companyId), inArray(sql`upper(trim(${dieInstance.code}))`, part))),
+  );
 }
 
 export function resolveCopy(copies: readonly CopyRow[], code: string): Resolution {
