@@ -232,6 +232,14 @@ export function SourceExtras({
         />
       ) : null}
 
+      {gate.owner.data?.unnamedCopyOwner ? (
+        <p role="status" data-slot="copy-owner-waiting" className="m-0 rounded-card bg-tone-amber-tint px-4 py-3 text-[14px] leading-6 font-medium text-tone-amber-ink">
+          {gate.owner.data.unnamedCopyOwner.name
+            ? t("pack.source.copyOwnerWaiting", { name: gate.owner.data.unnamedCopyOwner.name })
+            : t("pack.source.copyOwnerWaitingNoName")}
+        </p>
+      ) : null}
+
       {pinnedCopyId ? (
         <Can do="order.manage">
           <label data-slot="pin-override" className="inline-flex min-h-11 items-center gap-3 self-start text-[15px] font-semibold">

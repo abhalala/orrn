@@ -18,6 +18,8 @@ import { DieStep, type DieOption } from "@/features/pack/die-step";
 import { lengthUnitOf, type RangeState } from "@/features/pack/pack-ui";
 import { ReviewStep } from "@/features/pack/review-step";
 import { dropUnpackableCopy, isSettingUp } from "@/features/pack/source-gate";
+import { LeaveDialog, type Leaving } from "@/features/pack/ways-out";
+import { WholeSave } from "@/features/pack/whole-save";
 import { reachableStep, sessionOpen, usePackDraft, type PackStep } from "@/features/pack/use-pack-draft";
 import { usePackEach, type SaveProblem } from "@/features/pack/use-pack-each";
 import { useCanPrintLabels } from "@/features/pack/use-print-labels";
@@ -63,7 +65,7 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
   const reduced = usePrefersReducedMotion();
   const unit = lengthUnitOf(settings);
   const settingUp = isSettingUp(settings);
-  const { draft, update, current, discard, finish, restored } = usePackDraft(companyId, userId);
+  const { draft, update, current, discard, finish, restored } = usePackDraft(companyId, userId, unit);
   const { canPrint, checking } = useCanPrintLabels();
   const yards = useYards();
   const each = usePackEach({ draft, update, current, unit, yards, canPrint, checking });
@@ -156,11 +158,32 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
       setFinishProblem(res.problem);
       return;
     }
+    closeSession(groupId);
+  };
+
+  const closeSession = (id: string) => {
     finish();
     setPopped(true);
     announce(t("pack.each.finished"));
     toast.success(t("pack.each.finished"));
-    leaveTimer.current = window.setTimeout(() => navigate({ to: "/pack/$id", params: { id: groupId } }), reduced ? 0 : POP_MS);
+    leaveTimer.current = window.setTimeout(() => navigate({ to: "/pack/$id", params: { id } }), reduced ? 0 : POP_MS);
+  };
+
+  // A save, or the rejects, never got a clear answer: the packer can leave it behind, after a warning.
+  const [leaving, setLeaving] = useState<Leaving | null>(null);
+  const startEmpty = () => {
+    setShowRestored(false);
+    setFinishProblem(null);
+    stepChanged.current = true;
+    discard();
+  };
+  const leave = () => {
+    setLeaving(null);
+    if (leaving === "session") startEmpty();
+    else if (groupId && !popped) {
+      setFinishProblem(null);
+      closeSession(groupId);
+    }
   };
 
   const steps = [t("pack.new.steps.die"), t("pack.new.steps.bundles"), t("pack.new.steps.review")];
@@ -217,6 +240,8 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
             <Skeleton className="h-12 rounded-card" />
             <Skeleton className="h-[220px] rounded-card" />
           </div>
+        ) : draft.pending?.whole ? (
+          <WholeSave count={draft.bundles.length} busy={each.busy || !each.wholeProblem} problem={each.wholeProblem} onRetry={() => void each.sendWhole()} onStartNew={() => setLeaving("session")} />
         ) : step === 1 ? (
           <BundlesStep
             draft={draft}
@@ -236,6 +261,9 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
             onFinish={() => void finishSession()}
             finishing={popped}
             finishProblem={finishProblem}
+            onSkipRejects={() => setLeaving("rejects")}
+            onStartNew={() => setLeaving("session")}
+            leaving={leaving !== null}
           />
         ) : (
           <ReviewStep
@@ -246,12 +274,15 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
             yardCode={yardCode}
             finishing={each.busy || popped}
             problem={finishProblem}
+            onSkipRejects={() => setLeaving("rejects")}
             popped={popped}
             onBack={() => goTo(1)}
             onFinish={() => void finishSession()}
           />
         )}
       </section>
+
+      {leaving ? <LeaveDialog leaving={leaving} draft={draft} onLeave={leave} onClose={() => setLeaving(null)} /> : null}
 
       <Dialog
         open={discardOpen}
@@ -267,9 +298,7 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
               variant="danger"
               onClick={() => {
                 setDiscardOpen(false);
-                setShowRestored(false);
-                stepChanged.current = true;
-                discard();
+                startEmpty();
               }}
             >
               {t("pack.new.discard")}

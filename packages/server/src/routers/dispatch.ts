@@ -86,6 +86,7 @@ import {
   type OffBandRow,
   type OffBandState,
 } from "../lib/dispatchOffBand";
+import { dieOwnersStampSql, refuseOtherOwnersDies } from "../lib/dispatchOwners";
 import { can } from "../lib/permissions";
 import { bundlesPendingReallocation, pendingReallocationOf } from "../lib/reallocate";
 import {
@@ -93,7 +94,6 @@ import {
   classifyScan,
   refuseOutsideOrder,
   dispatchLoadG,
-  ownedDieBlocks,
   truckDispatchIds,
   refusalOf,
   ScanRefusalError,
@@ -1045,25 +1045,6 @@ async function relinkOpen(
   }
   statements.push(...dropStaleSuggestions(db, companyId, d.id, [...picks.keys()]));
   return { statements, picks, serialOf };
-}
-
-/** Refuse a customer change that would send a customer's die to someone else (a die with no named owner is scanned again, and asked about). */
-async function assertOwnersAllow(db: OrrnDb, companyId: string, dispatchId: string, customerId: string, at: "customer" | "complete" = "customer") {
-  const rows = await db
-    .select({ id: bundle.id, serial: bundle.serial, dieId: bundle.dieId, dieInstanceId: bundle.dieInstanceId })
-    .from(dispatchItem)
-    .innerJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, companyId)))
-    .where(and(eq(dispatchItem.companyId, companyId), eq(dispatchItem.dispatchId, dispatchId)));
-  // At Complete the person was already asked about a die with no named owner; only a name filled in since counts.
-  const asked = new Set<string>();
-  const blocked = await ownedDieBlocks(db, companyId, customerId, rows, undefined, asked);
-  if (at === "complete") for (const id of asked) blocked.delete(id);
-  if (blocked.size === 0) return;
-  const serials = rows.filter((r) => blocked.has(r.id)).map((r) => r.serial);
-  throw new TRPCError({
-    code: "BAD_REQUEST",
-    message: `${serials.slice(0, 5).join(", ")}${serials.length > 5 ? ` and ${serials.length - 5} more` : ""}: the die belongs to another customer. Take them off before ${at === "complete" ? "this dispatch can complete" : "changing the customer"}.`,
-  });
 }
 
 /** One `dispatch.relink` audit row for the links that landed (none landed: no row). */
@@ -2053,6 +2034,7 @@ export const dispatchRouter = router({
           message: "This dispatch was opened from a sales order, so its customer is fixed. Start a new dispatch for another customer.",
         });
       }
+      let ownersStamp: string | null = null;
       if (input.customerId && input.customerId !== existing.customerId) {
         const newCustomer = await ctx.db.query.customer.findFirst({
           where: and(
@@ -2099,14 +2081,13 @@ export const dispatchRouter = router({
             message: "Bundles here are linked to this customer's orders. Unlink them before changing the customer.",
           });
         }
+        ownersStamp = await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: existing.id, customerId: input.customerId });
       }
 
       // A corrected customer gets the scan's suggestion for every bundle already on the dispatch
       // (spec S-2): kg that leave for a customer with an open line for the section meet the order.
       const customerChange = Boolean(input.customerId && input.customerId !== existing.customerId);
-      // "Setting up" lets bundles on with no order, so their die's owner is checked for the new customer here.
       const settingUp = customerChange && (await isSettingUp(ctx.db, ctx.companyId));
-      if (settingUp) await assertOwnersAllow(ctx.db, ctx.companyId, existing.id, input.customerId!);
       const relink = customerChange
         ? await relinkOpen(ctx.db, ctx.companyId, { id: existing.id, customerId: input.customerId! }, { ignoreMarkers: true, keepNoOrder: settingUp })
         : { statements: [], picks: new Map<string, LineBalance>(), serialOf: new Map<string, string>() };
@@ -2148,6 +2129,8 @@ export const dispatchRouter = router({
               input.customerId && input.customerId !== existing.customerId
                 ? sql`not exists (select 1 from dispatch_item di where di.company_id = ${ctx.companyId} and di.dispatch_id = ${existing.id} and di.sales_order_line_id is not null)`
                 : undefined,
+              // Nor lands when a bundle, a die's owner or an exception changed after the owner check.
+              ownersStamp === null ? undefined : sql`${dieOwnersStampSql(ctx.companyId, existing.id)} = ${ownersStamp}`,
             ),
           ),
         // Nothing below lands (PL header, audit) unless that exact write did: an edit that lost a
@@ -2270,6 +2253,7 @@ export const dispatchRouter = router({
         await atomicBatch(ctx.db, statements);
       } catch (e) {
         if (!isBatchAbort(e, "packing_list_line")) throw e;
+        if (ownersStamp !== null) await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: existing.id, customerId: input.customerId! });
         throw new TRPCError({ code: "CONFLICT", message: "This dispatch changed meanwhile. Reload and try again." });
       }
       if (relink.picks.size > 0) {
@@ -3079,6 +3063,8 @@ export const dispatchRouter = router({
           message: foreign.map((h) => `${h.serial}: ${heldForOrderBlock(h, d.customerId)!.reason}`).join("; "),
         });
       }
+      // The die's owner may have been filled in, or an exception closed, after the bundle was let on.
+      const ownersStamp = await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: d.id, customerId: d.customerId, load: bundles });
 
       // Spec S-2: the link is decided again now, so kg that leave for a customer with an open line
       // for the section meet the order (an order entered after the scan, a reopened order).
@@ -3094,9 +3080,6 @@ export const dispatchRouter = router({
         ]);
         await auditRelink(ctx, d.id, "complete", await relinkLanded(ctx.db, ctx.companyId, d.id, relink));
       }
-
-      // "Setting up": the owner's name may have been filled in after the bundle was let on.
-      if (await isSettingUp(ctx.db, ctx.companyId)) await assertOwnersAllow(ctx.db, ctx.companyId, d.id, d.customerId, "complete");
 
       // arch 52: a late entry's time is asked of a second person now (so it goes out with any other
       // request this Complete opens), and refused at the end until approved.
@@ -3172,6 +3155,8 @@ export const dispatchRouter = router({
                 ? sql`exists (select 1 from approval la where la.id = ${late.approvedId} and la.company_id = ${ctx.companyId} and la.status = 'approved' and la.decided_at >= ${clockNow().getTime() - LATE_APPROVAL_LIFE_MS})`
                 : undefined,
               sql`not ${dispatchHasForeignHoldSql(ctx.companyId, d.id, d.customerId)}`,
+              // And no die's owner or exception changed since the owner check.
+              sql`${dieOwnersStampSql(ctx.companyId, d.id, bundles)} = ${ownersStamp}`,
             ),
           ),
         batchAbortUnless(ctx.db, "packing_list_line", landed),
@@ -3320,6 +3305,8 @@ export const dispatchRouter = router({
           });
         }
         if (!now.vehicleNo?.trim()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: NO_VEHICLE });
+        // A die's owner filled in, or an exception closed, while completing.
+        await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: d.id, customerId: d.customerId, load: bundles });
         await refuseOffBand(ctx, d, await offBandStates(ctx.db, ctx.companyId, await offBandRows(ctx.db, ctx.companyId, d.id)));
         const again = await dispatchOverdraw(ctx.db, ctx.companyId, d.id, toleranceBp);
         if (again.some((l) => !l.covered)) {

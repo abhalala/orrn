@@ -19,6 +19,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, ne, notInArray, sql, type SQL } from "drizzle-orm";
 
 import type { OrrnDb } from "./atomic";
+import { otherCopyOwners, ownerNameOf } from "./copyOwners";
 import { TRPCMetaError } from "./errorMeta";
 
 /**
@@ -90,6 +91,8 @@ export type DieOwnerInput = {
 };
 
 export type DieOwnerCheck = DieOwnerDecision & {
+  /** Purpose `pack`, no copy named: some copy of the section is another customer's (`name` null: not filled in yet). */
+  unnamedCopyOwner?: { name: string | null };
   sectionId: string;
   dieInstanceId: string | null;
   ownerName: string | null;
@@ -149,6 +152,19 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
       .where(and(eq(dieInstance.companyId, companyId), eq(dieInstance.sectionId, sectionId), notInArray(dieInstance.status, notCounted)));
     sectionCopyCount = Number(counts?.copies ?? 0);
     anyCopyOwned = Number(counts?.owned ?? 0) > 0;
+  }
+
+  // No copy named, and the gate below counts no owned one: a copy waiting for review may still be a customer's.
+  // Packing goes on with a warning (that copy can't be named yet); for another customer's load it is refused.
+  let unnamedCopyOwner: DieOwnerCheck["unnamedCopyOwner"];
+  if (!copy && !anyCopyOwned && section.ownerCustomerId === null && !section.ownerUnknown && (input.purpose === "pack" || input.purpose === "dispatch")) {
+    const ownerId = (await otherCopyOwners(db, companyId, [sectionId], input.customerId)).get(sectionId);
+    if (ownerId !== undefined) {
+      unnamedCopyOwner = { name: await ownerNameOf(db, companyId, ownerId) };
+      if (input.purpose === "dispatch") {
+        return { ok: false, block: "owned", ownerCustomerId: ownerId, sectionId, dieInstanceId: null, ownerName: unnamedCopyOwner.name, ownerUnknown: ownerId === null, grantId: null };
+      }
+    }
   }
 
   let grantId: string | null = null;
@@ -214,6 +230,7 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
 
   return {
     ...decision,
+    ...(unnamedCopyOwner ? { unnamedCopyOwner } : {}),
     sectionId,
     dieInstanceId: copy?.id ?? null,
     ownerName,

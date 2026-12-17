@@ -433,6 +433,15 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 
 - Owner gate: `assertDieAllowed` (`lib/dieOwner.ts`) is called for purposes `plan`, `press`, `pack` and `dispatch`; a customer's own die never goes to another party's order, run, bundle or load unless an approved `die_owner_override` exists. A section grant in the portal never overrides another party's ownership (see Customer portal).
 - **A customer's die with no name yet** (`owner_unknown` on `die` and `die_instance`): `dieOwnership` in `@orrn/domain` decides whose die it is. Such a die is nobody's until the name is filled in: press, pack and dispatch refuse it for every customer without an approved `die_owner_override`. The refusal meta has `ownerUnknown: true` and `ownerName: null`, and screens say "a customer whose name is not filled in", never "belongs to" with a blank. Customers' dies are counted beside the plant's own, never inside them.
+- **Read again after the scan** (`refuseOtherOwnersDies`, `lib/dispatchOwners.ts`): a dispatch's customer change and Complete
+  run the scan's own owner rule (`ownedDieBlocks`) over the whole load, always: a name may have been filled in, or an
+  exception closed, since the bundle was let on. The write lands only while nothing the check read has changed
+  (`dieOwnersStampSql` in its WHERE).
+- **No copy named** (`otherCopyOwners`, `lib/copyOwners.ts`): on the plant's own section a bundle with no die copy may have
+  come off any copy that is not `retired` or `returned_to_party`, so a copy of another customer (named, or with no name
+  yet; `pending` copies too) refuses it for dispatch, hold and reallocate, unless every such copy has a live exception for that customer. Packing
+  is never stopped by this: `ownerCheck` (purpose `pack`) answers `unnamedCopyOwner` and the source step warns. Tests:
+  `die-owner-dispatch.test.ts`.
 - A press run's close reaches the copy through `applyTrialVerdictOnReturn` (see Press); drift on a reading is never stored (above); die life (`life_g` against logged runs) is a report (see Analytics).
 - Nitriding: maker send/receive (on trial) and nitriding out/back (server-derived close) are covered by `die-room-flows.spec.ts`.
 - Nitriding close is server-derived: the client sends `openG` and `usedG` and the server derives `closeG = open - used` (a `closeG` still sent must equal it; used above open is refused).
@@ -1133,6 +1142,13 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   `bundle.correct` (`bundle.pack`) changes weight, pieces or length of a bundle still free in stock, with its ledger rows,
   and marks the sticker stale; the next print of it is a new label. It takes no request key: the same figures sent twice
   change nothing the second time. Only the person who packed it or a `bundle.restore` holder may change it. Removing one is the ordinary void (`bundle.void`).
+- **What a failed pack save means (`sendSave`, `mayBeSaved` in `save-error.ts`).** No answer and a 5xx both leave the save
+  open ("may be saved", only the same save may follow); only a refusal of the pack itself settles it, never a refusal at
+  the door (signed out, no access). A draft from before saves were one by one whose Save was tapped (`sessionKey`, no
+  session yet) is sent first as the one request it was, under its old key (`resumeWholeSave`); nothing can be typed
+  in that draft until orrn answers. The packer is never stuck (`ways-out.tsx`): a failed retry also offers the bundle
+  list and a new session, which first warns that the bundles may be saved and then forgets the draft, and a session
+  can finish without rejects that got no clear answer. "Request id was already used" counts as may be saved.
 - **Plant stock (D20).** `createReceipt` with source Plant stock writes a `bundle_transfer` to plant
   and no ledger row, so the floor can scan it onto any load under D12's office rule. Imported legacy
   bundles stay unassigned until the office acts.

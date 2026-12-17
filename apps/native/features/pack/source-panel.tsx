@@ -128,6 +128,16 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
         />
       ) : null}
 
+      {gate.owner.data?.unnamedCopyOwner ? (
+        <View accessibilityLiveRegion="polite" testID="copy-owner-waiting" className="rounded-card bg-tone-amber-tint px-4 py-3">
+          <Text className="font-sans-medium text-[15px] leading-6 text-tone-amber-ink">
+            {gate.owner.data.unnamedCopyOwner.name
+              ? t("pack.source.copyOwnerWaiting", { name: gate.owner.data.unnamedCopyOwner.name })
+              : t("pack.source.copyOwnerWaitingNoName")}
+          </Text>
+        </View>
+      ) : null}
+
       {pinnedCopyId ? (
         <Can do="order.manage">
           <View className="min-h-11 flex-row items-center justify-between gap-3">
