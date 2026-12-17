@@ -1138,7 +1138,9 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   matching is `ambiguous`, never a silent pick. `allowUnassigned: true` (office paths only, needs
   `order.manage`, audited `dispatch.add_unassigned`) lifts ONLY the unassigned block, because legacy
   stock has no order line; the scan path never lifts it. `wrong_customer` always blocks: moving a
-  bundle to another customer is `orders.reallocate`, not a dispatch add. Refusals reach clients as
+  bundle to another customer is `orders.reallocate`, not a dispatch add. `dispatch.scan` and
+  `addBundlesBySerial` answer the same whole report: `results` has one outcome per code sent (a screen may send a
+  bundle id, so `added`, which lists numbers, is not enough) and `refused` names shared numbers. Refusals reach clients as
   `ScanRefusal` (`lib/scanRefusal.ts`) with a code the web maps to its own words.
 - Scanning a bundle onto a dispatch links it (`lib/orders.ts suggestLines`): the line it was packed
   for if that line is open for this customer and section, else the oldest open line of this customer
