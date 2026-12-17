@@ -1,7 +1,7 @@
 import { formatKg, formatKgTotal, gToKg } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { Switch, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/can";
@@ -39,13 +39,16 @@ export function PackingListSection({
   const table = useMemo(() => (snapshot ? plTable(snapshot, savedPlFigures(list.snapshot)) : null), [snapshot, list.snapshot]);
   const [sharing, setSharing] = useState<"pdf" | "xlsx" | null>(null);
   const [failed, setFailed] = useState(false);
+  // In by default, never stored; kept for the list it was chosen on, so a new revision starts with them in again.
+  const [plainListId, setPlainListId] = useState<string | null>(null);
+  const companyDetails = plainListId !== list.id;
 
   const share = async (kind: "pdf" | "xlsx") => {
     if (!snapshot || sharing) return;
     setSharing(kind);
     setFailed(false);
     try {
-      await (kind === "pdf" ? sharePackingListPdf : sharePackingListXlsx)(snapshot, dispatchCode, length.unit);
+      await (kind === "pdf" ? sharePackingListPdf : sharePackingListXlsx)(snapshot, dispatchCode, length.unit, { companyDetails });
     } catch {
       setFailed(true);
     } finally {
@@ -111,6 +114,20 @@ export function PackingListSection({
           {t("native.dispatch.shareFailed")}
         </Text>
       ) : null}
+      <View className="gap-1">
+        <View className="min-h-11 flex-row items-center justify-between gap-3">
+          <Text className="min-w-0 flex-1 font-sans-semibold text-[15px] text-ink">{t("packingList.companyDetails")}</Text>
+          <Switch
+            accessibilityLabel={t("packingList.companyDetails")}
+            accessibilityHint={t("packingList.companyDetailsHint")}
+            value={companyDetails}
+            disabled={sharing !== null}
+            onValueChange={(on) => setPlainListId(on ? null : list.id)}
+            testID="company-details-toggle"
+          />
+        </View>
+        <Text className="font-sans text-sm text-ink-muted">{t("packingList.companyDetailsHint")}</Text>
+      </View>
       <Button
         variant="secondary"
         label={t("packingList.downloadPdf")}

@@ -1282,7 +1282,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   sheet (render-time option `kgPerPiece`; stored snapshots do not change). One rounding rule:
   grams per piece half up (`kgPerPieceG`).
 - Packing list without our company details: a choice made for each copy (render option `companyDetails`, default true;
-  the "Include our company details" checkbox on the packing list), never stored and never a setting. Off, every
+  the "Include our company details" checkbox on the web, the switch on the phone), never stored and never a setting. Off, every
   renderer works from `withoutCompanyDetails(snapshot)` (`@orrn/documents/packing-list`), the ONE place the plant's
   name, legal name, GSTIN, address, phone, logo and tagline are taken off, so nothing is left in the header, footer,
   title, file name or PDF metadata (`company-details.test.ts`, `packingListPdf.test.ts`). A new renderer or a new

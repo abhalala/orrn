@@ -12886,7 +12886,7 @@ Please check, Lalubhai:
 | Step 4 | Dispatch | Dispatch करें |
 | Step 4 text | When the bundles are ready to leave, tap "Dispatch", check the totals and confirm. After this, bundles can't be added or removed. | जब bundle निकलने के लिए तैयार हों, "Dispatch करें" दबाएं, कुल जांचें और पक्का करें। इसके बाद bundle जोड़ या हटा नहीं सकते। |
 | Step 5 | Get the packing list | पैकिंग लिस्ट लें |
-| Step 5 text | The packing list opens. Tap "Download PDF" to print it, or "Download Excel" for the office. On the web, turn off "Include our company details" first if you need a generic copy. On the phone app, tap "Share" to send it. | पैकिंग लिस्ट खुल जाती है। प्रिंट के लिए "PDF डाउनलोड करें" दबाएं, या ऑफ़िस के लिए "Excel डाउनलोड करें"। सामान्य कॉपी चाहिए तो वेब पर पहले "हमारी कंपनी की जानकारी शामिल करें" बंद करें। फ़ोन ऐप में भेजने के लिए "शेयर करें" दबाएं। |
+| Step 5 text | The packing list opens. Tap "Download PDF" to print it, or "Download Excel" for the office. Turn off "Include our company details" first if you need a generic copy. On the phone app, tap "Share" to send it. | पैकिंग लिस्ट खुल जाती है। प्रिंट के लिए "PDF डाउनलोड करें" दबाएं, या ऑफ़िस के लिए "Excel डाउनलोड करें"। सामान्य कॉपी चाहिए तो पहले "हमारी कंपनी की जानकारी शामिल करें" बंद करें। फ़ोन ऐप में भेजने के लिए "शेयर करें" दबाएं। |
 | Problem 1 | I don't see "Hold stock" or "Dispatch" | "स्टॉक होल्ड करें" या "Dispatch करें" नहीं दिख रहा |
 | Fix 1 | Only managers, admins and owners can hold and dispatch. Ask one of them. | होल्ड और dispatch सिर्फ़ मैनेजर, एडमिन और मालिक कर सकते हैं। उनमें से किसी से कहें। |
 | Problem 2 | The dispatch has to be stopped | Dispatch रोकना है |

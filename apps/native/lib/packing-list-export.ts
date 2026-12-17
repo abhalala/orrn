@@ -18,9 +18,12 @@ async function shareFile(uri: string, kind: PlShareKind) {
   await Sharing.shareAsync(uri, { mimeType, UTI });
 }
 
+/** `companyDetails: false` leaves our name, GST number, address, phone and logo off this copy. */
+export type PlShareOptions = { companyDetails: boolean };
+
 /** Renders the packing list to a PDF in the cache and opens the share sheet. */
-export async function sharePackingListPdf(pl: PLSnapshot, code: string, lengthUnit: LengthUnit = "mm") {
-  const html = buildPackingListHtml(pl, code, lengthUnit);
+export async function sharePackingListPdf(pl: PLSnapshot, code: string, lengthUnit: LengthUnit, opts: PlShareOptions) {
+  const html = buildPackingListHtml(pl, code, lengthUnit, opts);
   const printed = await Print.printToFileAsync({ html, base64: false });
   // printToFileAsync names the file itself (a UUID): move it so the recipient sees packing-list-D-0007.pdf.
   const uri = `${FileSystem.cacheDirectory}${plFileName(code, "pdf")}`;
@@ -30,8 +33,8 @@ export async function sharePackingListPdf(pl: PLSnapshot, code: string, lengthUn
 }
 
 /** Writes the packing list as an Excel file in the cache and opens the share sheet. */
-export async function sharePackingListXlsx(pl: PLSnapshot, code: string, lengthUnit: LengthUnit = "mm") {
-  const base64 = buildPackingListXlsxBase64(pl, code, lengthUnit);
+export async function sharePackingListXlsx(pl: PLSnapshot, code: string, lengthUnit: LengthUnit, opts: PlShareOptions) {
+  const base64 = buildPackingListXlsxBase64(pl, code, lengthUnit, opts);
   const uri = `${FileSystem.cacheDirectory}${plFileName(code, "xlsx")}`;
   await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
   await shareFile(uri, "xlsx");
