@@ -512,7 +512,6 @@ function AddCopySheet({
   const [bandId, setBandId] = useState("primary");
   const [rack, setRack] = useState("");
   const [makerDie, setMakerDie] = useState("");
-  const [makerProject, setMakerProject] = useState("");
   const [error, setError] = useState<string | null>(null);
   const formId = useId();
   const startsOnTrial = useNewCopyOnTrial();
@@ -534,7 +533,6 @@ function AddCopySheet({
       setTier("");
       setRack("");
       setMakerDie("");
-      setMakerProject("");
       setBandId("primary");
       setFields(EMPTY_COPY_FIELDS);
       setNumber("");
@@ -568,7 +566,6 @@ function AddCopySheet({
       ...(bandId !== "primary" ? { bandId } : {}),
       ...(rack.trim() ? { rackNo: rack.trim() } : {}),
       ...(makerDie.trim() ? { makerDieNo: makerDie.trim() } : {}),
-      ...(makerProject.trim() ? { makerProjectNo: makerProject.trim() } : {}),
     });
   };
 
@@ -619,14 +616,9 @@ function AddCopySheet({
         <Field label={t("dieRoom.copies.rack")}>
           <TextInput value={rack} onChangeText={setRack} maxLength={20} autoComplete="off" />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t("dieRoom.card.makerDieNo")}>
-            <TextInput value={makerDie} onChangeText={setMakerDie} maxLength={60} autoComplete="off" />
-          </Field>
-          <Field label={t("dieRoom.card.makerProjectNo")}>
-            <TextInput value={makerProject} onChangeText={setMakerProject} maxLength={60} autoComplete="off" />
-          </Field>
-        </div>
+        <Field label={t("dieRoom.card.makerDieNo")}>
+          <TextInput value={makerDie} onChangeText={setMakerDie} maxLength={60} autoComplete="off" />
+        </Field>
         {startsOnTrial ? (
           <p className="m-0 text-[13px] leading-5 text-muted-foreground" data-testid="starts-on-trial">
             {t("dieRoom.section.startsOnTrial")}

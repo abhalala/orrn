@@ -3491,6 +3491,8 @@ export const en = {
       seed: "Add the foundry's streams",
       empty: "No return streams yet",
       emptyBody: "Add the streams from the foundry sheet in one go, or add your own.",
+      stockNote: "Adding a stream puts no stock in it. On hand starts at 0 and moves with melts and the press. If the plant already holds some, enter it once as the opening balance.",
+      stockLink: "Set opening balances",
       columns: {
         code: "Code",
         name: "Name",
@@ -5101,7 +5103,6 @@ export const en = {
     },
     card: {
       makerDieNo: "Maker die no.",
-      makerProjectNo: "Maker project no.",
       title: "Die card",
       alloy: "Alloy",
       temper: "Temper",

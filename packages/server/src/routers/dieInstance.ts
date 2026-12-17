@@ -664,6 +664,19 @@ export const dieInstanceRouter = router({
     return { naming, code: naming === "typed" ? null : await nextObliqueCode(ctx, section) };
   }),
 
+  /** Supplier names already on this plant's dies, for the die card to offer. One spelling per name, case ignored. */
+  suppliers: companyProcedure.query(async ({ ctx }) => {
+    const name = sql<string>`min(trim(${dieInstance.supplier}))`;
+    const rows = await ctx.db
+      .select({ name })
+      .from(dieInstance)
+      .where(and(eq(dieInstance.companyId, ctx.companyId), sql`trim(coalesce(${dieInstance.supplier}, '')) <> ''`))
+      .groupBy(sql`lower(trim(${dieInstance.supplier}))`)
+      .orderBy(sql`lower(trim(${dieInstance.supplier}))`)
+      .limit(500);
+    return rows.map((r) => r.name);
+  }),
+
   /**
    * New copy of a section. The oblique code and number come from the insert itself (next per
    * section, never reused). A `tierRank` given here is the first placement: an applied history

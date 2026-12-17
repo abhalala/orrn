@@ -208,6 +208,7 @@ dieInstance.releasePending	mutation	deny	reversible
 dieInstance.requestOwnerOverride	mutation	allow	reversible
 dieInstance.runs	query	allow	reversible
 dieInstance.suggestFirst	query	allow	reversible
+dieInstance.suppliers	query	allow	reversible
 dieInstance.trialFail	mutation	allow	irreversible
 dieInstance.trialPass	mutation	allow	reversible
 dieInstance.update	mutation	allow	reversible

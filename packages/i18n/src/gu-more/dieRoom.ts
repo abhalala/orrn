@@ -128,7 +128,6 @@ export const guDieRoom = {
     },
     card: {
       makerDieNo: "મેકરનો die નંબર",
-      makerProjectNo: "મેકરનો પ્રોજેક્ટ નંબર",
       title: "Die કાર્ડ",
       alloy: "અલૉય",
       temper: "ટેમ્પર",
