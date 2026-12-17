@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { die, dieBand, dieInstance, dieWeightReading, salesOrderLine } from "@orrn/db/schema";
+import { die, dieBand, dieInstance, dieWeightReading, pressLine, salesOrderLine } from "@orrn/db/schema";
 import { and, eq } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
@@ -121,6 +121,20 @@ describe("a guessed range is never shown", () => {
     await expect(p.owner.die.update({ ...edit, weightMinG: 6_100 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
+  test("a range typed into the form that equals the hidden guess is stated", async () => {
+    const p = await plant();
+    await p.owner.die.update({ id: p.sectionId, series: "Demo", sectionCode: "90001", dimensions: {}, weightMinG: 5_000, weightMaxG: 9_000, rangeStated: true });
+    expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ rangeDeclared: true, tiers: [{ tier: 1, weightMinG: 5_000, weightMaxG: 9_000 }] });
+  });
+
+  test("an import may update a die without its weights; one weight alone is refused", async () => {
+    const p = await plant({ weightMinG: 0, weightMaxG: 0 });
+    const row = { existingId: p.sectionId, series: "Demo", sectionCode: "90001" };
+    await p.owner.die.processImport({ newRows: [], updatedRows: [{ ...row, name: "Only a name" }] });
+    expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ name: "Only a name", rangeDeclared: false, tiers: [] });
+    await expect(p.owner.die.processImport({ newRows: [], updatedRows: [{ ...row, weightMinG: 2_000 }] })).rejects.toThrow("Enter both the min and the max weight");
+  });
+
   test("a range a person imports is stated, even when it equals the guess", async () => {
     const p = await plant();
     const row = { existingId: p.sectionId, series: "Demo", sectionCode: "90001", weightMinG: 5_000, weightMaxG: 9_000 };
@@ -205,6 +219,62 @@ describe("an order for a die with no known weight range", () => {
   });
 });
 
+describe("an order line saved on a stand-in range (a basis of 1) before this rule", () => {
+  const FT12 = 3_658;
+  async function oldLine(line: Partial<typeof salesOrderLine.$inferInsert>) {
+    const p = await plant({ weightMinG: 1, weightMaxG: 500_000 });
+    const customerId = await env.seedCustomer(p.companyId);
+    const { id } = await p.owner.orders.create({ customerId, poNumber: "P-1", orderDate: "2026-04-05", lines: [{ sectionId: p.sectionId, cutLengthMm: FT12, tierRank: 1, qtyBasis: "kg", kgG: 20_000 }] });
+    await p.owner.orders.confirm({ id });
+    await env.db.update(salesOrderLine).set({ kgPer12ftMilli: 1, bandStartMilli: 1, pcs: 20_000, impliedG: 20_000, weightBasis: "band_start", ...line }).where(eq(salesOrderLine.salesOrderId, id));
+    const lineOf = async () => (await env.db.select().from(salesOrderLine).where(eq(salesOrderLine.salesOrderId, id)))[0]!;
+    const save = async (fields: Record<string, unknown>) =>
+      p.owner.orders.update({ id, serverSeq: (await p.owner.orders.get({ id })).order.serverSeq, note: "Call first", lines: [{ id: (await lineOf()).id, sectionId: p.sectionId, cutLengthMm: FT12, ...fields }] } as never);
+    return { p, id, lineOf, save };
+  }
+  const start = Date.now();
+  const released = async (o: Awaited<ReturnType<typeof oldLine>>) => {
+    await env.db.insert(pressLine).values({ id: crypto.randomUUID(), companyId: o.p.companyId, code: "P1", name: "Press 1" });
+    const plan = await o.p.owner.plans.create({ windowStart: start, windowEnd: start + 3_600_000, dies: [{ sectionId: o.p.sectionId, lines: [{ salesOrderLineId: (await o.lineOf()).id, kgG: 10_000 }] }] });
+    await o.p.owner.plans.release({ id: plan.id });
+  };
+
+  test("a kg line on a released plan: another edit of its order is saved, and the made-up pieces go", async () => {
+    const o = await oldLine({});
+    await released(o);
+    await o.save({ qtyBasis: "kg", kgG: 20_000 });
+    expect(await o.lineOf()).toMatchObject({ kgG: 20_000, pcs: null, kgPer12ftMilli: null });
+    await expect(o.save({ qtyBasis: "kg", kgG: 25_000 })).rejects.toThrow("is on a released press plan");
+  });
+
+  test("a pieces line nobody touched stays as it was; a changed one asks for the kg", async () => {
+    const o = await oldLine({ qtyBasis: "pcs", pcs: 500, kgG: 500, impliedG: 500 });
+    await o.save({ qtyBasis: "pcs", pcs: 500, weightBasis: "copy_current" });
+    expect(await o.lineOf()).toMatchObject({ qtyBasis: "pcs", pcs: 500, kgG: 500, kgPer12ftMilli: 1 });
+    await expect(o.save({ qtyBasis: "pcs", pcs: 600 })).rejects.toThrow("No known weight for 90001; enter the kg");
+    await o.p.weigh(2_000, 1);
+    await o.save({ qtyBasis: "pcs", pcs: 500 });
+    expect(await o.lineOf()).toMatchObject({ pcs: 500, kgG: 1_000_109, kgPer12ftMilli: 2_000 });
+  });
+
+  test("the lines offered for a plan never count pieces from it", async () => {
+    const o = await oldLine({});
+    const offered = async () => (await o.p.owner.plans.openLinesForDies({ dieIds: [o.p.sectionId] })).lines[0];
+    expect(await offered()).toMatchObject({ planableG: 20_000, planablePcs: null });
+    await o.p.weigh(2_000, 1);
+    expect(await offered()).toMatchObject({ planablePcs: 10 });
+  });
+
+  test("a plan of a line whose section was deleted since is still read", async () => {
+    const o = await oldLine({});
+    const plan = await o.p.owner.plans.create({ windowStart: start, windowEnd: start + 3_600_000, dies: [{ sectionId: o.p.sectionId, lines: [{ salesOrderLineId: (await o.lineOf()).id, kgG: 10_000 }] }] });
+    await env.db.insert(pressLine).values({ id: crypto.randomUUID(), companyId: o.p.companyId, code: "P1", name: "Press 1" });
+    await env.db.update(die).set({ deletedAt: new Date() }).where(eq(die.id, o.p.sectionId));
+    const failed = await o.p.owner.plans.release({ id: plan.id }).then(() => "", (e: Error) => e.message);
+    expect(failed).not.toBe("Section not found");
+  });
+});
+
 describe("which tier a weight falls in", () => {
   async function withTiers() {
     const p = await plant();
@@ -278,6 +348,22 @@ describe("which tier a weight falls in", () => {
     const picked = await p.weigh(3_400, 3, { bandId: heavy.id });
     expect(await p.owner.dieInstance.get({ id: picked })).toMatchObject({ position: "above", tone: "red", pctTenth: 133, fit: { state: "above", tiers: [3] } });
     expect((await p.owner.die.list({})).items[0]).toMatchObject({ worstTone: "red" });
+  });
+
+  test("on an edge two ranges share, the heavier tier has it and no drift shows against the lighter one", async () => {
+    const p = await plant({ rangeDeclared: true, weightMinG: 2_000, weightMaxG: 2_200 });
+    const next = await p.range(75, 2_200, 2_500);
+    expect((await p.pack(2_200)).band).toMatchObject({ source: "tier", bandId: next.id, tone: "none", percentTenths: null, fit: { tiers: [2] }, wasTier: { tier: 1, seen: "range" } });
+    const id = await p.weigh(2_200, 1);
+    expect(await p.owner.dieInstance.get({ id })).toMatchObject({ tone: "none", pctTenth: null, position: "in", fit: { tiers: [2] } });
+  });
+
+  test("a die lighter than every known range says so, as its bundles do", async () => {
+    const p = await withTiers();
+    const id = await p.weigh(1_900, 1);
+    expect(await p.owner.dieInstance.get({ id })).toMatchObject({ position: "below", tone: "none", fit: { state: "below" } });
+    expect((await p.owner.dieInstance.drift({ sectionId: p.sectionId })).items[0]).toMatchObject({ band: "below", offBandMilli: -100 });
+    expect((await p.pack(1_900)).band).toMatchObject({ position: "below" });
   });
 
   test("a section with one known range that nobody picked for the die: shown, with no drift", async () => {

@@ -32,7 +32,7 @@ import { now as clockNow } from "../lib/clock";
 import { productionDayWindow } from "../lib/dayWindow";
 import { allocateDocNumbers, nextDocNumber } from "../lib/docNumber";
 import { assertDieAllowed, checkDieAllowed } from "../lib/dieOwner";
-import { companyFloor, currentBasis, storedBasis } from "../lib/orderLines";
+import { companyFloor, currentBases, storedBasis } from "../lib/orderLines";
 import { batchAbortUnless, isBatchAbort, kgText, lineBalancePage, lineBalances, type LineBalance } from "../lib/orders";
 import { lineStrips, planOverPlannedSql, type LineStrip } from "../lib/orderStrip";
 import { companySettings } from "../lib/press";
@@ -202,21 +202,35 @@ function overPlanable(line: LineBalance, kgG: number, strip: LineStrip): never {
   });
 }
 
-/** Ordered lines with their basis (kg/12ft) for a set of order line ids, keyed by id. */
-async function linesById(db: OrrnDb, companyId: string, ids: readonly string[]) {
-  const balances = await lineBalances(db, companyId, { lineIds: [...ids] });
-  const extra = new Map<string, { basis: number | null; dieInstanceId: string | null }>();
+/**
+ * The basis (kg/12ft) and pinned copy of order lines, by line id. A line saved while its die had no
+ * known weight takes the one known now (lib/orderLines.ts).
+ */
+async function lineBases(db: OrrnDb, companyId: string, ids: readonly string[]) {
+  const out = new Map<string, { basis: number | null; dieInstanceId: string | null }>();
+  const without: { id: string; sectionId: string; dieInstanceId: string | null }[] = [];
   for (const part of chunk([...new Set(ids)], 80)) {
     const rows = await db
       .select({ id: salesOrderLine.id, sectionId: salesOrderLine.dieId, qtyBasis: salesOrderLine.qtyBasis, basis: salesOrderLine.kgPer12ftMilli, dieInstanceId: salesOrderLine.dieInstanceId })
       .from(salesOrderLine)
       .where(and(eq(salesOrderLine.companyId, companyId), inArray(salesOrderLine.id, part)));
     for (const r of rows) {
-      // A line saved while its die had no known weight takes the one known now (lib/orderLines.ts).
-      const basis = storedBasis(r.basis) ?? (r.qtyBasis ? await currentBasis(db, companyId, r) : null);
-      extra.set(r.id, { basis, dieInstanceId: r.dieInstanceId });
+      const basis = storedBasis(r.basis);
+      out.set(r.id, { basis, dieInstanceId: r.dieInstanceId });
+      if (basis === null && r.qtyBasis) without.push(r);
     }
   }
+  if (without.length > 0) {
+    const now = await currentBases(db, companyId, without);
+    for (const l of without) out.set(l.id, { basis: now.get(l.id) ?? null, dieInstanceId: l.dieInstanceId });
+  }
+  return out;
+}
+
+/** Ordered lines with their basis (kg/12ft) for a set of order line ids, keyed by id. */
+async function linesById(db: OrrnDb, companyId: string, ids: readonly string[]) {
+  const balances = await lineBalances(db, companyId, { lineIds: [...ids] });
+  const extra = await lineBases(db, companyId, ids);
   return new Map(
     balances.map((l) => [l.lineId, { ...l, basisMilli: extra.get(l.lineId)?.basis ?? null, dieInstanceId: extra.get(l.lineId)?.dieInstanceId ?? null }]),
   );
@@ -300,8 +314,10 @@ async function orderPeriods(db: OrrnDb, companyId: string, orderIds: readonly st
 }
 
 /** Pieces in `kgG` of a line: through its basis, else in proportion to the ordered pieces. */
-function piecesOf(l: LineBalance, kgG: number, unit: "mm" | "inch"): number | null {
-  if (l.kgPer12ftMilli) return orderPieces(kgG, l.cutLengthMm, l.kgPer12ftMilli, unit);
+function piecesOf(l: LineBalance, basisMilli: number | null, kgG: number, unit: "mm" | "inch"): number | null {
+  if (basisMilli) return orderPieces(kgG, l.cutLengthMm, basisMilli, unit);
+  // A basis of 0 or 1 is a stand-in's: the pieces worked out from it mean nothing either.
+  if (l.kgPer12ftMilli != null) return null;
   if (l.orderedPcs && l.orderedG > 0) return Math.round((l.orderedPcs * kgG) / l.orderedG);
   return null;
 }
@@ -345,8 +361,9 @@ async function openDieLines(
   const candidates = lines.filter((l) => !skip.has(l.lineId));
   const strips = await lineStrips(db, companyId, candidates.map((l) => l.lineId));
   const open = candidates.filter((l) => (strips.get(l.lineId)?.planableG ?? 0) > 0);
-  const [owners, periods, floor] = await Promise.all([
+  const [owners, bases, periods, floor] = await Promise.all([
     lineOwners(db, companyId, open),
+    lineBases(db, companyId, open.map((l) => l.lineId)),
     orderPeriods(db, companyId, open.map((l) => l.orderId)),
     companyFloor(db, companyId),
   ]);
@@ -367,7 +384,7 @@ async function openDieLines(
         sectionCode: l.sectionCode,
         cutLengthMm: l.cutLengthMm,
         planableG,
-        planablePcs: piecesOf(l, planableG, floor.unit),
+        planablePcs: piecesOf(l, bases.get(l.lineId)?.basis ?? null, planableG, floor.unit),
         ...(owners.get(l.lineId) ?? { ownerCustomerId: null, ownerName: null, ownerBlocked: false }),
       };
     }),

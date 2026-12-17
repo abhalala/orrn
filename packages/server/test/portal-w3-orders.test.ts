@@ -134,6 +134,19 @@ describe("portal.orders.create", () => {
     });
     const made = await party.api.portal.orders.create({ lines: [{ sectionId: p.dieA, cutLengthMm: 3_658, kgG: 100_000 }] });
     expect((await env.db.select().from(salesOrderLine).where(eq(salesOrderLine.salesOrderId, made.id)))[0]).toMatchObject({ kgG: 100_000, pcs: null, kgPer12ftMilli: null });
+
+    // Nor after the office works on the order: an edit, a quote, a weight refresh, a line it adds.
+    const office = env.caller({ role: "owner", companyId: p.companyId });
+    const linesOf = () => env.db.select().from(salesOrderLine).where(eq(salesOrderLine.salesOrderId, made.id)).orderBy(salesOrderLine.lineNo);
+    const [line] = await linesOf();
+    const typed = { sectionId: p.dieA, cutLengthMm: 3_658, qtyBasis: "kg" as const, kgG: 100_000, weightBasis: "copy_current" as const };
+    expect(await office.orders.quote({ ...typed, lineId: line!.id })).toMatchObject({ pcs: null, basisMilli: null });
+    const { order } = await office.orders.get({ id: made.id });
+    await office.orders.update({ id: made.id, serverSeq: order.serverSeq, poNumber: "P-77", lines: [{ ...typed, id: line!.id }, typed] } as never);
+    await office.orders.repriceWeight({ lineId: line!.id });
+    expect((await linesOf()).map((l) => [l.pcs, l.kgPer12ftMilli, l.copyMilli])).toEqual([[null, null, 2_500], [null, null, 2_500]]);
+    expect((await party.api.portal.orders.get({ id: made.id })).lines.map((l) => l.orderedPcs)).toEqual([null, null]);
+    expect(JSON.stringify(await party.api.portal.orders.get({ id: made.id }))).not.toContain("2500");
   });
 
   test("orders module off: FORBIDDEN; replay with the same key returns the same order", async () => {

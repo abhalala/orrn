@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12426 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12427 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -8646,7 +8646,7 @@ Please check, Lalubhai:
 | `floor.makers.noMaker` | No maker | मेकर नहीं |
 | `floor.makers.empty` | No copy has a cost yet | अभी किसी कॉपी की लागत दर्ज नहीं |
 
-### buddy (403)
+### buddy (404)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -8861,6 +8861,7 @@ Please check, Lalubhai:
 | `field.qtyOutMilli` | Quantity out (thousandths) | गई मात्रा (हज़ारवें भाग में) (check) |
 | `field.rackNo` | Rack number | रैक नंबर |
 | `field.rank` | Rank | रैंक |
+| `field.rangeStated` | Weight range typed in | वज़न रेंज हाथ से लिखी |
 | `field.ratePaise` | Rate (paise) | रेट (पैसे) |
 | `field.readAt` | Read at | रीडिंग का समय |
 | `field.readingsX10` | Readings (tenths) | रीडिंग (दसवें भाग में) (check) |

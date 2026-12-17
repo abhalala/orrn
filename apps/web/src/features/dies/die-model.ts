@@ -109,6 +109,8 @@ export type DieInput = {
   /** Both left out when the weight range is not known and was left empty (`rangeLeftEmpty`). */
   weightMinG?: number;
   weightMaxG?: number;
+  /** True when the person typed the range of a die that had none stated (it may equal a guess orrn holds). */
+  rangeStated?: true;
   status: DieStatus;
   notes: string | null;
   widthMm: number | null;
@@ -261,6 +263,7 @@ export function draftToDieInput(draft: DieDraft, unit: LengthUnit, original?: St
       : {
           weightMinG: original && untouched("weightMin") ? original.weightMinG : kgToGrams(draft.weightMin),
           weightMaxG: original && untouched("weightMax") ? original.weightMaxG : kgToGrams(draft.weightMax),
+          ...(original && !rangeStated(original) ? { rangeStated: true as const } : {}),
         }),
     status: draft.status,
     notes: notes || null,

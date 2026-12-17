@@ -176,6 +176,7 @@ export const CARD_INPUT_KEYS = [
   "qtyOutMilli",
   "questionCode",
   "rackNo",
+  "rangeStated",
   "rank",
   "ratePaise",
   "readAt",

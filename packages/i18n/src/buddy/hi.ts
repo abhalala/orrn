@@ -217,6 +217,7 @@ export const buddyHi = {
     qtyOutMilli: "गई मात्रा (हज़ारवें भाग में)",
     rackNo: "रैक नंबर",
     rank: "रैंक",
+    rangeStated: "वज़न रेंज हाथ से लिखी",
     ratePaise: "रेट (पैसे)",
     readAt: "रीडिंग का समय",
     readingsX10: "रीडिंग (दसवें भाग में)",

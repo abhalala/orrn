@@ -346,7 +346,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   `lib/dieRoom.ts` on every read (`die.list`, `die.get`, `dieInstance.list`, `dieInstance.get`);
   clients show `latestMilli`, `percentTenths`, `tone`, `position`, `kgPerMetre`, `fit` as given. A copy whose range was
   picked (`band_id`) is judged against that range. With none picked, the section's own stated range is the yardstick only
-  until the weight reaches another tier (`ownRangeApplies`): a good die of a heavier tier names its tier and shows no drift.
+  until the weight reaches another tier (`ownRangeApplies`; an edge two ranges share belongs to the heavier one): a good die of a heavier tier names its tier and shows no drift.
 - Owner gate: `assertDieAllowed` (purpose `press`) on issue for every customer of the run; FORBIDDEN
   carries `meta`, read as `error.data.meta` (`TRPCMetaError`). An approved owner override lasts until
   its `meta.closedAt`.
@@ -462,8 +462,8 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   is exactly 18 ft). A die with no known weight range and no reading has NO basis (a guess, a stand-in or 0 is never
   worked with): pieces are refused ("No known weight for X; enter the kg"), a kg line stores null pieces and basis
   and still confirms and plans by kg (`piecesUnknown`), and every later quote, edit, plan and weight refresh reads the
-  basis again (`storedBasis` treats the 0 and 1 of older lines as none). A party's own order (`rangeOnly`) never falls
-  back to a reading, which would show what a hidden copy weighs. Without `qtyBasis` PL-8 figures are stored as typed. Alloy / temper default
+  basis again (`storedBasis` treats the 0 and 1 of older lines as none). A party's own order (`rangeOnly`, every save of a
+  `source: portal` order, the office's too) never falls back to a reading, which would show what a hidden copy weighs. Without `qtyBasis` PL-8 figures are stored as typed. Alloy / temper default
   from the die, else `defaultAlloy` / `defaultTemper`.
 - Line edits (`orders.update`, `lib/orderLines.ts resolveLineEdits`): a W1 line keeps the basis it was locked with and recomputes the uncommitted side from it (typed kg on a pieces line is ignored); a section, pin or basis-choice change re-bases it like `repriceWeight` and writes `order.weight.refresh` (`via: "order.update"`). kg / pcs / length / section of a line on a released plan are refused (read time and in the line UPDATE's WHERE); a W1 line can't go below its dispatched kg. A line on any press plan can't be removed.
 - Price: `ratePaise` exists only on lines whose caller holds `order.price` and only while `priceOnSalesOrder` is on. Rates reach no other surface: not the portal, not the order book unless `withRates`, not the packing list. Accounts stay outside ORRN (O1): a rate is operational data, never a tax invoice. `price_breakup` (XE-PRICE) follows exactly the same gate (`orders.get` `lineDetails[].priceBreakup`). Lead decision (fix round 1 of PR #15, the safe reading; the review leaves the other reading to the owner): every pricing procedure that returns or writes an order-line rate also needs `order.price`, whatever `price.view` / `price.manage` say: `pricing.rates.get` and `rates.history` on a `line` row, `pricing.lines.overrides`, `pricing.lines.requestOverride`, `pricing.proforma.create|list|get` for an order, and the money in the audit rows `price.override.request`, `proforma.create` and `order.rate.correct` (`audit.list` / `forSubject` drop `ratePaise`, `computedPaisePerKg`, `totalPaise`, `fromPaise`, `toPaise` for others; `lib/pricingKit.ts` `assertOrderPrice` / `holdsOrderPrice`). Admin keeps the master screens (`price.view` / `price.manage`) but not order-line rates; see "Pricing" below.

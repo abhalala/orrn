@@ -221,6 +221,7 @@ export const guBuddy = {
       qtyOutMilli: "ગયેલો જથ્થો (હજારમા ભાગમાં)",
       rackNo: "રૅક નંબર",
       rank: "રૅન્ક",
+      rangeStated: "વજન રેન્જ હાથે લખી",
       ratePaise: "રેટ (પૈસા)",
       readAt: "રીડિંગનો સમય",
       readingsX10: "રીડિંગ (દસમા ભાગમાં)",

@@ -218,6 +218,7 @@ export const buddyEn = {
     qtyOutMilli: "Quantity out (thousandths)",
     rackNo: "Rack number",
     rank: "Rank",
+    rangeStated: "Weight range typed in",
     ratePaise: "Rate (paise)",
     readAt: "Read at",
     readingsX10: "Readings (tenths)",

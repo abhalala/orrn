@@ -259,14 +259,18 @@ async function quoteLine(
   floor: Awaited<ReturnType<typeof companyFloor>>,
 ) {
   let stored: typeof salesOrderLine.$inferSelect | null = null;
+  let rangeOnly = false;
   if (input.lineId) {
     const [row] = await ctx.db
-      .select()
+      .select({ line: salesOrderLine, source: salesOrder.source })
       .from(salesOrderLine)
+      .innerJoin(salesOrder, and(eq(salesOrder.id, salesOrderLine.salesOrderId), eq(salesOrder.companyId, ctx.companyId)))
       .where(and(eq(salesOrderLine.id, input.lineId), eq(salesOrderLine.companyId, ctx.companyId)))
       .limit(1);
     if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Order line not found" });
-    stored = row;
+    stored = row.line;
+    // Quoted as it will be saved: a party's own order never takes a copy's reading without a known range.
+    rangeOnly = row.source === "portal";
   }
   const section = await loadSection(ctx.db, ctx.companyId, input.sectionId);
   const copies = await sectionCopies(ctx.db, ctx.companyId, section);
@@ -292,7 +296,7 @@ async function quoteLine(
           copyId: stored.dieInstanceId,
           copyCode: stored.dieInstanceId ? (copies.find((c) => c.id === stored.dieInstanceId)?.code ?? null) : null,
         }
-      : chooseBasis(section, copies, { pinnedCopyId: input.dieInstanceId, weightBasis: input.weightBasis });
+      : chooseBasis(section, copies, { pinnedCopyId: input.dieInstanceId, weightBasis: input.weightBasis, rangeOnly });
   const qty = lineQty(input, basis.basisMilli, floor.unit, section.sectionCode);
   return {
     ...basis,
@@ -592,7 +596,7 @@ export const orderFlowProcedures = {
     )
     .mutation(async ({ ctx, input }) => {
       const [line] = await ctx.db
-        .select({ line: salesOrderLine, orderStatus: salesOrder.status, orderNumber: salesOrder.number })
+        .select({ line: salesOrderLine, orderStatus: salesOrder.status, orderNumber: salesOrder.number, source: salesOrder.source })
         .from(salesOrderLine)
         .innerJoin(salesOrder, and(eq(salesOrder.id, salesOrderLine.salesOrderId), eq(salesOrder.companyId, ctx.companyId)))
         .where(and(eq(salesOrderLine.id, input.lineId), eq(salesOrderLine.companyId, ctx.companyId)))
@@ -628,7 +632,7 @@ export const orderFlowProcedures = {
             temper: l.temper,
           },
         ],
-        { canPrice: false, floor },
+        { canPrice: false, floor, rangeOnly: line.source === "portal" },
       );
       const next = resolved!;
       const strip = (await lineStrips(ctx.db, ctx.companyId, [l.id])).get(l.id)!;

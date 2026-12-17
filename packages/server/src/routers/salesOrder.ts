@@ -638,9 +638,9 @@ export const salesOrderRouter = router({
         ctx.db,
         ctx.companyId,
         changes.map((c) => ({ input: c, stored: byId.get(c.id)! })),
-        { canPrice: priceOk, floor },
+        { canPrice: priceOk, floor, rangeOnly: order.source === "portal" },
       );
-      const resolvedAdds = await resolveLines(ctx.db, ctx.companyId, additions, { canPrice: priceOk, floor });
+      const resolvedAdds = await resolveLines(ctx.db, ctx.companyId, additions, { canPrice: priceOk, floor, rangeOnly: order.source === "portal" });
       // XE-PRICE (review S1, S4): a rate frozen at confirm changes only through a price change request
       // while pricing is on; a frozen line keeps its product; a line added to a confirmed order is
       // priced and frozen on add. With pricing off, a frozen rate is corrected here (audited).

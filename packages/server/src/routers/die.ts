@@ -97,8 +97,9 @@ export const dieImportUpdateSchema = z.object({
   widthMm: optionalDieLength,
   thicknessMm: optionalDieLength,
   dimensions: dimensionsSchema.optional(),
-  weightMinG: dieWeightG,
-  weightMaxG: dieWeightG,
+  /** Both left out = the range stays as orrn has it (a die with no known range can be updated too). */
+  weightMinG: dieWeightG.optional(),
+  weightMaxG: dieWeightG.optional(),
   /** False = the two weights are only orrn's own figures sent back (the file import does that when the sheet has another column). */
   rangeStated: z.boolean().default(true),
   status: z.enum(dieStatuses).optional(),
@@ -107,13 +108,13 @@ export const dieImportUpdateSchema = z.object({
 
 /** The `.set()` of an import update: only the keys that were sent; dimensions are merged, never replaced. */
 function dieImportUpdateSet(row: z.infer<typeof dieImportUpdateSchema>, serverSeq: number) {
-  const set: SQLiteUpdateSetSource<typeof die> = {
-    weightMinG: row.weightMinG,
-    weightMaxG: row.weightMaxG,
+  const set: SQLiteUpdateSetSource<typeof die> = { serverSeq };
+  if (row.weightMinG !== undefined && row.weightMaxG !== undefined) {
+    set.weightMinG = row.weightMinG;
+    set.weightMaxG = row.weightMaxG;
     // A range a person imports is stated, even when it equals what was guessed.
-    rangeDeclared: row.rangeStated ? true : declaredWhenChanged(row.weightMinG, row.weightMaxG),
-    serverSeq,
-  };
+    set.rangeDeclared = row.rangeStated ? true : declaredWhenChanged(row.weightMinG, row.weightMaxG);
+  }
   if (row.name !== undefined) set.name = row.name;
   if (row.legMm !== undefined) set.legMm = row.legMm;
   if (row.widthMm !== undefined) set.widthMm = row.widthMm;
@@ -566,6 +567,8 @@ export const dieRouter = router({
         /** Both left out = the range stays as it is (a die with no known weight range can be edited without one). */
         weightMinG: dieWeightG.optional(),
         weightMaxG: dieWeightG.optional(),
+        /** True = a person typed the two weights, so they count even when they equal a guess orrn holds. */
+        rangeStated: z.boolean().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -615,7 +618,8 @@ export const dieRouter = router({
       const range = { weightMinG: input.weightMinG ?? existing.weightMinG, weightMaxG: input.weightMaxG ?? existing.weightMaxG };
       const echoes = (r: { weightMinG: number; weightMaxG: number }) => range.weightMinG === r.weightMinG && range.weightMaxG === r.weightMaxG;
       let rangeDeclared = existing.rangeDeclared;
-      if (!existing.rangeDeclared && !echoes(existing)) {
+      if (input.rangeStated && input.weightMinG !== undefined) rangeDeclared = true;
+      else if (!existing.rangeDeclared && !echoes(existing)) {
         const bands = await activeBands(ctx.db, ctx.companyId, [existing.id]);
         if (echoes(shownRange(existing, sectionTiers(existing, bands.get(existing.id) ?? [])))) {
           range.weightMinG = existing.weightMinG;
@@ -800,6 +804,9 @@ export const dieRouter = router({
     .mutation(async ({ ctx, input }) => {
       if (input.newRows.length === 0 && input.updatedRows.length === 0) {
         return { success: true, count: 0, replayed: false, ids: [] as string[] };
+      }
+      if (input.updatedRows.some((row) => (row.weightMinG === undefined) !== (row.weightMaxG === undefined))) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Enter both the min and the max weight" });
       }
 
       // New dies get request-derived ids, so a chunk that already landed is recognised; updates are

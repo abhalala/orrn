@@ -69,6 +69,12 @@ export type SectionInfo = {
 };
 
 export async function loadSection(db: OrrnDb, companyId: string, sectionId: string): Promise<SectionInfo> {
+  const section = await findSection(db, companyId, sectionId);
+  if (!section) throw new TRPCError({ code: "NOT_FOUND", message: "Section not found" });
+  return section;
+}
+
+async function findSection(db: OrrnDb, companyId: string, sectionId: string): Promise<SectionInfo | null> {
   const [row] = await db
     .select({
       id: die.id,
@@ -86,7 +92,7 @@ export async function loadSection(db: OrrnDb, companyId: string, sectionId: stri
     .from(die)
     .where(and(eq(die.id, sectionId), eq(die.companyId, companyId), isNull(die.deletedAt)))
     .limit(1);
-  if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Section not found" });
+  if (!row) return null;
   const { rangeDeclared, wallTenthMm: _t, wallHundredthMm: _h, thicknessMm: _m, ...section } = row;
   if (rangeDeclared && usableRange(row.weightMinG, row.weightMaxG)) return { ...section, rangeKnown: true };
   const tiers = sectionTiers(row, (await activeBands(db, companyId, [row.id])).get(row.id) ?? []);
@@ -106,10 +112,26 @@ export function piecesUnknown(line: { qtyBasis?: QtyBasis | null; kgPer12ftMilli
   return line.qtyBasis === "kg" && storedBasis(line.kgPer12ftMilli) === null;
 }
 
-/** The basis a line that was saved without one would get now; null while the die still has none. */
-export async function currentBasis(db: OrrnDb, companyId: string, line: { sectionId: string; dieInstanceId: string | null }): Promise<number | null> {
-  const section = await loadSection(db, companyId, line.sectionId);
-  return chooseBasis(section, await sectionCopies(db, companyId, section), { pinnedCopyId: line.dieInstanceId }).basisMilli;
+/**
+ * The basis lines that were saved without one would get now, by line id; null while the die still has
+ * none, or when its section was deleted since. Each section and its copies are read once.
+ */
+export async function currentBases(
+  db: OrrnDb,
+  companyId: string,
+  lines: readonly { id: string; sectionId: string; dieInstanceId: string | null }[],
+): Promise<Map<string, number | null>> {
+  const sections = new Map<string, { section: SectionInfo; copies: CopyInfo[] } | null>();
+  for (const sectionId of new Set(lines.map((l) => l.sectionId))) {
+    const section = await findSection(db, companyId, sectionId);
+    sections.set(sectionId, section ? { section, copies: await sectionCopies(db, companyId, section) } : null);
+  }
+  return new Map(
+    lines.map((l) => {
+      const s = sections.get(l.sectionId);
+      return [l.id, s ? chooseBasis(s.section, s.copies, { pinnedCopyId: l.dieInstanceId }).basisMilli : null];
+    }),
+  );
 }
 
 export type CopyInfo = {
@@ -190,8 +212,9 @@ export function chooseBasis(
     copyCode: copy?.code ?? null,
   };
   // With no known range there is no band start to choose: the reading is used if there is one, except
-  // for a party's own order, which must never show what a copy it may not see weighs (`rangeOnly`).
-  if (input.rangeOnly || (input.weightBasis === "band_start" && bandStartMilli !== null)) return { ...band, basisNote: null };
+  // for a party's own order, which must never show what a copy it may not see weighs (`rangeOnly`):
+  // its kg, cut length and pieces together would give that away.
+  if (bandStartMilli === null ? input.rangeOnly : input.weightBasis === "band_start") return { ...band, basisNote: null };
   if (copy && copy.latestMilli != null && copy.latestMilli > 0) {
     return {
       weightBasis: "copy_current",
@@ -290,7 +313,12 @@ export async function resolveLines(
   db: OrrnDb,
   companyId: string,
   lines: readonly LineEntry[],
-  opts: { canPrice: boolean; floor?: CompanyFloor; rangeOnly?: boolean },
+  opts: {
+    canPrice: boolean;
+    floor?: CompanyFloor;
+    /** The order is a party's own (`source` portal): also when the office edits it later. */
+    rangeOnly?: boolean;
+  },
 ): Promise<ResolvedLine[]> {
   const floor = opts.floor ?? (await companyFloor(db, companyId));
   const sections = new Map<string, SectionInfo>();
@@ -393,7 +421,7 @@ export async function resolveLineEdits(
   db: OrrnDb,
   companyId: string,
   edits: readonly { input: LineEntry; stored: StoredLine }[],
-  opts: { canPrice: boolean; floor?: CompanyFloor },
+  opts: { canPrice: boolean; floor?: CompanyFloor; rangeOnly?: boolean },
 ): Promise<LineEdit[]> {
   const floor = opts.floor ?? (await companyFloor(db, companyId));
   const out: LineEdit[] = [];
@@ -418,7 +446,20 @@ export async function resolveLineEdits(
     const pin = input.dieInstanceId !== undefined ? input.dieInstanceId : sectionChanged ? null : stored.dieInstanceId;
     const pinChanged = (pin ?? null) !== (stored.dieInstanceId ?? null);
     const basisAsked = input.weightBasis !== undefined && input.weightBasis !== stored.weightBasis;
-    const rebased = sectionChanged || pinChanged || basisAsked || stored.qtyBasis == null || storedBasis(stored.kgPer12ftMilli) === null;
+    const noBasis = storedBasis(stored.kgPer12ftMilli) === null;
+    // A pieces line from before this rule (a basis of 0 or 1) that nobody touched: it stays as it is
+    // until the die has a known weight, so the rest of its order can still be edited.
+    const kept =
+      noBasis &&
+      qtyBasis === "pcs" &&
+      stored.qtyBasis === "pcs" &&
+      stored.pcs != null &&
+      (input.pcs ?? stored.pcs) === stored.pcs &&
+      !sectionChanged &&
+      !lengthChanged &&
+      !pinChanged &&
+      (opts.rangeOnly ? !(await loadSection(db, companyId, stored.dieId)).rangeKnown : (await currentBases(db, companyId, [{ id: "", sectionId: stored.dieId, dieInstanceId: pin ?? null }])).get("") == null);
+    const rebased = !kept && (sectionChanged || pinChanged || basisAsked || stored.qtyBasis == null || noBasis);
     const entry: LineEntry = {
       ...input,
       qtyBasis,
@@ -434,6 +475,7 @@ export async function resolveLineEdits(
       [resolved] = (await resolveLines(db, companyId, [{ ...entry, weightBasis: input.weightBasis ?? keptChoice }], {
         canPrice: opts.canPrice,
         floor,
+        rangeOnly: opts.rangeOnly,
       })) as [ResolvedLine];
     } else {
       // Same validation as a save (rate rules, alloy / temper defaults)
@@ -444,7 +486,9 @@ export async function resolveLineEdits(
       })) as [ResolvedLine];
       // … and the figures from the basis the line was locked with.
       const basisMilli = stored.kgPer12ftMilli!;
-      const qty = lineQty({ qtyBasis, pcs: entry.pcs, kgG: entry.kgG, cutLengthMm: input.cutLengthMm }, basisMilli, floor.unit, "");
+      const qty = kept
+        ? { qtyBasis, pcs: stored.pcs, kgG: stored.kgG, impliedG: stored.impliedG }
+        : lineQty({ qtyBasis, pcs: entry.pcs, kgG: entry.kgG, cutLengthMm: input.cutLengthMm }, basisMilli, floor.unit, "");
       resolved = {
         ...base,
         dieInstanceId: pin,
@@ -460,8 +504,9 @@ export async function resolveLineEdits(
         basisNote: stored.basisNote,
       };
     }
-    // Pieces filled in for a line that had no basis are not a change of what was ordered.
-    const filledIn = storedBasis(stored.kgPer12ftMilli) === null && qtyBasis === "kg" && !stored.pcs;
+    // The pieces of a kg line that had no basis (or only a stand-in's 0 or 1) were never ordered by
+    // anybody: filling them in or taking them away is not a change of what was ordered.
+    const filledIn = noBasis && qtyBasis === "kg" && (!stored.pcs || stored.qtyBasis === "kg");
     out.push({
       resolved,
       w1: true,
