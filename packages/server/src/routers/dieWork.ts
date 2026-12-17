@@ -39,6 +39,8 @@ function refusalText(refusal: DieWorkRefusal, code: string): string {
       return `${code} is retired`;
     case "copy_pending":
       return `${code} is pending catalogue review`;
+    case "copy_returned":
+      return `${code} was returned to its party; record it in again before logging work`;
     case "trial_needs_correct":
       return "Only a correction can send the copy back on trial";
   }

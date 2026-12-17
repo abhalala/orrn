@@ -484,7 +484,7 @@ describe("mapping editor (3.4, M9)", () => {
     const html = draw(detail({ state: "needs_shape", target: "dies", fit: "bot" }));
     expect(html).toContain("Suggested by orrn");
     expect(html).toContain('data-state="needed"');
-    expect(html).toContain("Still needed: Series, Section code, Min weight per 12 ft, Max weight per 12 ft.");
+    expect(html).toContain("Still needed: Section code, Min weight per 12 ft, Max weight per 12 ft.");
     const order = ["Code", "Minimum weight", "Rate"].map((h) => html.indexOf(`>${h}<`));
     expect(order.every((i) => i > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -496,7 +496,8 @@ describe("mapping editor (3.4, M9)", () => {
     expect(html).not.toContain('aria-label="Goes into: Code"');
     // "Not used" is the first choice of the select, the target's fields follow it.
     expect(html.indexOf(">Not used</option>")).toBeGreaterThan(0);
-    expect(html.indexOf(">Not used</option>")).toBeLessThan(html.indexOf("Series (required)"));
+    expect(html.indexOf(">Not used</option>")).toBeLessThan(html.indexOf(">Series</option>"));
+    expect(html).not.toContain("Series (required)");
     expect(html).toContain("Section code (required)");
     expect(html).toContain("Will not import");
     expect(html).not.toContain("Add field");

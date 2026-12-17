@@ -16,7 +16,7 @@ export type BoardOwner = (typeof BOARD_OWNERS)[number];
 
 /** A tile: a copy status (the copies in it) or the sections that have no copies. */
 export type BoardTile = Exclude<CopyStatus, "retired"> | "none";
-export const BOARD_TILES: readonly BoardTile[] = ["pending", "on_trial", "available", "in_use", "at_nitriding", "at_maker", "none"];
+export const BOARD_TILES: readonly BoardTile[] = ["pending", "on_trial", "available", "in_use", "at_nitriding", "at_maker", "returned_to_party", "none"];
 
 export type BoardFilters = {
   q: string;
@@ -56,11 +56,11 @@ export function boardListInput(f: BoardFilters, page: { limit: number; offset: n
  * sections that hold them: the list total is the tile's count. Null for no tile or "Dies without
  * copies" (that tile counts sections; the board lists sections).
  */
-export function copyListInput(f: BoardFilters, page: { limit: number; offset: number }): { status: CopyStatus; search?: string; limit: number; offset: number } | null {
+export function copyListInput(f: BoardFilters, page: { limit: number; offset: number }): { status: CopyStatus; search?: string; owner?: BoardOwner; limit: number; offset: number } | null {
   if (!f.tile || f.tile === "none") return null;
   // dieInstance.list takes a copy search of up to 40 characters.
   const search = f.q.trim().slice(0, 40);
-  return { status: f.tile, ...(search ? { search } : {}), limit: page.limit, offset: page.offset };
+  return { status: f.tile, ...(search ? { search } : {}), ...(f.owner ? { owner: f.owner } : {}), limit: page.limit, offset: page.offset };
 }
 
 /** A tile pressed again clears it. Returns the search patch (a tile resets the page). */
@@ -73,10 +73,13 @@ export function hasBoardFilters(f: BoardFilters): boolean {
   return Boolean(f.tile || f.kind || f.owner || f.sort !== "newest");
 }
 
-/** The count a tile shows, from `die.boardCounts`. */
-export function tileCount(
-  tile: BoardTile,
-  counts: { sectionsWithoutCopies: number; copies: Record<CopyStatus, number> },
-): number {
-  return tile === "none" ? counts.sectionsWithoutCopies : counts.copies[tile];
+type TileCounts = { sectionsWithoutCopies: number; copies: Record<CopyStatus, number> };
+
+/**
+ * The counts a tile shows, from `die.boardCounts`: the plant's own dies, and beside them the customers'
+ * dies, which are never added into the plant's figure.
+ */
+export function tileCount(tile: BoardTile, counts: TileCounts & { customerOwned: TileCounts }): { own: number; customers: number } {
+  const of = (c: TileCounts) => (tile === "none" ? c.sectionsWithoutCopies : c.copies[tile]);
+  return { own: of(counts), customers: of(counts.customerOwned) };
 }

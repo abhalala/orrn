@@ -25,6 +25,7 @@ import { dispatch, dispatchItem } from "@orrn/db/schema/dispatch";
 import { bundle } from "@orrn/db/schema/inventory";
 import { packingList } from "@orrn/db/schema/packing";
 import { company } from "@orrn/db/schema/tenant";
+import { dieLabel } from "@orrn/domain";
 
 import type { OrrnDb } from "@orrn/db";
 import { actionProcedure, router } from "../index";
@@ -194,7 +195,7 @@ const toMs = (v: unknown) => (v instanceof Date ? v.getTime() : Number(v));
 const iso = (v: unknown) => new Date(toMs(v)).toISOString();
 
 function sectionLabel(r: { name: string | null; series: string; sectionCode: string }) {
-  return r.name?.trim() ? r.name.trim() : `${r.series} ${r.sectionCode}`;
+  return r.name?.trim() ? r.name.trim() : dieLabel(r.series, r.sectionCode);
 }
 
 /** Top rows (already the top 8 by kg) plus an "Other" row for whatever the totals leave over. */

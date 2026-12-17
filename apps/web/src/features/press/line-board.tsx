@@ -14,6 +14,8 @@ import { FileText, ListChecks, Printer } from "lucide-react";
 import { Can } from "@/shared/components/can";
 import { can, useMe } from "@/shared/lib/me";
 import { INLINE_ERROR_META, showsQueryError } from "@/shared/lib/query-errors";
+import { DieOwnerTag } from "@/shared/components/die-owner-tag";
+import { useDieOwners } from "@/shared/lib/die-owners";
 import { trpc } from "@/shared/utils/trpc";
 
 import { statusTone } from "./job-card";
@@ -36,6 +38,7 @@ function LineCard({ line, summary }: { line: LineRow; summary: SummaryOut | unde
   const cards = queue.data?.cards;
   const { onLine, closing, waiting } = splitQueue(cards ?? []);
   const current = leadOnLine(onLine);
+  const ownerOf = useDieOwners({ copyIds: [current?.dieInstanceId], sectionIds: [current?.sectionId] });
   const today = summary?.byLine.find((l) => l.pressLineId === line.id);
 
   return (
@@ -110,6 +113,7 @@ function LineCard({ line, summary }: { line: LineRow; summary: SummaryOut | unde
           {current.lines.length > 0 ? ` · ${[...new Set(current.lines.map((l) => l.orderNumber))].join(", ")}` : ""}
         </p>
       ) : null}
+      {current ? <DieOwnerTag die={ownerOf({ copyId: current.dieInstanceId, sectionId: current.sectionId })} className="self-start" /> : null}
       <div className="flex flex-wrap gap-2">
         <Button asChild>
           <UiLink to={`/press/lines/${line.id}`}>{t("press.board.openQueue")}</UiLink>

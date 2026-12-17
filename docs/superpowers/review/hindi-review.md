@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12614 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -352,7 +352,7 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `validation.passwordShort` | Use at least 8 characters. | कम से कम 8 अक्षर रखें। |
 | `validation.name` | Enter your name. | अपना नाम डालें। |
 | `validation.company` | Enter your company's name. | अपनी कंपनी का नाम डालें। |
-| `errors.tooMany` | Too many tries. Wait a minute, then try again. | बहुत बार कोशिश हो गई। एक मिनट रुकें, फिर कोशिश करें। |
+| `errors.tooMany` | Too many tries. Wait 15 minutes, then try again. | बहुत बार कोशिश हो गई। 15 मिनट रुकें, फिर कोशिश करें। |
 | `errors.twoFactorExpired` | That took too long. Sign in again with your password. | बहुत देर हो गई। अपने पासवर्ड से फिर से साइन इन करें। |
 | `errors.googleNotInvited` | This Google account has no orrn invite. Ask your admin to invite this email, or sign in another way. | इस Google अकाउंट के लिए orrn का कोई इनवाइट नहीं है। अपने एडमिन से इस ईमेल को इनवाइट करने को कहें, या दूसरे तरीके से साइन इन करें। |
 | `errors.googleInviteWaiting` | This invite was sent to a different email. Your admin now has to confirm this one in Settings > Team. After that, tap Continue with Google again. | यह इनवाइट किसी दूसरे ईमेल पर भेजा गया था। अब आपके एडमिन को सेटिंग्स > टीम में इस ईमेल की पुष्टि करनी होगी। उसके बाद Google वाला बटन फिर दबाएं। |
@@ -882,7 +882,7 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `reject.noWeight` | no weight, so no {massUnit} row | वज़न नहीं, इसलिए {massUnit} की एंट्री नहीं |
 | `reject.unit` | pcs rejected | पीस रिजेक्ट |
 | `reject.piecesLabel` | Reject pieces | रिजेक्ट पीस |
-| `dieOwnedOther` | This die belongs to another customer | यह die किसी दूसरे ग्राहक की है |
+| `dieOwnedOther` | This die belongs to a customer whose name is not filled in | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया |
 | `partyNo1` | Party number {number} | पार्टी नंबर {number} |
 | `partyNos` | Party numbers {from} to {to} | पार्टी नंबर {from} से {to} |
 | `source.title` | Source | स्रोत |
@@ -980,7 +980,7 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `continuous.unassigned` | Not on a sales order | किसी सेल्स ऑर्डर पर नहीं |
 | `continuous.wrongCustomer` | Packed for {name} | {name} के लिए पैक हुआ |
 | `continuous.wrongCustomerOther` | Packed for another customer | किसी दूसरे ग्राहक के लिए पैक हुआ |
-| `continuous.dieOwnedOther` | This die belongs to another customer | यह die किसी दूसरे ग्राहक की है |
+| `continuous.dieOwnedOther` | This die belongs to a customer whose name is not filled in | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया |
 | `continuous.ambiguous` | More than one bundle has this number: {numbers} | इस नंबर के कई bundle हैं: {numbers} |
 | `continuous.ambiguousPlain` | More than one bundle has this number. Scan its label. | इस नंबर के कई bundle हैं। उसका लेबल स्कैन करें। |
 | `continuous.addAnyway` | Add anyway (not on a sales order) | फिर भी जोड़ें (सेल्स ऑर्डर पर नहीं) |
@@ -1655,7 +1655,7 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `groupDetails.orderedKgPer12ft` | Ordered kg/12ft {kg} | ऑर्डर kg/12ft {kg} |
 | `groupDetails.poDate` | PO date {date} | PO तारीख {date} |
 
-### dies (68)
+### dies (69)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1697,6 +1697,7 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `form.titleNew` | New die | नया die |
 | `form.titleEdit` | Die {code} | Die {code} |
 | `form.series` | Series | सीरीज़ |
+| `form.seriesHint` | Optional. Leave it blank if the die has no series. | ज़रूरी नहीं। Die की सीरीज़ न हो तो खाली छोड़ें। |
 | `form.sectionCode` | Section code | सेक्शन कोड |
 | `form.name` | Name | नाम |
 | `form.weightMin` | Min weight ({sectionUnit}) | कम से कम वज़न ({sectionUnit}) |
@@ -2743,7 +2744,7 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `data.customersBody` | Names, phone numbers, email and GSTIN. | नाम, फ़ोन नंबर, ईमेल और GSTIN। |
 | `data.noAccess` | Your role can't import data. Ask an owner or admin if you need it. | आपके रोल से डेटा इम्पोर्ट नहीं होता। ज़रूरत हो तो owner या admin से कहें। |
 
-### imports (122)
+### imports (123)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2866,11 +2867,12 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `reason.duplicate` | Same die as row {other}. | लाइन {other} वाली die ही है। |
 | `reason.deletedDie` | A deleted die already uses this section code. Use a different code for this die. | यह section code एक डिलीट की गई die का है। इस die के लिए दूसरा कोड लिखें। |
 | `reason.dieDeleted` | This die was deleted in orrn, so bundles can't be added to it. | यह die orrn में डिलीट हो चुकी है, इसलिए इसमें bundle नहीं जुड़ सकते। |
+| `reason.seriesNeeded` | This section number is already in orrn with a series. Fill in the series on this row. | यह section code orrn में एक series के साथ पहले से है। इस पंक्ति में series भरें। |
 | `reason.lengthRange` | {column} reads as {length}, too long or too short for a bundle. Check the unit in the column name. | {column} {length} पढ़ा गया, जो bundle के लिए बहुत लंबा या बहुत छोटा है। कॉलम के नाम में यूनिट जांचें। |
 | `reason.weightRange` | {column} reads as {weight}, too heavy to be right. Check the unit in the column name. | {column} {weight} पढ़ा गया, जो सही होने के लिए बहुत ज़्यादा है। कॉलम के नाम में यूनिट जांचें। |
 | `reason.alreadyImported` | This row was already imported from an earlier copy of this file. Its row number and values match, so orrn won't add it again. | यह लाइन (वही लाइन नंबर, वही वैल्यू) इस फ़ाइल की पहले की कॉपी से इम्पोर्ट हो चुकी है, इसलिए दोबारा नहीं जोड़ी गई। |
 
-### masters (256)
+### masters (257)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3102,6 +3104,7 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `dieCopies.status.on_trial` | On trial | ट्रायल पर |
 | `dieCopies.status.pending` | Pending review | समीक्षा बाकी |
 | `dieCopies.status.retired` | Retired | बंद |
+| `dieCopies.status.returned_to_party` | Returned to party | पार्टी को वापस दी |
 | `dieCopies.openSection` | Open section {code} | सेक्शन {code} खोलें |
 | `dieCopies.form.addTitle` | Add die copy | Die कॉपी जोड़ें |
 | `dieCopies.form.editTitle` | Edit {code} | {code} बदलें |
@@ -3865,7 +3868,7 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `terms.sections.availability.title` | Availability and termination | उपलब्धता और समाप्ति |
 | `terms.sections.availability.body` | The service is provided without a promise of uninterrupted availability. Planned maintenance, provider faults, and network failures can affect access. You may stop using orrn, and we may suspend access for breach or risk. Provisions about records and payment survive termination. | बिना रुकावट उपलब्धता का वादा नहीं किया जाता। Maintenance, प्रदाता की खराबी और network समस्या से उपयोग प्रभावित हो सकता है। आप orrn उपयोग बंद कर सकते हैं। उल्लंघन या जोखिम पर हम एक्सेस स्थगित कर सकते हैं। रिकॉर्ड और भुगतान की शर्तें समाप्ति के बाद भी लागू रहेंगी। |
 
-### refusal (179)
+### refusal (195)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3882,6 +3885,22 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `copyState` | {code} can't be used for this now. Status: {state}. | {code} अभी इसके लिए इस्तेमाल नहीं हो सकती। स्थिति: {state}। |
 | `retired` | {code} is retired. | {code} बंद की जा चुकी है। |
 | `retiredNoReadings` | {code} is retired. It takes no readings. | {code} बंद है। इसकी रीडिंग नहीं ली जाती। |
+| `returnedNoWork` | {code} was returned to its party. Record it back in before logging work. | {code} पार्टी को वापस दी जा चुकी है। काम लिखने से पहले उसकी वापसी दर्ज करें। |
+| `pickDieSize` | Pick a die size from the list. | सूची से die साइज़ चुनें। |
+| `ownerOrLater` | Pick the owner, or mark the name to fill in later. Not both. | मालिक चुनें, या नाम बाद में भरने का निशान लगाएं। दोनों नहीं। |
+| `dieNumbered` | orrn numbers the dies of this plant. The next one is {next}. | इस प्लांट की die का नंबर orrn देता है। अगला नंबर {next} है। |
+| `dieNumberNeeded` | Type a number for this die. | इस die का नंबर लिखें। |
+| `dieNumberShape` | A die number has letters, numbers, dots and hyphens, no spaces, up to 40. | Die नंबर में अक्षर, अंक, बिंदु और हाइफ़न होते हैं, खाली जगह नहीं, 40 तक। |
+| `dieNumberSection` | {code} is already a section number. Type another number for this die. | {code} पहले से एक सेक्शन नंबर है। इस die का दूसरा नंबर लिखें। |
+| `dieNumberTaken` | {code} is already the number of another die. Type another number for this die. | {code} पहले से दूसरी die का नंबर है। इस die का दूसरा नंबर लिखें। |
+| `onlyBolsterDies` | Only a bolster has a list of dies. | Die की सूची सिर्फ बोल्स्टर की होती है। |
+| `shareNeedsOwner` | This die belongs to a customer. Fill in the owner before sharing its drawing. | यह die किसी कस्टमर की है। ड्रॉइंग शेयर करने से पहले मालिक का नाम भरें। |
+| `notCustomerDie` | {code} is the plant's own die. Mark it as a customer's die first. | {code} प्लांट की अपनी die है। पहले उसे कस्टमर की die लिखें। |
+| `backToOwnerOnly` | This die belongs to another party. It goes back to its owner only. | यह die दूसरी पार्टी की है। यह सिर्फ अपने मालिक को वापस जाती है। |
+| `pickReturnParty` | Pick the party the die goes back to. | जिस पार्टी को die वापस जा रही है उसे चुनें। |
+| `dateFuture` | The date is in the future. | तारीख आगे की है। |
+| `notWithParty` | {code} is not with its party. | {code} पार्टी के पास नहीं है। |
+| `backBeforeReturn` | It cannot come back before it was returned. | लौटने की तारीख वापस देने की तारीख से पहले नहीं हो सकती। |
 | `sectionDeleted` | {code} belongs to a die that was deleted. It can't be issued. | {code} जिस die की है वह हटा दी गई है। इसे issue नहीं कर सकते। |
 | `alreadyIssued` | {code} is already issued to {line}. | {code} पहले से {line} को issue है। |
 | `copyFailedInspection` | {code} failed its receive inspection. It cannot be issued until it passes. | {code} आने की जांच में फेल हुई। पास होने तक इसे issue नहीं किया जा सकता। |
@@ -3939,7 +3958,7 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `trialNotClosed` | {run} is not closed yet. Close the trial first. | {run} अभी बंद नहीं हुआ। पहले ट्रायल बंद करें। |
 | `trialResult` | {run} has no matching trial result. Check the run. | {run} का ट्रायल नतीजा मेल नहीं खाता। रन देखें। |
 | `owned` | This die belongs to {name}. | यह die {name} की है। |
-| `ownedOther` | This die belongs to another customer. | यह die किसी दूसरे कस्टमर की है। |
+| `ownedOther` | This die belongs to a customer whose name is not filled in. | यह die एक कस्टमर की है जिसका नाम अभी भरा नहीं गया। |
 | `poOther` | PO {po} is already on another order of this customer. | PO {po} इस कस्टमर के दूसरे ऑर्डर पर पहले से है। |
 | `copyNotLive` | That copy is not a live copy of {section}. | वह कॉपी {section} की चालू कॉपी नहीं है। |
 | `onlyBookingConfirm` | Only a booking can be confirmed. This order is {status}. | सिर्फ बुकिंग कन्फर्म हो सकती है। यह ऑर्डर {status} है। |
@@ -4049,7 +4068,7 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `buddyConfirmBlocked` | This change cannot be undone and the card cannot show it plainly, so it cannot be confirmed here. Reject it, or make it on its own screen. | यह बदलाव वापस नहीं होता और कार्ड इसे साफ़ नहीं दिखा सकता, इसलिए यह यहां पक्का नहीं हो सकता। इसे नामंज़ूर करें, या इसकी अपनी स्क्रीन पर करें। |
 | `unknown` | orrn refused this. Check the details and try again. | orrn ने इसे मना किया। ब्योरा जांचकर फिर कोशिश करें। |
 
-### native (271)
+### native (272)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4229,6 +4248,7 @@ Counts: 12523 screen strings in 60 groups, 45 guides with 866 strings.
 | `dies.reason.open_issue` | On a press | प्रेस पर |
 | `dies.reason.stale_reading` | No reading in 30 days | 30 दिन से रीडिंग नहीं |
 | `dies.reason.never_read` | No reading yet | अभी रीडिंग नहीं |
+| `dies.statusUnknown` | Update the app to see this status | यह स्थिति देखने के लिए ऐप अपडेट करें |
 | `dies.pad.point` | Decimal point | दशमलव बिंदु |
 | `dies.saveReading` | Save reading | रीडिंग सेव करें |
 | `dies.chemicalsOnWeb` | Chemicals are written on the card on the web. | केमिकल वेब पर कार्ड में लिखे जाते हैं। |
@@ -4763,7 +4783,7 @@ Please check, Lalubhai:
 | `emptyBody` | Nothing matches this filter. | इस फ़िल्टर में कुछ नहीं मिला। |
 | `error` | The requests didn't load. Check the connection and try again. | रिक्वेस्ट लोड नहीं हुईं। कनेक्शन देखें और फिर से कोशिश करें। |
 
-### dieRoom (506)
+### dieRoom (563)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4850,6 +4870,7 @@ Please check, Lalubhai:
 | `status.at_maker` | At die maker | Die मेकर के पास |
 | `status.retired` | Retired | बंद |
 | `status.on_trial` | On trial | ट्रायल पर |
+| `status.returned_to_party` | Returned to party | पार्टी को वापस दी |
 | `status.pending` | Pending review | समीक्षा बाकी |
 | `bands.title` | Bands | बैंड |
 | `bands.add` | Add band | बैंड जोड़ें |
@@ -4878,6 +4899,14 @@ Please check, Lalubhai:
 | `card.bolster` | Bolster | बोल्स्टर |
 | `card.backer` | Backer | बैकर |
 | `card.subBolster` | Sub bolster | सब बोल्स्टर |
+| `card.dieSize` | Die size | Die साइज़ |
+| `card.dieSizeHint` | Diameter and thickness, like 190-110. The plant keeps its own list. | व्यास और मोटाई, जैसे 190-110। प्लांट अपनी सूची रखता है। |
+| `card.diePlate` | Die plate | Die प्लेट |
+| `card.diePlateHint` | The front half of a die made in two parts. | दो हिस्सों में बनी die का आगे वाला हिस्सा। |
+| `card.diePlateYes` | Has a die plate | Die प्लेट है |
+| `card.diePlateNo` | No die plate | Die प्लेट नहीं है |
+| `card.diePlateUnset` | Not recorded | लिखा नहीं है |
+| `card.bolsterHint` | Pick one from the list, so the same bolster is always written the same way. | सूची से चुनें, ताकि एक ही बोल्स्टर हर बार एक जैसा लिखा जाए। |
 | `card.received` | Received | मिली |
 | `card.drawing` | Press drawing | प्रेस ड्रॉइंग |
 | `card.files` | Files | फ़ाइलें |
@@ -4983,6 +5012,12 @@ Please check, Lalubhai:
 | `maker.trialHint` | {sectionUnit}. This is not a drift reading. | {sectionUnit}। यह बढ़त की रीडिंग नहीं है। |
 | `maker.receivedToast` | {number}: {code} is back in the rack | {number}: {code} रैक में वापस |
 | `owner.title` | Owner | मालिक |
+| `owner.tag` | Proprietary, owned by {name} | ग्राहक की die, मालिक {name} |
+| `owner.tagUnknown` | Proprietary, owner to fill in | ग्राहक की die, मालिक का नाम भरना है |
+| `owner.count` | {count} customer-owned | {count} ग्राहक की |
+| `owner.split` | {own} plant {own:die\|dies}, {customers} customer-owned | प्लांट की {own} die, ग्राहकों की {customers} |
+| `owner.unknownLabel` | A customer's die, name to fill in later | ग्राहक की die है, नाम बाद में भरेंगे |
+| `owner.unknownHint` | It counts as a customer's die. Until the name is filled in, it stays out of the party portal and its drawing cannot be shared. | यह ग्राहक की die गिनी जाएगी। नाम भरने तक यह पार्टी पोर्टल में नहीं दिखेगी और इसकी ड्रॉइंग शेयर नहीं होगी। |
 | `owner.belongsTo` | This die belongs to {name} | यह die {name} की है |
 | `owner.pickCopy` | Pick the die copy | Die की कॉपी चुनें |
 | `owner.noCopies` | This section has no copies | इस सेक्शन की कोई कॉपी नहीं है |
@@ -5013,6 +5048,47 @@ Please check, Lalubhai:
 | `owner.closeTitle` | Close the exception on {code}? | {code} का अपवाद बंद करें? |
 | `owner.closeBody` | {name} can no longer use {code}. The next check says who owns it. | {name} अब {code} नहीं चला सकता। अगली जांच बताएगी कि यह किसकी है। |
 | `owner.closedToast` | Exception closed | अपवाद बंद हुआ |
+| `party.title` | Back to the party | पार्टी को वापसी |
+| `party.giveBack` | Return to party | पार्टी को वापस दें |
+| `party.giveBackTitle` | Return {code} to its party? | {code} को पार्टी को वापस दें? |
+| `party.giveBackBody` | It leaves the rack and is not offered for a press run. Its card, readings and runs stay here. | यह रैक से निकल जाएगी और प्रेस रन के लिए नहीं दिखेगी। इसका कार्ड, रीडिंग और रन यहीं रहेंगे। |
+| `party.who` | Returned to | किसे वापस दी |
+| `party.whoHint` | This die has no owner name yet. Pick the party it goes to. | इस die के मालिक का नाम अभी नहीं भरा है। जिस पार्टी को जा रही है उसे चुनें। |
+| `party.dateOut` | Returned on | वापस देने की तारीख |
+| `party.dateIn` | Came back on | लौटने की तारीख |
+| `party.note` | Note (optional) | नोट (ज़रूरी नहीं) |
+| `party.givenToast` | {code} returned to {name} | {code} {name} को वापस दी |
+| `party.cameBack` | It came back | लौट आई |
+| `party.cameBackTitle` | Record {code} back in | {code} की वापसी दर्ज करें |
+| `party.cameBackBody` | It goes back to where it was before: in the rack, on trial or pending review. | यह वहीं लौटेगी जहां पहले थी: रैक में, ट्रायल पर या समीक्षा बाकी में। |
+| `party.backToast` | {code} is back | {code} लौट आई |
+| `party.history` | Returned and came back | वापस देना और लौटना |
+| `party.out` | Returned to {name} | {name} को वापस दी |
+| `party.in` | Came back | लौट आई |
+| `party.stillOut` | Still with the party | अभी पार्टी के पास है |
+| `bolsterDies.title` | Dies on bolster {code} | बोल्स्टर {code} वाली die |
+| `bolsterDies.body` | Every die that uses this bolster. | इस बोल्स्टर पर चलने वाली हर die। |
+| `bolsterDies.none` | No die uses this bolster yet | अभी कोई die इस बोल्स्टर पर नहीं है |
+| `bolsterDies.open` | See the dies on bolster {code} | बोल्स्टर {code} वाली die देखें |
+| `bolsterDies.count` | {count} {count:die\|dies} | {count} die |
+| `bolsterDies.notListed` | Bolster {code} is not in the tooling list yet. Add it there to see every die that uses it. | बोल्स्टर {code} अभी टूलिंग सूची में नहीं है। वहां जोड़ें, फिर इस पर चलने वाली हर die दिखेगी। |
+| `naming.title` | How a new die is numbered | नई die का नंबर कैसे बने |
+| `naming.body` | This is for new dies only. Dies already here keep their number and their tier. | यह सिर्फ़ नई die के लिए है। जो die पहले से हैं उनका नंबर और टियर वही रहेगा। |
+| `naming.oblique` | Oblique: the next number | ऑब्लिक: अगला नंबर |
+| `naming.obliqueHint` | orrn gives the next number after the section, like 12170-3. It is never used again for another die. | orrn सेक्शन के बाद अगला नंबर देता है, जैसे 12170-3। वह नंबर फिर किसी और die को नहीं मिलता। |
+| `naming.typed` | The plant types the number | प्लांट नंबर खुद लिखे |
+| `naming.typedHint` | The person adding the die types its number, as it is marked on the die. | Die जोड़ने वाला उसका नंबर लिखता है, जैसा die पर लिखा है। |
+| `naming.saved` | Saved. New dies follow this from now on. | सेव हुआ। अब से नई die इसी तरह जुड़ेंगी। |
+| `naming.number` | Die number | Die नंबर |
+| `naming.numberHint` | As marked on the die. Letters, numbers, dots and hyphens, no spaces. | जैसा die पर लिखा है। अक्षर, अंक, बिंदु और हाइफ़न, खाली जगह नहीं। |
+| `naming.numberRequired` | Type a number for this die. | इस die का नंबर लिखें। |
+| `naming.numberInvalid` | Use letters, numbers, dots and hyphens, no spaces, up to 40. | अक्षर, अंक, बिंदु और हाइफ़न लिखें, खाली जगह नहीं, 40 तक। |
+| `naming.next` | This die will be {code} | इस die का नंबर {code} होगा |
+| `lookup.title` | {code} is more than one thing | {code} एक से ज़्यादा चीज़ों का नंबर है |
+| `lookup.body` | Pick the one you mean. | जो चाहिए उसे चुनें। |
+| `lookup.section` | Section {code} | सेक्शन {code} |
+| `lookup.die` | Die {code} | Die {code} |
+| `lookup.dieOf` | A die of section {section} | सेक्शन {section} की die |
 | `position.in` | In band | बैंड में |
 | `position.above` | Above band | बैंड से ऊपर |
 | `position.below` | Below band | बैंड से नीचे |
@@ -5082,7 +5158,7 @@ Please check, Lalubhai:
 | `bulk.notMatchedTitle` | Not attached ({count}) | नहीं जोड़ी गईं ({count}) |
 | `bulk.reason.unmatched` | No die or copy has this code. | इस कोड का कोई die या कॉपी नहीं है। |
 | `bulk.reason.unsupported` | orrn keeps images, PDF, CDR and DWG files only. | orrn सिर्फ़ फ़ोटो, PDF, CDR और DWG फ़ाइलें रखता है। |
-| `bulk.reason.ambiguous` | Two dies have this section code. Attach it from the die. | दो die का सेक्शन कोड यही है। उसे die के पन्ने से जोड़ें। |
+| `bulk.reason.ambiguous` | More than one die has this number. Attach it from the die itself. | यह नंबर एक से ज़्यादा die का है। फ़ाइल को die के पन्ने से जोड़ें। |
 | `bulk.state.saved` | Saved | सेव हुई |
 | `bulk.state.uploading` | Sending | भेज रहे हैं |
 | `bulk.state.error` | Failed | नहीं गई |
@@ -5107,6 +5183,7 @@ Please check, Lalubhai:
 | `board.tiles.in_use` | On press | प्रेस पर |
 | `board.tiles.at_nitriding` | At nitriding | नाइट्राइडिंग पर |
 | `board.tiles.at_maker` | At die maker | Die मेकर के पास |
+| `board.tiles.returned_to_party` | Returned to party | पार्टी को वापस दी |
 | `board.tiles.none` | Dies without copies | बिना कॉपी वाले die |
 | `board.trialSetting.title` | New copies start on trial | नई कॉपी ट्रायल से शुरू हो |
 | `board.trialSetting.body` | A new copy, and a copy back from the die maker, goes only to a die trial run until a trial passes or a manager releases it. | नई कॉपी और die मेकर से लौटी कॉपी तब तक सिर्फ़ die ट्रायल रन पर जाती है, जब तक ट्रायल पास न हो या मैनेजर उसे छोड़ न दे। |
@@ -7722,7 +7799,7 @@ Please check, Lalubhai:
 | `enquiries.form.save` | Save enquiry | पूछताछ सेव करें |
 | `enquiries.form.errors.party` | Pick a customer or type the buyer's name. | ग्राहक चुनें या खरीदार का नाम लिखें। |
 
-### ingest (679)
+### ingest (686)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -7941,6 +8018,7 @@ Please check, Lalubhai:
 | `enumValue.in_use` | In use | इस्तेमाल में |
 | `enumValue.at_maker` | At the maker | मेकर के पास |
 | `enumValue.on_trial` | On trial | ट्रायल पर |
+| `enumValue.returned_to_party` | Returned to party | पार्टी को वापस दी |
 | `row.state` | Row status | लाइन की स्थिति |
 | `row.entered` | File said | फ़ाइल में लिखा था |
 | `row.ready_create` | New | नया |
@@ -8281,6 +8359,7 @@ Please check, Lalubhai:
 | `field.legMm` | Leg | लेग |
 | `field.status` | Status | स्थिति |
 | `field.tierRank` | Tier | टियर |
+| `field.dieNo` | Die number | Die नंबर |
 | `field.makerDieNo` | Maker die number | मेकर का die नंबर |
 | `field.makerProjectNo` | Maker project number | मेकर का प्रोजेक्ट नंबर |
 | `field.supplier` | Supplier | सप्लायर |
@@ -8335,6 +8414,11 @@ Please check, Lalubhai:
 | `refuse.filtered` | Left out by this layout. | इस लेआउट ने छोड़ दी। |
 | `refuse.over_dispatched` | More was dispatched than was ordered. | ऑर्डर से ज़्यादा dispatch हो चुका है। |
 | `refuse.no_quantity` | This line has no weight and no pieces. | इस लाइन में न वज़न है, न पीस। |
+| `refuse.die_no_invalid` | {field} can have letters, numbers, dots and hyphens, no spaces, up to 40. Fix it in the file. | {field} में अक्षर, अंक, बिंदु और हाइफ़न ही हों, बिना स्पेस के, 40 तक। फ़ाइल में ठीक करें। |
+| `refuse.die_no_taken` | This number is already a section or another die. Give this die another number in the file. | यह नंबर पहले से किसी सेक्शन या दूसरी die का है। फ़ाइल में इस die को दूसरा नंबर दें। |
+| `refuse.die_no_by_orrn` | orrn numbers the dies of this plant. Leave {field} empty, or let the plant type its numbers in Settings. | इस प्लांट में die के नंबर orrn देता है। {field} खाली छोड़ें, या सेटिंग्स में प्लांट को नंबर लिखने दें। |
+| `refuse.die_no_not_next` | orrn numbers the dies of this plant, and this one would not be the next of its section. Put the rows in order with no gaps, or leave {field} empty. | इस प्लांट में die के नंबर orrn देता है, और यह अपने सेक्शन का अगला नंबर नहीं है। लाइनें क्रम में रखें, बीच में नंबर न छूटे, या {field} खाली छोड़ें। |
+| `refuse.die_no_differs` | orrn has this maker die number under another die number. A die keeps its number. Fix the file, or skip the row. | यह मेकर die नंबर orrn में दूसरे die नंबर पर है। Die का नंबर नहीं बदलता। फ़ाइल ठीक करें, या लाइन छोड़ दें। |
 | `refuse.magnitude` | This number looks too large or too small for its unit. | यह संख्या अपनी यूनिट के हिसाब से बहुत बड़ी या बहुत छोटी लगती है। |
 | `refuse.magnitude_unit` | Read again in the unit you gave. | आपकी बताई यूनिट में फिर से पढ़ा गया। |
 | `refuse.magnitude_confirmed` | You said this number is right. | आपने कहा कि यह संख्या सही है। |
@@ -8406,7 +8490,7 @@ Please check, Lalubhai:
 | `docTitle.page` | {name} \| Imports \| orrn | {name} \| इम्पोर्ट \| orrn |
 | `docTitle.review` | {target}, {file} \| Imports \| orrn | {target}, {file} \| इम्पोर्ट \| orrn |
 
-### adm (326)
+### adm (328)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -8417,10 +8501,12 @@ Please check, Lalubhai:
 | `kinds.designation` | Designations | पद |
 | `kinds.packing_mode` | Modes of packing | पैकिंग के तरीके |
 | `kinds.die_category` | Die categories | Die की श्रेणियां |
+| `kinds.die_size` | Die sizes | Die साइज़ |
 | `kindOne.department` | Department | विभाग |
 | `kindOne.designation` | Designation | पद |
 | `kindOne.packing_mode` | Mode of packing | पैकिंग का तरीका |
 | `kindOne.die_category` | Die category | Die की श्रेणी |
+| `kindOne.die_size` | Die size | Die साइज़ |
 | `tooling.bolster` | Bolster | बोल्स्टर |
 | `tooling.backer` | Backer | बैकर |
 | `tooling.die_ring` | Die ring | Die रिंग |
@@ -8444,7 +8530,7 @@ Please check, Lalubhai:
 | `masters.title` | Plant lists | प्लांट की सूचियां |
 | `masters.hub.group` | Plant | प्लांट |
 | `masters.hub.lists` | Plant lists | प्लांट की सूचियां |
-| `masters.hub.listsHint` | Departments, designations, modes of packing and die categories | विभाग, पद, पैकिंग का तरीका और die की श्रेणियां |
+| `masters.hub.listsHint` | Departments, designations, modes of packing, die categories and die sizes | विभाग, पद, पैकिंग का तरीका, die की श्रेणियां और die साइज़ |
 | `masters.hub.listsNoun` | {count:entry\|entries} | {count:नाम\|नाम} |
 | `masters.hub.bank` | Bank accounts | बैंक खाते |
 | `masters.hub.bankHint` | Where customers pay, and which account is the default | ग्राहक कहां पैसा भेजते हैं, और कौन सा खाता मुख्य है |
@@ -8737,7 +8823,7 @@ Please check, Lalubhai:
 | `floor.makers.noMaker` | No maker | मेकर नहीं |
 | `floor.makers.empty` | No copy has a cost yet | अभी किसी कॉपी की लागत दर्ज नहीं |
 
-### buddy (402)
+### buddy (405)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -8839,6 +8925,8 @@ Please check, Lalubhai:
 | `field.date` | Date | तारीख |
 | `field.days` | Days | दिन |
 | `field.dieInstanceId` | Die copy | Die कॉपी |
+| `field.diePlate` | Die plate | Die प्लेट |
+| `field.dieSizeId` | Die size | Die साइज़ |
 | `field.dieMakerId` | Die maker | Die मेकर |
 | `field.dieOwnerApprovalId` | Die owner's approval | Die मालिक की मंज़ूरी |
 | `field.dies` | Dies | Die |
@@ -8930,6 +9018,7 @@ Please check, Lalubhai:
 | `field.overdrawNote` | Note for going over the order | ऑर्डर से ज़्यादा भेजने का नोट |
 | `field.overridePin` | Override PIN | ओवरराइड PIN |
 | `field.ownerCustomerId` | Owner (customer) | मालिक (ग्राहक) |
+| `field.ownerUnknown` | Customer's die, owner to fill in | ग्राहक की die, मालिक का नाम बाकी |
 | `field.partyBillNo` | Party bill number | पार्टी का बिल नंबर |
 | `field.partyKgG` | Party's weight (g) | पार्टी का वज़न (g) |
 | `field.pcs` | Pieces | पीस |
@@ -11666,7 +11755,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (491)
+### audit (493)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -11920,6 +12009,8 @@ Please check, Lalubhai:
 | `actions.die_owner__close` | Use of another customer's die closed | दूसरे ग्राहक की डाई की छूट बंद की |
 | `actions.die_owner__request` | Use of another customer's die asked | दूसरे ग्राहक की डाई चलाने को कहा |
 | `actions.die_owner__set` | Die owner set | डाई का मालिक तय किया |
+| `actions.die_party__back` | Die came back from its party | डाई पार्टी से लौट आई |
+| `actions.die_party__return` | Die returned to its party | डाई पार्टी को वापस दी |
 | `actions.die_reading__add` | Die weight reading added | डाई वज़न रीडिंग जोड़ी |
 | `actions.die_remark__add` | Die remark added | डाई टिप्पणी जोड़ी |
 | `actions.die_share__create` | Drawing share link made | ड्रॉइंग शेयर लिंक बनाया |
@@ -13035,7 +13126,7 @@ Please check, Lalubhai:
 | Step 1 | Open Dies | Die खोलें |
 | Step 1 text | Open "More", then "Dies". Tap "New die". To change a die, open it and tap "Edit die". | "और" खोलें, फिर "Die"। "नया die" दबाएं। किसी die को बदलने के लिए उसे खोलें और "Die बदलें" दबाएं। |
 | Step 2 | Enter the code | कोड डालें |
-| Step 2 text | Fill in the series, section code and name. The floor sees the section code when picking a die in Pack. | सीरीज़, सेक्शन कोड और नाम भरें। पैकिंग में die चुनते समय फ़्लोर को सेक्शन कोड ही दिखता है। |
+| Step 2 text | Fill in the section code and name, and the series if the die has one. The floor sees the section code when picking a die in Pack. | सेक्शन कोड और नाम भरें, और die की सीरीज़ हो तो वह भी। पैकिंग में die चुनते समय फ़्लोर को सेक्शन कोड ही दिखता है। |
 | Step 3 | Set the weight range | वज़न रेंज डालें |
 | Step 3 text | Enter the min and max weight in kg for one 12 ft length. Pack uses this range for the green or amber kg/12ft chip. | 12 ft लंबाई का कम से कम और ज़्यादा से ज़्यादा वज़न kg में डालें। पैकिंग में kg/12ft का हरा या पीला निशान इसी रेंज से आता है। |
 | Step 4 | Set the status | स्टेटस चुनें |

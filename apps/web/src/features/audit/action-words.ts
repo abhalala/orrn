@@ -164,6 +164,8 @@ export const AUDIT_ACTION_WORDS: ReadonlySet<string> = new Set([
   "die_owner.close",
   "die_owner.request",
   "die_owner.set",
+  "die_party.back",
+  "die_party.return",
   "die_reading.add",
   "die_remark.add",
   "die_review.release",

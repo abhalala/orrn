@@ -169,6 +169,16 @@ describe("create", () => {
     // Nothing was stored for the refused tries.
     expect(await env.db.select().from(dieShare).where(eq(dieShare.sectionId, p.section))).toHaveLength(1);
   });
+
+  test("a customer's die whose owner is still to name is not shared, and a link made before it was marked stops working", async () => {
+    const p = await plant();
+    const party = await env.seedCustomer(p.companyId);
+    const made = await p.dieRoom.die.share.create({ sectionId: p.section, customerId: party });
+    expect((await visitor().die.share.view({ token: made.token })).section.sectionCode).toBe("12170");
+    await env.db.update(die).set({ ownerUnknown: true }).where(eq(die.id, p.section));
+    await expect(visitor().die.share.view({ token: made.token })).rejects.toThrow(GONE);
+    await expect(p.dieRoom.die.share.create({ sectionId: p.section, customerId: party })).rejects.toThrow("This die belongs to a customer; fill in the owner before sharing its drawing");
+  });
 });
 
 describe("list and revoke", () => {

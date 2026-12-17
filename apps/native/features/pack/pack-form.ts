@@ -1,4 +1,4 @@
-import { gToKg, type LengthUnit } from "@orrn/domain";
+import { dieLabel, gToKg, type LengthUnit } from "@orrn/domain";
 
 import {
   draftTotals,
@@ -16,7 +16,7 @@ export type PickedDie = { id: string; label: string; weightMinG: number; weightM
 
 /** "PATTI 14701": the die code as the floor writes it. */
 export function dieCode(die: { series: string; sectionCode: string }): string {
-  return `${die.series} ${die.sectionCode}`.trim();
+  return dieLabel(die.series, die.sectionCode);
 }
 
 /** Range edge in kg without trailing zeros (5900 g is "5.9"). */

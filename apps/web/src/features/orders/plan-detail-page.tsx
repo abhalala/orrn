@@ -30,6 +30,8 @@ import { BiggerScreenNote, PLAN_STATUS_TONE } from "./plan-board-page";
 import { PlanBilletsCard, PlanLineReadiness, usePlanBillets } from "./plan-billets";
 import { rowsByLine } from "./plan-billets-model";
 import { dieTitle } from "./view";
+import { DieOwnerTag } from "@/shared/components/die-owner-tag";
+import { useDieOwners } from "@/shared/lib/die-owners";
 import { useFmt } from "@/shared/lib/fmt";
 import { dayTimeAt, kgGrouped3, massUnit } from "@/shared/lib/fmt-text";
 
@@ -52,6 +54,7 @@ export function PlanDetailPage({ id }: { id: string }) {
   const isDraft = plan.data?.plan.status === "draft";
   const isProduction = (plan.data?.plan.purpose ?? "production") === "production";
   const dieIds = (plan.data?.dies ?? []).map((d) => d.sectionId);
+  const ownerOf = useDieOwners({ sectionIds: dieIds });
   // FP-OP-15 / rank 30 on a draft: every other open line on its dies, added in one tap (plans.update).
   const others = useQuery({
     ...trpc.plans.openLinesForDies.queryOptions({ dieIds, planId: id }),
@@ -250,6 +253,7 @@ export function PlanDetailPage({ id }: { id: string }) {
                       {index + 1}. {dieTitle({ sectionCode: d.sectionCode, sectionName: d.sectionName })}
                     </CardTitle>
                     <span className="flex flex-wrap items-center gap-2">
+                      <DieOwnerTag die={ownerOf({ sectionId: d.sectionId })} />
                       {d.urgent ? (
                         <Chip tone="red" truncate={false}>
                           {t("press.plan.urgent")}

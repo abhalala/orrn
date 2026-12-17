@@ -86,6 +86,7 @@ export async function planPhoneView(db: OrrnDb, companyId: string, opts: { planI
       .select({
         id: pressPlanDie.id,
         planId: pressPlanDie.pressPlanId,
+        sectionId: pressPlanDie.sectionId,
         sectionCode: die.sectionCode,
         sectionName: die.name,
         urgent: pressPlanDie.urgent,
@@ -124,7 +125,7 @@ export async function planPhoneView(db: OrrnDb, companyId: string, opts: { planI
           runLines: runLines.filter((l) => runDie.get(l.pressRunId) === d.id),
         });
         const latest = dieRuns.filter((r) => r.status !== "voided").sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
-        return { id: d.id, sectionCode: d.sectionCode, sectionName: d.sectionName, urgent: d.urgent, runNumber: latest?.number ?? null, ...view };
+        return { id: d.id, sectionId: d.sectionId, sectionCode: d.sectionCode, sectionName: d.sectionName, urgent: d.urgent, runNumber: latest?.number ?? null, ...view };
       });
     const plannedG = planDies.reduce((s, d) => s + d.plannedG, 0);
     const pressedG = planDies.reduce((s, d) => s + d.pressedG, 0);
