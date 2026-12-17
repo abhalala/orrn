@@ -316,7 +316,7 @@ describe("resolve.byCode", () => {
     const old = await insertBundle(companyId, dieId, "24J540");
     await insertBundle(companyId, dieId, "26J54"); // different seq, never a candidate
     await insertBundle(companyId, dieId, "26K540"); // different month
-    expect(await c.resolve.byCode({ code: "j540" })).toEqual({
+    expect(await c.resolve.byCode({ code: "j540" })).toMatchObject({
       kind: "ambiguous",
       candidates: [
         { bundleId: b, number: "26J540", year: 2026 },

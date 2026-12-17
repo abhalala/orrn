@@ -208,7 +208,7 @@ describe("dispatch", () => {
     for (const code of [SOLD_ID, p.soldId]) {
       const r = await add(code);
       expect(r.added).toEqual([]);
-      expect(r.results.map((x) => [x.outcome, x.bundleId])).toEqual([["dispatched", p.soldId]]);
+      expect(r.unavailable.map((x) => x.code)).toEqual(["dispatched"]);
       expect((await p.owner.dispatch.scan({ id, serials: [code] })).added).toEqual([]);
     }
     await expect(p.owner.dispatch.addBundle({ id, bundleId: p.soldId, allowUnassigned: true })).rejects.toMatchObject({ code: "BAD_REQUEST" });
