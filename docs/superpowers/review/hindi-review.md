@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12414 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12418 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -908,7 +908,7 @@ Counts: 12414 screen strings in 60 groups, 45 guides with 866 strings.
 | `source.logoHint` | Off hides the logo on the label. The company name still prints. | बंद करने पर लेबल से लोगो हट जाता है। कंपनी का नाम फिर भी छपता है। |
 | `source.cannotContinue` | Fix the points above before you go on. | आगे जाने से पहले ऊपर की बातें ठीक करें। |
 
-### scan (61)
+### scan (65)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -927,6 +927,10 @@ Counts: 12414 screen strings in 60 groups, 45 guides with 866 strings.
 | `cameraOff` | Turn off camera | कैमरा बंद करें |
 | `ambiguous` | More than one bundle has this number. Pick the right one. | इस नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें। |
 | `madeIn` | Made in {year} | {year} में बना |
+| `choice.inStock` | In stock | स्टॉक में |
+| `choice.sold` | Sold | बिक गया |
+| `choice.pieces` | {count} pcs | {count} पीस |
+| `choice.packed` | packed {date} | {date} को पैक हुआ |
 | `recent` | Recent scans | हाल के स्कैन |
 | `torchOn` | Turn torch on | टॉर्च चालू करें |
 | `torchOff` | Turn torch off | टॉर्च बंद करें |
@@ -1215,7 +1219,7 @@ Counts: 12414 screen strings in 60 groups, 45 guides with 866 strings.
 | `restored` | Bundle restored | Bundle वापस आ गया |
 | `publicSignIn` | Sign in to see stock details | स्टॉक की जानकारी देखने के लिए साइन इन करें |
 | `ambiguousTitle` | Which bundle? | कौन सा bundle? |
-| `ambiguousBody` | More than one bundle has the number {code}. Pick the year it was packed. | {code} नंबर के एक से ज़्यादा bundle हैं। जिस साल पैक हुआ वह साल चुनें। |
+| `ambiguousBody` | More than one bundle has the number {code}. Pick the right one. | {code} नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें। |
 | `byActor` | by {name} | {name} ने |
 
 ### dispatch (252)
