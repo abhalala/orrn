@@ -10,6 +10,7 @@ export {
   type PackingListSnapshot,
   type PackingListSnapshotItem,
 } from "./types";
+export { plFooterText, withoutCompanyDetails } from "./company-details";
 export {
   cutLength,
   isoDay,

@@ -2,6 +2,7 @@ import { parsePackingListSnapshot } from "@orrn/documents/packing-list/model";
 import { describe, expect, test } from "bun:test";
 import { inflateSync } from "node:zlib";
 
+import { COMPANY_DETAILS, letterheadSnapshot, unlabelled } from "../../../../../packages/documents/src/packing-list/fixtures";
 import { buildPackingListPdfBlob } from "./packingListPdf";
 
 function snapshot(rowCount: number, groupCount = 1) {
@@ -158,5 +159,56 @@ describe("packing list PDF print polish", () => {
     const blob = await buildPackingListPdfBlob(parsePackingListSnapshot(raw), "PL/2026-27/90");
     const text = pdfTextStreams(await blob.arrayBuffer()).join("");
     expect(text).toContain("Ordered kg/12ft 2.500 · PO date 30 Sep 2026");
+  });
+});
+
+/** The PDF's document information (Title, Author, ...): each entry points at its own string object. */
+function pdfInfo(bytes: ArrayBuffer): Record<string, string> {
+  const source = Buffer.from(bytes).toString("latin1");
+  const info = source.match(/<<\n(\/Producer [\s\S]*?)\n>>/)![1]!;
+  return Object.fromEntries(
+    [...info.matchAll(/\/(\w+) (\d+) 0 R/g)].map(([, key, id]) => [key!, source.match(new RegExp(`(?:^|\\n)${id} 0 obj\\n\\(([\\s\\S]*?)\\)\\nendobj`))![1]!]),
+  );
+}
+
+describe("packing list PDF: our company details in or out", () => {
+  const CODE = "PL/2026-27/14";
+  const render = async (raw: unknown, code: string, opts?: { companyDetails?: boolean }) => {
+    const bytes = await (await buildPackingListPdfBlob(parsePackingListSnapshot(raw), code, opts)).arrayBuffer();
+    return { text: pdfTextStreams(bytes).join("\n"), info: pdfInfo(bytes) };
+  };
+
+  test("in by default: the letterhead, the footer and the author name the plant", async () => {
+    for (const opts of [undefined, { companyDetails: true }]) {
+      const { text, info } = await render(letterheadSnapshot(), CODE, opts);
+      // The PDF has never drawn the logo file.
+      for (const detail of COMPANY_DETAILS.filter((d) => !d.startsWith("http"))) expect(text).toContain(detail);
+      expect(text).toContain("Testmetal Extrusions Pvt Ltd · Not a tax invoice.");
+      expect(info.Author).toBe("Testmetal");
+    }
+    const old = await render(unlabelled, "PL-0007");
+    expect(old.text).toContain("Fourcubes Extrusion · Not a tax invoice.");
+    expect(old.info.Author).toBe("Fourcubes Extrusion");
+  });
+
+  test("out: nothing of the plant on any page or in the metadata; customer, bundles and totals stay", async () => {
+    const { text, info } = await render(letterheadSnapshot(), CODE, { companyDetails: false });
+    for (const detail of COMPANY_DETAILS) {
+      expect(text).not.toContain(detail);
+      expect(JSON.stringify(info)).not.toContain(detail);
+    }
+    expect(info.Title).toBe("PL/2026-27/14 packing list");
+    expect(info).not.toHaveProperty("Author");
+    expect(text.match(/Packing list/g)).toHaveLength(1);
+    expect(text).not.toContain("· Not a tax invoice.");
+    for (const kept of ["Not a tax invoice. Printed from PL/2026-27/14 revision 1 as issued.", "Sample Traders", "27AAACS0000B1Z1", "Demo Roadlines", "26J4000", "25.00", "Packed by"]) {
+      expect(text).toContain(kept);
+    }
+
+    const old = await render(unlabelled, "PL-0007", { companyDetails: false });
+    expect(old.text + JSON.stringify(old.info)).not.toContain("Fourcubes");
+    expect(old.info).not.toHaveProperty("Author");
+    expect(old.text.match(/Packing list/g)).toHaveLength(1);
+    for (const kept of ["Shivam Aluminium, Bhavnagar", "24AAKFS4821M1Z3", "26I4086", "152.97"]) expect(old.text).toContain(kept);
   });
 });

@@ -1281,6 +1281,13 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   `settings.update`) adds a "kg/pc" column to the screen, the PDF, the v2 print and the Excel
   sheet (render-time option `kgPerPiece`; stored snapshots do not change). One rounding rule:
   grams per piece half up (`kgPerPieceG`).
+- Packing list without our company details: a choice made for each copy (render option `companyDetails`, default true;
+  the "Include our company details" checkbox on the packing list), never stored and never a setting. Off, every
+  renderer works from `withoutCompanyDetails(snapshot)` (`@orrn/documents/packing-list`), the ONE place the plant's
+  name, legal name, GSTIN, address, phone, logo and tagline are taken off, so nothing is left in the header, footer,
+  title, file name or PDF metadata (`company-details.test.ts`, `packingListPdf.test.ts`). A new renderer or a new
+  company field on the snapshot goes through it too. What stays: the PL number, transit insurance and anything typed
+  by hand (notes). The screen previews the copy; the party portal always shows the list as issued.
 - `reports.salesRegisterCsv({ month })` (reports.read or export.accounts): one CSV row per completed
   dispatch in the company calendar month, cells guarded against spreadsheet formulas.
 - Packing list print (BACKLOG 65, done): PDF and HTML print stay English. Both carry the tax and revision footer and "Page x of y", with HTML footers in `@page` margin boxes. The grand total stays with four signature lines: Packed by, Checked by, Driver, Receiver's signature. PDF footers keep the legal company name. Print-only group headings read optional ordered kg/12ft and PO date. PDF and HTML titles use the safe PL number and customer filename.

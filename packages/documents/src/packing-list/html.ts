@@ -1,5 +1,6 @@
 import type { LengthUnit } from "@orrn/server/lib/length";
 
+import { plFooterText, withoutCompanyDetails } from "./company-details";
 import { packingListModel, type PackingListModelOptions } from "./rows";
 import {
   formatPlKg,
@@ -109,7 +110,8 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
   const brand = pl.issue?.branding;
   const profiles = plProfileLines(pl);
   const revision = plRevisionText(pl);
-  const footer = `${h.company.legalName ?? h.company.name} · ${plLockedSnapshotFooter(h.plNumber, pl.issue?.revision ?? 1)}`;
+  const companyName = h.company.legalName ?? h.company.name;
+  const footer = plFooterText(companyName, plLockedSnapshotFooter(h.plNumber, pl.issue?.revision ?? 1));
 
   return `<!DOCTYPE html>
 <html>
@@ -152,14 +154,14 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
   <div class="top">
     <div>
       ${brand?.show && brand.logoUrl ? `<img class="logo" src="${e(brand.logoUrl)}" alt="" />` : ""}
-      <h1>${e(h.company.legalName ?? h.company.name)}</h1>
+      <h1>${companyName ? e(companyName) : "Packing list"}</h1>
       ${brand?.show && brand.tagline ? `<div class="muted">${e(brand.tagline)}</div>` : ""}
       ${h.company.address ? `<div>${e(h.company.address)}</div>` : ""}
       ${h.company.gstin ? `<div>GSTIN ${e(h.company.gstin)}</div>` : ""}
       ${h.company.phone ? `<div class="muted">${e(h.company.phone)}</div>` : ""}
     </div>
     <div class="doc">
-      <div class="title">PACKING LIST</div>
+      ${companyName ? `<div class="title">PACKING LIST</div>` : ""}
       <div><strong>${e(h.plNumber)}</strong>${revision ? ` · ${escapeHtml(revision)}` : ""}</div>
       <div>${escapeHtml(ddMmmYyyy(h.date))}</div>
       <div class="muted">Dispatch ${e(plDispatchCodesText(pl))}</div>
@@ -204,11 +206,12 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
  * callers and ignored: the plant's PL always shows feet and inches.
  */
 export function buildPackingListHtml(
-  pl: PackingListSnapshot,
+  stored: PackingListSnapshot,
   code: string,
   _lengthUnit?: LengthUnit,
   opts: PackingListModelOptions = {},
 ): string {
+  const pl = opts.companyDetails === false ? withoutCompanyDetails(stored) : stored;
   if (isPlSnapshotV2(pl)) return buildPackingListHtmlV2(pl, opts);
   const { header, groups, totals } = packingListModel(pl, opts);
   const meta = [
@@ -242,7 +245,7 @@ export function buildPackingListHtml(
       return head + rows + sub;
     })
     .join("");
-  const footer = `${header.companyName} · ${plLockedSnapshotFooter(code, 1)}`;
+  const footer = plFooterText(header.companyName, plLockedSnapshotFooter(code, 1));
 
   return `<!DOCTYPE html>
 <html>
@@ -280,8 +283,8 @@ export function buildPackingListHtml(
 <body>
   <div class="header">
     <div>
-      <h1>${escapeHtml(header.companyName)}</h1>
-      <h2>Packing list</h2>
+      ${header.companyName ? `<h1>${escapeHtml(header.companyName)}</h1>
+      <h2>Packing list</h2>` : "<h1>Packing list</h1>"}
     </div>
     <dl>${meta.map(([k, v]) => `<dt>${escapeHtml(k ?? "")}</dt><dd>${escapeHtml(v ?? "")}</dd>`).join("")}</dl>
   </div>

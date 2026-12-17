@@ -1,4 +1,4 @@
-import { packingListModel, safeParsePackingListSnapshot } from "@orrn/documents/packing-list/model";
+import { packingListModel, safeParsePackingListSnapshot, withoutCompanyDetails } from "@orrn/documents/packing-list/model";
 import { readFloorSettings } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { Button } from "@orrn/ui/components/button";
@@ -76,8 +76,17 @@ export function PackingListView({
   const byId = useQuery({ ...trpc.packingList.get.queryOptions({ id: listId ?? "" }), enabled: Boolean(listId) });
   const pl = listId ? byId : byDispatch;
   const parsed = useMemo(() => (pl.data ? safeParsePackingListSnapshot(pl.data.snapshot) : null), [pl.data]);
-  const v2 = useMemo(() => (parsed?.success ? plViewOf(parsed.data) : null), [parsed]);
-  const model = useMemo(() => (parsed?.success ? packingListModel(parsed.data, { timeZone }) : null), [parsed, timeZone]);
+  // Our company details on this copy: in by default, never stored. The choice is kept for the list it was
+  // made on, so another list (or a new revision) starts with the details in again.
+  const [plainListId, setPlainListId] = useState<string | null>(null);
+  const companyDetails = !pl.data || plainListId !== pl.data.id;
+  // The screen shows the copy as it will come out.
+  const shown = useMemo(() => {
+    if (!parsed?.success) return null;
+    return companyDetails ? parsed.data : withoutCompanyDetails(parsed.data);
+  }, [parsed, companyDetails]);
+  const v2 = useMemo(() => (shown ? plViewOf(shown) : null), [shown]);
+  const model = useMemo(() => (shown ? packingListModel(shown, { timeZone }) : null), [shown, timeZone]);
   const [downloading, setDownloading] = useState<"pdf" | "xlsx" | "print" | null>(null);
   const [dialog, setDialog] = useState<"regenerate" | "combine" | "header" | null>(null);
   const make = useMutation(trpc.packingList.create.mutationOptions());
@@ -88,10 +97,11 @@ export function PackingListView({
   const download = async (kind: "pdf" | "xlsx" | "print") => {
     if (!pl.data || !parsed?.success) return;
     setDownloading(kind);
+    const opts = { timeZone, kgPerPiece: showKgPerPiece, companyDetails };
     try {
-      if (kind === "pdf") await downloadPackingListPdf(parsed.data, pl.data.code, { timeZone, kgPerPiece: showKgPerPiece });
-      else if (kind === "xlsx") await downloadPackingListXlsx(parsed.data, pl.data.code, { timeZone, kgPerPiece: showKgPerPiece });
-      else await printPackingList(parsed.data, pl.data.code, { timeZone, kgPerPiece: showKgPerPiece });
+      if (kind === "pdf") await downloadPackingListPdf(parsed.data, pl.data.code, opts);
+      else if (kind === "xlsx") await downloadPackingListXlsx(parsed.data, pl.data.code, opts);
+      else await printPackingList(parsed.data, pl.data.code, opts);
     } catch (err) {
       console.error("packing list export failed", err);
       toast.error(t("packingList.downloadFailed"));
@@ -239,6 +249,23 @@ export function PackingListView({
           </div>
         ) : null}
       </div>
+      {model && data ? (
+        <label className="flex min-h-11 items-start gap-2 self-start py-2 text-[14px] font-medium" data-testid="company-details-toggle">
+          <Checkbox
+            className="mt-0.5"
+            aria-describedby="company-details-hint"
+            checked={companyDetails}
+            disabled={downloading !== null}
+            onCheckedChange={(on) => setPlainListId(on === true ? null : data.id)}
+          />
+          <span className="flex min-w-0 flex-col">
+            {t("packingList.companyDetails")}
+            <span id="company-details-hint" className="text-[13px] font-normal text-muted-foreground">
+              {t("packingList.companyDetailsHint")}
+            </span>
+          </span>
+        </label>
+      ) : null}
       {model ? (
         <Can
           do="settings.update"

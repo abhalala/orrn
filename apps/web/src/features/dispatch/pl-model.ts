@@ -52,7 +52,8 @@ export type PlView = {
   date: string;
   dispatchCodes: string;
   shipDate: string | null;
-  company: { name: string; legalName: string | null; gstin: string | null; address: string | null; phone: string | null };
+  /** null on a copy that leaves the plant's details out (`withoutCompanyDetails`). */
+  company: { name: string; legalName: string | null; gstin: string | null; address: string | null; phone: string | null } | null;
   /** Branding off hides the logo and tagline; the legal name always prints. */
   branding: { show: boolean; tagline: string | null };
   billTo: PlParty;
@@ -87,7 +88,7 @@ export function plViewOf(pl: PackingListSnapshot): PlView | null {
     date: h.date,
     dispatchCodes: plDispatchCodesText(pl),
     shipDate: plShipDateText(pl.dispatch.shipDate, h.shipDate ?? null),
-    company: h.company,
+    company: h.company.name || h.company.legalName ? h.company : null,
     branding: { show: pl.print?.showBranding ?? pl.issue?.branding.show ?? true, tagline: pl.issue?.branding.tagline ?? null },
     billTo: h.billTo,
     shipTo: h.shipTo,

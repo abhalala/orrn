@@ -1,6 +1,7 @@
 import type { LengthUnit } from "@orrn/server/lib/length";
 import * as XLSX from "xlsx";
 
+import { withoutCompanyDetails } from "./company-details";
 import { packingListModel, type PackingListModelOptions } from "./rows";
 import {
   bundlesText as plBundlesText,
@@ -56,12 +57,17 @@ const bundlesText = (n: number) => `${n} ${n === 1 ? "bundle" : "bundles"}`;
 /** v2: one "Packing list" sheet — header block, the 11 columns, group titles, subtotals, total. */
 function buildWorkbookV2(pl: V2Snapshot, opts: PackingListModelOptions = {}) {
   const h = pl.header;
+  const companyName = h.company.legalName ?? h.company.name;
   const aoa: (string | number | null)[][] = [
     ["Packing list", plRevisionText(pl) ? `${h.plNumber} (${plRevisionText(pl)})` : h.plNumber],
     ["Date", h.date],
-    ["From", h.company.legalName ?? h.company.name],
-    ["From GSTIN", h.company.gstin ?? ""],
-    ["From address", h.company.address ?? ""],
+    ...(companyName
+      ? [
+          ["From", companyName],
+          ["From GSTIN", h.company.gstin ?? ""],
+          ["From address", h.company.address ?? ""],
+        ]
+      : []),
     ["Bill to", h.billTo.name],
     ["Bill to GSTIN", h.billTo.gstin ?? ""],
     ["Bill to address", h.billTo.address ?? ""],
@@ -130,12 +136,13 @@ function buildWorkbookV2(pl: V2Snapshot, opts: PackingListModelOptions = {}) {
   return wb;
 }
 
-function buildWorkbook(pl: PackingListSnapshot, code: string, opts: PackingListModelOptions = {}) {
+function buildWorkbook(stored: PackingListSnapshot, code: string, opts: PackingListModelOptions = {}) {
+  const pl = opts.companyDetails === false ? withoutCompanyDetails(stored) : stored;
   if (isPlSnapshotV2(pl)) return buildWorkbookV2(pl, opts);
   const { header, groups, totals } = packingListModel(pl, opts);
 
   const meta: Cell[][] = [
-    [header.companyName],
+    ...(header.companyName ? [[header.companyName]] : []),
     ["Packing list", code],
     ["Dispatch", header.dispatchCode],
     ["Customer", header.customerName],

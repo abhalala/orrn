@@ -13,6 +13,8 @@ export type ExportOptions = {
   timeZone?: string;
   /** FP-PK-13: the optional kg-per-piece column. */
   kgPerPiece?: boolean;
+  /** Packing list: false leaves the plant's own details off this copy. Default true. */
+  companyDetails?: boolean;
 };
 
 export async function downloadPackingListPdf(pl: PackingListSnapshot, code: string, opts: ExportOptions = {}) {

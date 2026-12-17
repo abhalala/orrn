@@ -1576,6 +1576,8 @@ const guBase = {
     },
     groupTotal: "ગ્રુપનો કુલ",
     grandTotal: "કુલ",
+    companyDetails: "અમારી કંપનીની વિગતો રાખો",
+    companyDetailsHint: "સામાન્ય કૉપી માટે આ બંધ કરો. તેમાં અમારું નામ, GST નંબર, સરનામું અને ફોન નહીં આવે. આ લિસ્ટના PDF, Excel અને પ્રિન્ટ પર તે લાગુ પડે છે.",
     downloadPdf: "PDF ડાઉનલોડ કરો",
     downloadExcel: "Excel ડાઉનલોડ કરો",
     share: "શેર કરો",

@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12410 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12412 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -1475,7 +1475,7 @@ Counts: 12410 screen strings in 60 groups, 45 guides with 866 strings.
 | `header.invoiceNumber` | Tally invoice number | Tally इनवॉइस नंबर |
 | `header.invoiceDate` | Invoice date | इनवॉइस की तारीख |
 
-### packingList (100)
+### packingList (102)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1503,6 +1503,8 @@ Counts: 12410 screen strings in 60 groups, 45 guides with 866 strings.
 | `columns.originalSo` | Original order | मूल ऑर्डर |
 | `groupTotal` | Group total | ग्रुप का कुल |
 | `grandTotal` | Total | कुल |
+| `companyDetails` | Include our company details | हमारी कंपनी की जानकारी शामिल करें |
+| `companyDetailsHint` | Turn this off for a generic copy without our name, GST number, address and phone. It applies to the PDF, Excel and print of this list. | सामान्य कॉपी के लिए इसे बंद करें। उसमें हमारा नाम, GST नंबर, पता और फ़ोन नहीं आएगा। यह इस लिस्ट के PDF, Excel और प्रिंट पर लागू होता है। |
 | `downloadPdf` | Download PDF | PDF डाउनलोड करें |
 | `downloadExcel` | Download Excel | Excel डाउनलोड करें |
 | `share` | Share | शेयर करें |
@@ -12884,7 +12886,7 @@ Please check, Lalubhai:
 | Step 4 | Dispatch | Dispatch करें |
 | Step 4 text | When the bundles are ready to leave, tap "Dispatch", check the totals and confirm. After this, bundles can't be added or removed. | जब bundle निकलने के लिए तैयार हों, "Dispatch करें" दबाएं, कुल जांचें और पक्का करें। इसके बाद bundle जोड़ या हटा नहीं सकते। |
 | Step 5 | Get the packing list | पैकिंग लिस्ट लें |
-| Step 5 text | The packing list opens. Tap "Download PDF" to print it, or "Download Excel" for the office. On the phone app, tap "Share" to send it. | पैकिंग लिस्ट खुल जाती है। प्रिंट के लिए "PDF डाउनलोड करें" दबाएं, या ऑफ़िस के लिए "Excel डाउनलोड करें"। फ़ोन ऐप में भेजने के लिए "शेयर करें" दबाएं। |
+| Step 5 text | The packing list opens. Tap "Download PDF" to print it, or "Download Excel" for the office. On the web, turn off "Include our company details" first if you need a generic copy. On the phone app, tap "Share" to send it. | पैकिंग लिस्ट खुल जाती है। प्रिंट के लिए "PDF डाउनलोड करें" दबाएं, या ऑफ़िस के लिए "Excel डाउनलोड करें"। सामान्य कॉपी चाहिए तो वेब पर पहले "हमारी कंपनी की जानकारी शामिल करें" बंद करें। फ़ोन ऐप में भेजने के लिए "शेयर करें" दबाएं। |
 | Problem 1 | I don't see "Hold stock" or "Dispatch" | "स्टॉक होल्ड करें" या "Dispatch करें" नहीं दिख रहा |
 | Fix 1 | Only managers, admins and owners can hold and dispatch. Ask one of them. | होल्ड और dispatch सिर्फ़ मैनेजर, एडमिन और मालिक कर सकते हैं। उनमें से किसी से कहें। |
 | Problem 2 | The dispatch has to be stopped | Dispatch रोकना है |

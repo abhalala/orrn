@@ -1676,6 +1676,8 @@ export const en = {
     },
     groupTotal: "Group total",
     grandTotal: "Total",
+    companyDetails: "Include our company details",
+    companyDetailsHint: "Turn this off for a generic copy without our name, GST number, address and phone. It applies to the PDF, Excel and print of this list.",
     downloadPdf: "Download PDF",
     downloadExcel: "Download Excel",
     share: "Share",

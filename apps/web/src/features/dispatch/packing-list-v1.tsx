@@ -29,8 +29,8 @@ export function LegacyBody({ model, code, kgPerPiece = false }: { model: Packing
       <div className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-card p-4 sm:p-6">
         <div className="flex min-w-0 flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="m-0 font-display text-[20px] leading-tight font-bold tracking-[-0.02em] break-words">{header.companyName}</p>
-            <p className="m-0 text-[14px] text-muted-foreground">{t("packingList.title")}</p>
+            <p className="m-0 font-display text-[20px] leading-tight font-bold tracking-[-0.02em] break-words">{header.companyName || t("packingList.title")}</p>
+            {header.companyName ? <p className="m-0 text-[14px] text-muted-foreground">{t("packingList.title")}</p> : null}
           </div>
           <dl className="m-0 grid min-w-0 grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
             {facts.map((f) => (

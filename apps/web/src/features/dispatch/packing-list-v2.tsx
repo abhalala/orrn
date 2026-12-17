@@ -56,29 +56,33 @@ function PlHeader({ view, code }: { view: PlView; code: string }) {
   const company = view.company;
   return (
     <div data-slot="pl-header" className="flex min-w-0 flex-col gap-5 rounded-card border border-border bg-card p-4 sm:p-6">
-      <div className="flex min-w-0 flex-col gap-1">
-        {/* Branding off hides the logo and tagline. The legal name always prints. */}
-        {view.branding.show ? (
-          <div className="flex items-center gap-3" data-testid="pl-branding">
-            <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-card bg-foreground font-display text-[14px] font-bold text-background">
-              {company.name.slice(0, 2).toUpperCase()}
-            </span>
-            <div className="flex min-w-0 flex-col">
-              <p className="m-0 font-display text-[20px] leading-tight font-bold tracking-[-0.02em] break-words">{company.name}</p>
-              {view.branding.tagline ? <p className="m-0 text-[13px] text-muted-foreground">{view.branding.tagline}</p> : null}
+      {company ? (
+        <div className="flex min-w-0 flex-col gap-1">
+          {/* Branding off hides the logo and tagline. The legal name prints unless the copy leaves our details out. */}
+          {view.branding.show ? (
+            <div className="flex items-center gap-3" data-testid="pl-branding">
+              <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-card bg-foreground font-display text-[14px] font-bold text-background">
+                {company.name.slice(0, 2).toUpperCase()}
+              </span>
+              <div className="flex min-w-0 flex-col">
+                <p className="m-0 font-display text-[20px] leading-tight font-bold tracking-[-0.02em] break-words">{company.name}</p>
+                {view.branding.tagline ? <p className="m-0 text-[13px] text-muted-foreground">{view.branding.tagline}</p> : null}
+              </div>
             </div>
-          </div>
-        ) : null}
-        <p data-testid="pl-legal-name" className={cn("m-0 break-words", view.branding.show ? "text-[13px] text-muted-foreground" : "font-display text-[20px] leading-tight font-bold tracking-[-0.02em]")}>
-          {company.legalName ?? company.name}
-        </p>
-        {company.address || company.gstin ? (
-          <p className="m-0 text-[13px] leading-5 text-muted-foreground break-words">
-            {[company.address, company.gstin ? `${t("packingList.gstin")} ${company.gstin}` : null, company.phone].filter(Boolean).join(" · ")}
+          ) : null}
+          <p data-testid="pl-legal-name" className={cn("m-0 break-words", view.branding.show ? "text-[13px] text-muted-foreground" : "font-display text-[20px] leading-tight font-bold tracking-[-0.02em]")}>
+            {company.legalName ?? company.name}
           </p>
-        ) : null}
-        <p className="m-0 text-[14px] text-muted-foreground">{t("packingList.title")}</p>
-      </div>
+          {company.address || company.gstin ? (
+            <p className="m-0 text-[13px] leading-5 text-muted-foreground break-words">
+              {[company.address, company.gstin ? `${t("packingList.gstin")} ${company.gstin}` : null, company.phone].filter(Boolean).join(" · ")}
+            </p>
+          ) : null}
+          <p className="m-0 text-[14px] text-muted-foreground">{t("packingList.title")}</p>
+        </div>
+      ) : (
+        <p data-testid="pl-plain-title" className="m-0 font-display text-[20px] leading-tight font-bold tracking-[-0.02em]">{t("packingList.title")}</p>
+      )}
 
       <dl className="m-0 grid min-w-0 grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
         {facts.map((f) => (
@@ -90,7 +94,7 @@ function PlHeader({ view, code }: { view: PlView; code: string }) {
       </dl>
 
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-        <Party label={t("packingList.billTo")} party={view.billTo} />
+        <Party label={t("packingList.billTo")} party={view.billTo} testId="pl-bill-to" />
         <Party label={t("packingList.shipTo")} party={view.shipTo} />
       </div>
 
@@ -105,13 +109,13 @@ function PlHeader({ view, code }: { view: PlView; code: string }) {
   );
 }
 
-function Party({ label, party }: { label: string; party: { name: string; gstin: string | null; address: string | null } }) {
+function Party({ label, party, testId }: { label: string; party: { name: string; gstin: string | null; address: string | null }; testId?: string }) {
   const { t: tUi } = useT();
   const t = paperT(tUi);
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <p className="m-0 text-[13px] text-muted-foreground">{label}</p>
-      <p className="m-0 font-display text-[18px] leading-snug font-bold tracking-[-0.015em] break-words">{party.name}</p>
+      <p data-testid={testId} className="m-0 font-display text-[18px] leading-snug font-bold tracking-[-0.015em] break-words">{party.name}</p>
       {party.address ? <p className="m-0 text-[14px] text-muted-foreground break-words">{party.address}</p> : null}
       {party.gstin ? (
         <p className="m-0 text-[14px] text-muted-foreground">

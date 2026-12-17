@@ -1,7 +1,8 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import * as XLSX from "xlsx";
 
 import { signInViaApi, type LocalRole } from "./helpers/accounts";
 import { fillVehicleIfAsked } from "./helpers/dispatch-vehicle";
@@ -531,6 +532,44 @@ test.describe("dispatch: packing list exports", () => {
       page.getByRole("button", { name: "Download Excel" }).click(),
     ]);
     expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+  });
+
+  test("our company details can be left out of this copy; they are back in on the next visit", async ({ page }) => {
+    await start(page, "viewer");
+    await visit(page, "/dispatch/dev-dispatch-done-1");
+    const list = page.locator('[data-slot="packing-list"]');
+    const choice = page.getByRole("checkbox", { name: /Include our company details/ });
+    const excel = async () => {
+      const [download] = await Promise.all([
+        page.waitForEvent("download", { timeout: 60_000 }),
+        page.getByRole("button", { name: "Download Excel" }).click(),
+      ]);
+      const book = XLSX.read(readFileSync(await download.path()));
+      return XLSX.utils.sheet_to_csv(book.Sheets[book.SheetNames[0]!]!);
+    };
+
+    await expect(choice).toBeChecked();
+    const company = (await list.getByTestId("pl-legal-name").innerText()).trim();
+    const customer = (await list.getByTestId("pl-bill-to").innerText()).trim();
+    expect(company).not.toBe("");
+    const full = await excel();
+    expect(full).toContain(company);
+    expect(full).toContain(customer);
+
+    await choice.click();
+    await expect(choice).not.toBeChecked();
+    await expect(list.getByTestId("pl-plain-title")).toHaveText("Packing list");
+    await expect(list.locator('[data-slot="pl-header"]')).not.toContainText(company);
+    await expect(list.getByTestId("pl-bill-to")).toHaveText(customer);
+    const plain = await excel();
+    expect(plain).not.toContain(company);
+    expect(plain).not.toContain("From");
+    expect(plain).toContain(customer);
+    await expectNoHorizontalScroll(page);
+
+    await page.reload();
+    await expect(choice).toBeChecked();
+    await expect(list.getByTestId("pl-legal-name")).toHaveText(company);
   });
 });
 

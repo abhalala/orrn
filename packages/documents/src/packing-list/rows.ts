@@ -79,6 +79,11 @@ export type PackingListModelOptions = {
    * `packingList.kgPerPiece`, off by default). Range/12' stays the plant column (Q3).
    */
   kgPerPiece?: boolean;
+  /**
+   * false leaves the plant's own details (name, GSTIN, address, phone, logo) off the paper, for a
+   * generic copy. A choice made for each print, never stored. Default true.
+   */
+  companyDetails?: boolean;
 };
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -200,7 +205,7 @@ export function packingListModel(pl: PackingListSnapshot, opts: PackingListModel
   const completed = pl.dispatch.completedAt ?? pl.generatedAt;
   return {
     header: {
-      companyName: pl.company.name,
+      companyName: opts.companyDetails === false ? "" : pl.company.name,
       customerName: pl.dispatch.customer.name,
       customerTaxId: pl.dispatch.customer.taxId?.trim() || null,
       customerPhone: pl.dispatch.customer.phone?.trim() || null,

@@ -221,7 +221,7 @@ const guidesEnBase: GuideBookBase = {
       },
       {
         title: "Get the packing list",
-        body: "The packing list opens. Tap \"Download PDF\" to print it, or \"Download Excel\" for the office. On the phone app, tap \"Share\" to send it.",
+        body: "The packing list opens. Tap \"Download PDF\" to print it, or \"Download Excel\" for the office. On the web, turn off \"Include our company details\" first if you need a generic copy. On the phone app, tap \"Share\" to send it.",
       },
     ],
     problems: [

@@ -1665,6 +1665,8 @@ export const hi = {
     },
     groupTotal: "ग्रुप का कुल",
     grandTotal: "कुल",
+    companyDetails: "हमारी कंपनी की जानकारी शामिल करें",
+    companyDetailsHint: "सामान्य कॉपी के लिए इसे बंद करें। उसमें हमारा नाम, GST नंबर, पता और फ़ोन नहीं आएगा। यह इस लिस्ट के PDF, Excel और प्रिंट पर लागू होता है।",
     downloadPdf: "PDF डाउनलोड करें",
     downloadExcel: "Excel डाउनलोड करें",
     share: "शेयर करें",
