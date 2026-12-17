@@ -311,7 +311,9 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   `die_band` rows (`lib/weightTiers.ts` `sectionTiers`). Only a range a brochure or a person stated counts:
   `range_declared = 0` marks a guess, which is never a tier, never sent to a client (0/0 instead) and never blocks a real
   range. Never derive a range from packed bundles. `die.create` takes no weights at all when nobody knows them (stored
-  0/0, not declared); never ask for a stand-in such as 1 to 500000. An import row that brings a range states it.
+  0/0, not declared); never ask for a stand-in such as 1 to 500000. An import row that brings a range states it, unless it
+  says `rangeStated: false` (the FCMS cutover import does, for a range guessed from bundles). The 1 to 500000 stand-in
+  (`isStandInRange`) is never stated, whoever sends it. Emptying both weights on the die form sets a stated range back to not known.
 - `tierOfWeight` says where a measured kg/12ft falls: in one tier, in several (overlapping ranges: all are named), lighter
   than tier 1, heavier than the last, or between two. It never picks the nearest, and a missing range ("No known weight
   range") never blocks a bundle. Words come from `tierFitWords` + `dieRoom.fit.*`, the same on web and phone.

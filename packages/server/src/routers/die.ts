@@ -37,7 +37,7 @@ import {
   wallColumns,
   worstTone,
 } from "../lib/dieRoom";
-import { activeBands, sectionTiers, declaredWhenChanged, sectionWallHundredth, shownRange, weightFit } from "../lib/weightTiers";
+import { activeBands, sectionTiers, declaredWhenChanged, isStandInRange, sectionWallHundredth, shownRange, weightFit } from "../lib/weightTiers";
 import { dieBandRouter, duplicateBandError, findDuplicateBand } from "./dieBand";
 import { dieShareRouter } from "./dieShare";
 import { likeContains } from "../lib/search";
@@ -126,7 +126,7 @@ function dieImportUpdateSet(row: z.infer<typeof dieImportUpdateSchema>, serverSe
     set.weightMinG = row.weightMinG;
     set.weightMaxG = row.weightMaxG;
     // A range a person imports is stated, even when it equals what was guessed.
-    set.rangeDeclared = row.rangeStated ? true : declaredWhenChanged(row.weightMinG, row.weightMaxG);
+    set.rangeDeclared = isStandInRange(row.weightMinG, row.weightMaxG) ? false : row.rangeStated ? true : declaredWhenChanged(row.weightMinG, row.weightMaxG);
   }
   if (row.name !== undefined) set.name = row.name;
   if (row.legMm !== undefined) set.legMm = row.legMm;
@@ -165,7 +165,9 @@ function kgPerMetreRow(raw: unknown): unknown {
   }
   return row;
 }
-const dieImportRow = z.preprocess(kgPerMetreRow, dieBaseSchema);
+/** A new die of an import. `rangeStated: false` = the weights are a guess (the cutover import says so); left out = stated. */
+const dieImportNewSchema = dieBaseSchema.extend({ rangeStated: z.boolean().optional() });
+const dieImportRow = z.preprocess(kgPerMetreRow, dieImportNewSchema);
 const dieImportUpdateRow = z.preprocess(kgPerMetreRow, dieImportUpdateSchema);
 
 /**
@@ -609,7 +611,7 @@ export const dieRouter = router({
           },
           weightMinG: input.weightMinG ?? 0,
           weightMaxG: input.weightMaxG ?? 0,
-          rangeDeclared: input.weightMinG !== undefined,
+          rangeDeclared: input.weightMinG !== undefined && input.weightMaxG !== undefined && !isStandInRange(input.weightMinG, input.weightMaxG),
           status: input.status,
           notes: input.notes,
           alloy: input.alloy === undefined ? settings.defaultAlloy : input.alloy,
@@ -652,7 +654,10 @@ export const dieRouter = router({
         /** Both left out = the range stays as it is (a die with no known weight range can be edited without one). */
         weightMinG: dieWeightG.optional(),
         weightMaxG: dieWeightG.optional(),
-        /** True = a person typed the two weights, so they count even when they equal a guess orrn holds. */
+        /**
+         * True = a person typed the two weights, so they count even when they equal a guess orrn holds.
+         * False with no weights = the range orrn holds is not known after all (the form's two weights emptied).
+         */
         rangeStated: z.boolean().optional(),
       }),
     )
@@ -711,6 +716,7 @@ export const dieRouter = router({
           range.weightMaxG = existing.weightMaxG;
         } else rangeDeclared = true;
       }
+      if ((input.rangeStated === false && input.weightMinG === undefined) || isStandInRange(range.weightMinG, range.weightMaxG)) rangeDeclared = false;
 
       // The primary band takes part in the band duplicate guard (FP-DR-02).
       const next = {
@@ -795,7 +801,7 @@ export const dieRouter = router({
             action: "die.update",
             subjectType: "die",
             subjectId: input.id,
-            meta: { series: input.series, sectionCode: input.sectionCode },
+            meta: { series: input.series, sectionCode: input.sectionCode, ...(rangeDeclared !== existing.rangeDeclared ? { rangeDeclared } : {}) },
           },
         ),
         ...(ownerChanged
@@ -851,7 +857,7 @@ export const dieRouter = router({
   validateImport: actionProcedure("die.import")
     .input(z.array(dieImportRow).max(MAX_IMPORT_ROWS, "Max 2000 rows per import — split larger files into batches"))
     .mutation(async ({ ctx, input }) => {
-      type Row = z.infer<typeof dieBaseSchema>;
+      type Row = z.infer<typeof dieImportNewSchema>;
       const validRows: Row[] = [];
       const duplicates: (Row & { existingId: string })[] = [];
       // Rows whose code is held by a soft-deleted die: importing them would hit the unique index.
@@ -985,7 +991,7 @@ export const dieRouter = router({
           },
           weightMinG: row.weightMinG,
           weightMaxG: row.weightMaxG,
-          rangeDeclared: true,
+          rangeDeclared: row.rangeStated !== false && !isStandInRange(row.weightMinG, row.weightMaxG),
           status: row.status,
           ownerUnknown: false,
           notes: row.notes,

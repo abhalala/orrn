@@ -175,13 +175,20 @@ describe("validateDieDraft", () => {
     expect(validateDieDraft({ ...ok, weightMin: "" }, "mm")).toEqual({ weightMin: "errors.required" });
   });
 
-  test("a stated range can't be emptied; a guessed one opens empty and stays untouched", () => {
+  test("emptying both weights of a stated range says it is not known; emptying one is refused", () => {
     const empty = { ...dieToDraft(DIE, "mm"), weightMin: "", weightMax: "" };
-    expect(validateDieDraft(empty, "mm", DIE)).toEqual({ weightMin: "errors.required", weightMax: "errors.required" });
+    expect(validateDieDraft(empty, "mm")).toEqual({});
+    const input = draftToDieInput(empty, "mm", DIE);
+    expect(input.rangeStated).toBe(false);
+    expect(input).not.toHaveProperty("weightMinG");
+    expect(validateDieDraft({ ...dieToDraft(DIE, "mm"), weightMax: "" }, "mm")).toEqual({ weightMax: "errors.required" });
+  });
+
+  test("a guessed range opens empty and stays untouched", () => {
     const guessed = { ...DIE, rangeDeclared: false };
     const draft = dieToDraft(guessed, "mm");
     expect([draft.weightMin, draft.weightMax]).toEqual(["", ""]);
-    expect(validateDieDraft(draft, "mm", guessed)).toEqual({});
+    expect(validateDieDraft(draft, "mm")).toEqual({});
     expect(draftToDieInput(draft, "mm", guessed)).not.toHaveProperty("weightMinG");
     expect(draftToDieInput(draft, "mm", guessed)).not.toHaveProperty("rangeStated");
     // Typed into the empty form, the figures are the person's own, even when they equal the guess.

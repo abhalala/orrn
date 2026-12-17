@@ -5,8 +5,8 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { die, dieBand, dieInstance, dieWeightReading, pressLine, salesOrderLine } from "@orrn/db/schema";
-import { and, eq } from "drizzle-orm";
+import { auditLog, die, dieBand, dieInstance, dieWeightReading, pressLine, salesOrderLine } from "@orrn/db/schema";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
 
@@ -142,6 +142,55 @@ describe("a guessed range is never shown", () => {
     expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ name: "Only a name", tiers: [] });
     await p.owner.die.processImport({ newRows: [], updatedRows: [row] });
     expect((await p.owner.die.get({ id: p.sectionId })).tiers).toMatchObject([{ tier: 1, weightMinG: 5_000, weightMaxG: 9_000 }]);
+  });
+
+  test("an import row with the 1 to 500000 stand-in, or marked as not stated, is saved as not known", async () => {
+    const p = await plant();
+    const row = (sectionCode: string, weightMinG: number, weightMaxG: number, rangeStated?: boolean) => ({
+      series: "Demo", sectionCode, dimensions: {}, weightMinG, weightMaxG, ...(rangeStated === undefined ? {} : { rangeStated }),
+    });
+    const newRows = [row("90011", 1, 500_000), row("90012", 1, 500_000, true), row("90013", 3_000, 3_300, false), row("90014", 3_000, 3_300), row("90015", 3_000, 3_300, true)];
+    // The check hands the rows back for the import: the mark has to survive it.
+    const { validRows } = await p.owner.die.validateImport(newRows);
+    const { ids } = await p.owner.die.processImport({ newRows: validRows, updatedRows: [] });
+    const declared = async (id: string) => (await env.db.select({ d: die.rangeDeclared }).from(die).where(eq(die.id, id)))[0]!.d;
+    expect(await Promise.all(ids.map(declared))).toEqual([false, false, false, true, true]);
+    expect((await p.owner.die.get({ id: ids[0]! })).tiers).toEqual([]);
+
+    // The same stand-in brought in by an update takes the mark off a range that was stated.
+    const update = (over: object) => p.owner.die.processImport({ newRows: [], updatedRows: [{ existingId: ids[3]!, series: "Demo", sectionCode: "90014", weightMinG: 1, weightMaxG: 500_000, ...over }] });
+    await update({});
+    expect(await declared(ids[3]!)).toBe(false);
+    await update({ weightMinG: 3_000, weightMaxG: 3_300 });
+    expect(await declared(ids[3]!)).toBe(true);
+    await update({ rangeStated: false });
+    expect(await declared(ids[3]!)).toBe(false);
+  });
+
+  test("the stand-in typed on the die form is not a range either", async () => {
+    const p = await plant();
+    const base = { series: "Demo", sectionCode: "90021", dimensions: {}, weightMinG: 1, weightMaxG: 500_000 };
+    const { id } = await p.owner.die.create(base);
+    expect(await p.owner.die.get({ id })).toMatchObject({ rangeDeclared: false, tiers: [] });
+    await p.owner.die.update({ ...base, id, rangeStated: true });
+    expect(await p.owner.die.get({ id })).toMatchObject({ rangeDeclared: false, tiers: [] });
+  });
+
+  test("a range stated by mistake can be set back to not known; leaving the weights out alone changes nothing", async () => {
+    const p = await plant({ rangeDeclared: true });
+    const base = { id: p.sectionId, series: "Demo", sectionCode: "90001", dimensions: {} };
+    await p.owner.die.update(base);
+    expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ rangeDeclared: true, weightMinG: 5_000 });
+    await p.owner.die.update({ ...base, rangeStated: false });
+    expect(await p.owner.die.get({ id: p.sectionId })).toMatchObject({ rangeDeclared: false, weightMinG: 0, weightMaxG: 0, tiers: [] });
+    const [last] = await env.db.select().from(auditLog).where(and(eq(auditLog.companyId, p.companyId), eq(auditLog.action, "die.update"))).orderBy(desc(auditLog.at), desc(sql`rowid`)).limit(1);
+    expect(last!.meta).toMatchObject({ rangeDeclared: false });
+  });
+
+  test("the drift answer never carries the guess", async () => {
+    const p = await plant();
+    await p.weigh(6_000, 1);
+    expect((await p.owner.dieInstance.drift({ sectionId: p.sectionId })).section).toMatchObject({ weightMinG: 0, weightMaxG: 0 });
   });
 
   test("a die made by a bundle import has a guessed range", async () => {

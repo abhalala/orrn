@@ -113,8 +113,11 @@ export type DieInput = {
   /** Both left out when the weight range is not known and was left empty (`rangeLeftEmpty`). */
   weightMinG?: number;
   weightMaxG?: number;
-  /** True when the person typed the range of a die that had none stated (it may equal a guess orrn holds). */
-  rangeStated?: true;
+  /**
+   * True when the person typed the range of a die that had none stated (it may equal a guess orrn holds).
+   * False when they emptied both weights of one that had: the range is not known after all.
+   */
+  rangeStated?: boolean;
   status: DieStatus;
   notes: string | null;
   widthMm: number | null;
@@ -265,17 +268,19 @@ export function draftToDieInput(draft: DieDraft, unit: LengthUnit, original?: St
 
   const name = draft.name.trim();
   const notes = draft.notes.trim();
-  const noRange = rangeLeftEmpty(draft, original);
+  const noRange = rangeLeftEmpty(draft);
   return {
     series: draft.series.trim(),
     sectionCode: draft.sectionCode.trim(),
     name: name || null,
     ...(noRange
-      ? {}
+      ? original && rangeStated(original)
+        ? { rangeStated: false }
+        : {}
       : {
           weightMinG: original && untouched("weightMin") ? original.weightMinG : kgToGrams(draft.weightMin),
           weightMaxG: original && untouched("weightMax") ? original.weightMaxG : kgToGrams(draft.weightMax),
-          ...(original && !rangeStated(original) ? { rangeStated: true as const } : {}),
+          ...(original && !rangeStated(original) ? { rangeStated: true } : {}),
         }),
     status: draft.status,
     notes: notes || null,
@@ -288,13 +293,13 @@ export function draftToDieInput(draft: DieDraft, unit: LengthUnit, original?: St
 
 export type DieDraftErrors = Partial<Record<keyof DieDraft, MessageKey>>;
 
-/** Both weights left empty: nobody knows the range yet. Not on an edit of a die whose range was stated. */
-function rangeLeftEmpty(draft: DieDraft, original: StoredDie | undefined): boolean {
-  return (original === undefined || !rangeStated(original)) && !draft.weightMin.trim() && !draft.weightMax.trim();
+/** Both weights left empty: nobody knows the range. */
+function rangeLeftEmpty(draft: DieDraft): boolean {
+  return !draft.weightMin.trim() && !draft.weightMax.trim();
 }
 
 /** Field errors as message keys; an empty object when the draft can be saved. */
-export function validateDieDraft(draft: DieDraft, unit: LengthUnit, original?: StoredDie): DieDraftErrors {
+export function validateDieDraft(draft: DieDraft, unit: LengthUnit): DieDraftErrors {
   const errors: DieDraftErrors = {};
   if (!draft.sectionCode.trim()) errors.sectionCode = "errors.required";
 
@@ -316,7 +321,7 @@ export function validateDieDraft(draft: DieDraft, unit: LengthUnit, original?: S
     }
     return n;
   };
-  const noRange = rangeLeftEmpty(draft, original);
+  const noRange = rangeLeftEmpty(draft);
   const min = noRange ? null : weight("weightMin");
   const max = noRange ? null : weight("weightMax");
   if (min !== null && max !== null && max < min) errors.weightMax = "dies.form.rangeOrder";

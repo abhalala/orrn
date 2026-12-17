@@ -2090,7 +2090,7 @@ async function driftOf(
     })),
   );
   return {
-    section,
+    section: { ...section, ...shownRange(section, tiers) },
     readings: input.readings,
     items,
     suggestFirst: pick ? { dieInstanceId: pick.id, code: pick.code, kgPer12ftMilli: pick.latestMilli! } : null,

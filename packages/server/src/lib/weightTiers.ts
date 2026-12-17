@@ -132,6 +132,9 @@ export function copyDefaultRangeSql(alias = "die"): { min: SQL<number>; max: SQL
   return { min: side("weight_min_g"), max: side("weight_max_g") };
 }
 
+/** 1 to 500000 g: what an import writes when nobody knew the range. Never a stated one, whoever sends it. */
+export const isStandInRange = (weightMinG: number, weightMaxG: number): boolean => weightMinG === 1 && weightMaxG === 500_000;
+
 /** SQL for an UPDATE of `die`: a different range is a stated one; the same figures change nothing. */
 export function declaredWhenChanged(weightMinG: number, weightMaxG: number): SQL<boolean> {
   return sql<boolean>`case when ${die.weightMinG} <> ${weightMinG} or ${die.weightMaxG} <> ${weightMaxG} then 1 else ${die.rangeDeclared} end`;
