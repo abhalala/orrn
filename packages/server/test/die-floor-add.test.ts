@@ -301,15 +301,17 @@ describe("the ideal on the sheet", () => {
     expect((await p.press.dieInstance.floor.add({ pressRunId: runId, kgPer12ftMilli: 2_340, clientRequestId: key() })).code).toBe(`${p.sectionCode}-1`);
   });
 
-  test("the dies of the section that are here come with it; unchecked imports and retired dies do not", async () => {
+  test("the dies of the section that are here come with it; unchecked imports, retired dies and a party's returned die do not", async () => {
     const p = await plant({ floorOnboarding: true, newCopyOnTrial: false });
     const rack = await p.dieRoom.dieInstance.create({ sectionId: p.sectionId });
     const gone = await p.dieRoom.dieInstance.create({ sectionId: p.sectionId });
     await p.dieRoom.dieInstance.update({ id: gone.id, status: "retired" });
-    await placeholder(p, 3);
+    const back = await p.dieRoom.dieInstance.create({ sectionId: p.sectionId });
+    await env.db.update(dieInstance).set({ status: "returned_to_party" }).where(eq(dieInstance.id, back.id));
+    await placeholder(p, 4);
     const s = await p.press.dieInstance.floor.sheet({ pressRunId: await queuedRun(p) });
     expect(s.dies.map((d) => [d.code, d.status, d.usable])).toEqual([[rack.code, "available", true]]);
-    expect(s.next).toMatchObject({ code: `${p.sectionCode}-3`, takesPlaceholder: true });
+    expect(s.next).toMatchObject({ code: `${p.sectionCode}-4`, takesPlaceholder: true });
   });
 });
 

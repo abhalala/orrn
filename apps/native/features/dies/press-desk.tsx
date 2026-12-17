@@ -17,6 +17,7 @@ import { feedback } from "@/lib/feedback";
 import { can, useMe } from "@/utils/me";
 import { trpc } from "@/utils/trpc";
 
+import { AddDieButton } from "./add-die";
 import { ChoiceRow } from "./choice-row";
 import { milliKgText, issueLine, type PressLine, type QueuedRun } from "./copy-model";
 import { dieOwnerText } from "./owner";
@@ -65,14 +66,16 @@ export function PressDesk() {
           ) : (
             <View className="gap-2">
               {(waiting.data ?? []).map((run) => (
-                <ListRow
-                  key={run.id}
-                  title={run.number}
-                  subtitle={[`${run.sectionSeries} ${run.sectionCode}`, run.pressLineCode].filter(Boolean).join(", ")}
-                  trailing={canIssue ? <Chip tone="amber" label={t("native.dies.needsDie")} /> : undefined}
-                  onPress={canIssue ? () => setTarget(run) : undefined}
-                  accessibilityHint={canIssue ? t("dieRoom.issue.issue") : undefined}
-                />
+                <View key={run.id} className="gap-2">
+                  <ListRow
+                    title={run.number}
+                    subtitle={[`${run.sectionSeries} ${run.sectionCode}`, run.pressLineCode].filter(Boolean).join(", ")}
+                    trailing={canIssue ? <Chip tone="amber" label={t("native.dies.needsDie")} /> : undefined}
+                    onPress={canIssue ? () => setTarget(run) : undefined}
+                    accessibilityHint={canIssue ? t("dieRoom.issue.issue") : undefined}
+                  />
+                  <AddDieButton runId={run.id} />
+                </View>
               ))}
             </View>
           )}

@@ -79,7 +79,7 @@ describe("the press role's tab bar", () => {
 });
 
 describe("what the press role's permissions allow on the phone", () => {
-  const allowed: Action[] = ["press.run", "die.reading"];
+  const allowed: Action[] = ["press.run", "die.reading", "die.onboard"];
   const refused: Action[] = ["press.close", "die.issue", "die.maker", "die.card", "order.manage", "order.plan", "dispatch.create", "dispatch.complete", "bundle.void", "settings.update"];
 
   test("press.run and die.reading yes", () => {
@@ -109,6 +109,14 @@ describe("the press screens are read only; downtime and handover are the only wr
     expect(/useMutation|mutationOptions|\.mutate/.test(run)).toBe(false);
     expect(/trpc\.press\.runs\.get\.queryOptions/.test(run)).toBe(true);
     expect(/press\.console\.(start|stop|count)\b/.test(run)).toBe(false);
+  });
+
+  test("a run waiting for its die offers to add it, behind the plant's switch and die.onboard; the write lives with the dies", () => {
+    const add = read("features/dies/add-die.tsx");
+    expect(add).toMatch(/dieRoom\.floorOnboarding\) return null/);
+    expect(add).toMatch(/<Can do="die\.onboard">/);
+    expect(add).not.toMatch(/\.message\b/);
+    for (const f of ["features/press/run-view.tsx", "features/press/line-view.tsx"]) expect(read(f)).toMatch(/status === "queued" && !\S+ \? <AddDieButton/);
   });
 
   test("both writes sit behind press.run: the panel in <Can>, the sheet in roleHolds", () => {

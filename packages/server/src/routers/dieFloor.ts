@@ -169,7 +169,7 @@ export const dieFloorRouter = router({
         })
         .from(dieInstance)
         .leftJoin(dieFloorAdd, and(eq(dieFloorAdd.dieInstanceId, dieInstance.id), eq(dieFloorAdd.companyId, dieInstance.companyId)))
-        .where(and(eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.sectionId, section.id), notInArray(dieInstance.status, ["pending", "retired"])))
+        .where(and(eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.sectionId, section.id), notInArray(dieInstance.status, ["pending", "retired", "returned_to_party"])))
         .orderBy(sql`${dieInstance.status} <> 'available'`, asc(dieInstance.seqNo))
         .limit(50),
       run.pressLineId ? [] : activeLines(ctx.db, ctx.companyId),
