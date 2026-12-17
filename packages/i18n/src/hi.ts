@@ -535,9 +535,20 @@ export const hi = {
   welcome: {
     steps: {
       password: "पासवर्ड",
+      pin: "PIN",
       secureSignIn: "सुरक्षित साइन-इन",
       company: "कंपनी की जानकारी",
       done: "हो गया",
+    },
+    /** After signing in with a temporary PIN. */
+    pin: {
+      title: "अपना PIN चुनें",
+      body: "जिस PIN से आपने साइन इन किया, वह कुछ समय के लिए था। नया PIN चुनें और किसी को न बताएँ।",
+      again: "नया PIN फिर से टाइप करें",
+      mismatch: "दोनों PIN एक जैसे नहीं हैं। फिर से टाइप करें।",
+      same: "यह वही पुराना PIN है। दूसरा चुनें।",
+      replaced: "मैनेजर ने नया PIN रख दिया है। साइन आउट करें, फिर उसी से साइन इन करें।",
+      submit: "PIN सेव करें",
     },
     password: {
       title: "अपना पासवर्ड बनाएं",
@@ -2776,6 +2787,8 @@ export const hi = {
         setTitle: "{name} का PIN रखें",
         new: "नया 6 अंकों का PIN",
         newHint: "यह PIN उस व्यक्ति को बता दें। यह दोबारा नहीं दिखेगा।",
+        temporary: "अगली बार साइन इन पर नया PIN माँगें",
+        temporaryHint: "कुछ भी करने से पहले वे अपना PIN चुनेंगे, जो सिर्फ़ उन्हें पता होगा।",
         only: "यह व्यक्ति सिर्फ़ PIN से साइन इन करता है। इस रोल के लिए उन्हें ईमेल से बुलाएँ।",
         usernameRule: "3 से 32 अंग्रेज़ी अक्षर, अंक, डॉट या डैश। पहला अक्षर अंग्रेज़ी का हो।",
         nameNeeded: "नाम टाइप करें।",
@@ -7189,6 +7202,7 @@ export const hi = {
       auth__passkey__remove: "पासकी हटाई",
       auth__password_force_change: "पासवर्ड बदलने को कहा",
       auth__password_set: "पासवर्ड सेट किया",
+      auth__pin__change: "अपना PIN चुना",
       auth__pin__locked: "बार-बार गलत डालने पर PIN बंद हुआ",
       auth__pin__plantLimited: "बहुत से गलत PIN के बाद PIN साइन इन रुका",
       member__addOperator: "ऑपरेटर जोड़ा",

@@ -9,7 +9,7 @@ export { hasStrongMethod };
 export type HomePath = "/admin" | "/today" | "/welcome" | "/no-access" | "/choose-plant";
 
 /**
- * The account can't sign in on its own yet: a temp password to replace, or no
+ * The account can't sign in on its own yet: a temp password or PIN to replace, or no
  * way in at all (a magic-link account from waitlist approval; the link is
  * single use, so without a password, a passkey or Google they are locked out
  * when the session ends). A passkey or Google counts like a password (plan
@@ -17,8 +17,8 @@ export type HomePath = "/admin" | "/today" | "/welcome" | "/no-access" | "/choos
  * one, and a missing `hasPasskey` / `hasGoogle` as not having it.
  */
 export function needsPassword(me: Me): boolean {
-  if (me.user.mustChangePassword === true) return true;
-  // A username and PIN is a way in; only the person's manager changes it.
+  if (me.user.mustChangePassword === true || me.user.mustChangePin === true) return true;
+  // A username and PIN of their own is a way in; after that only the person's manager changes it.
   if (me.user.pinSession === true) return false;
   return me.user.hasPassword === false && me.user.hasPasskey !== true && me.user.hasGoogle !== true;
 }

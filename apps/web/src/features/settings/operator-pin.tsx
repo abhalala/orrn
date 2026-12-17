@@ -52,6 +52,7 @@ function OperatorPinForm({ member, onClose }: { member: PinMember | null; onClos
   const [role, setRole] = useState<PinRole>("operator");
   const [username, setUsername] = useState(member?.pin?.username ?? "");
   const [pin, setPin] = useState("");
+  const [temporary, setTemporary] = useState(true);
   const [error, setError] = useState<{ field: "name" | "username" | "pin"; key: MessageKey } | null>(null);
 
   const done = {
@@ -76,8 +77,8 @@ function OperatorPinForm({ member, onClose }: { member: PinMember | null; onClos
     if (!USERNAME.test(cleaned)) return setError({ field: "username", key: "settings.team.pin.usernameRule" });
     if (pin.length !== 6) return setError({ field: "pin", key: "auth.pin.sixDigits" });
     setError(null);
-    if (member) set.mutate({ membershipId: member.id, username: cleaned, pin });
-    else add.mutate({ name: name.trim(), role, username: cleaned, pin });
+    if (member) set.mutate({ membershipId: member.id, username: cleaned, pin, temporary });
+    else add.mutate({ name: name.trim(), role, username: cleaned, pin, temporary });
   };
   const errorFor = (field: "name" | "username" | "pin") => (error?.field === field ? t(error.key) : undefined);
 
@@ -103,6 +104,19 @@ function OperatorPinForm({ member, onClose }: { member: PinMember | null; onClos
         <TextInput value={username} onChangeText={setUsername} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={32} data-testid="operator-username" />
       </Field>
       <CodeField label={t("settings.team.pin.new")} hint={t("settings.team.pin.newHint")} value={pin} onValueChange={setPin} autoComplete="off" error={errorFor("pin")} />
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[15px] leading-5 text-foreground">
+        <input
+          type="checkbox"
+          checked={temporary}
+          onChange={(e) => setTemporary(e.currentTarget.checked)}
+          className="size-5 shrink-0 cursor-pointer accent-[var(--ink)]"
+          data-testid="operator-pin-temporary"
+        />
+        <span className="flex min-w-0 flex-col gap-1">
+          {t("settings.team.pin.temporary")}
+          <span className="text-[13px] leading-5 text-muted-foreground">{t("settings.team.pin.temporaryHint")}</span>
+        </span>
+      </label>
     </form>
   );
 }

@@ -145,3 +145,14 @@ export function inviteAcceptOutcome(error: unknown): InviteAcceptOutcome {
   if (code === "NOT_FOUND" || code === "BAD_REQUEST") return "expired";
   return "failed";
 }
+
+/** A refused new PIN (`auth.changeInitialPin`) as words, and where they go. */
+export function pinChangeErrorKey(error: unknown): { field: "pin" | "form"; key: MessageKey } {
+  if (error instanceof TypeError) return { field: "form", key: "errors.network" };
+  const data = (error as { data?: { code?: unknown; meta?: { reason?: unknown } | null } | null } | null)?.data;
+  const reason = data?.meta?.reason;
+  if (reason === "PIN_WEAK") return { field: "pin", key: "settings.team.pin.weak" };
+  if (reason === "PIN_SAME") return { field: "pin", key: "welcome.pin.same" };
+  if (data?.code === "CONFLICT") return { field: "form", key: "welcome.pin.replaced" };
+  return { field: "form", key: "errors.generic" };
+}
