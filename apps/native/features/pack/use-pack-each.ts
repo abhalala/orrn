@@ -3,6 +3,7 @@ import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 import { ageingRefusalText } from "@/features/ageing/errors";
+import { isVoidBundle } from "@/features/bundle/reprint";
 import { renderScanMessage } from "@/features/scan/outcome";
 import { transitionError } from "@/features/stock/format";
 import { randomId } from "@/lib/random-id";
@@ -11,7 +12,7 @@ import { saveErrorText } from "@/lib/save-error";
 import { can, useMe } from "@/utils/me";
 import { queryClient, trpc } from "@/utils/trpc";
 
-import { answerWithin, corrected, createLine, labelOutcome, saveLanded, saveNotLanded, setLabel, startSave, syncSaved, type PendingBundle, type Session } from "./each-session";
+import { answerWithin, corrected, createLine, dropVoid, labelOutcome, saveLanded, saveNotLanded, setLabel, startSave, syncSaved, type PendingBundle, type Session } from "./each-session";
 import type { DraftBundle, DraftReject, receiptPayload } from "./pack-math";
 import { eachSaveText, newSessionKey, sendSave, withRequestKey } from "./pack-submit";
 import type { SaveProblem } from "./review-step";
@@ -87,14 +88,21 @@ export function usePackEach(a: {
     void queryClient.invalidateQueries(trpc.stock.pathFilter());
   };
 
+  /** Bundles someone made void before their label could print: said until the packer closes it. */
+  const [voided, setVoided] = useState<readonly string[]>([]);
+
   const sendLabel = useCallback(
     (id: string, reprint = false) => {
       const turn = (newest.current.get(id) ?? 0) + 1;
       newest.current.set(id, turn);
       setSending((s) => new Set(s).add(id));
-      const settle = (label: NonNullable<DraftBundle["label"]>) => {
+      const settle = (label: NonNullable<DraftBundle["label"]> | "void") => {
         if (newest.current.get(id) !== turn) return;
-        update((s) => setLabel(s, id, label));
+        if (label === "void") {
+          const serial = latest.current.bundles.find((b) => b.saved?.id === id)?.saved?.serial;
+          if (serial) setVoided((v) => [...new Set([...v, serial])]);
+          update((s) => dropVoid(s, id));
+        } else update((s) => setLabel(s, id, label));
         setSending((s) => {
           const next = new Set(s);
           next.delete(id);
@@ -107,10 +115,10 @@ export function usePackEach(a: {
           // A print computer that only took the job says later how it went: keep the job's id to ask.
           settle({ state: "sent", ...(job?.commandId && job.id ? { logId: job.id } : {}) });
         },
-        () => settle({ state: "failed", ...(reprint ? { again: true } : {}) }),
+        (error: unknown) => settle(isVoidBundle(error) ? "void" : { state: "failed", ...(reprint ? { again: true } : {}) }),
       );
     },
-    [print, update],
+    [print, update, latest],
   );
 
   /** Sends the pending save. `might` = an earlier try of it got no answer, so it may be in orrn already. */
@@ -275,9 +283,10 @@ export function usePackEach(a: {
     started.current = false;
     setResent(null);
     setWholeProblem(null);
+    setVoided([]);
   };
 
-  return { busy, canPrint, checking, sending, save, correct, remove, finishRejects, printAgain, sendWhole, wholeProblem, resent, clearResent: () => setResent(null), restart };
+  return { busy, canPrint, checking, sending, save, correct, remove, finishRejects, printAgain, sendWhole, wholeProblem, resent, clearResent: () => setResent(null), voided, clearVoided: () => setVoided([]), restart };
 }
 
 export type PackEach = ReturnType<typeof usePackEach>;

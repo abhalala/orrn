@@ -17,11 +17,16 @@ export type PrintErrorKey =
   | "pack.print.errors.void"
   | "pack.print.errors.generic";
 
+/** orrn refused the label because the bundle is void: trying again will not help. */
+export function isVoidBundle(error: unknown): boolean {
+  return (error as { data?: { meta?: { reason?: unknown } } | null } | null)?.data?.meta?.reason === "BUNDLE_VOID";
+}
+
 export function printErrorKey(error: unknown): PrintErrorKey {
   if (!error || typeof error !== "object") return "pack.print.errors.generic";
-  const data = (error as { data?: { code?: string; meta?: { reason?: unknown } } | null }).data;
+  const data = (error as { data?: { code?: string; } | null }).data;
   if (!data) return "pack.print.errors.network";
-  if (data.meta?.reason === "BUNDLE_VOID") return "pack.print.errors.void";
+  if (isVoidBundle(error)) return "pack.print.errors.void";
   const message = String((error as { message?: unknown }).message ?? "").toLowerCase();
   if (data.code === "FORBIDDEN") return "pack.print.errors.forbidden";
   if (data.code === "NOT_FOUND" && message.includes("deployment")) return "pack.print.errors.notSetUp";

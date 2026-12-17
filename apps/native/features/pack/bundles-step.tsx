@@ -140,6 +140,14 @@ export function BundlesStep(p: BundlesStepProps) {
   };
 
   const row = editing ? (bundles.find((b) => b.key === editing) ?? null) : null;
+  // Its bundle was made void elsewhere and left the list: the card must not save those figures as a new one.
+  const gone = editing !== null && row === null;
+  useEffect(() => {
+    if (!gone) return;
+    reset();
+    setConfirm((c) => (c?.saved ? null : c));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the row leaves
+  }, [gone]);
   const full = row === null && sessionFull(session);
   const open = sessionOpen(session);
   const unsaved = unsavedCount(session);

@@ -29,6 +29,7 @@ import { partyRange } from "@/features/pack/party";
 import { ReviewStep, type SaveProblem } from "@/features/pack/review-step";
 import { useSourceGate } from "@/features/pack/source-panel";
 import { usePackEach } from "@/features/pack/use-pack-each";
+import { VoidedNotice } from "@/features/pack/voided-notice";
 import { askSkipRejects, askStartNew } from "@/features/pack/ways-out";
 import { WholeSave } from "@/features/pack/whole-save";
 import { announce } from "@/lib/a11y";
@@ -299,6 +300,8 @@ export default function NewPackSessionScreen() {
                   ))}
                 </View>
               </View>
+
+              {each.voided.length > 0 ? <VoidedNotice serials={each.voided} onClose={each.clearVoided} /> : null}
 
               {step === 0 ? (
                 <DieStep

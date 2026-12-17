@@ -6,5 +6,5 @@ test("New session on the phone saves and labels one bundle at a time (simulated 
   const run = Bun.spawn([process.execPath, "test", "./__tests__/dom/pack-each-screen.ts"], { cwd: join(import.meta.dir, ".."), stdout: "pipe", stderr: "pipe" });
   const said = await new Response(run.stderr).text();
   expect({ code: await run.exited, said: said.slice(-3000) }).toMatchObject({ code: 0 });
-  expect(said).toMatch(/\b19 pass\b/);
+  expect(said).toMatch(/\b21 pass\b/);
 }, 90_000);

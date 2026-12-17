@@ -17,7 +17,7 @@ type Call = { proc: string; input: Record<string, any> };
 const server = {
   calls: [] as Call[],
   /** What the next call of a procedure does instead of answering; "lost" = it lands, the reply does not come. */
-  next: {} as Record<string, ("lost" | "refuse" | "fail" | "hold" | "stuck" | "signedOut" | "noAccess")[]>,
+  next: {} as Record<string, ("lost" | "refuse" | "fail" | "hold" | "stuck" | "signedOut" | "noAccess" | "void")[]>,
   /** Keys told "stuck": the save lands, and every try of it meets a server error. */
   stuck: new Set<string>(),
   /** Lets go of the calls that were told to "hold", each with a server error. */
@@ -49,6 +49,7 @@ const trouble = {
   refuse: () => Object.assign(new Error("Pick the cast these bundles came from"), { data: { code: "BAD_REQUEST", httpStatus: 400 } }),
   signedOut: () => Object.assign(new Error("Authentication required"), { data: { code: "UNAUTHORIZED", httpStatus: 401 } }),
   noAccess: () => Object.assign(new Error("You don't have access to that plant"), { data: { code: "FORBIDDEN", httpStatus: 403 } }),
+  void: () => Object.assign(new Error("Bundle is void"), { data: { code: "CONFLICT", httpStatus: 409, meta: { reason: "BUNDLE_VOID" } } }),
   fail: () => Object.assign(new Error("printer"), { data: { code: "BAD_GATEWAY", httpStatus: 502 } }),
 };
 function answer(proc: string, input: Record<string, any>): unknown {
@@ -306,6 +307,36 @@ test("a printer problem only marks the row; packing goes on and the label can be
   await tap(button("Print label for 26L1"));
   expect(prints()).toEqual(["b1", "b2", "b1"]);
   expect(text()).not.toContain("Not printed");
+}, 20_000);
+
+test("a bundle made void before its label printed: its row leaves, the packer is told, and packing goes on", async () => {
+  await start();
+  await look("52");
+  await tap(byId("confirm-bundle"), 450);
+  server.next["spool.printBundleLabel"] = ["void"];
+  await look("53");
+  await tap(byId("confirm-bundle"), 450);
+  expect(byId("pack-voided")!.textContent).toContain("26L2");
+  expect(button("Print label for 26L2")).toBeUndefined();
+  expect(text()).not.toContain("Not printed");
+  await look("54");
+  await tap(byId("confirm-bundle"), 450);
+  expect(prints()).toEqual(["b1", "b2", "b3"]);
+  await tap(button("Close"));
+  expect(byId("pack-voided")).toBeNull();
+  expect(JSON.parse(disk.files.get(DRAFT)!).bundles.map((b: any) => b.saved.serial)).toEqual(["26L1", "26L3"]);
+}, 20_000);
+
+test("the bundle open in the card turns out void: the card empties, so its figures are never saved as a new one", async () => {
+  await start();
+  server.next["spool.printBundleLabel"] = ["fail", "void"];
+  await look("52");
+  await tap(byId("confirm-bundle"), 450);
+  await tap(button("Edit bundle"));
+  expect(box("Weight").value).not.toBe("");
+  await tap(button("Print label for 26L1"));
+  expect(byId("pack-voided")).not.toBeNull();
+  expect(box("Weight").value).toBe("");
 }, 20_000);
 
 test("changing a saved bundle prints a new label; removing it needs a reason and voids it", async () => {

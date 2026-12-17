@@ -136,6 +136,11 @@ export function syncSaved(s: Session, server: readonly ServerBundle[], defaults:
   return { ...s, bundles, ...(gone > 0 ? { removed: (s.removed ?? 0) + gone } : {}) };
 }
 
+/** A saved bundle that turned out to be void: its row leaves, and its number still counts towards the session's 200. */
+export function dropVoid(s: Session, id: string): Session {
+  return syncSaved(s, [{ id, status: "void", weightG: 0, quantity: 0, lengthMm: 0, poNumber: null, stickerStale: false }], { lengthMm: 0, po: "" });
+}
+
 /** How a label job ended, or null while the print computer still has it. */
 export function labelOutcome(status: string | undefined): "printed" | "failed" | "unknown" | null {
   if (status === "success") return "printed";
