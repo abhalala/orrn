@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12575 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12576 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -698,7 +698,7 @@ Counts: 12575 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (227)
+### pack (228)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -817,6 +817,7 @@ Counts: 12575 screen strings in 60 groups, 45 guides with 866 strings.
 | `new.driftBasis` | against the band start | बैंड की शुरुआत से |
 | `new.saveCast` | Pick the cast these bundles came from, then save again. | जिस कास्ट से ये bundle बने वह चुनें, फिर से सेव करें। |
 | `new.saveCopy` | Pick the die copy, then save again. | Die की कॉपी चुनें, फिर से सेव करें। |
+| `new.saveCopyPending` | Die copy {code} is waiting for review, so it can't be packed from yet. In the first step pick No copy named, then save again. If the order is for this copy, ask the office. | Die कॉपी {code} की जाँच अभी बाकी है, इसलिए उससे पैक नहीं हो सकता। पहले स्टेप में "कॉपी नहीं चुनी" चुनें, फिर से सेव करें। अगर ऑर्डर इसी कॉपी का है, तो ऑफ़िस से कहें। |
 | `new.saveReason` | A typed weight needs a reason while the scale is connected. Add it on the bundle. | कांटा जुड़ा होने पर हाथ से डाले वज़न का कारण चाहिए। उसे bundle पर लिखें। |
 | `new.saveScale` | The scale is not connected now. Type the weights and say why. | अभी कांटा जुड़ा नहीं है। वज़न हाथ से डालें और कारण लिखें। |
 | `new.saveOrder` | That order is closed or is for another section. Pick the order again. | वह ऑर्डर बंद है या दूसरे सेक्शन का है। ऑर्डर फिर से चुनें। |
