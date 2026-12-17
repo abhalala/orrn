@@ -262,7 +262,8 @@ export function addressText(raw: unknown): string | null {
 }
 
 /** Natural compare: "12170" < "12171", "26I99" < "26I100". */
-const natural = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+/** The order a packing list prints names and numbers in: "PO-91" before "PO-778". */
+export const natural = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 export type PlItemInput = {
   bundleId: string;

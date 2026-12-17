@@ -142,6 +142,7 @@ customer.delete	mutation	allow	irreversible
 customer.get	query	allow	reversible
 customer.importCsv	mutation	allow	reversible
 customer.list	query	allow	reversible
+customer.setPackingListParts	mutation	allow	reversible
 customer.update	mutation	allow	reversible
 dashboard.today	query	allow	reversible
 device.list	query	deny	reversible
@@ -459,8 +460,10 @@ packingList.combine	mutation	allow	reversible
 packingList.create	mutation	allow	reversible
 packingList.get	query	allow	reversible
 packingList.list	query	allow	reversible
+packingList.printParts	query	allow	reversible
 packingList.regenerate	mutation	allow	reversible
 packingList.revisions	query	allow	reversible
+packingList.setPrintParts	mutation	allow	reversible
 plans.cancel	mutation	allow	irreversible
 plans.candidates	query	allow	reversible
 plans.close	mutation	allow	irreversible

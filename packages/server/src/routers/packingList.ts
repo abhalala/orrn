@@ -15,7 +15,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 
 import type { Context } from "../context";
 import { auditInsert } from "../lib/audit";
-import { diffPackingListRevisions, type PlDiffRow } from "@orrn/domain";
+import { diffPackingListRevisions, plSameParts, type PlDiffRow } from "@orrn/domain";
 import { atomicBatch, mapInChunks, pushChunkedInserts, type OrrnDb } from "../lib/atomic";
 import { batchAbortUnless, isBatchAbort } from "../lib/orders";
 import { errorText, salesOrderLineCode } from "../lib/pack";
@@ -24,6 +24,8 @@ import { companyTimezone, zonedYmd } from "../lib/dayWindow";
 import { nextDocNumber } from "../lib/docNumber";
 import { buildPlSnapshotV2, type PlBuildInput, type PlSnapshotV2 } from "../lib/packingListSnapshot";
 import { nextCompanySeq } from "../lib/sequence";
+import { withAudit } from "../lib/helpers";
+import { plHideInput, plPartsOf, plPartsRef, plPartsTarget } from "../lib/packingListParts";
 import { plantPlExtras } from "../lib/plantPrint";
 import { actionProcedure, companyProcedure, router } from "../index";
 
@@ -192,6 +194,8 @@ type PackingListWriteOpts = {
   supersedesId?: string | null;
   showBranding?: boolean;
   showOriginalSo?: boolean;
+  /** A combined list's own choice of parts left off, carried over by a regenerate. */
+  plHide?: string[] | null;
   /** Other dispatches a combined list covers (same customer). */
   extraDispatches?: readonly DispatchRowForPL[];
 };
@@ -231,6 +235,7 @@ export async function packingListWriteBatch(
       combinedIntoId: null,
       showBranding,
       showOriginalSo,
+      plHide: opts.plHide ?? null,
       createdBy: opts.session.user.id,
     }),
   ];
@@ -435,6 +440,45 @@ export const packingListRouter = router({
     }),
 
   /**
+   * Which parts this packing list prints: its own choice, else the client's default, else everything.
+   * Ask by dispatch (also before the list is issued) or by list.
+   */
+  printParts: companyProcedure.input(z.object(plPartsRef)).query(({ ctx, input }) => plPartsOf(ctx.db, ctx.companyId, input)),
+
+  /**
+   * Remember a choice for this dispatch's packing list alone (a combined list keeps its own); null goes
+   * back to the client's default. The issued list itself never changes, only what a copy prints.
+   */
+  setPrintParts: actionProcedure("dispatch.update")
+    .input(z.object({ ...plPartsRef, hide: plHideInput }))
+    .mutation(async ({ ctx, input }) => {
+      const target = await plPartsTarget(ctx.db, ctx.companyId, input);
+      if (target.dispatch.status === "cancelled") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "A cancelled dispatch can't be changed" });
+      }
+      const { own } = target;
+      const same = own && input.hide ? plSameParts(own, input.hide) : own === input.hide;
+      if (!same) {
+        await withAudit(
+          ctx,
+          { action: "packingList.printParts", subjectType: target.kind, subjectId: target.id, meta: { from: own, to: input.hide } },
+          ({ serverSeq }) => [
+            target.kind === "dispatch"
+              ? ctx.db
+                  .update(dispatch)
+                  .set({ plHide: input.hide, serverSeq })
+                  .where(and(eq(dispatch.id, target.id), eq(dispatch.companyId, ctx.companyId)))
+              : ctx.db
+                  .update(packingList)
+                  .set({ plHide: input.hide, serverSeq })
+                  .where(and(eq(packingList.id, target.id), eq(packingList.companyId, ctx.companyId))),
+          ],
+        );
+      }
+      return { success: true };
+    }),
+
+  /**
    * Packing lists, newest first; the current revision of each number unless `allRevisions`. With
    * `customerId` only that customer's lists, and `combinable` leaves out lists already folded into
    * another (the combine picker). Each row carries its dispatch, customer, bundle count and kg.
@@ -623,6 +667,7 @@ export const packingListRouter = router({
         supersedesId: existing.id,
         showBranding: input.showBranding ?? existing.showBranding,
         showOriginalSo: input.showOriginalSo ?? existing.showOriginalSo,
+        plHide: existing.plHide,
         auditAction: "packingList.regenerate",
         auditMeta: {
           dispatchId: dispatchRow.id,

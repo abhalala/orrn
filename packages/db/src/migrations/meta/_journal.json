@@ -470,6 +470,13 @@
       "when": 1797494875766,
       "tag": "0067_pin_login",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1797498591683,
+      "tag": "0068_packing_list_parts",
+      "breakpoints": true
     }
   ]
 }

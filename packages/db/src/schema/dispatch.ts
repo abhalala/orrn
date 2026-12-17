@@ -57,6 +57,8 @@ export const dispatch = sqliteTable(
     driverPhone: text("driver_phone"),
     transporter: text("transporter"),
     plNumber: text("pl_number"),
+    /** Parts this dispatch's packing list leaves off; null = follow the client's default, [] = print everything. */
+    plHide: text("pl_hide", { mode: "json" }).$type<string[]>(),
     invoiceNumber: text("invoice_number"),
     /** Tally invoice date, company calendar date `YYYY-MM-DD`. */
     invoiceDate: text("invoice_date"),

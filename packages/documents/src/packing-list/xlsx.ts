@@ -6,7 +6,7 @@ import { packingListModel, type PackingListModelOptions } from "./rows";
 import {
   bundlesText as plBundlesText,
   isPlSnapshotV2,
-  PL_COLUMN_HEADINGS,
+  plColumnHeadings,
   plExtraColumns,
   plKgPerPiece,
   plGroupTitle,
@@ -58,6 +58,7 @@ const bundlesText = (n: number) => `${n} ${n === 1 ? "bundle" : "bundles"}`;
 function buildWorkbookV2(pl: V2Snapshot, opts: PackingListModelOptions = {}) {
   const h = pl.header;
   const hidden = plHidden(opts.hide);
+  const withPo = !hidden.has("poNumbers");
   const companyName = h.company.legalName ?? h.company.name;
   const aoa: (string | number | null)[][] = [
     ["Packing list", plRevisionText(pl) ? `${h.plNumber} (${plRevisionText(pl)})` : h.plNumber],
@@ -86,13 +87,9 @@ function buildWorkbookV2(pl: V2Snapshot, opts: PackingListModelOptions = {}) {
     ...(hidden.has("insurance")
       ? []
       : [["Transit insurance", h.transitInsurance ? `${h.transitInsurance.policyNo}, ${h.transitInsurance.insurer}` : ""]]),
-    ["PO numbers", h.poNumbers.join(", ")],
-    ...(hidden.has("ourNumbers")
-      ? []
-      : [
-          ["Invoice", [h.invoiceNumber, h.invoiceDate].filter(Boolean).join(" · ")],
-          ["Dispatch", plDispatchCodesText(pl)],
-        ]),
+    ...(withPo ? [["PO numbers", h.poNumbers.join(", ")]] : []),
+    ...(hidden.has("orderNumbers") ? [] : [["Invoice", [h.invoiceNumber, h.invoiceDate].filter(Boolean).join(" · ")]]),
+    ...(hidden.has("dispatchNumber") ? [] : [["Dispatch", plDispatchCodesText(pl)]]),
     ["Ship date", plShipDateText(pl.dispatch.shipDate, pl.header?.shipDate) ?? ""],
     ...(hidden.has("notes") ? [] : [["Notes", pl.dispatch.notes ?? ""]]),
     [],
@@ -100,7 +97,7 @@ function buildWorkbookV2(pl: V2Snapshot, opts: PackingListModelOptions = {}) {
   // FP-PK-13: optional Party no / Original SO columns after the 11, section subtotals, kinds.
   const extra = plExtraColumns(pl);
   aoa.push([
-    ...PL_COLUMN_HEADINGS,
+    ...plColumnHeadings(withPo),
     ...(extra.partyNo ? ["Party no"] : []),
     ...(extra.originalSo ? ["Original SO"] : []),
     ...(opts.kgPerPiece ? ["kg/pc"] : []),
@@ -120,7 +117,7 @@ function buildWorkbookV2(pl: V2Snapshot, opts: PackingListModelOptions = {}) {
         r.pcs,
         r.kgPer12ftMilli == null ? null : +(r.kgPer12ftMilli / 1000).toFixed(3),
         r.range12ft,
-        r.po ?? "",
+        ...(withPo ? [r.po ?? ""] : []),
         ...(extra.partyNo ? [plRowExtras(pl, r).partyNo] : []),
         ...(extra.originalSo ? [plRowExtras(pl, r).originalSo] : []),
         ...(opts.kgPerPiece ? [plKgPerPiece(r) === "" ? null : +plKgPerPiece(r)] : []),
@@ -142,7 +139,7 @@ function buildWorkbookV2(pl: V2Snapshot, opts: PackingListModelOptions = {}) {
     const cell = ws[XLSX.utils.encode_cell({ r, c: 4 })];
     if (cell && cell.t === "n") cell.z = "#,##0.00";
   }
-  ws["!cols"] = [{ wch: 16 }, { wch: 22 }, { wch: 10 }, { wch: 22 }, { wch: 11 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 9 }, { wch: 10 }, { wch: 16 }];
+  ws["!cols"] = [{ wch: 16 }, { wch: 22 }, { wch: 10 }, { wch: 22 }, { wch: 11 }, { wch: 7 }, { wch: 7 }, { wch: 7 }, { wch: 9 }, { wch: 10 }, ...(withPo ? [{ wch: 16 }] : [])];
   XLSX.utils.book_append_sheet(wb, ws, "Packing list");
   return wb;
 }

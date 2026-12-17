@@ -38,6 +38,8 @@ export const customer = sqliteTable(
     kgToleranceBp: integer("kg_tolerance_bp"),
     /** Changing it never renumbers existing bundles. */
     bundleNumberPolicy: text("bundle_number_policy", { enum: bundleNumberPolicies }),
+    /** Parts this client's packing lists leave off (`PL_PARTS`); null = none chosen. Read with `readPlHide`. */
+    plHide: text("pl_hide", { mode: "json" }).$type<string[]>(),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).default(nowMs).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).default(nowMs).$onUpdate(() => new Date()).notNull(),
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),

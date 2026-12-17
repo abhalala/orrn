@@ -81,7 +81,7 @@ export type PackingListModelOptions = {
    * `packingList.kgPerPiece`, off by default). Range/12' stays the plant column (Q3).
    */
   kgPerPiece?: boolean;
-  /** The parts left off this copy (`PL_PARTS`). A choice made for each print, never stored. Default none. */
+  /** The parts left off this copy (`PL_PARTS`). Default none. */
   hide?: readonly PlPart[];
 };
 
@@ -209,7 +209,7 @@ export function packingListModel(stored: PackingListSnapshot, opts: PackingListM
       customerName: pl.dispatch.customer.name,
       customerTaxId: pl.dispatch.customer.taxId?.trim() || null,
       customerPhone: pl.dispatch.customer.phone?.trim() || null,
-      dispatchCode: plHidden(opts.hide).has("ourNumbers") ? null : pl.dispatch.code,
+      dispatchCode: plHidden(opts.hide).has("dispatchNumber") ? null : pl.dispatch.code,
       date: isoDay(completed, timeZone),
       // The ship date is a picked calendar day stored as UTC midnight (ruling T22): read it in UTC,
       // so a company west of UTC never prints the day before. `date` is a real instant.

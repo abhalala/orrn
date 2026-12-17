@@ -1,19 +1,9 @@
+import { PL_PARTS, type PlPart } from "@orrn/domain";
+
 import { isPlSnapshotV2 } from "./snapshot";
 import type { PackingListSnapshot } from "./types";
 
-/**
- * The parts of a packing list staff may leave off one copy, in the order the web and the phone offer
- * them. Everything is on unless somebody leaves it out; a choice is made per copy and never stored.
- *
- * - companyDetails: the plant's name, legal name, GSTIN, address, phone, logo and tagline
- * - insurance: the transit insurance policy (it names the plant's policy, so it goes with companyDetails)
- * - notes: the dispatch's typed notes
- * - transport: vehicle, driver and transporter
- * - ourNumbers: the plant's own dispatch, order and invoice numbers
- * - numberPrefix: the letters before the year in the PL number (a plant's book often starts with its initials)
- */
-export const PL_PARTS = ["companyDetails", "insurance", "notes", "transport", "ourNumbers", "numberPrefix"] as const;
-export type PlPart = (typeof PL_PARTS)[number];
+export { PL_PARTS, type PlPart };
 
 /** The parts really left out for a choice: without the plant's details the insurance policy goes too. */
 export function plHidden(hide: readonly PlPart[] = []): ReadonlySet<PlPart> {
@@ -39,7 +29,9 @@ export function plCopyCode(code: string, hide?: readonly PlPart[]): string {
 /** Which parts this list has anything to print for; the others are offered as "not on this copy". */
 export function plPartsOn(pl: PackingListSnapshot, code: string): ReadonlySet<PlPart> {
   const h = isPlSnapshotV2(pl) ? pl.header : null;
-  const on = new Set<PlPart>(["companyDetails", "ourNumbers"]);
+  const on = new Set<PlPart>(["companyDetails", "dispatchNumber"]);
+  // Every v2 list prints the PO and invoice labels, filled or not; the older layout has never had them.
+  if (h) on.add("poNumbers").add("orderNumbers");
   if (h?.transitInsurance) on.add("insurance");
   if (pl.dispatch.notes?.trim()) on.add("notes");
   if (h && (h.vehicleNo || h.driverName || h.driverPhone || h.transporter)) on.add("transport");
@@ -58,16 +50,19 @@ export type PlPartChoice = {
   vars?: { full: string; short: string };
 };
 
-/** The choices as the web and the phone show them, so both offer the same parts and act the same. */
-export function plPartChoices(pl: PackingListSnapshot, code: string, hide: readonly PlPart[]): PlPartChoice[] {
-  const present = plPartsOn(pl, code);
+/**
+ * The choices as the web and the phone show them, so both offer the same parts and act the same. With no
+ * list yet (a dispatch being built, a client's defaults) pass null: every part can be chosen.
+ */
+export function plPartChoices(pl: PackingListSnapshot | null, code: string | null, hide: readonly PlPart[]): PlPartChoice[] {
+  const present: ReadonlySet<PlPart> = pl && code !== null ? plPartsOn(pl, code) : new Set(PL_PARTS);
   const off = plHidden(hide);
   return PL_PARTS.map((part): PlPartChoice => {
     if (!present.has(part)) return { part, on: false, locked: true, hint: "absent" };
     if (part === "insurance" && off.has("companyDetails")) return { part, on: false, locked: true, hint: "withCompany" };
     const choice = { part, on: !off.has(part), locked: false };
     if (part === "companyDetails") return { ...choice, hint: "companyDetailsHint" };
-    if (part === "numberPrefix") return { ...choice, hint: "numberPrefixHint", vars: { full: code, short: plNumberWithoutPrefix(code) } };
+    if (part === "numberPrefix" && pl && code !== null) return { ...choice, hint: "numberPrefixHint", vars: { full: code, short: plNumberWithoutPrefix(code) } };
     return { ...choice, hint: null };
   });
 }
@@ -75,8 +70,8 @@ export function plPartChoices(pl: PackingListSnapshot, code: string, hide: reado
 /**
  * The same list without the parts left out. The one place they are taken off: every renderer (screen,
  * PDF, print HTML, Excel, phone) works from what this returns, so a part cannot survive in a footer or
- * in the file's metadata. Bill to / ship to, bundles and totals are never touched, and neither is the
- * stored snapshot. Renderers also read `plHidden` to drop the label of a part that is gone.
+ * in the file's metadata. Bill to / ship to, bundles and totals are never touched (a bundle loses only its PO
+ * number), and neither is the stored snapshot. Renderers also read `plHidden` to drop the label of a part that is gone.
  */
 export function plCopy<T extends PackingListSnapshot>(pl: T, hide?: readonly PlPart[]): T {
   const off = plHidden(hide);
@@ -93,10 +88,17 @@ export function plCopy<T extends PackingListSnapshot>(pl: T, hide?: readonly PlP
   if (off.has("insurance") && header) header.transitInsurance = null;
   if (off.has("notes")) out.dispatch.notes = null;
   if (off.has("transport") && header) Object.assign(header, { vehicleNo: null, driverName: null, driverPhone: null, transporter: null });
-  if (off.has("ourNumbers")) {
+  if (off.has("poNumbers")) {
+    if (header) header.poNumbers = [];
+    if (out.groups) out.groups = out.groups.map((g) => ({ ...g, poNumber: null, poDate: null, rows: g.rows.map((r) => ({ ...r, po: null })) }));
+  }
+  if (off.has("dispatchNumber")) {
     out.dispatch.code = "";
-    if (header) Object.assign(header, { dispatchCode: "", invoiceNumber: null, invoiceDate: null });
+    if (header) header.dispatchCode = "";
     if (out.issue) out.issue = { ...out.issue, dispatchCodes: [] };
+  }
+  if (off.has("orderNumbers")) {
+    if (header) Object.assign(header, { invoiceNumber: null, invoiceDate: null });
     if (out.groups) out.groups = out.groups.map((g) => ({ ...g, orderNumber: null, orderPeriod: null, lineNo: null }));
     if (out.rowInfo) out.rowInfo = Object.fromEntries(Object.entries(out.rowInfo).map(([no, info]) => [no, { ...info, originalSo: null }]));
   }
