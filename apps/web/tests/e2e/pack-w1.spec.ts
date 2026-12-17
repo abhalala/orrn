@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { signInViaApi, type LocalRole } from "./helpers/accounts";
+import { freshPlant, signInPlant } from "./helpers/fresh-plant";
 import { mockScale, silent, steady, type MockReading } from "./helpers/mock-scale";
 import { confirmBundle, confirmPopup } from "./helpers/pack-each";
 import { ownSection } from "./helpers/plant-stock";
@@ -699,3 +700,40 @@ test.describe("pack: Hindi and Gujarati at 375, readable, no sideways scroll, ax
     });
   }
 });
+
+// In a plant of its own: the imported copies of a section waiting for review, one of them a customer's.
+for (const width of WIDTHS) {
+  test(`a customer's copy waiting for review warns at the source step and packing goes on, at ${width}`, async ({ page }) => {
+    const plant = await freshPlant("CopyOwner");
+    await signInPlant(page, plant, "owner");
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await trpcMutation(page, "stock.locations.seedDefaults", {});
+    const party = await trpcMutation<{ id: string }>(page, "customer.create", { name: "KD Extrusion" });
+    const section = await trpcMutation<{ id: string }>(page, "die.create", {
+      series: "PATTI", sectionCode: "CO100", name: "Test patti", weightMinG: 2400, weightMaxG: 2600, thicknessMm: 10, widthMm: 25, status: "active",
+    });
+    await trpcMutation(page, "legacy.importDieCopies", { clientRequestId: crypto.randomUUID(), rows: [{ dieSeries: "PATTI", dieSectionCode: "CO100", reviewReason: "brochure" }] });
+    const copies = await trpcQuery<{ items: { id: string }[] }>(page, "dieInstance.list", { sectionId: section.id });
+    await trpcMutation(page, "dieInstance.update", { id: copies.items[0]!.id, ownerCustomerId: party.id });
+
+    await page.goto("/pack/new");
+    await page.getByLabel("Search die code or section").fill("CO100");
+    await expect(page.locator("button[data-die]")).toHaveCount(1);
+    await page.locator("button[data-die]").first().click();
+    const warning = page.locator("[data-slot='copy-owner-waiting']");
+    await expect(warning).toContainText("A copy of this die belongs to KD Extrusion");
+    await warning.scrollIntoViewIfNeeded();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/copy-owner-waiting-${width}.png` });
+    await expectNoHorizontalScroll(page);
+    await expectNoClippedText(page);
+    await page.getByLabel("Feet", { exact: true }).fill("12");
+    await page.getByRole("group", { name: "Yard" }).getByRole("radio", { name: /^Y1\b/ }).check({ force: true });
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await weight(page).fill("25");
+    await pieces(page).fill("10");
+    await page.getByRole("button", { name: "Check bundle" }).click();
+    await confirmBundle(page);
+    await expect(savedRows(page)).toHaveCount(1);
+  });
+}
