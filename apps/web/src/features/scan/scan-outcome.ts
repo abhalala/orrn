@@ -2,10 +2,13 @@ import { tolerancePercentText, type Fmt } from "@orrn/domain";
 import type { MessageKey, Translate, TranslateVars } from "@orrn/i18n";
 import type { ScanOutcome, ScanRefusalCode } from "@orrn/server/lib/scan";
 
-import { sectionText } from "@/shared/lib/fmt-text";
+import { sectionText, shipDayText } from "@/shared/lib/fmt-text";
 
 const BUNDLE_STATUSES = ["available", "reserved", "dispatched", "void"] as const;
 type BundleStatus = (typeof BUNDLE_STATUSES)[number];
+
+/** When a sold bundle left and who took it, as the server knows it; every part may be unknown. */
+export type ScanSale = { beforeOrrn: boolean; soldOn: string | null; customerName: string | null };
 
 /**
  * Why the server refused one bundle. `code`, `status` and `heldBy` are the
@@ -26,6 +29,8 @@ export type BundleBlock = {
   candidates?: string[];
   /** `held_for_order` (FP-OP-17): the sales order it is held for (`customerName` is its customer). */
   orderNumber?: string | null;
+  /** `dispatched`: when it left and who took it. */
+  sale?: ScanSale | null;
 };
 
 /** One refused code as `dispatch.scan` / `addBundlesBySerial` report it (D12). */
@@ -38,6 +43,7 @@ export type RefusedRow = {
   candidates: string[];
   /** `held_for_order`: the sales order it is held for. */
   orderNumber?: string | null;
+  sale?: ScanSale | null;
 };
 
 /** Vehicle load against capacity as the server reports it (FP-PK-12; warn only). */
@@ -117,6 +123,7 @@ export function blockOf(report: AddBundlesReport, serial: string): ({ serial: st
           customerName: refused.customerName,
           candidates: refused.candidates,
           orderNumber: refused.orderNumber ?? null,
+          sale: refused.sale ?? null,
         }
       : {}),
     serial,
@@ -134,15 +141,19 @@ export function blocksOf(report: AddBundlesReport): ({ serial: string } & Bundle
 
 /**
  * A message to show: an i18n key plus its variables (`status` names a bundle
- * status whose word fills `{status}`), or the server's own words as a last resort.
+ * status whose word fills `{status}`, `day` a calendar day that fills `{date}`), or the server's own
+ * words as a last resort.
  */
-export type ScanMessage = { key: MessageKey; vars?: TranslateVars; status?: BundleStatus } | { text: string };
+export type ScanMessage = { key: MessageKey; vars?: TranslateVars; status?: BundleStatus; day?: string } | { text: string };
 
-/** The message in the current language. */
-export function renderScanMessage(t: Translate, message: ScanMessage): string {
+/** The message in the current language; with `fmt`, its day in the plant's date order. */
+export function renderScanMessage(t: Translate, message: ScanMessage, fmt?: Fmt): string {
   if ("text" in message) return message.text;
-  const vars = message.status ? { ...message.vars, status: t(`status.bundle.${message.status}`) } : message.vars;
-  return t(message.key, vars);
+  return t(message.key, {
+    ...message.vars,
+    ...(message.status ? { status: t(`status.bundle.${message.status}`) } : {}),
+    ...(message.day ? { date: (fmt && shipDayText(fmt, message.day)) || message.day } : {}),
+  });
 }
 
 export type AddOutcome =
@@ -183,6 +194,7 @@ export type ScanResultRow = {
   customerName: string | null;
   /** `held_for_order`: the sales order it is held for. */
   orderNumber?: string | null;
+  sale?: ScanSale | null;
   candidates: string[];
   /** The office let a bundle with no order line through (`allowUnassigned`). */
   note: "unassigned" | null;
@@ -209,11 +221,25 @@ export function resultOutcome(r: ScanResultRow): AddOutcome {
           customerName: r.customerName,
           candidates: r.candidates,
           orderNumber: r.orderNumber ?? null,
+          sale: r.sale ?? null,
         }),
         code: r.outcome,
         ...(r.outcome === "ambiguous" ? { candidates: r.candidates } : {}),
       };
   }
+}
+
+/** A sold bundle says so, with the day and the buyer where they are known. */
+export function soldMessage(sale: ScanSale | null | undefined): ScanMessage {
+  const name = sale?.customerName ?? null;
+  const day = sale?.soldOn ?? null;
+  if (sale?.beforeOrrn) {
+    if (day && name) return { key: "scan.continuous.soldBeforeOnTo", vars: { name }, day };
+    if (day) return { key: "scan.continuous.soldBeforeOn", day };
+    if (name) return { key: "scan.continuous.soldBeforeTo", vars: { name } };
+    return { key: "scan.continuous.soldBefore" };
+  }
+  return day && name ? { key: "scan.continuous.dispatchedOnTo", vars: { name }, day } : { key: "scan.continuous.dispatched" };
 }
 
 /** The floor wording for a refused bundle, from its structured reason; the English sentence only as a fallback. */
@@ -222,7 +248,7 @@ export function blockMessage(block: BundleBlock): ScanMessage {
     case "held":
       return block.heldBy ? { key: "scan.continuous.heldBy", vars: { code: block.heldBy } } : { key: "scan.continuous.heldElsewhere" };
     case "dispatched":
-      return { key: "scan.continuous.dispatched" };
+      return soldMessage(block.sale);
     case "void":
       return { key: "scan.continuous.void" };
     case "reallocation_pending":
@@ -275,6 +301,7 @@ export function rejectionMessage(reason: string): ScanMessage {
   const held = /held by (?!another dispatch)(\S+)\s*$/i.exec(reason);
   if (held?.[1]) return { key: "scan.continuous.heldBy", vars: { code: held[1] } };
   if (/held by another dispatch/i.test(reason)) return { key: "scan.continuous.heldElsewhere" };
+  if (/sold before orrn/i.test(reason)) return { key: "scan.continuous.soldBefore" };
   if (/already dispatched/i.test(reason)) return { key: "scan.continuous.dispatched" };
   if (/\bvoid\b/i.test(reason)) return { key: "scan.continuous.void" };
   const status = /bundle is (\w+)\s*$/i.exec(reason)?.[1]?.toLowerCase();

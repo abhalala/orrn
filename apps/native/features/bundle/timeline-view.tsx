@@ -18,6 +18,8 @@ const TITLE: Record<TimelineKind, MessageKey> = {
   voided: "bundle.historyVoided",
   restored: "bundle.historyRestored",
   changed: "bundle.historyChanged",
+  soldBefore: "bundle.sale.before",
+  markedSold: "bundle.sale.marked",
 };
 
 /** Status colour of the dot (static class names for Tailwind). */
@@ -47,7 +49,10 @@ export function BundleTimeline({ entries, activeDispatch }: { entries: readonly 
         {entries.map((e, i) => {
           const code = e.dispatchId && activeDispatch?.id === e.dispatchId ? activeDispatch.code : null;
           const title = t(TITLE[e.kind], { status: t(`status.bundle.${e.status}`) });
-          const when = [fmt.day(e.at), fmt.time(e.at)].filter(Boolean).join(", ");
+          const when =
+            e.kind === "soldBefore"
+              ? ((e.soldOn && fmt.day(e.soldOn)) || t("bundle.sale.dayNotRecorded"))
+              : [fmt.day(e.at), fmt.time(e.at)].filter(Boolean).join(", ");
           const showLink = e.dispatchId && (e.kind === "held" || e.kind === "dispatched");
           return (
             <View

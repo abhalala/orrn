@@ -12,6 +12,7 @@ import { ListRow } from "@/components/ui/list-row";
 import { Sheet } from "@/components/ui/sheet";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state";
 import { addOutcome, renderScanMessage } from "@/features/scan/outcome";
+import { useFormat } from "@/lib/use-format";
 import { announce } from "@/lib/a11y";
 import { feedback } from "@/lib/feedback";
 import { randomId } from "@/lib/random-id";
@@ -40,6 +41,7 @@ export function AddToDispatchSheet({
   onDone: (notice: BundleNotice) => void;
 }) {
   const { t } = useT();
+  const { day } = useFormat();
   const router = useRouter();
   const [failure, setFailure] = useState<string | null>(null);
   const drafts = useQuery({ ...trpc.dispatch.listDispatches.queryOptions({ status: "draft", limit: 50 }), enabled: visible });
@@ -77,7 +79,7 @@ export function AddToDispatchSheet({
             onDone({ tone: "neutral", text, dispatchId: d.id });
           } else if (outcome.kind === "rejected") {
             // Held, dispatched or voided since the page loaded: the page refreshes to show it.
-            const text = renderScanMessage(t, outcome.message);
+            const text = renderScanMessage(t, outcome.message, day);
             feedback.error();
             announce(text);
             onClose();

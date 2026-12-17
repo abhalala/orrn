@@ -1,7 +1,9 @@
 /**
  * Dispatch add refusals (D12): the machine `code` and English `reason` every add path returns.
- * Kept free of imports so the tRPC error formatter (`src/index.ts`) can use the error class.
+ * Kept free of runtime imports so the tRPC error formatter (`src/index.ts`) can use the error class.
  */
+import type { BundleSale } from "./bundleSale";
+
 /** Outcomes that keep a bundle off the dispatch (everything but not found / already on / added). */
 export const SCAN_REFUSALS = ["ambiguous", "void", "dispatched", "held", "held_for_order", "reallocation_pending", "unassigned", "wrong_customer", "outside_order", "owned_die"] as const;
 export type ScanRefusalCode = (typeof SCAN_REFUSALS)[number];
@@ -20,6 +22,8 @@ export type ScanRefusal = {
   candidates: string[];
   /** `held_for_order` (FP-OP-17): the sales order it is held for (`customerName` is its customer); `outside_order`: the order the packing list is for. */
   orderNumber?: string | null;
+  /** `dispatched`: when it left and who took it, where that is known. */
+  sale?: BundleSale | null;
 };
 
 /**

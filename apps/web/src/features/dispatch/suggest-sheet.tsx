@@ -73,7 +73,7 @@ export function SuggestSheet({
       } else {
         const first = rows[0]!.serial;
         const outcome = addOutcome(run.reports[0]!, first);
-        setMessage(outcome.kind === "rejected" ? `${first}: ${renderScanMessage(t, outcome.message)}` : t("dispatch.suggest.nothingAdded"));
+        setMessage(outcome.kind === "rejected" ? `${first}: ${renderScanMessage(t, outcome.message, fmt)}` : t("dispatch.suggest.nothingAdded"));
       }
     } finally {
       await queryClient.invalidateQueries({ queryKey: trpc.dispatch.suggestBundles.queryKey({ id: dispatchId }) });

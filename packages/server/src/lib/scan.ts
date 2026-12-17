@@ -39,6 +39,7 @@ import { company } from "@orrn/db/schema/tenant";
 import { mapInChunks, type OrrnDb } from "./atomic";
 import { checkDieAllowed } from "./dieOwner";
 import { resolveCode } from "./codeResolver";
+import { salesOf, type BundleSale } from "./bundleSale";
 import { heldForOrderBlock, heldForOrderReason, holdsOf, linkLineFor, type BundleHold } from "./orderHold";
 import { bundlesPendingReallocation } from "./reallocate";
 import { isScanRefusal, type ScanRefusal } from "./scanRefusal";
@@ -72,6 +73,7 @@ export function refusalOf(r: ScanResult): ScanRefusal | null {
     customerName: r.customerName,
     candidates: r.candidates,
     ...(r.outcome === "held_for_order" || r.outcome === "outside_order" ? { orderNumber: r.orderNumber } : {}),
+    ...(r.sale ? { sale: r.sale } : {}),
   };
 }
 
@@ -93,6 +95,8 @@ export type ScanResult = {
   candidates: string[];
   /** Outcome 6 let through by the office (`allowUnassigned`), so the screen can still flag it. */
   note: "unassigned" | null;
+  /** `dispatched`: when it left and who took it, where that is known (an old sale may know neither). */
+  sale: BundleSale | null;
 };
 
 export type ScanBundle = typeof bundle.$inferSelect;
@@ -103,7 +107,10 @@ const MESSAGES: Record<ScanOutcome, (r: ScanResult) => string> = {
   not_found: () => "Not found",
   ambiguous: (r) => `Several bundles have this number: ${r.candidates.join(", ")}`,
   void: () => "Bundle is void",
-  dispatched: () => "Bundle is already dispatched",
+  dispatched: (r) =>
+    r.sale?.beforeOrrn
+      ? `Bundle is already dispatched: sold before orrn${r.sale.soldOn ? ` on ${r.sale.soldOn}` : ""}${r.sale.customerName ? ` to ${r.sale.customerName}` : ""}`
+      : "Bundle is already dispatched",
   held: (r) => (r.heldBy ? `Bundle is held by ${r.heldBy}` : "Bundle is held by another dispatch"),
   held_for_order: (r) => heldForOrderReason(r.orderNumber ?? "", r.customerName ?? ""),
   reallocation_pending: () => "Bundle is waiting on a reallocation approval",
@@ -127,6 +134,7 @@ function result(code: string, outcome: ScanOutcome, extra: Partial<ScanResult> =
     orderNumber: null,
     candidates: [],
     note: null,
+    sale: null,
     ...extra,
   };
   r.message = MESSAGES[outcome](r);
@@ -377,6 +385,7 @@ export async function classifyBundles(
   );
   // FCMS sold history (`historical`) left the plant before ORRN; it is refused whatever its status reads.
   const live = bundles.filter((b) => !b.historical && b.status !== "void" && b.status !== "dispatched");
+  const sales = await salesOf(ctx.db, ctx.companyId, bundles);
   const { lineCustomer, latestTransfer } = await allocations(ctx, live);
   const owned = await ownedDieBlocks(ctx.db, ctx.companyId, d.customerId, live, opts.approvalId);
   // FP-OP-17: holds of the live bundles (held for another customer's open line = refused; for this
@@ -404,9 +413,9 @@ export async function classifyBundles(
   const decide = (code: string, b: ScanBundle): ScanResult => {
     const base = { bundleId: b.id, serial: b.serial };
     // Explicit, not via its status: sold history is `dispatched` today, but nothing may ever load it again.
-    if (b.historical) return result(code, "dispatched", base);
+    if (b.historical) return result(code, "dispatched", { ...base, sale: sales.get(b.id) ?? null });
     if (b.status === "void") return result(code, "void", base);
-    if (b.status === "dispatched") return result(code, "dispatched", base);
+    if (b.status === "dispatched") return result(code, "dispatched", { ...base, sale: sales.get(b.id) ?? null });
     if (b.status === "reserved" && b.currentDispatchId !== d.id) {
       return result(code, "held", { ...base, heldBy: (b.currentDispatchId && holders.get(b.currentDispatchId)) || null });
     }

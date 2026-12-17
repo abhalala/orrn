@@ -12,7 +12,7 @@ export type StatusEvent = {
   actorName?: string | null;
 };
 
-export type TimelineKind = "packed" | "imported" | "held" | "released" | "dispatched" | "voided" | "restored" | "changed";
+export type TimelineKind = "packed" | "imported" | "held" | "released" | "dispatched" | "voided" | "restored" | "changed" | "soldBefore" | "markedSold";
 
 export type TimelineEntry = {
   id: string;
@@ -23,6 +23,11 @@ export type TimelineEntry = {
   /** What a person typed (void or restore reason, cancel reason). System reasons are never notes. */
   note: string | null;
   dispatchId: string | null;
+  /**
+   * `soldBefore` only: the day the old book gives (YYYY-MM-DD), null when it gives none. `at` is when the
+   * old system last touched the bundle, which only orders the list and is never shown as the day it was sold.
+   */
+  soldOn?: string | null;
   /** Who did it, when the server says. */
   actorName: string | null;
 };
@@ -32,7 +37,8 @@ function isSystemReason(reason: string | null): boolean {
   return !reason || reason === "receipt" || reason === "legacy-import" || reason.startsWith("dispatch.");
 }
 
-function kindOf(e: StatusEvent): TimelineKind {
+function kindOf(e: StatusEvent, historical: boolean): TimelineKind {
+  if (historical && e.toStatus === "dispatched") return e.reason === "legacy-import" ? "soldBefore" : "markedSold";
   if (e.reason === "legacy-import") return "imported";
   if (e.fromStatus === null || e.reason === "receipt") return "packed";
   if (e.toStatus === "reserved") return "held";
@@ -50,17 +56,20 @@ function kindOf(e: StatusEvent): TimelineKind {
  */
 export function buildTimeline(
   events: readonly StatusEvent[],
-  bundle: { createdAt: string | number | Date },
+  /** `historical`: sold in the old system before orrn. */
+  bundle: { createdAt: string | number | Date; historical?: boolean },
+  sale?: { soldOn: string | null } | null,
 ): TimelineEntry[] {
   const entries = events.map((e, i) => ({
     order: i,
     entry: {
       id: e.id,
-      kind: kindOf(e),
+      kind: kindOf(e, bundle.historical === true),
       status: e.toStatus,
       at: new Date(e.at),
       note: isSystemReason(e.reason) ? null : e.reason,
       dispatchId: e.dispatchId,
+      ...(bundle.historical && e.toStatus === "dispatched" && e.reason === "legacy-import" ? { soldOn: sale?.soldOn ?? null } : {}),
       actorName: e.actorName ?? null,
     } satisfies TimelineEntry,
   }));

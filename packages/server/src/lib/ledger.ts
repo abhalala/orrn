@@ -369,6 +369,37 @@ export function restoreRows(
 }
 
 /**
+ * Sold before orrn (`legacy.markSoldBefore`): − kg for bundles the old system had already sold, the
+ * reversal of their latest + row at wherever they sat. A bundle the catch-up voided (`undoVoid`) is put
+ * back first, so every row still cancels the one before it. Run AFTER the bundle UPDATE (dispatched,
+ * historical, this `seq`) and BEFORE its yard is cleared. Not a dispatch: no day's dispatched kg moves.
+ */
+export function soldBeforeRows(
+  ctx: PostingCtx,
+  input: { voucherId: string; bundleIds: readonly string[]; undoVoid: boolean; reason: string },
+): SqliteBatchItem[] {
+  const { db } = ctx;
+  const landed = and(
+    eq(bundle.companyId, ctx.companyId),
+    inArray(bundle.id, [...input.bundleIds]),
+    eq(bundle.status, "dispatched"),
+    eq(bundle.historical, true),
+    eq(bundle.serverSeq, ctx.seq),
+    bundleOnLedger(db),
+  );
+  // The voucher takes many bundles over several statements: lines go on from its last one.
+  const line = sql<number>`((
+    select coalesce(max(l.line), 0) from ${stockLedger} l where l.company_id = ${ctx.companyId} and l.voucher_id = ${input.voucherId}
+  ) + row_number() over (order by ${bundle.serial}))`;
+  const post = (o: { voucherType: "restore" | "sold_before"; sign: 1 | -1; reversalOf: SQL<string | null> }) =>
+    db.insert(stockLedger).select(db.select(bundleRowSelect(ctx, { ...o, voucherId: input.voucherId, line, reason: input.reason })).from(bundle).where(landed));
+  return [
+    ...(input.undoVoid ? [post({ voucherType: "restore", sign: 1, reversalOf: latestBundleRow(["void"], false) })] : []),
+    post({ voucherType: "sold_before", sign: -1, reversalOf: latestBundleRow(["pack", "opening", "restore"], true) }),
+  ];
+}
+
+/**
  * Phantom void (approval `phantom_void`, PL-10): reversal of the pack / opening / restore row of
  * every bundle this decision voided, at wherever the bundle sits. Voucher = the bundle's count
  * line (line 1), so each reversal names the count that called it a phantom. Run AFTER the bundle

@@ -26,6 +26,7 @@ import { AddToDispatchSheet } from "./add-to-dispatch-sheet";
 import { BundleFacts } from "./facts";
 import { canReprint, printErrorKey } from "./reprint";
 import { NoticeBanner, type BundleNotice } from "./notice";
+import { saleLine } from "./sale";
 import { buildTimeline } from "./timeline";
 import { BundleTimeline } from "./timeline-view";
 import { TransitionSheet } from "./transition-sheet";
@@ -134,12 +135,12 @@ function BundleDetail({
   const { t } = useT();
   const router = useRouter();
   const fmt = useFormat();
-  const { bundle, die, group, activeDispatch, events } = data;
+  const { bundle, die, group, activeDispatch, events, sale } = data;
   const [addOpen, setAddOpen] = useState(false);
   const [transitionOpen, setTransitionOpen] = useState(false);
-  const timeline = useMemo(() => buildTimeline(events, bundle), [events, bundle]);
+  const timeline = useMemo(() => buildTimeline(events, bundle, sale), [events, bundle, sale]);
   const section = die ? [die.series, die.sectionCode].filter(Boolean).join(" ") : null;
-  const sub = [section, die?.name].filter(Boolean).join(" · ");
+  const sub = [sale ? saleLine(t, sale, fmt.day) : null, section, die?.name].filter(Boolean).join(" · ");
   const status: BundleStatus = bundle.status;
   const { data: me } = useMe();
   const transitionTo = status === "available" ? "void" : status === "void" ? "available" : null;
@@ -183,7 +184,7 @@ function BundleDetail({
         />
       ) : null}
 
-      <StatusBlock tone={bundleTone(status)} title={t(`status.bundle.${status}`)} meta={sub || undefined} value={bundle.serial} />
+      <StatusBlock tone={bundleTone(status)} title={sale?.beforeOrrn ? t("bundle.sale.before") : t(`status.bundle.${status}`)} meta={sub || undefined} value={bundle.serial} />
 
       {activeDispatch ? (
         <ListRow title={t("bundle.inDispatch", { code: activeDispatch.code })} accessibilityHint={t("bundle.openDispatchPlain")} onPress={() => router.push(`/dispatch/${encodeURIComponent(activeDispatch.id)}`)} />
@@ -209,7 +210,7 @@ function BundleDetail({
         die={die}
         group={group}
         packedAt={packedAt}
-        extras={{ band: data.band, range12ft: data.range12ft, location: data.location, dieCopy: data.dieCopy, cast: data.cast, order: data.order, packedFor: data.packedFor }}
+        extras={{ band: data.band, range12ft: data.range12ft, location: data.location, dieCopy: data.dieCopy, cast: data.cast, order: data.order, packedFor: data.packedFor, sale }}
       />
       <BundleAgeing bundleId={bundle.id} />
       <BundleTimeline entries={timeline} activeDispatch={activeDispatch} />

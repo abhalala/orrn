@@ -8,7 +8,10 @@ import { Chip } from "@/components/ui/chip";
 import { PressableScale } from "@/components/ui/pressable-scale";
 import { bandText, driftChipTone, driftText, kg12Text, positionKey, positionTone, type ServerDriftTone, type ServerPosition } from "@/features/pack/line-preview";
 import { partyNoLabel } from "@/features/pack/party";
+import { useFormat } from "@/lib/use-format";
 import { useLengthUnit } from "@/utils/length";
+
+import type { BundleSale } from "./sale";
 
 /** The server's band verdict for the bundle (`bundle.getBySerial().band`, D15). */
 export type BundleBandView = {
@@ -31,6 +34,7 @@ export type BundleExtras = {
   cast?: { number: string } | null;
   order?: OrderRef | null;
   packedFor?: OrderRef | null;
+  sale?: BundleSale | null;
 };
 
 type Fact = { key: string; label: string; value: ReactNode };
@@ -70,6 +74,7 @@ export function BundleFacts({
   const { t } = useT();
   const router = useRouter();
   const lu = useLengthUnit();
+  const fmt = useFormat();
   // kg/12 ft, the band word, the band and the drift are all the server's (D15); nothing is worked out here.
   const serverBand = extras?.band ?? null;
   const milli = bundle.kgPer12ftMilli ?? null;
@@ -88,7 +93,19 @@ export function BundleFacts({
     </PressableScale>
   );
 
+  // Sold before orrn: it sits in no yard and on no order here, so those rows would only mislead.
+  const sale = extras?.sale ?? null;
+  const before = sale?.beforeOrrn === true;
+  const saleFacts: Fact[] = sale
+    ? [
+        { key: "soldOn", label: t("bundle.sale.soldOn"), value: (sale.soldOn && fmt.day(sale.soldOn)) || (before ? t("bundle.sale.dayNotRecorded") : null) },
+        { key: "soldTo", label: t("bundle.sale.soldTo"), value: sale.customerName ?? (before ? t("bundle.sale.notRecorded") : null) },
+        { key: "invoice", label: t("bundle.sale.invoice"), value: sale.invoice ?? (before ? t("bundle.sale.notRecorded") : null) },
+      ].filter((f) => f.value !== null)
+    : [];
+
   const facts: Fact[] = [
+    ...saleFacts,
     { key: "weight", label: t("bundle.facts.weight"), value: `${formatKg(gToKg(bundle.weightG))} kg` },
     { key: "pieces", label: t("bundle.facts.pieces"), value: String(bundle.quantity) },
     { key: "length", label: t("bundle.facts.cutLength"), value: lu.formatLength(bundle.lengthMm) },
@@ -114,8 +131,8 @@ export function BundleFacts({
     ...(die?.name ? [{ key: "die", label: t("bundle.facts.die"), value: die.name }] : []),
     ...(extras?.dieCopy ? [{ key: "copy", label: t("pack.source.copy"), value: extras.dieCopy.code }] : []),
     ...(extras?.cast ? [{ key: "cast", label: t("pack.source.cast"), value: extras.cast.number }] : []),
-    ...(extras ? [{ key: "location", label: t("bundle.facts.location"), value: extras.location ? extras.location.code : t("bundle.facts.noLocation") }] : []),
-    ...(extras ? [{ key: "order", label: t("pack.forOrder"), value: extras.order ? `${orderText(extras.order)}, ${extras.order.customerName}` : t("pack.plantStock") }] : []),
+    ...(extras && !before ? [{ key: "location", label: t("bundle.facts.location"), value: extras.location ? extras.location.code : t("bundle.facts.noLocation") }] : []),
+    ...(extras && (!before || extras.order) ? [{ key: "order", label: t("pack.forOrder"), value: extras.order ? `${orderText(extras.order)}, ${extras.order.customerName}` : t("pack.plantStock") }] : []),
     ...(extras?.packedFor ? [{ key: "packedFor", label: t("bundle.facts.packedFor"), value: orderText(extras.packedFor) }] : []),
     ...(bundle.weightSource === "manual" && bundle.weightOverrideReason ? [{ key: "typed", label: t("bundle.facts.typedWeight"), value: bundle.weightOverrideReason }] : []),
     ...(bundle.poNumber ? [{ key: "po", label: t("bundle.facts.po"), value: bundle.poNumber }] : []),

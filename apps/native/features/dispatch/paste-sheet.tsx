@@ -11,6 +11,8 @@ import { announce } from "@/lib/a11y";
 import { feedback } from "@/lib/feedback";
 import { saveErrorText } from "@/lib/save-error";
 
+import { useFormat } from "@/lib/use-format";
+
 import { renderScanMessage, tolerancePct, unavailableMessage, type AddBundlesReport } from "../scan/outcome";
 import type { ResolveHit } from "../scan/scan-flow";
 import { kgTotal } from "./format";
@@ -118,6 +120,7 @@ export function PasteSheet({ visible, onClose, send, resolve, onAdded }: PasteSh
 
 function ReportView({ result }: { result: Result }) {
   const { t } = useT();
+  const { day } = useFormat();
   const { report } = result;
   return (
     <View accessibilityLiveRegion="polite" className="gap-4">
@@ -149,7 +152,7 @@ function ReportView({ result }: { result: Result }) {
           {report.unavailable.map((row) => (
             <View key={row.serial} accessible className="flex-row flex-wrap items-baseline gap-x-2">
               <Text className="font-mono-semibold text-[15px] text-ink">{row.serial}</Text>
-              <Text className="min-w-0 shrink font-sans text-[15px] text-ink-muted">{renderScanMessage(t, unavailableMessage(row))}</Text>
+              <Text className="min-w-0 shrink font-sans text-[15px] text-ink-muted">{renderScanMessage(t, unavailableMessage(row), day)}</Text>
             </View>
           ))}
         </View>

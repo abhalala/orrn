@@ -78,7 +78,7 @@ export function AddToDispatchSheet({
           } else if (outcome.kind === "rejected") {
             // Held, dispatched, voided or not on an order: the page refreshes to show it. The office can
             // add a bundle that is on no order anyway (D12).
-            toast.error(renderScanMessage(t, outcome.message), {
+            toast.error(renderScanMessage(t, outcome.message, fmt), {
               ...(outcome.code === "unassigned" && canAddAnyway
                 ? {
                     action: {

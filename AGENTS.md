@@ -1283,6 +1283,26 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - Packing list print (BACKLOG 65, done): PDF and HTML print stay English. Both carry the tax and revision footer and "Page x of y", with HTML footers in `@page` margin boxes. The grand total stays with four signature lines: Packed by, Checked by, Driver, Receiver's signature. PDF footers keep the legal company name. Print-only group headings read optional ordered kg/12ft and PO date. PDF and HTML titles use the safe PL number and customer filename.
 - Not built (BACKLOG 61, 63, 64, 66, 68-70, still open; 67, the refusal wording, is partly done): per-dispatch ship-to, dispatch labels (Q38), the rejected-scan log, the weak-link device scan queue (Q41), and the "scan to verify" QR.
 
+## Sold before orrn (old system sales)
+
+- Sold history = a bundle with `historical = 1`: status `dispatched`, no yard, no dispatch, no ledger balance. It comes from
+  `legacy.importHistory`, or from `legacy.markSoldBefore` for a bundle that was taken on as stock (or that the FCMS catch-up
+  voided) and had in fact already been sold. `lib/oldSales.ts` writes it, `lib/bundleSale.ts` `salesOf` is the one reader of
+  "sold when, to whom, on which invoice" (`bundle.getBySerial().sale`, and `sale` on a `dispatched` scan refusal).
+- `legacy.markSoldBefore` (`bundle.soldBefore`: admin, and the owner) takes only a bundle with a `legacy_bundle_map` row. It
+  refuses a bundle on a load, an order line, a hold, a trolley, a quality hold or a pending reallocation, and a void made by a
+  person: only a void whose last reason is exactly `CATCH_UP_VOID_REASON` qualifies. The caller sends the count, kg and
+  from-stock / from-void split of `legacy.soldBeforeCheck` as `expect`; anything else now is a CONFLICT and nothing is written.
+  It posts `sold_before` rows (`soldBeforeRows`; `reversal_of` = the row that put the kg in) and has no undo.
+- `legacy_sale` (migration 0074) holds the day, customer and invoice as the old book writes them. `customer_id` is set only on
+  one exact match (`certainCustomers`: name or alias, one live customer); otherwise the name stays plain text. A missing day is
+  shown as "Day not recorded": never show an import, change or event date as the day of the sale. Rows typed by a person
+  (`source: "manual"`) are never overwritten by the sheet.
+- `packages/server/scripts/old-sales-import.ts` (dry run by default, `--write` needs `--expect N`) runs both jobs; runbook in
+  `docs/FCMS_IMPORT_CUTOVER.md`. Its reports hold customer names and must stay outside this public repository.
+- No live stock figure may count sold history, dispatched or void bundles: `stock-counters-sold-history.test.ts` reads every
+  counter before and after adding them. A new stock counter joins that test.
+
 ## Stock count (phantom report)
 
 - Tables in `packages/db/src/schema/count.ts`: `count_session` (`CNT-{n}` per financial year,

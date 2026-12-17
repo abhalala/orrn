@@ -26,6 +26,7 @@ import { useReduceMotion } from "@/lib/reduced-motion";
 import { writeFailureKind } from "@/lib/request-timeout";
 import { saveErrorText } from "@/lib/save-error";
 import { useThemeColor } from "@/lib/theme";
+import { useFormat } from "@/lib/use-format";
 import { reachableTabs, tabSetFor } from "@/lib/nav";
 import { can, useMe } from "@/utils/me";
 import { queryClient, trpc } from "@/utils/trpc";
@@ -73,6 +74,7 @@ const LOG_TONE = { added: "green", already: "neutral", rejected: "red", notFound
  */
 export function ScanView() {
   const { t, locale } = useT();
+  const { day } = useFormat();
   const router = useRouter();
   const params = useLocalSearchParams<{ dispatchId?: string; code?: string }>();
   const mode = useMemo(() => scanMode(params), [params]);
@@ -253,7 +255,7 @@ export function ScanView() {
             break;
           case "rejected":
             remember(outcome.serial, "rejected");
-            fail(id, renderScanMessage(t, outcome.message), outcome.serial, "rejected");
+            fail(id, renderScanMessage(t, outcome.message, day), outcome.serial, "rejected");
             if (outcome.code === "ambiguous" && outcome.candidates?.length) {
               setCandidates(outcome.candidates.map((number) => ({ bundleId: number, number, year: 0 })));
             }
@@ -272,7 +274,7 @@ export function ScanView() {
         if (writeFailureKind(error) === "unsure") refreshDispatches();
       }
     },
-    [fail, refreshDispatches, remember, resolveCode, t],
+    [day, fail, refreshDispatches, remember, resolveCode, t],
   );
 
   /**

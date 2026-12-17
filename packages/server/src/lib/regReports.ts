@@ -415,6 +415,8 @@ export const VOUCHER_ROLE: Readonly<Record<LedgerVoucherType, { role: LedgerPost
   billet_cut: { role: "flow", group: "billet_cut" },
   billet_issue: { role: "move", group: "move" },
   foundry_reject: { role: "flow", group: "foundry_reject" },
+  // The opening balance took on a bundle that had already been sold: this takes it off again.
+  sold_before: { role: "adjust", group: "opening" },
 };
 
 export async function materialReconciliation(db: OrrnDb, companyId: string, f: { from: string; to: string }) {

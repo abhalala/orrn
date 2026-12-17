@@ -27,6 +27,7 @@ import { dispatchTotals, type DispatchItem, type ItemGroup } from "@/features/di
 import { HoldNote, PlPendingNote, ReleaseButton } from "@/features/dispatch/hold-step";
 import { LateEntryNote } from "@/features/dispatch/late-entry-note";
 import { offBandNote, offBandStops } from "@/features/dispatch/off-band";
+import { useFmt } from "@/shared/lib/fmt";
 import { useCan, usePackingListScope } from "@/features/dispatch/hooks";
 import { DispatchPackingMode } from "@/features/dispatch/packing-mode";
 import { OrderPanel } from "@/features/dispatch/order-panel";
@@ -111,6 +112,7 @@ const STEP_OF: Partial<Record<DispatchStatus, number>> = { draft: 0, reserved: 1
 
 function DispatchDetail({ data }: { data: DetailData }) {
   const { t } = useT();
+  const fmt = useFmt();
   const queryClient = useQueryClient();
   const scan = useScan();
   const can = useCan();
@@ -191,7 +193,7 @@ function DispatchDetail({ data }: { data: DetailData }) {
       });
       const outcome = addOutcome(report, item.serial);
       if (outcome.kind === "rejected") {
-        toast.error(renderScanMessage(t, outcome.message), { description: item.serial });
+        toast.error(renderScanMessage(t, outcome.message, fmt), { description: item.serial });
         return;
       }
       if (outcome.kind === "notFound") {

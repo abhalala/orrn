@@ -436,7 +436,7 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
         }
         case "rejected": {
           buzz([30, 50, 30]);
-          const said = renderScanMessage(t, outcome.message);
+          const said = renderScanMessage(t, outcome.message, fmt);
           setLine({ id, tone: "error", message: said, serial: outcome.serial });
           remember(outcome.serial, "rejected", { code: outcome.code });
           // The wording is spoken as well as shown (in the screen's language).

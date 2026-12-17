@@ -57,7 +57,7 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
       } else if (outcome.kind === "already") {
         setMessage(`${t("scan.continuous.already")}: ${serial}`);
       } else if (outcome.kind === "rejected") {
-        const why = renderScanMessage(t, outcome.message);
+        const why = renderScanMessage(t, outcome.message, fmt);
         setMessage(`${serial}: ${why}`);
         toast.error(why, {
           description: serial,

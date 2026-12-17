@@ -2,6 +2,9 @@ import { BUNDLE_STATUSES, tolerancePercentText, type BundleStatus } from "@orrn/
 import type { MessageKey, Translate, TranslateVars } from "@orrn/i18n";
 import { SCAN_REFUSALS, type ScanRefusalCode } from "@orrn/server/lib/scanRefusal";
 
+/** When a sold bundle left and who took it, as the server knows it; every part may be unknown. */
+export type ScanSale = { beforeOrrn: boolean; soldOn: string | null; customerName: string | null };
+
 /**
  * What `dispatch.addBundlesBySerial` reports, per serial (partial success).
  * Mirrors web features/scan/scan-outcome.ts. `code`/`status`/`heldBy` on an
@@ -21,6 +24,8 @@ export type UnavailableRow = {
   customerName?: string | null;
   /** `ambiguous`: the bundle numbers the code could be. */
   candidates?: string[];
+  /** `dispatched`: when it left and who took it. */
+  sale?: ScanSale | null;
 };
 
 /** One refused code as `dispatch.scan` reports it in `refused`. */
@@ -32,6 +37,7 @@ export type RefusedRow = {
   customerName: string | null;
   candidates: string[];
   orderNumber?: string | null;
+  sale?: ScanSale | null;
 };
 
 /** Vehicle load against capacity as the server reports it after an add (FP-PK-12; warn only). */
@@ -54,6 +60,7 @@ export type ScanResultRow = {
   heldBy: string | null;
   customerName: string | null;
   orderNumber?: string | null;
+  sale?: ScanSale | null;
   candidates: string[];
   /** The office let a bundle with no order line through (`allowUnassigned`). */
   note: "unassigned" | null;
@@ -99,13 +106,16 @@ export function addWarningText(t: Translate, report: Pick<AddBundlesReport, "lin
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
-/** An i18n key plus variables (`status` fills `{status}` with that bundle status' word), or the server's own words. */
-/** A refusal as a dictionary key with its values. There is no raw-text variant: the server's English is never shown or spoken. */
-export type ScanMessage = { key: MessageKey; vars?: TranslateVars; status?: BundleStatus };
+/** A refusal as a dictionary key with its values. There is no raw-text variant: the server's English is never shown or spoken. `status` fills `{status}` with that status' word, `day` (YYYY-MM-DD) fills `{date}`. */
+export type ScanMessage = { key: MessageKey; vars?: TranslateVars; status?: BundleStatus; day?: string };
 
-export function renderScanMessage(t: Translate, message: ScanMessage): string {
-  const vars = message.status ? { ...message.vars, status: t(`status.bundle.${message.status}`) } : message.vars;
-  return t(message.key, vars);
+/** The message in the current language; `day` writes a calendar day the way the phone shows days. */
+export function renderScanMessage(t: Translate, message: ScanMessage, day?: (ymd: string) => string | null): string {
+  return t(message.key, {
+    ...message.vars,
+    ...(message.status ? { status: t(`status.bundle.${message.status}`) } : {}),
+    ...(message.day ? { date: day?.(message.day) || message.day } : {}),
+  });
 }
 
 export type AddOutcome =
@@ -122,7 +132,14 @@ export type AddOutcome =
 export const REFUSAL_KEYS: Record<ScanRefusalCode, readonly MessageKey[]> = {
   ambiguous: ["scan.continuous.ambiguous", "scan.continuous.ambiguousPlain"],
   void: ["scan.continuous.void"],
-  dispatched: ["scan.continuous.dispatched"],
+  dispatched: [
+    "scan.continuous.dispatched",
+    "scan.continuous.dispatchedOnTo",
+    "scan.continuous.soldBefore",
+    "scan.continuous.soldBeforeOn",
+    "scan.continuous.soldBeforeTo",
+    "scan.continuous.soldBeforeOnTo",
+  ],
   held: ["scan.continuous.heldBy", "scan.continuous.heldElsewhere"],
   held_for_order: ["scan.continuous.heldForOrder", "scan.continuous.heldForOrderPlain"],
   outside_order: ["scan.continuous.outsideOrder", "scan.continuous.outsideOrderPlain"],
@@ -133,6 +150,19 @@ export const REFUSAL_KEYS: Record<ScanRefusalCode, readonly MessageKey[]> = {
 };
 
 const isBundleStatus = (s: string | undefined | null): s is BundleStatus => !!s && (BUNDLE_STATUSES as readonly string[]).includes(s);
+
+/** A sold bundle says so, with the day and the buyer where they are known. */
+export function soldMessage(sale: ScanSale | null | undefined): ScanMessage {
+  const name = sale?.customerName ?? null;
+  const day = sale?.soldOn ?? null;
+  if (sale?.beforeOrrn) {
+    if (day && name) return { key: "scan.continuous.soldBeforeOnTo", vars: { name }, day };
+    if (day) return { key: "scan.continuous.soldBeforeOn", day };
+    if (name) return { key: "scan.continuous.soldBeforeTo", vars: { name } };
+    return { key: "scan.continuous.soldBefore" };
+  }
+  return day && name ? { key: "scan.continuous.dispatchedOnTo", vars: { name }, day } : { key: "scan.continuous.dispatched" };
+}
 
 /** Why a bundle could not be added, in the person's language, from the structured code the server sends. */
 export function unavailableMessage(row: UnavailableRow): ScanMessage {
@@ -146,7 +176,7 @@ export function unavailableMessage(row: UnavailableRow): ScanMessage {
     case "held":
       return row.heldBy ? { key: "scan.continuous.heldBy", vars: { code: row.heldBy } } : { key: "scan.continuous.heldElsewhere" };
     case "dispatched":
-      return { key: "scan.continuous.dispatched" };
+      return soldMessage(row.sale);
     case "void":
       return { key: "scan.continuous.void" };
     case "reallocation_pending":
@@ -188,7 +218,7 @@ export function blockOf(report: AddBundlesReport, serial: string): UnavailableRo
   return {
     ...(row ?? { serial, reason: refused!.reason }),
     ...(refused
-      ? { code: refused.code, reason: refused.reason, heldBy: refused.heldBy, customerName: refused.customerName, candidates: refused.candidates, orderNumber: refused.orderNumber ?? null }
+      ? { code: refused.code, reason: refused.reason, heldBy: refused.heldBy, customerName: refused.customerName, candidates: refused.candidates, orderNumber: refused.orderNumber ?? null, sale: refused.sale ?? null }
       : {}),
     serial,
   };
@@ -216,6 +246,7 @@ export function resultOutcome(r: ScanResultRow): AddOutcome {
           heldBy: r.heldBy,
           customerName: r.customerName,
           orderNumber: r.orderNumber ?? null,
+          sale: r.sale ?? null,
           candidates: r.candidates,
         }),
         ...(r.outcome === "ambiguous" ? { candidates: r.candidates } : {}),
@@ -250,6 +281,7 @@ export function rejectionMessage(reason: string): ScanMessage {
   const held = /held by (?!another dispatch)(\S+)\s*$/i.exec(reason);
   if (held?.[1]) return { key: "scan.continuous.heldBy", vars: { code: held[1] } };
   if (/held by another dispatch/i.test(reason)) return { key: "scan.continuous.heldElsewhere" };
+  if (/sold before orrn/i.test(reason)) return { key: "scan.continuous.soldBefore" };
   if (/already dispatched/i.test(reason)) return { key: "scan.continuous.dispatched" };
   if (/\bvoid\b/i.test(reason)) return { key: "scan.continuous.void" };
   const status = /bundle is (\w+)\s*$/i.exec(reason)?.[1]?.toLowerCase();

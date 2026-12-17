@@ -31,6 +31,8 @@ export const AUDIT_ACTION_WORDS: ReadonlySet<string> = new Set([
   "legacy.importDieCopies",
   "legacy.importHistory",
   "legacy.importLive",
+  "legacy.importSales",
+  "legacy.markSoldBefore",
   "payment.record",
   "payment.void",
   "ageing.discard",

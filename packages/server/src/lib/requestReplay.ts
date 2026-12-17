@@ -47,7 +47,9 @@ export type ReplayKind =
   | "foundry.billets.cut"
   | "foundry.billets.issue"
   | "foundry.reject"
-  | "foundry.castPlan.accept";
+  | "foundry.castPlan.accept"
+  // Bundles the old system had already sold (lib/oldSales.ts).
+  | "legacy.soldBefore";
 
 export type Replay = {
   /** The audit row id this request writes (and a repeat finds). */

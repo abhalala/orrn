@@ -20,6 +20,16 @@ import { docPeriod } from "../lib/docNumber";
 import { clientRequestIdSchema, replayProbe, replayState, REQUEST_ID_CONFLICT, requestRowIds } from "../lib/importReplay";
 import { sourceMeta } from "../lib/ingest/merge/provenance";
 import { packRows } from "../lib/ledger";
+import {
+  checkSoldBefore,
+  importSales,
+  importSalesInput,
+  listCatchUpVoids,
+  markSoldBefore,
+  markSoldBeforeInput,
+  SOLD_BEFORE_MAX,
+  soldBeforeCheckInput,
+} from "../lib/oldSales";
 import { nextCompanySeq } from "../lib/sequence";
 
 const MAX_IMPORT_ROWS = 2000;
@@ -486,4 +496,19 @@ export const legacyRouter = router({
   importHistory: actionProcedure("masters.publish")
     .input(importInput)
     .mutation(({ ctx, input }) => importLegacy(ctx, input, "history")),
+  /** The dry run of `markSoldBefore`: which of these can go, and the counts to send with them. */
+  soldBeforeCheck: actionProcedure("bundle.soldBefore")
+    .input(soldBeforeCheckInput)
+    .query(({ ctx, input }) => checkSoldBefore(ctx.db, ctx.companyId, input)),
+  /** Bundles the catch-up voided because the old system had sold them. */
+  soldBeforeCatchUp: actionProcedure("bundle.soldBefore")
+    .input(z.object({ cursor: z.string().max(100).nullish(), limit: z.number().int().min(1).max(SOLD_BEFORE_MAX).default(SOLD_BEFORE_MAX) }))
+    .query(({ ctx, input }) => listCatchUpVoids(ctx.db, ctx.companyId, input)),
+  markSoldBefore: actionProcedure("bundle.soldBefore")
+    .input(markSoldBeforeInput)
+    .mutation(({ ctx, input }) => markSoldBefore(ctx, input)),
+  /** When, to whom and on which invoice the old book says a sold bundle went. Moves nothing. */
+  importSales: actionProcedure("bundle.soldBefore")
+    .input(importSalesInput)
+    .mutation(({ ctx, input }) => importSales(ctx, input)),
 });
