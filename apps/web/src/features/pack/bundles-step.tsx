@@ -7,7 +7,7 @@ import { TextArea } from "@orrn/ui/components/input";
 import { Skeleton } from "@orrn/ui/components/skeleton";
 import { cn } from "@orrn/ui/lib/utils";
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, Pencil, Scale } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
 
 import type { DieOption } from "./die-step";
 import {
@@ -17,8 +17,9 @@ import {
   positionKey,
   positionTone,
   type LineVerdict } from "./line-preview";
+import { useLengthCheck } from "./length-check";
 import { LengthThreeBoxes } from "./length-three-boxes";
-import { EMPTY_LENGTH, lengthMmOf, lengthTyped, lengthTypedFromMm, type LengthTyped } from "./length-three";
+import { EMPTY_LENGTH, feetInchesText, lengthMmOf, lengthTyped, lengthTypedFromMm, type LengthTyped } from "./length-three";
 import { parsePieces, parseWeightG } from "./pack-math";
 import { Measure, PackBar, formatRangeKg, type RangeState } from "./pack-ui";
 import { RejectsPanel } from "./rejects-panel";
@@ -110,6 +111,9 @@ export function BundlesStep({
   // Optional note when this bundle is cut shorter than the trolley line it came from.
   const [recut, setRecut] = useState("");
   const reasonRef = useRef<HTMLTextAreaElement | null>(null);
+  const lengthRef = useRef<HTMLInputElement | null>(null);
+  const ownPoRef = useRef<HTMLInputElement | null>(null);
+  const check = useLengthCheck({ onUse: setLen, focusLength: () => focusSelected(lengthRef.current) });
 
   const defaultLength = draft.defaults.lengthMm;
   const full = editIndex === null && draft.bundles.length >= MAX_BUNDLES;
@@ -228,9 +232,12 @@ export function BundlesStep({
     };
   };
 
-  const save = (): boolean => {
+  /** Saves the open card. A length to confirm asks first and answers false; Yes then calls `again`. */
+  const save = (again: () => void = () => save()): boolean => {
     const b = readCard();
     if (!b) return false;
+    const was = editIndex === null ? undefined : draft.bundles[editIndex]?.lengthMm;
+    if (overrideLength !== null && overrideLength !== defaultLength && !check.pass(len, was ?? 0, again)) return false;
     if (editIndex !== null) {
       update((d) => replaceBundle(d, editIndex, b));
       announce(t("pack.new.bundleUpdated", { n: editIndex + 1 }));
@@ -289,7 +296,7 @@ export function BundlesStep({
     const b = draft.bundles[i];
     if (!b || i === editIndex) return;
     // Never drop typing silently: save the open card first (its field error shows if it can't be saved).
-    if (cardDirty() && !save()) return;
+    if (cardDirty() && !save(() => startEdit(i))) return;
     setEditIndex(i);
     setWeight(weightText(b.weightG));
     setPieces(String(b.pieces));
@@ -321,7 +328,7 @@ export function BundlesStep({
 
   const review = () => {
     // A bundle typed (or a correction made) but not saved yet is saved first, so Review never drops it.
-    if (cardDirty() && !save()) return;
+    if (cardDirty() && !save(review)) return;
     onReview();
   };
 
@@ -498,13 +505,21 @@ export function BundlesStep({
               hidden={!override}
               className="grid gap-3 rounded-input bg-surface-sunken p-3 sm:grid-cols-2 sm:p-4"
             >
-              <OverrideLength value={len} onChange={setLen} error={errors.length} uid={uid} />
+              <OverrideLength
+                value={len}
+                onChange={setLen}
+                error={errors.length}
+                uid={uid}
+                firstRef={lengthRef}
+                onEnter={() => ownPoRef.current?.focus()}
+              />
               <div className="flex min-w-0 flex-col gap-1.5">
                 <label htmlFor={`${uid}-po`} className="text-[14px] font-semibold leading-5">
                   {t("pack.new.poForBundle")}
                 </label>
                 <TextInput
                   id={`${uid}-po`}
+                  ref={ownPoRef}
                   value={po}
                   onChange={(e) => setPo(e.currentTarget.value)}
                   maxLength={500}
@@ -549,6 +564,8 @@ export function BundlesStep({
           </div>
         </form>
       )}
+
+      {check.dialog}
 
       <RejectsPanel
         rejects={draft.rejects ?? []}
@@ -834,13 +851,18 @@ function OverrideLength({
   onChange,
   error,
   uid,
+  firstRef,
+  onEnter,
 }: {
   value: LengthTyped;
   onChange(v: LengthTyped): void;
   error?: string;
   uid: string;
+  firstRef: Ref<HTMLInputElement>;
+  onEnter(): void;
 }) {
   const { t } = useT();
+  const fullMm = lengthMmOf(value);
   const errorId = `${uid}-len-error`;
   return (
     <fieldset aria-describedby={error ? errorId : undefined} className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
@@ -852,7 +874,14 @@ function OverrideLength({
         invalid={Boolean(error)}
         describedBy={error ? errorId : undefined}
         size="md"
+        firstRef={firstRef}
+        onEnter={onEnter}
       />
+      {fullMm !== null ? (
+        <p data-slot="full-length" aria-live="polite" className="m-0 text-[13px] font-semibold leading-5">
+          {t("pack.new.cutLengthFull", { length: feetInchesText(fullMm) })}
+        </p>
+      ) : null}
       {error ? (
         <p id={errorId} role="alert" className="m-0 flex items-start gap-1.5 text-[13px] font-medium text-destructive">
           <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2} />

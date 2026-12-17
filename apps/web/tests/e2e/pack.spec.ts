@@ -152,7 +152,12 @@ test.describe("pack", () => {
     test.setTimeout(180_000);
     await open(page, "/pack/new");
     await chooseDieAndTypeLength(page);
-    // Enter without a yard: the yard is asked for and focus goes to the first tile.
+    // Enter in a length box goes to the yard, with the whole length on screen; it never skips on to Bundles.
+    await expect(page.locator("[data-slot='full-length']").first()).toHaveText("Full length: 11 ft 6 in");
+    await page.keyboard.press("Enter");
+    await expect(yardTile(page, "Y1")).toBeFocused();
+    // Next without a yard: the yard is asked for and focus goes to the first tile.
+    await tabTo(page, page.getByRole("button", { name: "Next", exact: true }));
     await page.keyboard.press("Enter");
     await expect(yardGroup(page)).toContainText("Choose the yard these bundles go to.");
     await expect(yardTile(page, "Y1")).toBeFocused();
@@ -228,10 +233,12 @@ test.describe("pack", () => {
     const stored = await page.evaluate(() => sessionStorage.getItem("orrn.packDraft"));
     expect(stored).toBeNull();
 
-    // The next session on this device starts on the same yard; Enter in the cut length goes straight on.
+    // The next session on this device starts on the same yard; Enter in the cut length goes to it, Enter again goes on.
     await page.goto("/pack/new");
     await chooseDieAndTypeLength(page);
     await expect(yardTile(page, "Y2")).toBeChecked();
+    await page.keyboard.press("Enter");
+    await expect(yardTile(page, "Y2")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { level: 2, name: "Bundles" })).toBeVisible();
     await expect(page.getByTestId("session-yard")).toHaveText("Y2");
@@ -322,6 +329,7 @@ test.describe("pack", () => {
 
     // Next without a yard: the error line under the tiles comes into view above the bar, not under it.
     await chooseDieAndTypeLength(page);
+    await tabTo(page, page.getByRole("button", { name: "Next", exact: true }));
     await page.keyboard.press("Enter");
     const yardError = yardGroup(page).getByText("Choose the yard these bundles go to.");
     await expect(yardError).toBeVisible();
@@ -445,7 +453,7 @@ test.describe("pack", () => {
     await expect(page.locator("[data-slot='session-totals']")).toBeVisible();
   });
 
-  test("Enter in Feet moves to Inches, so 11 ft 6 in is never stored as 11 ft", async ({ page }) => {
+  test("Enter in Feet moves to Inch, so 11 ft 6 in is never stored as 11 ft", async ({ page }) => {
     await open(page, "/pack/new");
     // Enter right after typing the code, inside the search debounce, still picks the single match.
     await tabTo(page, page.getByLabel("Search die code or section"));
@@ -454,12 +462,18 @@ test.describe("pack", () => {
     await expect(page.getByLabel("Feet", { exact: true })).toBeFocused();
     await page.keyboard.type("11");
     await page.keyboard.press("Enter");
-    await expect(page.getByLabel("Inches", { exact: true })).toBeFocused();
+    await expect(page.getByRole("group", { name: "Cut length" }).getByLabel("Inch")).toBeFocused();
     await expect(page.getByRole("heading", { level: 2, name: "Source" })).toBeVisible();
     await page.keyboard.type("6");
-    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
     await expect(yardTile(page, "Y1")).toBeFocused();
     await page.keyboard.press("Enter");
+    // Each box holds the whole length, so 6 replaced 11 ft: it asks instead of packing 6 in.
+    const ask = page.getByRole("dialog");
+    await expect(ask).toContainText("Is the full length 6 in?");
+    await expect(page.getByRole("heading", { level: 2, name: "Bundles" })).toHaveCount(0);
+    await ask.getByRole("button", { name: "Use 11 ft 6 in" }).click();
+    await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Bundles" })).toBeVisible();
     await expect(page.getByText("11 ft 6 in").first()).toBeVisible();
   });

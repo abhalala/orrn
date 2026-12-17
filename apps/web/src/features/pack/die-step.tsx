@@ -16,8 +16,10 @@ import { DieOwnerTag } from "@/shared/components/die-owner-tag";
 import { trpc } from "@/shared/utils/trpc";
 
 import { dieListView, recentDieIds, type DieOption } from "./die-options";
+import { focusSelected } from "./focus-weight";
+import { useLengthCheck } from "./length-check";
 import { LengthThreeBoxes } from "./length-three-boxes";
-import { lengthMmOf, lengthTyped, lengthTypedFromMm } from "./length-three";
+import { feetInchesText, lengthMmOf, lengthTyped, lengthTypedFromMm } from "./length-three";
 import { chooseYard } from "./pack-math";
 import { PackBar, formatRangeKg } from "./pack-ui";
 import type { PackDraft } from "./use-pack-draft";
@@ -525,6 +527,7 @@ function DefaultsForm({
     setChoice((c) => preselectSource(c, linesData, copiesData));
   }, [draft.dieId, gate.copies.isPending, gate.lines.isPending, linesData, copiesData]);
   const yardRef = useRef<HTMLInputElement | null>(null);
+  const poRef = useRef<HTMLInputElement | null>(null);
   const yardId = chooseYard({
     current: pickedYard ?? draft.defaults.locationId,
     lastUsed: lastYard,
@@ -548,15 +551,31 @@ function DefaultsForm({
     );
   };
 
+  const fullMm = lengthMmOf(len);
+  const check = useLengthCheck({ onUse: setLen, focusLength: () => focusSelected(firstInputRef.current) });
+
+  /** The cut length in mm, or null with its error shown and focused. */
+  const readLength = (): number | null => {
+    setLengthError(fullMm === null ? t("pack.new.cutLengthRequired") : undefined);
+    if (fullMm === null) firstInputRef.current?.focus();
+    return fullMm;
+  };
+
+  /** Enter in a length box: on to the next question, never past it. */
+  const afterLength = () => {
+    if (readLength() === null) return;
+    if (yardRef.current?.isConnected) focusYard();
+    else poRef.current?.focus();
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const lengthMm = lengthMmOf(len);
-    if (lengthMm === null) {
-      setLengthError(t("pack.new.cutLengthRequired"));
-      firstInputRef.current?.focus();
-      return;
-    }
-    setLengthError(undefined);
+    next();
+  };
+
+  const next = () => {
+    const lengthMm = readLength();
+    if (lengthMm === null) return;
     // Yards still loading or not loaded: the server would refuse a session without its yard.
     if (yards.loading) return;
     if (yards.failed) {
@@ -574,6 +593,8 @@ function DefaultsForm({
       setShowSourceErrors(true);
       return;
     }
+    // Last, so a Yes here goes straight to Bundles.
+    if (!check.pass(len, draft.defaults.lengthMm, next)) return;
     const trimmed = po.trim();
     // The picked trolley line's cut length (from the loaded lines, else the one the draft already holds for this line).
     const pickedLine = choice.ageingRowId ? gate.trolleys.data?.items.find((r) => r.ageingRowId === choice.ageingRowId) : undefined;
@@ -614,9 +635,16 @@ function DefaultsForm({
             invalid={Boolean(lengthError)}
             describedBy={describedBy}
             firstRef={firstInputRef}
+            onEnter={afterLength}
           />
-          <p id={hintId} className="m-0 text-[13px] leading-5 text-muted-foreground">
-            {t("pack.new.cutLengthHintThree")}
+          {/* Once a length is in, its line says the whole of it, so it is read before the packer moves on. */}
+          <p
+            id={hintId}
+            data-slot="full-length"
+            aria-live="polite"
+            className={cn("m-0 text-[13px] leading-5", fullMm === null ? "text-muted-foreground" : "font-semibold text-foreground")}
+          >
+            {fullMm === null ? t("pack.new.cutLengthHintThree") : t("pack.new.cutLengthFull", { length: feetInchesText(fullMm) })}
           </p>
           {lengthError ? (
             <p id={errorId} role="alert" className="m-0 flex items-start gap-1.5 text-[13px] font-medium text-destructive">
@@ -650,6 +678,7 @@ function DefaultsForm({
 
         <Field label={t("pack.new.po")} hint={t("common.optional")} className="sm:max-w-[360px]">
           <TextInput
+            ref={poRef}
             value={po}
             onChange={(e) => setPo(e.currentTarget.value)}
             maxLength={500}
@@ -691,6 +720,7 @@ function DefaultsForm({
           {t("common.next")}
         </Button>
       </PackBar>
+      {check.dialog}
     </form>
   );
 }

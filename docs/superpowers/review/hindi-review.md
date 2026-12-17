@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12552 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12559 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -690,7 +690,7 @@ Counts: 12552 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (227)
+### pack (234)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -749,6 +749,13 @@ Counts: 12552 screen strings in 60 groups, 45 guides with 866 strings.
 | `new.cutLengthBoxMm` | mm | मिमी |
 | `new.cutLengthTyped` | typed | लिखा |
 | `new.cutLengthHintThree` | Type in the box that matches the order. The other two fill in. | ऑर्डर की इकाई वाले बॉक्स में लिखें। बाकी दो अपने आप भर जाएँगे। |
+| `new.cutLengthFull` | Full length: {length} | पूरी लंबाई: {length} |
+| `new.lengthCheckTitle` | Is the full length {length}? | क्या पूरी लंबाई {length} है? |
+| `new.lengthCheckReplaced` | You typed {first} first, then {length}. Only one of them is used. | आपने पहले {first} लिखा, फिर {length}। इनमें से एक ही लंबाई ली जाएगी। |
+| `new.lengthCheckShort` | That is very short. Check it before you go on. | यह बहुत छोटी है। आगे बढ़ने से पहले जाँच लें। |
+| `new.lengthCheckChange` | Change length | लंबाई बदलें |
+| `new.lengthCheckYes` | Yes, {length} | हाँ, {length} |
+| `new.lengthCheckUse` | Use {length} | {length} लें |
 | `new.yard` | Yard | यार्ड |
 | `new.yardHint` | Where these bundles will be stacked. | ये bundle किस यार्ड में रखे जाएंगे। |
 | `new.yardRequired` | Choose the yard these bundles go to. | ये bundle किस यार्ड में जाएंगे, वह चुनें। |
