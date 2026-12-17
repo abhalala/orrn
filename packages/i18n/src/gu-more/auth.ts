@@ -61,6 +61,9 @@ export const guAuth = {
       tooMany: "ઘણી વાર પ્રયત્ન થઈ ગયો. એક મિનિટ રાહ જુઓ, પછી ફરી પ્રયત્ન કરો.",
       twoFactorExpired: "બહુ વાર લાગી. તમારા પાસવર્ડથી ફરી સાઇન ઇન કરો.",
       googleNotInvited: "આ Google અકાઉન્ટ માટે orrn નું કોઈ ઇનવાઇટ નથી. તમારા એડમિનને આ ઇમેઇલને ઇનવાઇટ કરવા કહો, અથવા બીજી રીતે સાઇન ઇન કરો.",
+      googleInviteWaiting: "આ ઇનવાઇટ બીજા ઇમેઇલ પર મોકલ્યું હતું. હવે તમારા એડમિને સેટિંગ્સ > ટીમમાં આ ઇમેઇલ કન્ફર્મ કરવો પડશે. પછી Google વાળું બટન ફરી દબાવો.",
+      inviteGoogleOnly: "આ ઇનવાઇટ ફક્ત Google થી ચાલે છે. લિંક તમારા બ્રાઉઝરમાં ખોલો અને \"Google થી આગળ વધો\" દબાવો.",
+      inviteGoogleOnlySignedIn: "આ ઇનવાઇટ ફક્ત Google થી ચાલે છે. \"બીજું અકાઉન્ટ વાપરો\" દબાવો, પછી લિંક તમારા બ્રાઉઝરમાં ખોલો અને \"Google થી આગળ વધો\" દબાવો.",
       googleNotForStaff: "Godseye સ્ટાફ અકાઉન્ટ Google થી સાઇન ઇન કરી શકતા નથી. પાસકીથી, અથવા તમારા પાસવર્ડ અને કોડથી સાઇન ઇન કરો.",
       googleEmailNotVerified: "Google એ આ ઇમેઇલની ખાતરી કરી નથી. બીજી રીતે સાઇન ઇન કરો.",
       // Council r1 Lane A (2026-11-18): Google never links itself at sign-in to an account with a passkey or code.
@@ -164,6 +167,7 @@ export const guAuth = {
       auth__passkey__add: "પાસકી ઉમેરી",
       auth__passkey__remove: "પાસકી કાઢી",
       member__invite__resend: "ઇનવાઇટ ફરી મોકલ્યું",
+      member__invite__confirmEmail: "ઇનવાઇટનો ઇમેઇલ કન્ફર્મ કર્યો",
     },
   },
 } as const satisfies DeepPartial<Messages>;

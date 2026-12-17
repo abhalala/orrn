@@ -1,5 +1,6 @@
 import { BUNDLE_STATUSES, tolerancePercentText, type BundleStatus } from "@orrn/domain";
 import type { MessageKey, Translate, TranslateVars } from "@orrn/i18n";
+import type { BundleChoice } from "@orrn/server/lib/codeResolver";
 import { SCAN_REFUSALS, type ScanRefusalCode } from "@orrn/server/lib/scanRefusal";
 
 /**
@@ -19,8 +20,10 @@ export type UnavailableRow = {
   orderNumber?: string | null;
   /** `wrong_customer`: who it was packed for; `owned_die`: the owner; `held_for_order`: the order's customer. */
   customerName?: string | null;
-  /** `ambiguous`: the bundle numbers the code could be. */
+  /** `ambiguous`: a code for each bundle it could be. */
   candidates?: string[];
+  /** `ambiguous`: those bundles with what tells them apart (an older server sends none). */
+  choices?: BundleChoice[];
 };
 
 /** One refused code as `dispatch.scan` reports it in `refused`. */
@@ -31,6 +34,7 @@ export type RefusedRow = {
   heldBy: string | null;
   customerName: string | null;
   candidates: string[];
+  choices?: BundleChoice[];
   orderNumber?: string | null;
 };
 
@@ -55,6 +59,7 @@ export type ScanResultRow = {
   customerName: string | null;
   orderNumber?: string | null;
   candidates: string[];
+  choices?: BundleChoice[];
   /** The office let a bundle with no order line through (`allowUnassigned`). */
   note: "unassigned" | null;
 };
@@ -111,7 +116,7 @@ export function renderScanMessage(t: Translate, message: ScanMessage): string {
 export type AddOutcome =
   | { kind: "added"; serial: string; /** The office let it on with no order line. */ noOrder?: boolean }
   | { kind: "already"; serial: string }
-  | { kind: "rejected"; serial: string; message: ScanMessage; code?: ScanRefusalCode; candidates?: string[] }
+  | { kind: "rejected"; serial: string; message: ScanMessage; code?: ScanRefusalCode; candidates?: string[]; choices?: BundleChoice[] }
   | { kind: "notFound"; serial: string };
 
 /**
@@ -161,10 +166,13 @@ export function unavailableMessage(row: UnavailableRow): ScanMessage {
       return row.customerName
         ? { key: "scan.continuous.dieOwned", vars: { name: row.customerName } }
         : { key: "scan.continuous.dieOwnedOther" };
-    case "ambiguous":
-      return row.candidates && row.candidates.length > 0
-        ? { key: "scan.continuous.ambiguous", vars: { numbers: row.candidates.join(", ") } }
+    case "ambiguous": {
+      // The printed numbers: two bundles with one number say it once, never the code that opens each.
+      const numbers = row.choices?.length ? [...new Set(row.choices.map((c) => c.serial))] : (row.candidates ?? []);
+      return numbers.length > 0
+        ? { key: "scan.continuous.ambiguous", vars: { numbers: numbers.join(", ") } }
         : { key: "scan.continuous.ambiguousPlain" };
+    }
     case "held_for_order":
       return row.orderNumber
         ? { key: "scan.continuous.heldForOrder", vars: { order: row.orderNumber, customer: row.customerName ?? "" } }
@@ -188,7 +196,7 @@ export function blockOf(report: AddBundlesReport, serial: string): UnavailableRo
   return {
     ...(row ?? { serial, reason: refused!.reason }),
     ...(refused
-      ? { code: refused.code, reason: refused.reason, heldBy: refused.heldBy, customerName: refused.customerName, candidates: refused.candidates, orderNumber: refused.orderNumber ?? null }
+      ? { code: refused.code, reason: refused.reason, heldBy: refused.heldBy, customerName: refused.customerName, candidates: refused.candidates, choices: refused.choices, orderNumber: refused.orderNumber ?? null }
       : {}),
     serial,
   };
@@ -217,8 +225,9 @@ export function resultOutcome(r: ScanResultRow): AddOutcome {
           customerName: r.customerName,
           orderNumber: r.orderNumber ?? null,
           candidates: r.candidates,
+          choices: r.choices,
         }),
-        ...(r.outcome === "ambiguous" ? { candidates: r.candidates } : {}),
+        ...(r.outcome === "ambiguous" ? { candidates: r.candidates, choices: r.choices } : {}),
       };
   }
 }
@@ -235,7 +244,7 @@ export function addOutcome(report: AddBundlesReport, serial: string): AddOutcome
       serial,
       message: unavailableMessage(blocked),
       ...(blocked.code && blocked.code !== "status" ? { code: blocked.code } : {}),
-      ...(blocked.code === "ambiguous" && blocked.candidates ? { candidates: blocked.candidates } : {}),
+      ...(blocked.code === "ambiguous" && blocked.candidates ? { candidates: blocked.candidates, choices: blocked.choices } : {}),
     };
   }
   return { kind: "notFound", serial };
