@@ -23,6 +23,7 @@ import {
 } from "../lib/edge-v1";
 import { can } from "../lib/permissions";
 import { writeAudit } from "../lib/audit";
+import { TRPCMetaError } from "../lib/errorMeta";
 import { cloneLabelDraft, createLabelDraft, getLabelDocument, listLabelDocuments, publishLabelDraft, updateLabelDraft } from "../lib/label-documents";
 import { actionProcedure, companyProcedure, router } from "../index";
 
@@ -46,6 +47,17 @@ export function spoolJobKey(serial: string, labelVersion: number, attempt: numbe
 }
 import { bundleBySerial, bundleCodes } from "../lib/codeResolver";
 import { loadPackLabelVariables } from "../lib/pack";
+
+/** No label is made for a void bundle, whoever asks and however late. Screens read `meta.reason`. */
+function refuseVoidLabel(row: { serial: string; status: string } | undefined) {
+  if (row?.status !== "void") return;
+  throw new TRPCMetaError({ code: "CONFLICT", message: `Bundle ${row.serial} is void; no label is printed for it`, meta: { reason: "BUNDLE_VOID" } });
+}
+
+async function assertBundleNotVoid(db: OrrnDb, companyId: string, bundleId: string | null | undefined) {
+  if (!bundleId) return;
+  refuseVoidLabel(await db.query.bundle.findFirst({ columns: { serial: true, status: true }, where: and(eq(bundle.id, bundleId), eq(bundle.companyId, companyId)) }));
+}
 
 /** Get the active spool deployment for the current company, or throw. */
 async function getActiveDeployment(ctx: { db: OrrnDb; companyId: string }) {
@@ -451,6 +463,7 @@ export const spoolRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      await assertBundleNotVoid(ctx.db, ctx.companyId!, input.bundleId);
       const profile = await ctx.db
         .select()
         .from(printerProfile)
@@ -582,6 +595,8 @@ export const spoolRouter = router({
       if (!bundleRow) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Bundle not found" });
       }
+
+      refuseVoidLabel(bundleRow);
 
       const variables = await bundleLabelVariablesFor(ctx.db, ctx.companyId!, bundleRow, input.layout);
 
@@ -946,6 +961,7 @@ export const spoolRouter = router({
       if (!row) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Print job not found" });
       }
+      await assertBundleNotVoid(ctx.db, ctx.companyId!, row.bundleId);
 
       const deployment = row.deploymentId
         ? await ctx.db

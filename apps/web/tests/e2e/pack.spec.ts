@@ -541,6 +541,65 @@ test.describe("pack", () => {
     expect(group.bundles.map((b) => [b.weightG, b.status]).sort()).toEqual([[47_800, "available"], [48_100, "void"]]);
   });
 
+  test("a bundle made void before its label printed gets none: Pack says so, prints the others and carries on", async ({ page }) => {
+    const printer = await mockLabelPrinting(page, API, { fail: (n) => n === 3 });
+    const voidIt = async (id: string) => {
+      const res = await page.context().request.post(`${API}/trpc/bundle.transitionStatus`, { headers: { origin: ORIGIN }, data: { id, toStatus: "void", reason: "Counted twice" } });
+      expect(res.ok()).toBe(true);
+    };
+    const saved = () => page.evaluate(() => JSON.parse(sessionStorage.getItem("orrn.packDraft")!).bundles.map((b: { saved: { id: string; serial: string } }) => b.saved)) as Promise<{ id: string; serial: string }[]>;
+    await open(page, "/pack/new", { role: "packer" });
+    await chooseDieAndLength(page);
+    // The app closes before the printer answers.
+    await page.route("**/trpc/spool.printBundleLabel*", () => {});
+    await typeBundle(page, "47.90", "20");
+    await typeBundle(page, "48.10", "20");
+    await expect(savedRows(page)).toHaveCount(2);
+    const [first, second] = await saved();
+    // A page that only moves on hears its request fail; a closed one leaves the draft as it was, no answer in it.
+    const closed = await page.evaluate(() => sessionStorage.getItem("orrn.packDraft")!);
+    await page.goto("/pack");
+    await page.evaluate((d) => sessionStorage.setItem("orrn.packDraft", d), closed);
+    await voidIt(first!.id);
+    await page.unroute("**/trpc/spool.printBundleLabel*");
+    await page.goto("/pack/new");
+
+    const notice = page.locator("[data-slot='pack-voided']");
+    await expect(notice).toContainText(`Bundle ${first!.serial} was made void, so no label was printed.`);
+    await expect(savedRows(page)).toHaveCount(1);
+    await expect.poll(() => printer.printed).toEqual([second!.id]);
+    expect(await axeSerious(page)).toEqual([]);
+    await notice.getByRole("button", { name: "Close" }).click();
+    await expect(notice).toHaveCount(0);
+    await weightField(page).click();
+
+    // The third label fails, its bundle is made void, and it is asked for again while the next one is open for changes.
+    await typeBundle(page, "47.70", "20");
+    const labels = page.locator("[data-slot='label-state']");
+    await expect(labels.nth(1)).toHaveAttribute("data-label", "failed");
+    await typeBundle(page, "47.60", "20");
+    await expect(labels.nth(2)).toHaveAttribute("data-label", "sent");
+    const [, third, fourth] = await saved();
+    await savedRows(page).nth(2).click();
+    await expect(weightField(page)).toBeFocused();
+    await page.keyboard.type("47.50");
+    await voidIt(third!.id);
+    await labels.nth(1).getByRole("button", { name: /^Print label for / }).click();
+    await expect(notice).toContainText(third!.serial);
+    await expect(savedRows(page)).toHaveCount(2);
+    await expect(page.getByRole("heading", { name: `Change bundle ${fourth!.serial}` })).toBeVisible();
+    await expect(weightField(page)).toHaveValue("47.50");
+    await page.getByRole("button", { name: "Check bundle" }).click();
+    await confirmBundle(page);
+    await expect.poll(() => printer.printed).toEqual([second!.id, fourth!.id, fourth!.id]);
+
+    await page.getByRole("button", { name: "Review", exact: true }).click();
+    await page.getByRole("button", { name: "Finish session" }).click();
+    await page.waitForURL(SESSION_URL);
+    const group = await trpcQuery<{ bundles: { weightG: number; status: string }[] }>(page, "bundle.getGroup", { id: new URL(page.url()).pathname.split("/").pop()! });
+    expect(group.bundles.map((b) => [b.weightG, b.status]).sort()).toEqual([[47_500, "available"], [47_700, "void"], [47_900, "void"], [48_100, "available"]]);
+  });
+
   test("the reply to a save is lost: a reload sends the same save again and there is one bundle and one label", async ({ page }) => {
     const printer = await mockLabelPrinting(page, API);
     await open(page, "/pack/new");
