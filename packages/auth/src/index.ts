@@ -19,6 +19,7 @@ import { signInAuditAfter } from "./sign-in-methods";
 import { signInRemovalBody } from "./sign-in-removal";
 import { sessionMethodAfter, sessionOfRequest, stampSession } from "./session-method";
 import { limitPasswordReset, RESET_REQUEST_PATH } from "./reset-throttle";
+import { forgetPasswordTries, signInTriesAfter, takeSignInTries, withSignInTries } from "./sign-in-throttle";
 import { buddyRevokeAfter, buddyRevokeBefore, revokeBuddyGrants } from "./buddy-revoke";
 import { writeAuthLog } from "./logger";
 import { betterAuth } from "better-auth";
@@ -149,10 +150,13 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
         // when the person already has one (enrolment-guard.ts).
         await enrolmentGuardBody(db, ctx);
         await noteGoogleLinkToken(db, ctx);
+        // Wrong passwords and codes, per account, person and address (sign-in-throttle.ts). After the guards: a request
+        // they refuse checks neither. Tested in packages/server/test/auth-sign-in-limits.test.ts.
+        await takeSignInTries(db, ctx as never);
         // Council round 2 (GPT I1): removals are done here, each as one conditional write that holds
         // LAST_SIGN_IN_METHOD and COMPANY_REQUIRES_STRONG_METHOD; the answer ends the request
         // (sign-in-removal.ts).
-        const removed = await signInRemovalBody(db, ctx);
+        const removed = await withSignInTries(db, ctx, () => signInRemovalBody(db, ctx));
         if (removed) return removed;
         // Council round 1, A10: the public passkey sign-in options, per IP (passkey-throttle.ts).
         await limitPasskeyOptions(db, ctx);
@@ -165,6 +169,7 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
         return magicLinkGuardBody(db, ctx);
       }),
       after: createAuthMiddleware(async (ctx) => {
+        await signInTriesAfter(db, ctx);
         await signInAuditAfter(db, ctx);
         await sessionMethodAfter(db, ctx, () => sessionOfRequest(db, ctx));
         await buddyRevokeAfter(db, ctx);
@@ -225,6 +230,7 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
         await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, user.id));
         // orrn buddy (security M4): a reset ends the person's buddy grants, like their sessions (buddy-revoke.ts).
         await revokeBuddyGrants(db, { userId: user.id }, "password_reset");
+        await forgetPasswordTries(db, user.email);
       },
       sendResetPassword: async ({ user, url }) => {
         // An operator without an email: a live link must not travel to an address nobody owns, or back in a bounce.

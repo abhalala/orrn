@@ -4384,7 +4384,7 @@ export const en = {
     finishOnWebBody: "{company} needs a few setup steps first. Open orrn.in in your phone's browser or on a computer, sign in and finish them, then come back here.",
     secureOnWebBody: "{company} requires secure sign-in. Open orrn.in in your phone's browser or on a computer, sign in and set it up, then come back here.",
     checkAgain: "Check again",
-    tooManyTries: "Too many tries. Wait a minute, then try again.",
+    tooManyTries: "Too many tries. Wait 15 minutes, then try again.",
     codeTimedOut: "That took too long. Sign in again.",
     verifying: "Checking code",
     signingOut: "Signing out",

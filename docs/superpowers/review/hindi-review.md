@@ -4007,7 +4007,7 @@ Counts: 12461 screen strings in 60 groups, 45 guides with 866 strings.
 | `finishOnWebBody` | {company} needs a few setup steps first. Open orrn.in in your phone's browser or on a computer, sign in and finish them, then come back here. | {company} में पहले कुछ सेटअप बाकी है। फ़ोन के ब्राउज़र में या कंप्यूटर पर orrn.in खोलें, साइन इन करके उसे पूरा करें, फिर यहाँ वापस आएं। |
 | `secureOnWebBody` | {company} requires secure sign-in. Open orrn.in in your phone's browser or on a computer, sign in and set it up, then come back here. | {company} में सुरक्षित साइन-इन ज़रूरी है। फ़ोन के ब्राउज़र में या कंप्यूटर पर orrn.in खोलें, साइन इन करके उसे सेट करें, फिर यहाँ वापस आएं। |
 | `checkAgain` | Check again | फिर से जांचें |
-| `tooManyTries` | Too many tries. Wait a minute, then try again. | बहुत बार कोशिश हो गई। एक मिनट रुकें, फिर कोशिश करें। |
+| `tooManyTries` | Too many tries. Wait 15 minutes, then try again. | बहुत बार कोशिश हो गई। 15 मिनट रुकें, फिर कोशिश करें। |
 | `codeTimedOut` | That took too long. Sign in again. | बहुत देर हो गई। फिर से साइन इन करें। |
 | `verifying` | Checking code | कोड जांच रहे हैं |
 | `signingOut` | Signing out | साइन आउट हो रहा है |
