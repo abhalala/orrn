@@ -18,6 +18,7 @@ import {
   paginateLabels,
   standardLine,
   stickerPartyNo,
+  stickerSection,
   type SheetSize,
   type StickerLabel } from "./label-sheet-model";
 import { useMe } from "@/shared/lib/me";
@@ -260,7 +261,7 @@ export function Sticker({
           </span>
         ) : null}
         <span className={cn("min-w-0 truncate font-semibold", z.head)}>
-          {l.sectionCode} {l.series}
+          {stickerSection(l)}
         </span>
         <span data-slot="sticker-serial" className={cn("min-w-0 font-mono font-bold leading-none break-all", z.serial)}>
           {l.serial}

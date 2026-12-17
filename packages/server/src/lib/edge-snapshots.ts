@@ -994,7 +994,7 @@ export async function getSnapshotChunkForNode(
     };
   }
 
-  const chunk = await db
+  const stored = await db
     .select()
     .from(edgeSnapshotChunk)
     .where(
@@ -1006,7 +1006,7 @@ export async function getSnapshotChunkForNode(
     )
     .get();
 
-  if (!chunk) {
+  if (!stored) {
     return {
       ok: false,
       status: 404,
@@ -1014,7 +1014,7 @@ export async function getSnapshotChunkForNode(
     };
   }
 
-  const parsed = JSON.parse(chunk.payloadJson) as EdgeSnapshotChunkPayload;
+  const parsed = JSON.parse(stored.payloadJson) as EdgeSnapshotChunkPayload;
   return {
     ok: true,
     status: 200,

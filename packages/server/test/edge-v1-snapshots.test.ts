@@ -5,6 +5,7 @@ import { dieFile } from "@orrn/db/schema/dies";
 import { bundle } from "@orrn/db/schema/inventory";
 import { labelTemplate, printerProfile, printLog } from "@orrn/db/schema/printing";
 import { salesOrder, salesOrderLine } from "@orrn/db/schema/sales";
+import { edgeSnapshot, edgeSnapshotChunk } from "@orrn/db/schema/spool";
 
 import {
   buildOrGetCompanySnapshotManifest,
@@ -273,6 +274,35 @@ describe("edge v1 sanitized snapshots", () => {
     const cached = await buildOrGetCompanySnapshotManifest(db, { companyId });
     expect(cached.sections).toEqual(manifest.sections);
     expect(trips.count).toBeLessThanOrEqual(2);
+  });
+
+  test("old generations go after the retention hour, except the newest two complete ones of each section", async () => {
+    const { companyId } = await env.seedCompany();
+    const { companyId: otherId } = await env.seedCompany();
+    const t0 = 1_700_000_000_000;
+    const minute = 60_000;
+    const rebuild = (id: string, nowMs: number) => buildOrGetCompanySnapshotManifest(env.db, { companyId: id, forceRebuild: true, nowMs });
+    const idsOf = async (id: string) => (await env.db.select({ id: edgeSnapshot.id }).from(edgeSnapshot).where(eq(edgeSnapshot.companyId, id))).map((r) => r.id).sort();
+    const sectionIds = (...manifests: Awaited<ReturnType<typeof rebuild>>[]) => manifests.flatMap((m) => m.sections.map((s) => s.snapshotId));
+
+    const other = await rebuild(otherId, t0);
+    const first = await rebuild(companyId, t0);
+    const second = await rebuild(companyId, t0 + minute);
+    const third = await rebuild(companyId, t0 + 2 * minute);
+    // Within the hour a third generation stays: an agent may still be downloading it.
+    expect(await idsOf(companyId)).toEqual(sectionIds(first, second, third).sort());
+
+    // Requests cut short: one long ago, one that may still be writing.
+    const cutShort = (id: string, at: number) => ({ id, companyId, section: "stock", contentSha256: "x", complete: false, generatedAt: new Date(at) });
+    const [abandoned, writing] = [crypto.randomUUID(), crypto.randomUUID()];
+    await env.db.insert(edgeSnapshot).values([cutShort(abandoned, t0), cutShort(writing, t0 + 175 * minute)]);
+
+    const fourth = await rebuild(companyId, t0 + 180 * minute);
+    expect(await idsOf(companyId)).toEqual([...sectionIds(third, fourth), writing].sort());
+    expect(await idsOf(otherId)).toEqual(sectionIds(other).sort());
+    // The chunks of a removed generation go with it.
+    const chunkOwners = await env.db.select({ id: edgeSnapshotChunk.snapshotId }).from(edgeSnapshotChunk).where(eq(edgeSnapshotChunk.companyId, companyId));
+    expect([...new Set(chunkOwners.map((c) => c.id))].sort()).toEqual(sectionIds(third, fourth).sort());
   });
 
   test("hashes the complete canonical wire documents without digest self-reference", async () => {
