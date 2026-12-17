@@ -1,7 +1,23 @@
 import { useT } from "@orrn/i18n";
+import { Button } from "@orrn/ui/components/button";
 import { AlertCircle } from "lucide-react";
 
 import type { SaveProblem } from "./use-pack-each";
+
+/** Why the session did not finish. Rejects with no clear answer don't hold it up: it can finish without them. */
+export function FinishNotice({ problem, onSkip }: { problem: SaveProblem; onSkip(): void }) {
+  const { t } = useT();
+  return (
+    <div className="flex flex-col gap-2">
+      <SaveErrorNotice problem={problem} rejects />
+      {problem.kind === "unsure" ? (
+        <Button variant="secondary" className="self-start max-sm:w-full" onClick={onSkip}>
+          {t("pack.each.skipRejects")}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
 
 /** Why a bundle (or the session's rejects) did not save, in the packer's words. */
 export function SaveErrorNotice({ problem: { kind, ownerName, text: said }, rejects = false }: { problem: SaveProblem; rejects?: boolean }) {
