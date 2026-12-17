@@ -1,7 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 
 import { dieCopyNext } from "@orrn/domain";
-import { bundle, bundleGroup, bundleStatusEvent, die, dieInstance, dieWeightReading, dispatchItem, docSeries, legacyBundleMap, stockLedger } from "@orrn/db/schema";
+import { auditLog, company, packingList, bundle, bundleGroup, bundleStatusEvent, die, dieInstance, dieWeightReading, dispatchItem, docSeries, legacyBundleMap, stockLedger } from "@orrn/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
@@ -52,6 +52,39 @@ async function plant() {
 }
 
 describe("FCMS legacy cutover", () => {
+  test("the gun takes imported stock with no order line, and the list bills 12 ft as 12 ft", async () => {
+    const p = await plant();
+    await env.db.update(company).set({ settings: { bundleNumbering: "plant", lengthUnit: "inch" } }).where(eq(company.id, p.companyId));
+    // 20 pcs of 12 ft at 41.800 kg = 2.090 kg/12ft, the 2.1 boundary. 3658 mm as it is stored gives 2.0.
+    await p.owner.legacy.importLive({ clientRequestId: "fcms-cutover-live-scan-0001", rows: [sourceRow({ weightG: 41_800 })] });
+    const { id } = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+    const packer = env.caller({ role: "packer", companyId: p.companyId });
+    const report = await packer.dispatch.scan({ id, serials: [oldId("1")] });
+    expect(report.results.map((r) => [r.outcome, r.note])).toEqual([["added", "unassigned"]]);
+    const audits = await env.db.select().from(auditLog).where(and(eq(auditLog.companyId, p.companyId), eq(auditLog.action, "dispatch.add_unassigned")));
+    expect(audits).toHaveLength(1);
+    await p.owner.dispatch.reserve({ id });
+    await p.owner.dispatch.complete({ id });
+    const [list] = await env.db.select().from(packingList).where(eq(packingList.companyId, p.companyId));
+    const text = JSON.stringify(list);
+    expect(text).toContain("26I4086");
+    expect(text.replaceAll("\\", "")).toMatch(/"kgPer12ftMilli":2090,"range12ft":2\.1/);
+  });
+
+  test("a packer voids a wrong weight with a reason and cannot bring it back", async () => {
+    const p = await plant();
+    const { ids } = await p.owner.legacy.importLive({ clientRequestId: "fcms-cutover-live-void-0001", rows: [sourceRow()] });
+    const packer = env.caller({ role: "packer", companyId: p.companyId });
+    const id = ids[0]!;
+    await expect(packer.bundle.transitionStatus({ id, toStatus: "void" })).rejects.toThrow("Say why");
+    await packer.bundle.transitionStatus({ id, toStatus: "void", reason: "Wrong weight" });
+    const [ev] = await env.db.select().from(bundleStatusEvent).where(and(eq(bundleStatusEvent.bundleId, id), eq(bundleStatusEvent.toStatus, "void")));
+    expect(ev).toMatchObject({ reason: "Wrong weight", fromStatus: "available" });
+    expect(ev!.actorId).toBeTruthy();
+    await expect(packer.bundle.transitionStatus({ id, toStatus: "available" })).rejects.toThrow("permission");
+    await env.caller({ role: "supervisor", companyId: p.companyId }).bundle.transitionStatus({ id, toStatus: "available" });
+  });
+
   test("sequential chunks with different sections allocate distinct legacy groups", async () => {
     const p = await plant();
     await env.seedDie(p.companyId, { series: "R", sectionCode: "D2" });
@@ -190,6 +223,69 @@ describe("FCMS legacy cutover", () => {
     ]));
   });
 
+  // Review of doc 13: sold history was refused only because its status is `dispatched`. Each case below
+  // first moves the historical bundle to the status the path would accept, so only the explicit guard stops it.
+  describe("historical bundles never go back to stock", () => {
+    async function soldBundle() {
+      const p = await plant();
+      const history = await p.owner.legacy.importHistory({
+        clientRequestId: `fcms-cutover-history-guard-${p.companyId}`,
+        rows: [sourceRow({ legacyId: oldId("9"), serial: "25J541", locationCode: null })],
+      });
+      const id = history.ids[0]!;
+      const force = (status: "available" | "void") => env.db.update(bundle).set({ status }).where(eq(bundle.id, id));
+      const read = async () => (await env.db.select().from(bundle).where(eq(bundle.id, id)))[0]!;
+      const dispatch = await p.owner.dispatch.create({ customerId: p.customerId, vehicleNo: "GJ05AB1234" });
+      return { ...p, id, force, read, dispatch };
+    }
+
+    test("the floor scan and the office add by serial refuse it, also when its status reads available", async () => {
+      const s = await soldBundle();
+      await s.force("available");
+      const scan = await s.owner.dispatch.scan({ id: s.dispatch.id, serials: ["25J541"] });
+      expect(scan.added).toEqual([]);
+      expect(scan.results.map((row) => row.outcome)).toEqual(["dispatched"]);
+      const office = await s.owner.dispatch.addBundlesBySerial({ id: s.dispatch.id, serials: ["25J541"], allowUnassigned: true });
+      expect(office.added).toEqual([]);
+      expect(office.unavailable.map((row) => row.code)).toEqual(["dispatched"]);
+      // By its old FCMS QR too.
+      const byQr = await s.owner.dispatch.addBundlesBySerial({ id: s.dispatch.id, serials: [oldId("9")], allowUnassigned: true });
+      expect(byQr.added).toEqual([]);
+      expect(await env.db.select().from(dispatchItem).where(eq(dispatchItem.bundleId, s.id))).toEqual([]);
+      expect((await s.read()).status).toBe("available");
+    });
+
+    test("the office add by id refuses it, also when its status reads available", async () => {
+      const s = await soldBundle();
+      await s.force("available");
+      await expect(s.owner.dispatch.addBundle({ id: s.dispatch.id, bundleId: s.id, allowUnassigned: true })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(await env.db.select().from(dispatchItem).where(eq(dispatchItem.bundleId, s.id))).toEqual([]);
+    });
+
+    test("reserve refuses a dispatch that lists it", async () => {
+      const s = await soldBundle();
+      await s.force("available");
+      await env.db.insert(dispatchItem).values({ id: crypto.randomUUID(), companyId: s.companyId, dispatchId: s.dispatch.id, bundleId: s.id });
+      await expect(s.owner.dispatch.reserve({ id: s.dispatch.id })).rejects.toMatchObject({ code: "CONFLICT" });
+      expect((await s.read()).status).toBe("available");
+    });
+
+    test("no status change applies to it: void to available, available to void, or out of dispatched", async () => {
+      const s = await soldBundle();
+      await expect(s.owner.bundle.transitionStatus({ id: s.id, toStatus: "available" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await s.force("void");
+      await expect(s.owner.bundle.transitionStatus({ id: s.id, toStatus: "available", reason: "found it" })).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: expect.stringContaining("FCMS sold history"),
+      });
+      expect((await s.read()).status).toBe("void");
+      await s.force("available");
+      await expect(s.owner.bundle.transitionStatus({ id: s.id, toStatus: "void" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect((await s.read()).status).toBe("available");
+      expect(await env.db.select().from(stockLedger).where(eq(stockLedger.itemRef, s.id))).toEqual([]);
+    });
+  });
+
   test("reconcile counts every bundle in the company, also bundles that have no old QR link", async () => {
     const p = await plant();
     await env.seedBundles(p.companyId, p.dieId, 3);
@@ -216,6 +312,32 @@ describe("FCMS legacy cutover", () => {
     ).rejects.toMatchObject({ code: "CONFLICT" });
     expect((await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId))).length).toBe(1);
   });
+
+  // CodeRabbit PR #35: the first answer is lost but the server commits it anyway. The commit lands after the
+  // resend's replay probe and before its old-ID and serial lookups. Those lookups then find this request's own
+  // rows. The resend must answer replayed, not CONFLICT.
+  for (const mode of ["live", "history"] as const) {
+    test(`a ${mode} resend whose first copy commits after its replay probe answers replayed`, async () => {
+      const p = await plant();
+      const input = {
+        clientRequestId: `fcms-cutover-${mode}-probe-race`,
+        rows: [sourceRow({ locationCode: mode === "live" ? "Y2" : null })],
+      };
+      const send = () => (mode === "live" ? p.owner.legacy.importLive(input) : p.owner.legacy.importHistory(input));
+      const first = await send();
+      expect(first.replayed).toBe(false);
+      const importReplay = await import("../src/lib/importReplay");
+      // The resend's first probe ran before the first copy committed, so it saw nothing.
+      const spy = spyOn(importReplay, "replayState").mockImplementationOnce(() => "new");
+      try {
+        expect(await send()).toMatchObject({ replayed: true, bundleCount: 1, ids: first.ids });
+      } finally {
+        spy.mockRestore();
+      }
+      expect((await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId))).length).toBe(1);
+      expect((await env.db.select().from(legacyBundleMap).where(eq(legacyBundleMap.companyId, p.companyId))).length).toBe(1);
+    });
+  }
 
   test("history refuses a stock location and duplicate serials inside one chunk", async () => {
     const p = await plant();

@@ -1400,6 +1400,10 @@ export const bundleRouter = router({
       if (!existing) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Bundle not found" });
       }
+      // FCMS sold history never goes back to stock and is never voided, whatever its status reads.
+      if (existing.historical) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Bundle ${existing.serial} is FCMS sold history; its status never changes` });
+      }
 
       // Reserved/dispatched bundles belong to the dispatch flow; say who holds them.
       if (
@@ -1410,6 +1414,14 @@ export const bundleRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: bundleBlockReason(existing, codes) });
       }
       assertTransitionAllowed(existing.status, input.toStatus);
+      const me = { company: { role: ctx.role }, isPlatformAdmin: false, platformRole: null };
+      if (input.toStatus !== "void" && !can(me, "bundle.restore")) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "You don't have permission to do that" });
+      }
+      // The packer's void always says why; the supervisor's old clients may still send none.
+      if (input.toStatus === "void" && !can(me, "bundle.restore") && !input.reason?.trim()) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Say why this bundle is void" });
+      }
 
       const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
       const eventId = crypto.randomUUID();

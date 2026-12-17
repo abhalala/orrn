@@ -4,6 +4,7 @@ import { cp, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { runFcmsCutoverImport } from "../scripts/fcms-cutover-import";
 import { buildFcmsCutoverPackage } from "../scripts/fcms-cutover-package";
 
 // The runner is a top-level script, so it is driven as a subprocess against a local fake tRPC
@@ -24,6 +25,13 @@ let meCompany: { id: string; slug: string } | null = null;
 // Procedures the fake answers besides auth.me; any other procedure fails, so a run stops there.
 let responses: Record<string, unknown> = {};
 let calls: string[] = [];
+// Pacing tests: an error to answer instead, once per queued entry, and a fake clock each call advances.
+type Fault = { status: number; code?: string; message: string; plainText?: boolean };
+let faults: Record<string, Fault[]> = {};
+let costMs: Record<string, number> = {};
+let fakeNow = 0;
+// The input of every call, per procedure, in call order (a resend must carry the same clientRequestId).
+let inputs: Record<string, unknown[]> = {};
 let server: ReturnType<typeof Bun.serve>;
 let url = "";
 let origin = "";
@@ -46,9 +54,20 @@ beforeAll(async () => {
   server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch(request) {
+    async fetch(request) {
       const procedures = new URL(request.url).pathname.replace(/^\/trpc\//, "").split(",");
       calls.push(...procedures);
+      // httpBatchLink posts mutations as {"0": input, "1": input, …}.
+      const posted = request.method === "POST" ? ((await request.json()) as Record<string, unknown>) : {};
+      procedures.forEach((procedure, index) => {
+        inputs[procedure] = [...(inputs[procedure] ?? []), posted[String(index)]];
+      });
+      for (const procedure of procedures) fakeNow += costMs[procedure] ?? 0;
+      const fault = procedures.length === 1 ? faults[procedures[0]!]?.shift() : undefined;
+      if (fault?.plainText) return new Response(fault.message, { status: fault.status, headers: { "content-type": "text/html" } });
+      if (fault) {
+        return Response.json([{ error: { message: fault.message, code: -32603, data: { code: fault.code, httpStatus: fault.status } } }], { status: fault.status });
+      }
       const answered = (procedure: string) => procedure === "auth.me" || procedure in responses;
       const body = procedures.map((procedure) =>
         procedure === "auth.me"
@@ -70,9 +89,13 @@ afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
-/** A run with the package and URL filled in. A run that is not --check-only gets --write, as the runbook types it. */
+/**
+ * A run with the package and URL filled in. A run that is not --check-only gets --write, as the runbook types it.
+ * The subprocess sleeps for real, so a write run gets --min-gap-ms 0 unless the test sets its own: the startup
+ * gap would otherwise hold every guard test for 10 s. The in-process pacing tests check the waits.
+ */
 async function runImport(args: string[], dir = packageDir) {
-  const mode = args.includes("--check-only") ? [] : ["--write"];
+  const mode = args.includes("--check-only") ? [] : args.includes("--min-gap-ms") ? ["--write"] : ["--min-gap-ms", "0", "--write"];
   return runRaw(["--package", dir, "--url", url, "--allow-exceptions", ...args, ...mode]);
 }
 
@@ -350,13 +373,14 @@ describe("FCMS cutover runner empty-target guard", () => {
     expect(result.out).not.toContain("not empty");
     expect(result.calls).toEqual(["auth.me", "legacy.reconcile", "stock.locations.list"]);
     const receipt = JSON.parse(await readFile(join(dir, "import-receipt.json"), "utf8"));
-    expect(receipt).toMatchObject({ packageId: (await manifestOf(dir)).packageId, companyId: COMPANY_ID, origin, chunkSize: 2000, baseline: EMPTY_RECONCILE });
+    // New builds default to 500 rows per request (doc 13); the receipt records the package's own size.
+    expect(receipt).toMatchObject({ packageId: (await manifestOf(dir)).packageId, companyId: COMPANY_ID, origin, chunkSize: 500, baseline: EMPTY_RECONCILE });
   });
 
   test("a resume with this package's receipt continues on a target that is no longer empty", async () => {
     const dir = await packageCopy("resume");
     const { packageId } = await manifestOf(dir);
-    await writeFile(join(dir, "import-receipt.json"), JSON.stringify({ packageId, companyId: COMPANY_ID, origin, chunkSize: 2000, baseline: EMPTY_RECONCILE, completed: {} }));
+    await writeFile(join(dir, "import-receipt.json"), JSON.stringify({ packageId, companyId: COMPANY_ID, origin, chunkSize: 500, baseline: EMPTY_RECONCILE, completed: {} }));
     responses = { "legacy.reconcile": { rows: [{ historical: false, locationId: "loc-1", count: 1, weightG: 52_400 }], mapCount: 1, legacyDieCopyCount: 1, bundleCount: 1 } };
     const result = await runImport(target, dir);
     expect(result.out).not.toContain("not empty");
@@ -364,7 +388,9 @@ describe("FCMS cutover runner empty-target guard", () => {
   });
 
   test("a receipt from before the chunk-size field counts as 2,000 rows and still resumes", async () => {
-    const dir = await packageCopy("resume-old-receipt");
+    // Every package built before the option was a 2,000-row package; a rebuild at 2,000 has the same ID, request IDs and import files.
+    const dir = join(root, "resume-old-receipt");
+    await buildFcmsCutoverPackage({ input: join(root, "input"), output: dir, generatedAt: "2026-11-28T00:00:00.000Z", chunkSize: 2000 });
     const { packageId } = await manifestOf(dir);
     await writeFile(join(dir, "import-receipt.json"), JSON.stringify({ packageId, companyId: COMPANY_ID, origin, baseline: EMPTY_RECONCILE, completed: {} }));
     const result = await runImport(target, dir);
@@ -452,5 +478,258 @@ describe("FCMS cutover runner chunk size", () => {
     expect(result.code).not.toBe(0);
     expect(result.out).toContain("Invalid bundle chunk");
     expect(result.out).not.toContain("verified");
+  });
+});
+
+// Doc 13 (2026-12-12): chunks sent back to back overloaded prod D1. The runner is driven in-process here so a
+// fake clock and sleep stand in for real waits; the fake server advances the clock by each procedure's cost.
+describe("FCMS cutover runner pacing and retry", () => {
+  const target = ["--company", COMPANY_ID, "--company-slug", COMPANY_SLUG];
+  const yards = Array.from({ length: 6 }, (_, index) => ({ id: `yard-Y${index + 1}`, code: `Y${index + 1}`, kind: "yard", active: true }));
+  const FINAL_RECONCILE = { rows: [{ historical: false, locationId: "yard-Y1", count: 1, weightG: 52_400 }], mapCount: 1, legacyDieCopyCount: 1, bundleCount: 1 };
+  const overload: Fault = { status: 500, code: "INTERNAL_SERVER_ERROR", message: "Failed query: select * from session where token = ? params: raw-session-token-xyz" };
+  const d1: Fault = { status: 500, code: "INTERNAL_SERVER_ERROR", message: "D1_ERROR: D1 DB is overloaded. Too many requests queued. [7429]" };
+  const badGateway: Fault = { status: 502, plainText: true, message: "<html>502 Bad Gateway</html>" };
+
+  beforeEach(() => {
+    meCompany = { id: COMPANY_ID, slug: COMPANY_SLUG };
+    faults = {};
+    costMs = {};
+    fakeNow = 0;
+    inputs = {};
+    responses = {
+      "legacy.reconcile": FINAL_RECONCILE,
+      "stock.locations.list": { items: yards },
+      "die.validateImport": { errors: [], validRows: [{ series: "Series A", sectionCode: "A" }], duplicates: [] },
+      "die.processImport": { success: true, count: 1 },
+      "legacy.importDieCopies": { replayed: false, copyCount: 1 },
+      "legacy.importLive": { replayed: false, bundleCount: 1 },
+    };
+  });
+
+  /** A package copy with a fresh receipt (baseline: empty), so the only reconcile call is the final one. */
+  async function resumable(name: string) {
+    const dir = await packageCopy(name);
+    const manifest = JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as { packageId: string; chunkSize: number; steps: { clientRequestId: string; kind: string }[] };
+    await writeFile(join(dir, "import-receipt.json"), JSON.stringify({ packageId: manifest.packageId, companyId: COMPANY_ID, origin, chunkSize: manifest.chunkSize, baseline: EMPTY_RECONCILE, completed: {} }));
+    return { dir, manifest };
+  }
+
+  async function runInProcess(dir: string, extra: string[] = []) {
+    calls = [];
+    const waits: number[] = [];
+    const callsAtWait: number[] = [];
+    const lines: string[] = [];
+    const run = runFcmsCutoverImport(["--package", dir, "--url", url, "--allow-exceptions", ...target, ...extra, "--write"], {
+      sleep: async (ms) => {
+        waits.push(ms);
+        callsAtWait.push(calls.length);
+        fakeNow += ms;
+      },
+      now: () => fakeNow,
+      random: () => 0,
+      log: (line) => {
+        lines.push(line);
+      },
+      env: { ORRN_SESSION_COOKIE: "fake-session=1" },
+    });
+    const error = await run.then(() => null, (caught: unknown) => caught as Error);
+    return { error, waits, callsAtWait, lines, calls: [...calls], out: `${lines.join("\n")}\n${error?.message ?? ""}` };
+  }
+
+  const receiptOf = async (dir: string) => JSON.parse(await readFile(join(dir, "import-receipt.json"), "utf8")) as { completed: Record<string, unknown>; reconciledAt?: string };
+
+  test("a write run waits the minimum gap before its first request, so a rerun after a stop misses D1's refusal window", async () => {
+    const { dir } = await resumable("pace-startup");
+    const result = await runInProcess(dir);
+    expect(result.error).toBeNull();
+    expect(result.waits[0]).toBe(10_000);
+    // The first wait comes before auth.me, while nothing has been sent.
+    expect(result.callsAtWait[0]).toBe(0);
+    expect(result.lines.find((line) => line.startsWith("waiting"))).toContain("before the first request");
+    const slow = await runInProcess((await resumable("pace-startup-floor")).dir, ["--min-gap-ms", "45000"]);
+    expect(slow.waits[0]).toBe(45_000);
+    expect(slow.callsAtWait[0]).toBe(0);
+  });
+
+  test("waits max(10 s, 3 x the last step) before every step and before the final reconcile", async () => {
+    const { dir, manifest } = await resumable("pace-gap");
+    costMs = { "die.validateImport": 500, "die.processImport": 1_500, "legacy.importDieCopies": 4_000, "legacy.importLive": 7_000 };
+    const result = await runInProcess(dir);
+    expect(result.error).toBeNull();
+    // startup: 10 s before auth.me; dies: 10 s; copies after a 2 s dies step: 10 s; live after a 4 s copies step: 12 s;
+    // reconcile after a 7 s live step: 21 s.
+    expect(result.waits).toEqual([10_000, 10_000, 10_000, 12_000, 21_000]);
+    expect(result.lines.filter((line) => line.startsWith("waiting"))).toHaveLength(5);
+    const receipt = await receiptOf(dir);
+    expect(Object.keys(receipt.completed).sort()).toEqual(["locations", ...manifest.steps.map((step) => step.clientRequestId)].sort());
+    expect(receipt.reconciledAt).toBeString();
+  });
+
+  test("--min-gap-ms sets the floor; 3 x a slow step still applies", async () => {
+    const { dir } = await resumable("pace-min-gap");
+    costMs = { "legacy.importLive": 5_000 };
+    const result = await runInProcess(dir, ["--min-gap-ms", "30000"]);
+    expect(result.error).toBeNull();
+    expect(result.waits).toEqual([30_000, 30_000, 30_000, 30_000, 30_000]);
+    const fast = await runInProcess((await resumable("pace-zero-gap")).dir, ["--min-gap-ms", "0"]);
+    expect(fast.error).toBeNull();
+    expect(fast.waits).toEqual([15_000]);
+    expect(fast.out).toContain("--min-gap-ms 0 is below 10000");
+  });
+
+  test("a transient failure resends the same step and the receipt gets one entry for it", async () => {
+    const { dir, manifest } = await resumable("pace-transient");
+    faults = { "legacy.importLive": [overload, d1, badGateway] };
+    const result = await runInProcess(dir);
+    expect(result.error).toBeNull();
+    expect(result.calls).toEqual([
+      "auth.me",
+      "stock.locations.list",
+      "stock.locations.list",
+      "die.validateImport",
+      "die.processImport",
+      "legacy.importDieCopies",
+      "legacy.importLive",
+      "legacy.importLive",
+      "legacy.importLive",
+      "legacy.importLive",
+      "legacy.reconcile",
+    ]);
+    // Startup gap; gaps before dies, copies and live; then 15, 30 and 60 s before attempts 2 to 4; then the gap before reconcile.
+    expect(result.waits).toEqual([10_000, 10_000, 10_000, 10_000, 15_000, 30_000, 60_000, 10_000]);
+    expect(result.lines.filter((line) => line.includes("Resending the same request"))).toHaveLength(3);
+    expect(result.out).toContain("HTTP 502");
+    // The 500 text carried a bound parameter (on prod, the session token). It is never logged.
+    expect(result.out).not.toContain("raw-session-token-xyz");
+    const receipt = await receiptOf(dir);
+    const live = manifest.steps.find((step) => step.kind === "live")!.clientRequestId;
+    // Every attempt resent the same request: same clientRequestId, same rows.
+    const sent = inputs["legacy.importLive"] as { clientRequestId: string; rows: unknown[] }[];
+    expect(sent).toHaveLength(4);
+    expect(sent.map((input) => input.clientRequestId)).toEqual([live, live, live, live]);
+    expect(new Set(sent.map((input) => JSON.stringify(input))).size).toBe(1);
+    expect(receipt.completed[live]).toMatchObject({ kind: "live", count: 1, result: { replayed: false } });
+    expect(Object.keys(receipt.completed).sort()).toEqual(["locations", ...manifest.steps.map((step) => step.clientRequestId)].sort());
+    expect(receipt.reconciledAt).toBeString();
+  });
+
+  test("a sections step whose write landed before its answer was lost is resent and confirmed as replayed", async () => {
+    const { dir, manifest } = await resumable("pace-dies-replayed");
+    faults = { "die.processImport": [{ status: 500, code: "INTERNAL_SERVER_ERROR", message: "network lost the answer" }] };
+    let validations = 0;
+    // The first validation finds the section new; after the lost write, the resend finds it already there.
+    const dies = manifest.steps.find((step) => step.kind === "dies")!.clientRequestId;
+    responses = {
+      ...responses,
+      get "die.validateImport"() {
+        validations += 1;
+        return validations === 1
+          ? { errors: [], validRows: [{ series: "Series A", sectionCode: "A" }], duplicates: [] }
+          : { errors: [], validRows: [], duplicates: [{ series: "Series A", sectionCode: "A" }] };
+      },
+    };
+    const result = await runInProcess(dir);
+    expect(result.error).toBeNull();
+    expect(result.calls.slice(3, 7)).toEqual(["die.validateImport", "die.processImport", "die.validateImport", "legacy.importDieCopies"]);
+    const receipt = await receiptOf(dir);
+    expect(receipt.completed[dies]).toMatchObject({ kind: "dies", result: { replayed: true, existing: 1 } });
+    expect(Object.keys(receipt.completed)).toHaveLength(manifest.steps.length + 1);
+  });
+
+  test("a 4xx refusal is never resent and the receipt keeps the steps before it", async () => {
+    const { dir, manifest } = await resumable("pace-refused");
+    faults = { "legacy.importLive": [{ status: 409, code: "CONFLICT", message: "Serial 26I4086 already exists" }] };
+    const result = await runInProcess(dir);
+    expect(result.error?.message).toContain("not retried");
+    expect(result.error?.message).toContain("HTTP 409 CONFLICT");
+    expect(result.error?.message).toContain("2 of 3 steps confirmed");
+    expect(result.calls.filter((call) => call === "legacy.importLive")).toHaveLength(1);
+    expect(result.calls).not.toContain("legacy.reconcile");
+    expect(result.waits).toEqual([10_000, 10_000, 10_000, 10_000]);
+    const receipt = await receiptOf(dir);
+    expect(Object.keys(receipt.completed).sort()).toEqual(["locations", ...manifest.steps.filter((step) => step.kind !== "live").map((step) => step.clientRequestId)].sort());
+    expect(receipt.reconciledAt).toBeUndefined();
+  });
+
+  test("a section refusal from validateImport is not resent", async () => {
+    const { dir } = await resumable("pace-section-refused");
+    responses["die.validateImport"] = { errors: [{ error: "band is inverted" }], validRows: [], duplicates: [] };
+    const result = await runInProcess(dir);
+    expect(result.error?.message).toContain("Section import refused: band is inverted");
+    expect(result.calls.filter((call) => call === "die.validateImport")).toHaveLength(1);
+    expect(result.calls).not.toContain("die.processImport");
+  });
+
+  test("after 5 transient failures it stops with the receipt intact, and a rerun resumes that step once", async () => {
+    const { dir, manifest } = await resumable("pace-exhausted");
+    faults = { "legacy.importLive": [d1, d1, d1, d1, d1] };
+    const stopped = await runInProcess(dir);
+    expect(stopped.error?.message).toContain("failed 5 times");
+    expect(stopped.error?.message).toContain("The receipt is intact");
+    expect(stopped.error?.message).toContain("Rerun the identical command");
+    expect(stopped.calls.filter((call) => call === "legacy.importLive")).toHaveLength(5);
+    expect(stopped.waits).toEqual([10_000, 10_000, 10_000, 10_000, 15_000, 30_000, 60_000, 120_000]);
+    const before = await receiptOf(dir);
+    const live = manifest.steps.find((step) => step.kind === "live")!.clientRequestId;
+    expect(before.completed[live]).toBeUndefined();
+    expect(Object.keys(before.completed)).toHaveLength(manifest.steps.length);
+
+    responses["legacy.importLive"] = { replayed: true, bundleCount: 1 };
+    const resumed = await runInProcess(dir);
+    expect(resumed.error).toBeNull();
+    expect(resumed.calls).toEqual(["auth.me", "stock.locations.list", "stock.locations.list", "legacy.importLive", "legacy.reconcile"]);
+    const after = await receiptOf(dir);
+    expect(after.completed[live]).toMatchObject({ kind: "live", result: { replayed: true } });
+    expect(Object.keys(after.completed)).toHaveLength(manifest.steps.length + 1);
+  });
+
+  test("a transient failure of the final reconcile is resent; it writes nothing", async () => {
+    const { dir } = await resumable("pace-final");
+    faults = { "legacy.reconcile": [d1] };
+    const result = await runInProcess(dir);
+    expect(result.error).toBeNull();
+    expect(result.calls.filter((call) => call === "legacy.reconcile")).toHaveLength(2);
+    expect((await receiptOf(dir)).reconciledAt).toBeString();
+  });
+
+  for (const value of ["-1", "1.5", "10s", "600001"]) {
+    test(`--min-gap-ms ${value} is a usage error before anything is sent`, async () => {
+      const dir = await packageCopy(`pace-bad-gap-${value.replace(/[^a-z0-9]/gi, "_")}`);
+      const result = await runRaw(["--package", dir, "--url", url, "--allow-exceptions", ...target, "--min-gap-ms", value, "--write"]);
+      expect(result.code).not.toBe(0);
+      expect(result.out).toMatch(/Usage|min-gap-ms/);
+      expect(result.calls).toEqual([]);
+      expect(await exists(join(dir, "import-receipt.json"))).toBe(false);
+    });
+  }
+
+  test("the command never prints a raw server error, also before the first step", async () => {
+    const dir = await packageCopy("pace-redacted-startup");
+    faults = { "legacy.reconcile": [overload] };
+    const result = await runImport(target, dir);
+    expect(result.code).not.toBe(0);
+    expect(result.calls).toEqual(["auth.me", "legacy.reconcile"]);
+    expect(result.out).toContain("Failed query: select * from session where token = ?");
+    expect(result.out).toContain("[params redacted]");
+    expect(result.out).not.toContain("raw-session-token-xyz");
+  });
+
+  test("--check-only with --min-gap-ms sends nothing and waits for nothing", async () => {
+    calls = [];
+    const waits: number[] = [];
+    const lines: string[] = [];
+    await runFcmsCutoverImport(["--package", packageDir, "--url", url, "--allow-exceptions", ...target, "--min-gap-ms", "0", "--check-only"], {
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+      log: (line) => {
+        lines.push(line);
+      },
+      env: {},
+    });
+    expect(lines.join("\n")).toContain("verified (chunk size 500)");
+    expect(calls).toEqual([]);
+    expect(waits).toEqual([]);
   });
 });

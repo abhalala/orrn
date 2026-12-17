@@ -31,8 +31,10 @@ The production code paths are `legacy.importDieCopies`, `legacy.importLive`, `le
 - `source/catalogue.json` and `source/FOURCUBES MASTER BROCHURE.pdf`: the printed catalogue rows, with page evidence and the scan.
 - `imports/dies-0001.json`: the `die.processImport` input.
 - `imports/copies-0001.json`: one pending physical copy per section, with notes on where the band came from.
-- `imports/live-*.json` and `imports/history-*.json`: one request each. The chunk size is 2,000 rows unless the package was
-  built with `--chunk-size`. Request IDs come from the content and the chunk size.
+- `imports/live-*.json` and `imports/history-*.json`: one request each. The builder's checkout decides the default size. A
+  checkout with the pacing change (branch `fix/cutover-pacing`) builds 500 rows per request. An older checkout builds
+  2,000, the size of the 2026-12-12 Demo package. `--chunk-size` overrides either. Request IDs come from the content and
+  the chunk size. See "Pacing and the 2026-12-12 overload" for why the default changed.
 - `manifest.json`: source counts, ready counts and weights, review counts, `chunkSize`, and the ordered import steps.
 - `reconciliation.json`: the expected live and history count and grams for each location.
 - `exceptions.json`: every excluded row, its reason and the raw row. No row is dropped silently.
@@ -211,7 +213,11 @@ T is the moment FCMS writes stop.
      --company 77ce3591-4960-4219-bfac-3749e8c1c25c --company-slug fourcubesllp-e03135c3 --allow-exceptions --check-only
    ```
 
-   It must print `Package … verified (chunk size 2000)`.
+   It must print `Package … verified (chunk size N)`. For a default build, N is 500. For a build with an explicit
+   `--chunk-size`, N is the size you chose. If you did not pass `--chunk-size` and it says 2000, the builder checkout
+   (`ORRN_REPO`) does not have the pacing change. Rebuilding from that same checkout gives 2,000 again. Before a fresh
+   import into prod, rebuild from the package's `source/` with a checkout that has the change. Or pass `--chunk-size 500`
+   (see "Pacing and the 2026-12-12 overload").
    - Type every option **after** the script path. Bun keeps an option typed before the path (`bun --check-only …`) for
      itself, and the script never sees it. The runner refuses to start when Bun has any such option.
    - The runner needs exactly one of `--check-only` or `--write`. Neither, or both, is a usage error. It refuses any
@@ -243,8 +249,21 @@ T is the moment FCMS writes stop.
      --write
    ```
 
-   To resume, rerun the same `ORRN_SESSION_COOKIE="$OWNER_COOKIE" bun …` line. Run `unset OWNER_COOKIE` after the
-   post-cutover proof.
+   The runner paces itself. Expect this:
+   - A `waiting … before …` line before every step. The wait is max(10 s, 3 x the last step's time).
+   - A `confirmed in … s` line after each step.
+   - About 190 chunks for a full FCMS import at 500 rows. At about 2 s per chunk plus the 10 s gap, that is roughly 40
+     minutes. The 2026-12-12 run took 17 minutes because it did not pace, and that pace overloaded prod.
+   - On a transient failure, a line `attempt N/5 failed … Resending the same request in … s`. The base waits are 15, 30,
+     60 and then 120 s, plus up to 20 % jitter. Each wait is at least 3 x the failed attempt's time. So an attempt that
+     failed after 100 s waits at least 300 s. Let it run.
+   - A step that still fails after 5 attempts stops the run with `Stopped with N of M steps confirmed. The receipt is
+     intact`. Wait until prod answers again, then rerun the same line.
+   - A refusal (an HTTP 4xx, a validation error) stops at once with `was refused … and is not retried`. Find the cause
+     first. Rerunning sends the same request again.
+
+   Do not lower `--min-gap-ms` below its default of 10000 on prod. To resume, rerun the same
+   `ORRN_SESSION_COOKIE="$OWNER_COOKIE" bun …` line. Run `unset OWNER_COOKIE` after the post-cutover proof.
 
    `--allow-exceptions` is needed only when `exceptions.json` is not empty, and only after you reviewed it. The run ends with
    `Reconciled … for fourcubesllp-e03135c3`.
@@ -265,6 +284,27 @@ T is the moment FCMS writes stop.
   chunk size, then resumes. A receipt written by a rehearsal against a local server, or by a runner from before
   2026-12-11 (no server recorded), is refused. Never rehearse inside the folder you will import.
 - It writes the receipt after each confirmed step. Each step replaces the file in one move.
+- It waits max(`--min-gap-ms`, 3 x the last step's time) before every write step and before the final reconcile. The
+  default floor is 10,000 ms. `--check-only` sends nothing and waits for nothing.
+- A `--write` run also waits the floor before its first request (`auth.me`), so a rerun right after a stop does not land
+  inside D1's refusal window. The startup requests (`auth.me`, the baseline reconcile, the locations lists and the
+  default location setup) are not resent. If `auth.me` or the baseline reconcile fails, nothing was written on the
+  server. If a yard is missing, the runner creates the default locations and records that in the receipt before it
+  reads the locations again. So when a later startup request fails, the location setup may already have landed. In
+  every case, rerun the same line. One exception: `Required active yard Y1 is unavailable` after the setup ran means that yard
+  is switched off. Turn it on in Settings first; a rerun alone stops at the same place.
+- Each request has a client deadline of 180 s. On prod, Cloudflare answers 524 after about 100 s first, and that 524 is
+  resent like any 5xx. The deadline only cuts a stalled connection with nothing in front of the server, such as a local
+  rehearsal or a tunnel. It is kept well above the longest batch, so a write that is still running is not resent.
+- It resends a step only after a transient failure: an HTTP 5xx, a tRPC `INTERNAL_SERVER_ERROR`, a D1 overload (`7429`,
+  "overloaded", "Failed to get session", "Failed query"), or a network failure (ECONNRESET, a refused connection, a
+  timeout). The resend uses the same `clientRequestId`, so a step that landed before its answer was lost comes back
+  `replayed` and writes nothing. The receipt gets one entry per step. The waits before a resend are 15, 30, 60 and
+  120 s plus jitter, or 3 x the failed attempt's time when that is longer. After 5 attempts it stops. The limit is 5
+  attempts, not a fixed time.
+- It never resends an HTTP 4xx (a 429 included), a validation refusal, or a failure of its own checks.
+- It cuts server error text at `params:` before it logs it. A failed query's 500 message carries its bound parameters,
+  and for the session lookup that is the owner's session token.
 - The final gate compares the baseline with the end state for every location: live and history counts, grams, old QR links
   and pending copies. It then writes `reconciledAt` into the receipt.
 - Packages built before 2026-12-11 carry `"companySlug": "fourcubes"` in `manifest.json`. The runner says it ignores it. Any
@@ -283,8 +323,10 @@ T is the moment FCMS writes stop.
 
 Each live or history chunk is one D1 batch. If a chunk fails on a time limit, the whole chunk rolls back. Earlier chunks stay.
 
-1. Rerun the identical command once. A slow moment may pass.
-2. If the same chunk fails again, stop. A smaller chunk size cannot resume this import. The runner refuses a package whose
+1. The runner already resends a chunk after a transient failure, up to 5 attempts. Each wait is at least 3 x the
+   failed attempt's time, so the total time depends on how slow the attempts were. If it stopped with
+   `failed 5 times`, wait a few minutes and rerun the identical command once.
+2. If the same chunk stops again, stop. A smaller chunk size cannot resume this import. The runner refuses a package whose
    chunk size differs from the receipt, and the server refuses rows whose old FCMS IDs already landed.
 3. Decide with the owner. Then restore the bookmark from step 7: `cf d1 time-travel restore "$PROD_D1" --bookmark <bookmark>`.
    This resets every tenant. It returns an undo bookmark; write it down.
@@ -292,16 +334,57 @@ Each live or history chunk is one D1 batch. If a chunk fails on a time limit, th
    with a smaller chunk size, into a new folder:
 
    ```bash
-   bun packages/server/scripts/fcms-cutover-package.ts --input "$S/package/source" --output "$S/package-1000" --chunk-size 1000
+   bun packages/server/scripts/fcms-cutover-package.ts --input "$S/package/source" --output "$S/package-250" --chunk-size 250
    ```
 
-   The chunk size is a whole number from 100 to 2000. The package ID stays the same. The size becomes part of every request ID,
-   so the new chunks can never be mistaken for the old ones.
+   The chunk size is a whole number from 100 to 2000. The default is 500. The package ID stays the same. The size becomes
+   part of every request ID, so the new chunks can never be mistaken for the old ones.
 5. The restore also removed sessions made after the bookmark. If the runner says the session is refused, sign in again and
    `read -rs OWNER_COOKIE` the new cookie (do not export it). Check that the target is empty again ("Before the freeze" step 2). Run the preflight on the new
-   folder. Take a new bookmark. Run the import on the new folder.
+   folder. It must print `verified (chunk size 250)`, or the size you chose. Take a new bookmark. Run the import on the
+   new folder.
 
 If you expect slow batches, pick the smaller size before the first write and use it for the whole import.
+
+### Pacing and the 2026-12-12 overload
+
+What happened in the Demo import on 2026-12-12, from 04:07 to 04:23 UTC (`.unslop-build/cutover/13-d1-overload-cause.md`):
+
+- Each 2,000-row history chunk was one D1 batch: about 880 statements and about 54,000 b-tree writes. On prod one chunk
+  held the database for 4 to 8 s, about 25 s per chunk end to end with the restarts.
+- The runner sent the next chunk 75 to 130 ms after the last one returned.
+- D1 then answered `[7429] D1 DB is overloaded`, or failed the session read, for about 5 to 9 s. It did this for every
+  tenant: other plants' polls, manifests and label lists got HTTP 500s in that window.
+- The runner stopped on the first error. The operator's manual restarts were the only pause.
+
+The review called this mechanism plausible but unproven: the Worker does not log D1's own message. The runner is now
+defensive on both sides:
+
+- **Smaller chunks.** New packages default to 500 rows. That should be about 1.3 to 2.5 s per chunk on prod. The figure is
+  extrapolated from local timings and has not been measured on prod.
+- **A gap.** The runner waits max(10 s, 3 x the last chunk) before each chunk, so any 10 s window holds at most one short
+  batch.
+- **Retry.** On a transient failure the runner resends the same chunk after 15, 30, 60 and 120 s, or 3 x the failed
+  attempt's time when that is longer. A resend is safe because
+  the replay is keyed by `clientRequestId`.
+
+Old receipts and packages stay valid:
+
+- Every manifest names its own chunk size, and the runner uses that size. A package or receipt with no size counts as
+  2,000.
+- A 2,000-row package keeps its original request IDs.
+- To resume a started 2,000-row import, use its own package. A package rebuilt from the same `source/` with
+  `--chunk-size 2000` also works. It has the same package ID, the same request IDs and the same import files, so it
+  passes the receipt check. Its README and `generatedAt` may differ.
+- A rebuilt package has no `import-receipt.json`. Against a target that already holds bundles, the runner treats it as a
+  first run and refuses. So build it into a new folder, and copy (do not move) the original `import-receipt.json` into
+  that folder before you run `--write`. Keep the original receipt where it is. From then on, resume only from the new
+  folder.
+
+Watch the first few chunks of a prod run. If `Resending` lines appear often, stop the run with Ctrl-C. Ctrl-C stops only the
+client: a chunk already sent can still finish on the server, and the receipt does not show it. Wait at least 2 minutes before you rerun,
+restore a bookmark or start a smaller import. After that a rerun gets `replayed` if the chunk landed, or sends it again if it did not. Then decide with the owner on a smaller size or a quieter
+hour.
 
 ## Post-cutover proof
 

@@ -10,7 +10,7 @@ import { sharePackingListPdf, sharePackingListXlsx } from "@/lib/packing-list-ex
 import { useLengthUnit } from "@/utils/length";
 
 import { kgTotal } from "./format";
-import { plTable, toPlSnapshot } from "./packing-list";
+import { plTable, savedPlFigures, toPlSnapshot } from "./packing-list";
 
 type PackingListRow = { id: string; code: string; snapshot: unknown; createdAt: Date | string | number };
 
@@ -36,7 +36,7 @@ export function PackingListSection({
   const format = useFormat();
   const length = useLengthUnit();
   const snapshot = useMemo(() => toPlSnapshot(list.snapshot), [list.snapshot]);
-  const table = useMemo(() => (snapshot ? plTable(snapshot) : null), [snapshot]);
+  const table = useMemo(() => (snapshot ? plTable(snapshot, savedPlFigures(list.snapshot)) : null), [snapshot, list.snapshot]);
   const [sharing, setSharing] = useState<"pdf" | "xlsx" | null>(null);
   const [failed, setFailed] = useState(false);
 
