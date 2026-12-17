@@ -15,7 +15,7 @@ const nowMs = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
  * `company.settings`.
  */
 
-export const plantMasterKinds = ["department", "designation", "packing_mode", "die_category"] as const;
+export const plantMasterKinds = ["department", "designation", "packing_mode", "die_category", "die_size"] as const;
 export type PlantMasterKindDb = (typeof plantMasterKinds)[number];
 
 /**

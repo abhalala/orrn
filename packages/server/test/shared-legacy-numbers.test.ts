@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { bundle, company, dispatchItem, docSeries, stockLedger } from "@orrn/db/schema";
+import { bundle, company, dieInstance, dispatchItem, docSeries, stockLedger } from "@orrn/db/schema";
 import { and, eq } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
@@ -141,6 +141,21 @@ describe("new numbers", () => {
 });
 
 describe("finding a bundle", () => {
+  test("a number on two bundles that is also a section and a die: both lookups name every one of them", async () => {
+    const p = await plant();
+    const CLASH = "90001-1";
+    const series = await env.seedDie(p.companyId, { series: "ALPHA", sectionCode: "90001", weightMinG: 5_900, weightMaxG: 6_200 });
+    const section = await env.seedDie(p.companyId, { series: "", sectionCode: CLASH, weightMinG: 5_900, weightMaxG: 6_200 });
+    const copy = crypto.randomUUID();
+    await env.db.insert(dieInstance).values({ id: copy, companyId: p.companyId, sectionId: series, seqNo: 1, code: CLASH, status: "available" });
+    const sold = await p.owner.legacy.importHistory({ clientRequestId: `clash-history-${p.companyId}`, rows: [soldRow({ serial: CLASH })] });
+    const live = await p.owner.legacy.importLive({ clientRequestId: `clash-live-${p.companyId}`, rows: [row({ serial: CLASH })] });
+
+    const bundles = await p.owner.resolve.byCode({ code: CLASH });
+    expect(bundles.kind === "ambiguous" && bundles.candidates.map((c) => c.bundleId)).toEqual([live.ids[0]!, sold.ids[0]!]);
+    expect((await p.owner.resolve.dieCode({ code: CLASH })).map((m) => [m.kind, m.id])).toEqual([["die", copy], ["section", section]]);
+  }, SLOW);
+
   test("the old QR goes straight to its own bundle", async () => {
     const p = await shared();
     expect(await p.owner.resolve.byCode({ code: LIVE_ID })).toEqual({ kind: "bundle", bundleId: p.liveId, number: LIVE_ID, serial: SHARED });

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { SERIES_NEEDED_MESSAGE } from "@orrn/domain";
+
 import { parseImport, type BundleImportRow, type DieImportRow } from "./parse";
 import {
   chunkRequestId,
@@ -72,6 +74,16 @@ describe("planDies: what the server check means for each row", () => {
     expect(plan.ops).toEqual([{ row: 2, data: ok[0] }]);
     expect(plan.existing).toBe(1);
     expect(plan.blocked).toEqual([{ row: 5, reason: "imports.reason.deletedDie", column: "Section code" }]);
+  });
+
+  test("a row with no series for a section that has one asks for the series, not for another code", () => {
+    const row = die("", "4012");
+    const plan = planDies([row], [4], { duplicates: [], errors: [{ ...row, error: SERIES_NEEDED_MESSAGE }] }, "skip");
+    expect(plan.ops).toEqual([]);
+    expect(plan.blocked).toEqual([{ row: 4, reason: "imports.reason.seriesNeeded", column: "Section code" }]);
+    const old = planBundles([bundle("", "4012"), bundle("", "9")], [2, 3], { deleted: [], seriesNeeded: [{ series: "", sectionCode: "4012" }] });
+    expect(old.blocked).toEqual([{ row: 2, reason: "imports.reason.seriesNeeded", column: "Section code" }]);
+    expect(old.ops.map((o) => o.row)).toEqual([3]);
   });
 
   test("update: existing dies are sent with their id", () => {

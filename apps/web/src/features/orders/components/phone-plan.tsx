@@ -17,6 +17,8 @@ import { trpc } from "@/shared/utils/trpc";
 import { } from "../format";
 import { useCompanyTimeZone } from "../hooks";
 import { DIE_STATE_TONE, dieStateKey, pressedBarWidth, pressedPctText, pressedVsPlanned } from "../phone-plan-view";
+import { DieOwnerTag } from "@/shared/components/die-owner-tag";
+import { useDieOwners } from "@/shared/lib/die-owners";
 import { useFmt } from "@/shared/lib/fmt";
 import { dayTimeAt, kgGrouped3, massUnit } from "@/shared/lib/fmt-text";
 
@@ -41,6 +43,7 @@ function PhonePlanBody({ planId }: { planId?: string }) {
   const { t, locale } = useT();
   const zone = useCompanyTimeZone();
   const q = useQuery(trpc.plans.phone.queryOptions(planId ? { planId } : {}));
+  const ownerOf = useDieOwners({ sectionIds: (q.data?.plans ?? []).flatMap((p) => p.dies.map((d) => d.sectionId)) });
   if (q.isPending) return <Skeleton className="h-40 w-full" />;
   if (q.isError || !q.data) {
     return (
@@ -116,6 +119,7 @@ function PhonePlanBody({ planId }: { planId?: string }) {
                         </Chip>
                       </span>
                     </div>
+                    <DieOwnerTag die={ownerOf({ sectionId: d.sectionId })} className="self-start" />
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
                       <div className="h-full bg-primary" style={{ width: pressedBarWidth(d.pressedBp) }} />
                     </div>

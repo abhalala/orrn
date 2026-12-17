@@ -15,7 +15,7 @@
  * Summary status: `pending` (no bundle's cast tested), `partial` (some bundles untested), `ready`.
  * Never a rate, never party-vs-FC kg, never a die band; not a tax document.
  */
-import { decidingSpectro, readFloorSettings, resolveStandard, type ProfileKind } from "@orrn/domain";
+import { decidingSpectro, dieLabel, readFloorSettings, resolveStandard, type ProfileKind } from "@orrn/domain";
 import { die } from "@orrn/db/schema/catalog";
 import { customer } from "@orrn/db/schema/customers";
 import { dispatchItem } from "@orrn/db/schema/dispatch";
@@ -194,7 +194,7 @@ export async function buildCertificateSnapshot(
     const key = JSON.stringify([it.sectionCode, alloy, temper, kind, standard, cml, source]);
     const line = lines.get(key) ?? {
       sectionCode: it.sectionCode,
-      item: it.sectionName?.trim() || `${it.series} ${it.sectionCode}`,
+      item: it.sectionName?.trim() || dieLabel(it.series, it.sectionCode),
       alloy,
       temper,
       profileKind: kind,

@@ -58,6 +58,7 @@ export function castRequired(settings: unknown, liveCasts: number): boolean {
  * Copies that can still be packed from: retired copies and copies at the maker are not offered, because the server
  * refuses them (`bundle.ts`, m-13). A copy now at nitriding IS offered (Q63 A): it may have pressed the run that is packed
  * hours later, so its current status does not matter; the picker shows the status as a chip. The phone does the same.
+ * A copy that went back to its party is offered too, with its status, for what it pressed before it left.
  */
 export function packableCopy(status: string): boolean {
   return status !== "retired" && status !== "at_maker";
@@ -128,7 +129,9 @@ export function preselectSource(
   if (!next.dieInstanceId && copies) {
     const packable = copies.filter((c) => packableCopy(c.status));
     const onPress = packable.filter((c) => c.status === "in_use");
-    const only = onPress.length === 1 ? onPress[0] : packable.length === 1 ? packable[0] : undefined;
+    // A copy back with its party is never picked for the packer: they say so when the bundle is from before it left.
+    const here = packable.filter((c) => c.status !== "returned_to_party");
+    const only = onPress.length === 1 ? onPress[0] : here.length === 1 ? here[0] : undefined;
     if (only) next = withCopy(next, only.id);
   }
   return next;

@@ -46,6 +46,8 @@ import { actionProcedure, router } from "../index";
 import { atomicBatch } from "../lib/atomic";
 import { auditInsert } from "../lib/audit";
 import { now as clockNow } from "../lib/clock";
+import { customerOwnedSql } from "../lib/dieOwner";
+import { customerNames } from "../lib/dieRoom";
 import { settingsPatchSql } from "../lib/companySettings";
 import {
   assertCostingOn,
@@ -647,10 +649,11 @@ export const costingRouter = router({
       const cumAt = (copyCol: string, atCol: string) =>
         sql`(select coalesce(sum(r.good_g), 0) from press_run r where r.company_id = ${cid} and r.die_instance_id = ${sql.raw(copyCol)} and r.status = 'logged' and ${RUN_AT} <= ${sql.raw(atCol)})`;
       const [copies, totals, nitrides, corrections, readings] = await Promise.all([
-        ctx.db.all<{ id: string; code: string; section_id: string; section_code: string; status: string; weight_min_g: number; weight_max_g: number; tier_rank: number | null }>(sql`
-          select di.id, di.code, di.section_id, d.section_code, di.status, d.weight_min_g, d.weight_max_g, di.tier_rank
+        ctx.db.all<{ id: string; code: string; section_id: string; section_code: string; status: string; weight_min_g: number; weight_max_g: number; tier_rank: number | null; customer_owned: number; owner_id: string | null }>(sql`
+          select di.id, di.code, di.section_id, d.section_code, di.status, d.weight_min_g, d.weight_max_g, di.tier_rank,
+            ${customerOwnedSql("di", "d")} as customer_owned, coalesce(di.owner_customer_id, d.owner_customer_id) as owner_id
           from die_instance di join die d on d.id = di.section_id and d.company_id = di.company_id
-          where di.company_id = ${cid} and di.status <> 'retired' and d.deleted_at is null
+          where di.company_id = ${cid} and di.status not in ('retired', 'returned_to_party') and d.deleted_at is null
           order by d.section_code, di.seq_no`),
         ctx.db.all<{ copy_id: string; total_g: number; recent_g: number }>(sql`
           select r.die_instance_id as copy_id, sum(r.good_g) as total_g, sum(case when ${RUN_AT} >= ${recentFrom} then r.good_g else 0 end) as recent_g
@@ -671,7 +674,7 @@ export const costingRouter = router({
             select w.die_instance_id as copy_id, w.read_at as at, w.kg_per_12ft_milli as milli,
               row_number() over (partition by w.die_instance_id order by w.read_at desc) as rn
             from die_weight_reading w join die_instance di on di.id = w.die_instance_id and di.company_id = w.company_id
-            where w.company_id = ${cid} and di.status <> 'retired'
+            where w.company_id = ${cid} and di.status not in ('retired', 'returned_to_party')
           ) x where x.rn <= 20 order by x.copy_id, x.at`),
       ]);
       // Every live copy is estimated (the totals read is one row per copy already); the page is cut
@@ -704,6 +707,7 @@ export const costingRouter = router({
         readBy.set(r.copy_id, list);
       }
       const s = co.costing;
+      const ownerNames = await customerNames(ctx.db, ctx.companyId, copies.map((c) => c.owner_id));
       const rows = copies.map((c) => {
         const t = tot.get(c.id) ?? { totalG: 0, recentG: 0 };
         const gPerDay = t.recentG > 0 ? Math.round(t.recentG / 60) : null;
@@ -737,6 +741,8 @@ export const costingRouter = router({
           sectionId: c.section_id,
           sectionCode: c.section_code,
           status: c.status,
+          customerOwned: Number(c.customer_owned) === 1,
+          ownerName: c.owner_id ? (ownerNames.get(c.owner_id) ?? null) : null,
           tierRank: c.tier_rank,
           pressedG: t.totalG,
           gPerDay,
@@ -751,9 +757,9 @@ export const costingRouter = router({
       pick.sort((a, b) => a.urgency - b.urgency || (a.code < b.code ? -1 : a.code > b.code ? 1 : a.copyId < b.copyId ? -1 : a.copyId > b.copyId ? 1 : 0));
       const { nextOffset } = nextPageOffset(input.offset, input.limit, pick.length > input.offset + input.limit, MAX_DIES_OFFSET);
       return {
-        due: rows.filter((r) => r.urgency === 0).length,
-        soon: rows.filter((r) => r.urgency === 1).length,
-        copies: rows.length,
+        // The plant's own dies; a customer's are listed with them and counted apart.
+        ...dueCounts(rows.filter((r) => !r.customerOwned)),
+        customerOwned: dueCounts(rows.filter((r) => r.customerOwned)),
         settings: { dieSoonBp: s.dieSoonBp, dieSoonDays: s.dieSoonDays, nitrideEveryKg: s.nitrideEveryKg, correctEveryKg: s.correctEveryKg },
         items: pick.slice(input.offset, input.offset + input.limit),
         /** Copies past this page (the screen's "Show more"); `total` is how many the filter picked. */
@@ -763,6 +769,10 @@ export const costingRouter = router({
       };
     }),
 });
+
+function dueCounts(rows: readonly { urgency: number }[]) {
+  return { due: rows.filter((r) => r.urgency === 0).length, soon: rows.filter((r) => r.urgency === 1).length, copies: rows.length };
+}
 
 function gPerDayDays(leftG: number, gPerDay: number | null): number {
   if (leftG <= 0) return 0;

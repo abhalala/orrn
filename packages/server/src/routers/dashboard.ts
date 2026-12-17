@@ -10,7 +10,7 @@ import { pressRun } from "@orrn/db/schema/press";
 import { enquiry } from "@orrn/db/schema/pricing";
 import { salesOrder, salesOrderLine } from "@orrn/db/schema/sales";
 import { company, type CompanyRole } from "@orrn/db/schema/tenant";
-import { isModuleOn, readFloorSettings } from "@orrn/domain";
+import { dieLabel as dieName, isModuleOn, readFloorSettings } from "@orrn/domain";
 
 import { companyProcedure, router } from "../index";
 import { mapInChunks, type OrrnDb } from "../lib/atomic";
@@ -306,7 +306,7 @@ export const dashboardRouter = router({
       recentSessions: sessionRows.map((r) => ({
         id: r.id,
         code: r.code,
-        dieLabel: r.dieName?.trim() ? r.dieName : `${r.series} ${r.sectionCode}`,
+        dieLabel: r.dieName?.trim() ? r.dieName : dieName(r.series, r.sectionCode),
         ...(groupTotals.get(r.id) ?? none),
         createdAt: r.createdAt.toISOString(),
       })),

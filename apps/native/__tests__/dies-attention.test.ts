@@ -27,6 +27,10 @@ describe("attentionReasons (spec E1 Native: above band, no reading 30 days, at_m
     expect(attentionReasons(copy({ id: "a", code: "12170-1", position: "below", tone: "under" }), NOW)).toEqual([]);
   });
 
+  test("a copy back with its party needs nothing from the die room", () => {
+    expect(attentionReasons(copy({ id: "a", code: "x-1", status: "returned_to_party", position: "above", latestMilli: null, latestReadAt: null }), NOW)).toEqual([]);
+  });
+
   test("a reading older than 30 days is stale; exactly 30 days is not", () => {
     expect(STALE_READING_DAYS).toBe(30);
     expect(attentionReasons(copy({ id: "a", code: "x-1", latestReadAt: NOW - 30 * DAY }), NOW)).toEqual([]);

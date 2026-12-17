@@ -470,6 +470,13 @@
       "when": 1797494875766,
       "tag": "0067_pin_login",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1797496943847,
+      "tag": "0068_die_fields",
+      "breakpoints": true
     }
   ]
 }

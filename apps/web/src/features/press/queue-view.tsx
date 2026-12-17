@@ -16,6 +16,7 @@ import { Can } from "@/shared/components/can";
 import { useLengthUnit } from "@/shared/lib/length";
 import { INLINE_ERROR_META, showsQueryError } from "@/shared/lib/query-errors";
 import { isNotFound } from "@/shared/lib/session-errors";
+import { useDieOwners } from "@/shared/lib/die-owners";
 import { trpc } from "@/shared/utils/trpc";
 
 import { ErrorLines } from "./error-lines";
@@ -93,6 +94,7 @@ export function QueueScreen({ lineId, search, onSearch }: { lineId: string; sear
       ),
     [cards, search.section, search.copy, search.order],
   );
+  const ownerOf = useDieOwners({ copyIds: cards.map((c) => c.dieInstanceId), sectionIds: cards.map((c) => c.sectionId) });
   const { onLine, closing, waiting } = splitQueue(filtered);
   // The position among ALL waiting runs (a filter hides cards, it does not renumber the queue).
   const all = splitQueue(cards);
@@ -234,7 +236,7 @@ export function QueueScreen({ lineId, search, onSearch }: { lineId: string; sear
               </h2>
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                 {onLine.map((card) => (
-                  <JobCard key={card.id} card={card} formatLength={lengthText} position={null} waitingCount={allWaiting.length} />
+                  <JobCard key={card.id} card={card} owner={ownerOf({ copyId: card.dieInstanceId, sectionId: card.sectionId })} formatLength={lengthText} position={null} waitingCount={allWaiting.length} />
                 ))}
               </div>
             </section>
@@ -246,7 +248,7 @@ export function QueueScreen({ lineId, search, onSearch }: { lineId: string; sear
               </h2>
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
                 {closing.map((card) => (
-                  <JobCard key={card.id} card={card} formatLength={lengthText} position={null} waitingCount={allWaiting.length} />
+                  <JobCard key={card.id} card={card} owner={ownerOf({ copyId: card.dieInstanceId, sectionId: card.sectionId })} formatLength={lengthText} position={null} waitingCount={allWaiting.length} />
                 ))}
               </div>
             </section>
@@ -263,6 +265,7 @@ export function QueueScreen({ lineId, search, onSearch }: { lineId: string; sear
                     <JobCard
                       key={card.id}
                       card={card}
+                      owner={ownerOf({ copyId: card.dieInstanceId, sectionId: card.sectionId })}
                       formatLength={lengthText}
                       position={position}
                       waitingCount={allWaiting.length}
