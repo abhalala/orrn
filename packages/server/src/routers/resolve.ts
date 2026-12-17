@@ -28,8 +28,9 @@ export const resolveRouter = router({
    * Page behind the label QR (`https://{host}/b/{number}`). Signed-out callers get only
    * `{ number, section }` (RP5): numbers are sequential and there is no rate limit, so quantity and
    * status must not be enumerable. A caller with a session and a membership in that same company
-   * also gets kg, pcs and status. Unknown host, inactive company, unknown or ambiguous code all
-   * give the same NOT_FOUND so nothing about other tenants can be probed.
+   * also gets kg, pcs and status. A number two bundles share (a live one and sold FCMS history) gives the
+   * same two fields, the section naming both; a member picks one on the page. Unknown host, inactive company,
+   * unknown or otherwise ambiguous code all give the same NOT_FOUND so nothing about other tenants can be probed.
    */
   publicBundle: publicProcedure
     .input(z.object({ code: codeSchema, companyHost: z.string().max(255) }))
@@ -50,6 +51,14 @@ export const resolveRouter = router({
       if (!isMember && classifyCode(input.code).kind === "monthOnly") throw notFound();
 
       const hit = await resolveCode(ctx.db, co.id, input.code);
+      if (hit.kind === "ambiguous" && new Set(hit.candidates.map((c) => c.serial)).size === 1) {
+        const code = classifyCode(input.code);
+        const number = hit.candidates[0]!.serial;
+        // Only when the number itself was asked for: a party number or an old month-only one tells nothing.
+        if ("serial" in code && code.serial === number) {
+          return { number, section: [...new Set(hit.candidates.map((c) => c.section))].join(" / ") };
+        }
+      }
       if (hit.kind !== "bundle") throw notFound();
 
       const [row] = await ctx.db

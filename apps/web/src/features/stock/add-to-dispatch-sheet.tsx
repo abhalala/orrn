@@ -27,11 +27,14 @@ import { kgGrouped1 } from "@/shared/lib/fmt-text";
 export function AddToDispatchSheet({
   open,
   onOpenChange,
+  code,
   serial,
   description,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
+  /** What is sent: a sold bundle may have the same number. */
+  code: string;
   serial: string;
   /** One line under the title: the bundle and its weight. */
   description: string;
@@ -62,7 +65,7 @@ export function AddToDispatchSheet({
     if (add.isPending) return;
     setPendingId(d.id);
     add.mutate(
-      { id: d.id, serials: [serial] },
+      { id: d.id, serials: [code] },
       {
         onSuccess: (report) => {
           const outcome = report.results?.[0] ? resultOutcome(report.results[0]) : addOutcome(report, serial);
@@ -85,7 +88,7 @@ export function AddToDispatchSheet({
                       label: t("scan.continuous.addAnyway"),
                       onClick: () =>
                         add.mutate(
-                          { id: d.id, serials: [serial], allowUnassigned: true },
+                          { id: d.id, serials: [code], allowUnassigned: true },
                           { onSuccess: () => toast.success(t("bundle.addedToDispatch", { code: d.code }), { action: openAction }) },
                         ),
                     },

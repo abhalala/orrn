@@ -47,6 +47,7 @@ import { atomicBatch, mapInChunks } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { settingsPatchSql } from "../lib/companySettings";
 import { now as clockNow } from "../lib/clock";
+import { bundleBySerial } from "../lib/codeResolver";
 import { companyDay, isQaUnique, latestResults, openHolds, readQaPlant } from "../lib/qa";
 import { qaRefusal } from "../lib/qaRefusals";
 import { qaMastersRouter } from "./qaMasters";
@@ -360,6 +361,9 @@ const holdsRouter = router({
   hold: actionProcedure("qa.hold")
     .input(holdInput.refine((v) => Boolean(v.bundleId || v.serial), { message: "Pick a bundle", path: ["bundleId"] }))
     .mutation(async ({ ctx, input }) => {
+      // Only stock goes on hold, so a number sold history also has means the live bundle.
+      const bundleId = input.bundleId ?? (await bundleBySerial(ctx.db, ctx.companyId, input.serial!, { live: true }))?.id;
+      if (!bundleId) throw qaRefusal("subject_not_found");
       const [b] = await ctx.db
         .select({
           id: bundle.id,
@@ -369,7 +373,7 @@ const holdsRouter = router({
           onDispatch: sql<number>`exists (select 1 from dispatch_item qdi join dispatch qd on qd.id = qdi.dispatch_id and qd.company_id = qdi.company_id where qdi.company_id = ${ctx.companyId} and qdi.bundle_id = "bundle"."id" and qd.deleted_at is null and qd.status in ('draft', 'reserved'))`,
         })
         .from(bundle)
-        .where(and(eq(bundle.companyId, ctx.companyId), input.bundleId ? eq(bundle.id, input.bundleId) : eq(bundle.serial, input.serial!.toUpperCase())))
+        .where(and(eq(bundle.companyId, ctx.companyId), eq(bundle.id, bundleId)))
         .limit(1);
       if (!b) throw qaRefusal("subject_not_found");
       if (b.status === "reserved" || Number(b.onDispatch)) throw qaRefusal("bundle_on_load", { serial: b.serial });
@@ -689,7 +693,9 @@ export const qaRouter = router({
       if (input.subjectType === "press_run") {
         [hit] = await ctx.db.select({ id: pressRun.id, number: pressRun.number }).from(pressRun).where(and(eq(pressRun.companyId, c), eq(pressRun.number, q))).orderBy(desc(pressRun.createdAt)).limit(1);
       } else if (input.subjectType === "bundle") {
-        [hit] = await ctx.db.select({ id: bundle.id, number: bundle.serial }).from(bundle).where(and(eq(bundle.companyId, c), eq(bundle.serial, q))).limit(1);
+        // Checks are for bundles the plant has; a number sold FCMS history also has means the live one.
+        const b = await bundleBySerial(ctx.db, c, q, { live: true });
+        hit = b ? { id: b.id, number: b.serial } : undefined;
       } else if (input.subjectType === "purchase_lot") {
         [hit] = await ctx.db.select({ id: purchaseLot.id, number: purchaseLot.number }).from(purchaseLot).where(and(eq(purchaseLot.companyId, c), eq(purchaseLot.number, q))).orderBy(desc(purchaseLot.createdAt)).limit(1);
       } else if (input.subjectType === "store_grn") {
