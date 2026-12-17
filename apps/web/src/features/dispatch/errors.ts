@@ -34,6 +34,9 @@ export function actionErrorText(t: Translate, error: unknown): string {
 export function dispatchErrorText(t: Translate, error: unknown): string {
   const e = (error && typeof error === "object" ? error : {}) as TrpcLike;
   const message = typeof e.message === "string" ? e.message : "";
+  // A customer change or Dispatch: the die of these bundles is another customer's.
+  const serials = e.data?.code === "BAD_REQUEST" && /^(.+): the die belongs to another customer\./.exec(message)?.[1];
+  if (serials) return t("dispatch.errors.dieOwnedOther", { serials: serials.replace(/ and (\d+) more$/, " +$1") });
   switch (e.data?.code) {
     case "CONFLICT":
       // Check N6: an order line was saved while Dispatch ran; nothing about the bundles changed.

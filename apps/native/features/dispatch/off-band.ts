@@ -73,6 +73,9 @@ export function overdrawExtras(over: ReturnType<typeof overdrawLines>, note: str
 export function completeRefusalText(t: Translate, error: unknown): string | null {
   const e = (error && typeof error === "object" ? error : {}) as { message?: unknown; data?: { code?: unknown } | null };
   if (typeof e.message !== "string") return null;
+  // The die of these bundles is another customer's (the name was filled in, or an exception closed, after the scan).
+  const serials = e.data?.code === "BAD_REQUEST" && /^(.+): the die belongs to another customer\./.exec(e.message)?.[1];
+  if (serials) return t("dispatch.errors.dieOwnedOther", { serials: serials.replace(/ and (\d+) more$/, " +$1") });
   // Check N6: an order line was saved while Dispatch ran; pressing again works.
   if (e.data?.code === "CONFLICT") return /^The order was edited while you pressed Dispatch/i.test(e.message) ? t("dispatch.errors.orderEdited") : null;
   if (e.data?.code === "BAD_REQUEST") {
