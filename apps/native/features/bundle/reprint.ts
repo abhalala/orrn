@@ -14,12 +14,14 @@ export type PrintErrorKey =
   | "pack.print.errors.offline"
   | "pack.print.errors.forbidden"
   | "pack.print.errors.network"
+  | "pack.print.errors.void"
   | "pack.print.errors.generic";
 
 export function printErrorKey(error: unknown): PrintErrorKey {
   if (!error || typeof error !== "object") return "pack.print.errors.generic";
-  const data = (error as { data?: { code?: string } | null }).data;
+  const data = (error as { data?: { code?: string; meta?: { reason?: unknown } } | null }).data;
   if (!data) return "pack.print.errors.network";
+  if (data.meta?.reason === "BUNDLE_VOID") return "pack.print.errors.void";
   const message = String((error as { message?: unknown }).message ?? "").toLowerCase();
   if (data.code === "FORBIDDEN") return "pack.print.errors.forbidden";
   if (data.code === "NOT_FOUND" && message.includes("deployment")) return "pack.print.errors.notSetUp";
@@ -34,4 +36,4 @@ export function canReprint(status: string): boolean {
   return status !== "void";
 }
 
-export const REPRINT_KEYS: readonly MessageKey[] = ["bundle.reprint", "pack.detail.labelSent", "pack.print.errors.notSetUp", "pack.print.errors.noPrinter", "pack.print.errors.noTemplate", "pack.print.errors.offline", "pack.print.errors.forbidden", "pack.print.errors.network", "pack.print.errors.generic"];
+export const REPRINT_KEYS: readonly MessageKey[] = ["bundle.reprint", "pack.detail.labelSent", "pack.print.errors.notSetUp", "pack.print.errors.noPrinter", "pack.print.errors.noTemplate", "pack.print.errors.offline", "pack.print.errors.forbidden", "pack.print.errors.network", "pack.print.errors.void", "pack.print.errors.generic"];
