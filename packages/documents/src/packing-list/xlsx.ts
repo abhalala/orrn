@@ -1,6 +1,7 @@
 import type { LengthUnit } from "@orrn/server/lib/length";
 import * as XLSX from "xlsx";
 
+import { plCopy, plCopyCode, plHidden } from "./parts";
 import { packingListModel, type PackingListModelOptions } from "./rows";
 import {
   bundlesText as plBundlesText,
@@ -56,28 +57,44 @@ const bundlesText = (n: number) => `${n} ${n === 1 ? "bundle" : "bundles"}`;
 /** v2: one "Packing list" sheet — header block, the 11 columns, group titles, subtotals, total. */
 function buildWorkbookV2(pl: V2Snapshot, opts: PackingListModelOptions = {}) {
   const h = pl.header;
+  const hidden = plHidden(opts.hide);
+  const companyName = h.company.legalName ?? h.company.name;
   const aoa: (string | number | null)[][] = [
     ["Packing list", plRevisionText(pl) ? `${h.plNumber} (${plRevisionText(pl)})` : h.plNumber],
     ["Date", h.date],
-    ["From", h.company.legalName ?? h.company.name],
-    ["From GSTIN", h.company.gstin ?? ""],
-    ["From address", h.company.address ?? ""],
+    ...(companyName
+      ? [
+          ["From", companyName],
+          ["From GSTIN", h.company.gstin ?? ""],
+          ["From address", h.company.address ?? ""],
+        ]
+      : []),
     ["Bill to", h.billTo.name],
     ["Bill to GSTIN", h.billTo.gstin ?? ""],
     ["Bill to address", h.billTo.address ?? ""],
     ["Ship to", h.shipTo.name],
     ["Ship to GSTIN", h.shipTo.gstin ?? ""],
     ["Ship to address", h.shipTo.address ?? ""],
-    ["Vehicle", h.vehicleNo ?? ""],
-    ["Driver", [h.driverName, h.driverPhone].filter(Boolean).join(" · ")],
-    ["Transporter", h.transporter ?? ""],
+    ...(hidden.has("transport")
+      ? []
+      : [
+          ["Vehicle", h.vehicleNo ?? ""],
+          ["Driver", [h.driverName, h.driverPhone].filter(Boolean).join(" · ")],
+          ["Transporter", h.transporter ?? ""],
+        ]),
     ["Packing", h.packingMode ?? ""],
-    ["Transit insurance", h.transitInsurance ? `${h.transitInsurance.policyNo}, ${h.transitInsurance.insurer}` : ""],
+    ...(hidden.has("insurance")
+      ? []
+      : [["Transit insurance", h.transitInsurance ? `${h.transitInsurance.policyNo}, ${h.transitInsurance.insurer}` : ""]]),
     ["PO numbers", h.poNumbers.join(", ")],
-    ["Invoice", [h.invoiceNumber, h.invoiceDate].filter(Boolean).join(" · ")],
-    ["Dispatch", plDispatchCodesText(pl)],
+    ...(hidden.has("ourNumbers")
+      ? []
+      : [
+          ["Invoice", [h.invoiceNumber, h.invoiceDate].filter(Boolean).join(" · ")],
+          ["Dispatch", plDispatchCodesText(pl)],
+        ]),
     ["Ship date", plShipDateText(pl.dispatch.shipDate, pl.header?.shipDate) ?? ""],
-    ["Notes", pl.dispatch.notes ?? ""],
+    ...(hidden.has("notes") ? [] : [["Notes", pl.dispatch.notes ?? ""]]),
     [],
   ];
   // FP-PK-13: optional Party no / Original SO columns after the 11, section subtotals, kinds.
@@ -130,14 +147,16 @@ function buildWorkbookV2(pl: V2Snapshot, opts: PackingListModelOptions = {}) {
   return wb;
 }
 
-function buildWorkbook(pl: PackingListSnapshot, code: string, opts: PackingListModelOptions = {}) {
+function buildWorkbook(stored: PackingListSnapshot, listCode: string, opts: PackingListModelOptions = {}) {
+  const pl = plCopy(stored, opts.hide);
+  const code = plCopyCode(listCode, opts.hide);
   if (isPlSnapshotV2(pl)) return buildWorkbookV2(pl, opts);
   const { header, groups, totals } = packingListModel(pl, opts);
 
   const meta: Cell[][] = [
-    [header.companyName],
+    ...(header.companyName ? [[header.companyName]] : []),
     ["Packing list", code],
-    ["Dispatch", header.dispatchCode],
+    ...(header.dispatchCode === null ? [] : [["Dispatch", header.dispatchCode]]),
     ["Customer", header.customerName],
     ...(header.customerTaxId ? [["GSTIN", header.customerTaxId]] : []),
     ["Date", header.date ?? ""],

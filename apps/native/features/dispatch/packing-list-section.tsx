@@ -1,12 +1,13 @@
+import { plPartChoices, type PlPart } from "@orrn/documents/packing-list";
 import { formatKg, formatKgTotal, gToKg } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { useMemo, useState } from "react";
-import { Text, View } from "react-native";
+import { Switch, Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/can";
 import { useFormat } from "@/lib/use-format";
-import { sharePackingListPdf, sharePackingListXlsx } from "@/lib/packing-list-export";
+import { plShareCode, sharePackingListPdf, sharePackingListXlsx } from "@/lib/packing-list-export";
 import { useLengthUnit } from "@/utils/length";
 
 import { kgTotal } from "./format";
@@ -39,13 +40,16 @@ export function PackingListSection({
   const table = useMemo(() => (snapshot ? plTable(snapshot, savedPlFigures(list.snapshot)) : null), [snapshot, list.snapshot]);
   const [sharing, setSharing] = useState<"pdf" | "xlsx" | null>(null);
   const [failed, setFailed] = useState(false);
+  // Everything on by default, never stored; kept for the list it was chosen on, so a new revision starts full again.
+  const [choice, setChoice] = useState<{ listId: string; hide: PlPart[] } | null>(null);
+  const hide = choice?.listId === list.id ? choice.hide : [];
 
   const share = async (kind: "pdf" | "xlsx") => {
     if (!snapshot || sharing) return;
     setSharing(kind);
     setFailed(false);
     try {
-      await (kind === "pdf" ? sharePackingListPdf : sharePackingListXlsx)(snapshot, dispatchCode, length.unit);
+      await (kind === "pdf" ? sharePackingListPdf : sharePackingListXlsx)(snapshot, plShareCode(dispatchCode, list.code, hide), length.unit, { hide });
     } catch {
       setFailed(true);
     } finally {
@@ -110,6 +114,36 @@ export function PackingListSection({
         <Text accessibilityLiveRegion="polite" className="font-sans-medium text-[15px] text-destructive">
           {t("native.dispatch.shareFailed")}
         </Text>
+      ) : null}
+      {snapshot ? (
+        <View className="gap-2" testID="pl-parts">
+          <View>
+            <Text accessibilityRole="header" className="font-sans-semibold text-base text-ink">
+              {t("packingList.parts.title")}
+            </Text>
+            <Text className="font-sans text-sm text-ink-muted">{t("packingList.parts.hint")}</Text>
+          </View>
+          {plPartChoices(snapshot, list.code, hide).map((c) => {
+            const label = t(`packingList.parts.${c.part}`);
+            const hint = c.hint ? t(`packingList.parts.${c.hint}`, c.vars) : null;
+            return (
+              <View key={c.part} className="min-h-11 flex-row items-center justify-between gap-3">
+                <View className="min-w-0 flex-1">
+                  <Text className="font-sans-semibold text-[15px] text-ink">{label}</Text>
+                  {hint ? <Text className="font-sans text-sm text-ink-muted">{hint}</Text> : null}
+                </View>
+                <Switch
+                  accessibilityLabel={label}
+                  accessibilityHint={hint ?? undefined}
+                  value={c.on}
+                  disabled={sharing !== null || c.locked}
+                  onValueChange={(on) => setChoice({ listId: list.id, hide: on ? hide.filter((p) => p !== c.part) : [...hide, c.part] })}
+                  testID={`pl-part-${c.part}`}
+                />
+              </View>
+            );
+          })}
+        </View>
       ) : null}
       <Button
         variant="secondary"
