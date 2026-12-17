@@ -216,6 +216,48 @@ test.describe("dispatch scan: refusals in ORRN wording, spoken, and the office's
     });
   }
 
+  test("search: Add anyway says so when someone else put the bundle on first, and a late answer leaves no button behind", async ({ page }) => {
+    const api = await ownerApi();
+    const g = await gate(api, `search-late-${Date.now() % 100_000}`);
+    await start(page, "office", 1280);
+    await visit(page, `/dispatch/${g.d.id}`);
+    const sheet = page.getByRole("dialog", { name: "Search to add" });
+    const ask = async () => {
+      await page.getByRole("button", { name: "Search to add" }).click();
+      await sheet.getByRole("searchbox").fill(g.loose.serial);
+      await sheet.getByRole("button", { name: `Add ${g.loose.serial}` }).click();
+    };
+
+    // The sheet closes before the refusal arrives: the next open starts clean.
+    let answer = () => {};
+    const held = new Promise<void>((go) => (answer = go));
+    await page.route(/dispatch\.scan/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await ask();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    const late = page.waitForResponse(/dispatch\.scan/);
+    answer();
+    await late;
+    await page.unroute(/dispatch\.scan/);
+    await expect(page.getByText("Not on a sales order")).toBeVisible();
+    await page.getByRole("button", { name: "Search to add" }).click();
+    await expect(sheet.getByRole("searchbox")).toBeVisible();
+    await expect(sheet.getByTestId("add-anyway")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+
+    await ask();
+    await expect(sheet.getByTestId("add-anyway")).toBeVisible();
+    await api.mutate("dispatch.addBundlesBySerial", { id: g.d.id, serials: [g.loose.serial], allowUnassigned: true });
+    await api.dispose();
+    await sheet.getByTestId("add-anyway").click();
+    await expect(sheet.getByRole("status")).toContainText("Already in this dispatch");
+    expect(await ownerItems(g.d.id)).toEqual([g.loose.serial]);
+  });
+
   for (const [locale, word] of [
     ["hi", "किसी सेल्स ऑर्डर पर नहीं"],
     ["gu", "કોઈ સેલ્સ ઓર્ડર પર નથી"],
