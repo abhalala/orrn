@@ -1,4 +1,4 @@
-import { kgPer12ft } from "@orrn/domain";
+import { typedFeetMm, kgPer12ft } from "@orrn/domain";
 import type { bundle, bundleGroup } from "@orrn/db/schema/inventory";
 import type { die } from "@orrn/db/schema/catalog";
 
@@ -75,11 +75,14 @@ export function buildPackLabelVariables(input: {
 }
 
 function mmToInches(mm: number): number {
-  return mm / 25.4;
+  // 12 ft is stored as 3658 mm; the sticker says 144 inch, not 144.016.
+  return typedFeetMm(mm) / 25.4;
 }
 
 function labelLength(bundleRow: BundleRow, groupRow: BundleGroupRow): { value: number; unit: string } {
   const unit = groupRow.unit || "mm";
+  // FCMS imports carry the unit "legacy"; their lengths were typed in feet.
+  if (unit === "legacy") return { value: mmToInches(bundleRow.lengthMm), unit: "inch" };
   if (unit === "inch" || unit === "in") {
     return { value: mmToInches(bundleRow.lengthMm), unit: "inch" };
   }
@@ -113,7 +116,8 @@ export function buildBundleLabelVariables({
     poNumber: bundlePo || groupRow.purchaseOrderRef || "",
     quantity: String(quantity),
     serialNumber: bundleRow.serial,
-    seriesName: dieRow?.series ?? "",
+    // The section number must be on the sticker: a series alone does not say which profile it is.
+    seriesName: [dieRow?.series, dieRow?.sectionCode].filter(Boolean).join(" "),
     weight: formatUnit(weightKg, "kg"),
     weight12ft: formatUnit(weight12ft, "kg/12ft"),
     weight_each: formatUnit(weightEach, ""),

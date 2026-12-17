@@ -2792,13 +2792,14 @@ export const dispatchRouter = router({
       await assertDispatchAgeing(ctx.db, ctx.companyId, bundleIds);
       // XE QA (review B1): a bundle put on quality hold while on the draft does not reserve.
       await assertNoQaHold(ctx.db, ctx.companyId, bundleIds);
-      const notAvailable = bundles.filter((b) => b.status !== "available");
+      // FCMS sold history (`historical`) is never reserved, whatever its status reads.
+      const notAvailable = bundles.filter((b) => b.status !== "available" || b.historical);
       if (notAvailable.length > 0) {
         throw new TRPCError({
           code: "CONFLICT",
           message: `Cannot reserve: ${notAvailable.length} bundle(s) no longer available (${notAvailable
             .slice(0, 3)
-            .map((b) => `${b.serial}=${b.status}`)
+            .map((b) => `${b.serial}=${b.historical ? "sold history" : b.status}`)
             .join(", ")}${notAvailable.length > 3 ? "…" : ""})`,
         });
       }

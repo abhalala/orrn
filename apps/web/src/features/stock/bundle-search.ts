@@ -10,7 +10,8 @@ const MAX_ID = 64;
 
 /** `/stock/bundles` URL state. Old `/bundles?dieId=…&groupId=…` links keep their filter. */
 export type BundlesSearch = StockFilter & {
-  status?: BundleStatus;
+  /** Not set: the list's default (`bundlesDefaultStatus`). */
+  status?: BundleStatus | "all";
   q?: string;
   page?: number;
   groupId?: string;
@@ -50,7 +51,7 @@ function compact<T extends Record<string, unknown>>(o: T): T {
 export function validateBundlesSearch(raw: Record<string, unknown>): BundlesSearch {
   return compact({
     ...validateStockFilter(raw),
-    status: isStatus(raw.status) ? raw.status : undefined,
+    status: raw.status === "all" ? "all" : isStatus(raw.status) ? raw.status : undefined,
     q: query(raw.q),
     page: page(raw.page),
     groupId: id(raw.groupId),
@@ -60,6 +61,15 @@ export function validateBundlesSearch(raw: Record<string, unknown>): BundlesSear
 export function validateSectionSearch(raw: Record<string, unknown>): SectionSearch {
   const status = raw.status === "all" ? "all" : isStatus(raw.status) ? raw.status : undefined;
   return compact({ status, page: page(raw.page) });
+}
+
+/**
+ * The chip the Bundles list opens on when none is picked: In stock, so bundles that already left (sold,
+ * dispatched, void) never sit in the figure under the list. A serial/PO search or a packing session shows
+ * every status: the bundle someone looks for may be gone.
+ */
+export function bundlesDefaultStatus(s: { q?: string; groupId?: string }): BundleStatus | "all" {
+  return s.q || s.groupId ? "all" : "available";
 }
 
 /**

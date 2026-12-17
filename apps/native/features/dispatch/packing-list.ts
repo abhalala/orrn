@@ -20,10 +20,14 @@ export function toPlSnapshot(raw: unknown): PLSnapshot | null {
   const customer = isObject(d.customer) ? d.customer : {};
   const company = isObject(raw.company) ? raw.company : {};
   const items: PLSnapshot["items"] = [];
+  const figures = savedPlFigures(raw);
   for (const entry of raw.items) {
     if (!isObject(entry)) return null;
     const die = isObject(entry.die) ? entry.die : {};
+    // The shared PDF and Excel print the figures saved on the list, as the phone screen and the web do.
+    const saved = figures.get(str(entry.bundleSerial));
     items.push({
+      ...(saved ? { saved } : {}),
       bundleSerial: str(entry.bundleSerial),
       die: { series: str(die.series), sectionCode: str(die.sectionCode) },
       groupId: str(entry.groupId),
@@ -61,6 +65,29 @@ export function toPlSnapshot(raw: unknown): PLSnapshot | null {
   };
 }
 
+export type SavedFigures = ReadonlyMap<string, { kg12: number | null; band: number | null }>;
+
+/**
+ * kg/12ft and band per bundle number as the server saved them on the list (V2 `groups[].rows[]`). The phone
+ * shows these: at a feet-and-inches plant the server works from the typed length, which the phone cannot see.
+ * Empty for a V1 list, which has no saved figures.
+ */
+export function savedPlFigures(raw: unknown): SavedFigures {
+  const out = new Map<string, { kg12: number | null; band: number | null }>();
+  if (!isObject(raw) || !Array.isArray(raw.groups)) return out;
+  for (const group of raw.groups) {
+    if (!isObject(group) || !Array.isArray(group.rows)) continue;
+    for (const row of group.rows) {
+      if (!isObject(row) || typeof row.bundleNo !== "string") continue;
+      out.set(row.bundleNo, {
+        kg12: typeof row.kgPer12ftMilli === "number" ? row.kgPer12ftMilli / 1000 : null,
+        band: typeof row.range12ft === "number" ? row.range12ft : null,
+      });
+    }
+  }
+  return out;
+}
+
 export type PlRow = {
   /** Running serial number down the whole list. */
   sr: number;
@@ -84,7 +111,7 @@ export type PlTable = { sections: PlSection[]; totals: { bundles: number; weight
  * The printed packing list as rows: sorted by section (natural order), then
  * length, then bundle number, numbered Sr 1..n, with a subtotal per section.
  */
-export function plTable(snapshot: PLSnapshot): PlTable {
+export function plTable(snapshot: PLSnapshot, saved: SavedFigures = new Map()): PlTable {
   const sorted = [...snapshot.items].sort(
     (a, b) =>
       naturalCompare(a.die.sectionCode, b.die.sectionCode) ||
@@ -100,7 +127,8 @@ export function plTable(snapshot: PLSnapshot): PlTable {
       section = { key: label, label, rows: [], weightG: 0, pieces: 0 };
       sections.push(section);
     }
-    const kg12 = kgPer12ft({ weightG: item.weightG, pieces: item.quantity, lengthMm: item.lengthMm });
+    const figures = saved.get(item.bundleSerial);
+    const kg12 = figures ? figures.kg12 : kgPer12ft({ weightG: item.weightG, pieces: item.quantity, lengthMm: item.lengthMm });
     section.rows.push({
       sr: index + 1,
       serial: item.bundleSerial,
@@ -109,7 +137,7 @@ export function plTable(snapshot: PLSnapshot): PlTable {
       lengthMm: item.lengthMm,
       pieces: item.quantity,
       kg12,
-      band: kg12 === null ? null : weightRange12ft(kg12),
+      band: figures ? figures.band : kg12 === null ? null : weightRange12ft(kg12),
     });
     section.weightG += item.weightG;
     section.pieces += item.quantity;

@@ -7,7 +7,7 @@ import { GUIDE_SLUGS, type CompanyRole, type Guide, type GuideBook, type GuideSl
 export * from "./types";
 
 /**
- * Gujarati has the floor guides only (`GUIDE_SLUGS_GU`: pack, reprint, scan, build a dispatch, dispatch from an
+ * Gujarati has the floor guides only (`GUIDE_SLUGS_GU`: pack, reprint, scan, build a dispatch, void, dispatch from an
  * order, the press station, a press stoppage, a die reading, die issue and return). Every other guide reads the
  * English book in gu, like any other missing gu message. The guides page chrome (`guides.*`) is Gujarati.
  */

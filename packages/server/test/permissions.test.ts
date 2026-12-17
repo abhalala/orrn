@@ -126,7 +126,7 @@ const CASES: Case[] = [
     api.bundle.createReceipt({ dieId, unit: "pcs", rows: [{ quantity: 10, weightG: 25_000, lengthMm: 3_000 }] }),
   ),
   c("bundle.transitionStatus", "bundle.void", async (fx) => fx.bundles[0]!.id, (api, id) =>
-    api.bundle.transitionStatus({ id, toStatus: "void" }),
+    api.bundle.transitionStatus({ id, toStatus: "void", reason: "Wrong weight" }),
   ),
   c("bundle.bulkImport", "bundle.import", async () => null, (api) =>
     api.bundle.bulkImport({

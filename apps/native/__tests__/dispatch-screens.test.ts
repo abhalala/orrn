@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { packingListModel, parsePackingListSnapshot } from "@orrn/documents/packing-list/model";
 
 import { dispatchNow } from "../features/dispatch/dispatch-now";
 import { dispatchTotals, groupItems } from "../features/dispatch/group-items";
 import { overRaceAfterComplete } from "../features/dispatch/capacity";
 import { barActions, currentStep, nextStep, showsActionBar, stepPerms } from "../features/dispatch/next-step";
-import { plTable, toPlSnapshot } from "../features/dispatch/packing-list";
+import { plTable, savedPlFigures, toPlSnapshot } from "../features/dispatch/packing-list";
 import { resolvePasted } from "../features/dispatch/paste";
 import { customerDispatchDay, shipDateFromChoice, shipDayLine } from "../features/dispatch/ship-date";
 import { formatDay as formatDayAt, monthNames } from "../lib/format";
@@ -150,6 +151,20 @@ describe("packing list snapshot from the API", () => {
     const angle = rows.find((r) => r.serial === "26K1")!;
     expect(angle.kg12).toBeNull();
     expect(angle.band).toBeNull();
+  });
+
+  test("figures saved on the list win over the phone's own sum", () => {
+    const saved = savedPlFigures({ groups: [{ rows: [{ bundleNo: "26J2", kgPer12ftMilli: 2090, range12ft: 2.1 }] }] });
+    const rows = plTable(toPlSnapshot(raw)!, saved).sections.flatMap((s) => s.rows);
+    expect(rows.find((r) => r.serial === "26J2")).toMatchObject({ kg12: 2.09, band: 2.1 });
+    expect(rows.find((r) => r.serial === "26J10")!.band).not.toBeNull();
+    expect(savedPlFigures(raw).size).toBe(0);
+  });
+
+  test("the shared PDF and Excel print the saved figures too, so one list never shows two ranges", () => {
+    const withSaved = { ...raw, groups: [{ rows: [{ bundleNo: "26J2", kgPer12ftMilli: 2090, range12ft: 2.1 }] }] };
+    const rows = packingListModel(parsePackingListSnapshot(toPlSnapshot(withSaved))!).groups.flatMap((g) => g.rows);
+    expect(rows.find((r) => r.bundleNo === "26J2")).toMatchObject({ kgPer12ft: 2.09, weightRange12ft: 2.1 });
   });
 });
 

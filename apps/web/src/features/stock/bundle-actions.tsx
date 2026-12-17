@@ -114,7 +114,7 @@ export function BundleActions({
           </Can>
         ) : null}
         {transitionTo ? (
-          <Can do="bundle.void">
+          <Can do={transitionTo === "void" ? "bundle.void" : "bundle.restore"}>
             <Button variant="secondary" onClick={() => setTransitionOpen(true)} aria-haspopup="dialog">
               {transitionTo === "void" ? (
                 <Ban aria-hidden="true" strokeWidth={2} />

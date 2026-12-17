@@ -12,6 +12,7 @@
  * which keeps the PL number.
  */
 import {
+  typedFeetMm,
   kgPer12ft,
   MM_PER_INCH,
   profileKindSummary,
@@ -399,6 +400,7 @@ export function buildPlSnapshotV2(input: PlBuildInput): PlSnapshotV2 {
       a.group.key.localeCompare(b.group.key),
   );
 
+  const inchPlant = input.company.settings?.lengthUnit === "inch";
   let sr = 0;
   const outGroups: PlGroup[] = ordered.map(({ group, items }) => {
     // FP-PK-13: section (groups) → cut length → party number (natural: 26J9 before 26J10).
@@ -412,10 +414,14 @@ export function buildPlSnapshotV2(input: PlBuildInput): PlSnapshotV2 {
       .map((item): PlRow => {
         sr += 1;
         const { ft, inch } = cutFtIn(item.lengthMm);
+        // Feet-and-inches plants: 12 ft is stored as 3658 mm but is 3657.6. Work from the length they typed,
+        // or a bundle on a range boundary bills one step low.
+        const exactMm = inchPlant ? typedFeetMm(item.lengthMm) : item.lengthMm;
         const kg12 =
-          item.kgPer12ftMilli != null
+          !inchPlant && item.kgPer12ftMilli != null
             ? item.kgPer12ftMilli / 1000
-            : kgPer12ft({ weightG: item.weightG, pieces: item.quantity, lengthMm: item.lengthMm });
+            : (kgPer12ft({ weightG: item.weightG, pieces: item.quantity, lengthMm: exactMm }) ??
+              (item.kgPer12ftMilli == null ? null : item.kgPer12ftMilli / 1000));
         const milli = kg12 == null ? null : Math.round(kg12 * 1000);
         return {
           sr,
@@ -431,7 +437,7 @@ export function buildPlSnapshotV2(input: PlBuildInput): PlSnapshotV2 {
           // in integers (review round 3; AGENTS.md "Range /12'"): raw 2.0895 is 2.0 though it prints
           // 2.090. Only a bundle without pieces or length falls back to the stored thousandths.
           range12ft:
-            weightRange12ftOf({ weightG: item.weightG, pieces: item.quantity, lengthMm: item.lengthMm }) ??
+            weightRange12ftOf({ weightG: item.weightG, pieces: item.quantity, lengthMm: exactMm }) ??
             (milli == null ? null : weightRange12ftFromMilli(milli)),
           po: item.line?.poNumber?.trim() || item.bundlePo?.trim() || null,
         };
