@@ -8,8 +8,9 @@ import { account, passkey, session as sessionTable, user } from "@orrn/db/schema
 import { company, membership } from "@orrn/db/schema/tenant";
 import { createAuth } from "@orrn/auth";
 import { passkeyConfigForEnv } from "@orrn/auth/passkey-config";
+import { pinAllowed, pinProblem, pinSignInOffered, pinState, removePin, savePin } from "@orrn/auth/pin";
 import { isStrongSession } from "@orrn/auth/session-method";
-import { hasStrongMethod, plantRequiresStrongSignIn, signInMethodsFor } from "@orrn/auth/sign-in-methods";
+import { hasStrongMethod, plantRequiresStrongSignIn, signInMethodsFor, writeUserAudit } from "@orrn/auth/sign-in-methods";
 import { env } from "@orrn/env/server";
 import { effectiveModules, readUnitSettings, screenPrefs } from "@orrn/domain";
 import type { LengthUnit } from "../lib/length";
@@ -18,9 +19,11 @@ import { atomicBatch, type SqliteBatchItem } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { settingsPatchSql } from "../lib/companySettings";
 import { can, type MemberNavOrder } from "../lib/permissions";
-import { listActiveMemberships } from "../lib/tenantContext";
+import { TRPCMetaError } from "../lib/errorMeta";
+import { isPinSession, listActiveMemberships, pinSessionRefused } from "../lib/tenantContext";
 import { buddyAccess, buddyOn } from "../lib/buddy/access";
 import { now } from "../lib/clock";
+import type { Context } from "../context";
 import { authedProcedure, companyProcedure, publicProcedure, router } from "../index";
 
 const navOrderInput = z
@@ -80,12 +83,21 @@ function readNavOrder(preferences: unknown): MemberNavOrder | null {
  */
 /** See `completeOnboarding`: may this session write the plant's onboarding keys (council round 2, N-M1)? */
 async function companyKeysAllowed(
-  ctx: { db: Parameters<typeof signInMethodsFor>[0]; impersonation?: unknown; membership?: { requireStrongSignIn?: boolean } | null; session: { session: unknown } },
+  ctx: { db: Parameters<typeof signInMethodsFor>[0]; impersonation?: unknown; membership?: Context["membership"]; session: { session: unknown } },
   userId: string,
 ): Promise<boolean> {
+  if (pinSessionRefused(ctx)) return false;
   if (ctx.impersonation || ctx.membership?.requireStrongSignIn !== true) return true;
   if (isStrongSession((ctx.session.session as { signInMethod?: unknown }).signInMethod)) return true;
   return !hasStrongMethod(await signInMethodsFor(ctx.db, userId));
+}
+
+/** A PIN is set by a person who has just signed in another way, not by whoever picks up a tablet left signed in. */
+const PIN_SET_FRESH_MS = 10 * 60 * 1000;
+
+/** A session made with a PIN never changes how the person signs in. */
+function refusePinSession(ctx: Parameters<typeof isPinSession>[0]) {
+  if (isPinSession(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "You signed in with a PIN. Sign in another way to change how you sign in." });
 }
 
 export const authRouter = router({
@@ -94,12 +106,13 @@ export const authRouter = router({
    * of its secrets are set; the passkey relying party is the web host (`passkey-config.ts`, the same
    * value the auth plugin uses). `native`: whether each phone app's passkey association is set up
    * on this stage (the iOS Team ID is bound; the Android key hash is an allowed origin); the phone
-   * hides its passkey button otherwise. Never add a secret or a per-user fact here: anyone can call it.
+   * hides its passkey button otherwise. `pin`: some plant on this stage takes PINs (which one is never said). Never add a secret or a per-user fact here: anyone can call it.
    */
-  methods: publicProcedure.query(() => ({
+  methods: publicProcedure.query(async ({ ctx }) => ({
     google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
     passkey: { rpID: passkeyConfigForEnv(env).rpID },
     native: { ios: Boolean(env.ORRN_APPLE_TEAM_ID?.trim()), android: Boolean(env.ANDROID_APK_KEY_HASH?.trim()) },
+    pin: await pinSignInOffered(ctx.db),
   })),
 
   me: authedProcedure.query(async ({ ctx }) => {
@@ -236,7 +249,7 @@ export const authRouter = router({
    */
   signInMethods: authedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
-    const [methods, passkeys, requiredByPlant, userRow] = await Promise.all([
+    const [methods, passkeys, requiredByPlant, userRow, pin, mayUsePin] = await Promise.all([
       signInMethodsFor(ctx.db, userId),
       ctx.db
         .select({ id: passkey.id, name: passkey.name, createdAt: passkey.createdAt })
@@ -247,6 +260,8 @@ export const authRouter = router({
         .all(),
       plantRequiresStrongSignIn(ctx.db, userId),
       ctx.db.select({ emailVerified: user.emailVerified }).from(user).where(eq(user.id, userId)).get(),
+      pinState(ctx.db, userId),
+      pinAllowed(ctx.db, userId),
     ]);
     return {
       password: methods.password,
@@ -261,7 +276,34 @@ export const authRouter = router({
       requiredByPlant,
       /** Linking Google to an unconfirmed email removes the other methods (google-guard.ts), so Settings warns first. */
       emailVerified: userRow?.emailVerified === true,
+      /** The person's PIN (`@orrn/auth` pin.ts). `allowed`: their plant takes PINs and their role may use one. */
+      pin: { ...pin, allowed: mayUsePin },
     };
+  }),
+
+  /** Set or replace the signed-in person's own PIN. Nobody sets one for somebody else. */
+  setPin: authedProcedure.input(z.strictObject({ pin: z.string().max(16) })).mutation(async ({ ctx, input }) => {
+    refusePinSession(ctx);
+    const userId = ctx.session.user.id;
+    const problem = pinProblem(input.pin);
+    if (problem) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: problem === "format" ? "A PIN is 6 digits" : "That PIN is too easy to guess" });
+    }
+    if (!(await pinAllowed(ctx.db, userId))) throw new TRPCError({ code: "FORBIDDEN", message: "You can't use a PIN" });
+    const nowMs = now().getTime();
+    if (nowMs - new Date(ctx.session.session.createdAt).getTime() > PIN_SET_FRESH_MS) {
+      throw new TRPCMetaError({ code: "FORBIDDEN", message: "Sign in again, then set the PIN", meta: { reason: "FRESH_SIGN_IN_NEEDED" } });
+    }
+    await savePin(ctx.db, userId, input.pin, { secret: env.BETTER_AUTH_SECRET, nowMs });
+    await writeUserAudit(ctx.db, { userId, action: "auth.pin.set" });
+    return { success: true };
+  }),
+
+  removePin: authedProcedure.mutation(async ({ ctx }) => {
+    refusePinSession(ctx);
+    const userId = ctx.session.user.id;
+    if (await removePin(ctx.db, userId)) await writeUserAudit(ctx.db, { userId, action: "auth.pin.remove" });
+    return { success: true };
   }),
 
   setNavOrder: companyProcedure.input(navOrderInput).mutation(async ({ ctx, input }) => {
@@ -302,6 +344,7 @@ export const authRouter = router({
   setPassword: authedProcedure
     .input(z.object({ password: z.string().min(8) }))
     .mutation(async ({ ctx, input }) => {
+      refusePinSession(ctx);
       // First password for a magic-link account only. Better Auth refuses a
       // second one with a generic 500; say CONFLICT so the welcome stepper can
       // move on instead of showing a crash (Task 17).
@@ -359,6 +402,7 @@ export const authRouter = router({
   changeInitialPassword: authedProcedure
     .input(z.object({ newPassword: z.string().min(8) }))
     .mutation(async ({ ctx, input }) => {
+      refusePinSession(ctx);
       const userId = ctx.session.user.id;
 
       const flagRow = await ctx.db

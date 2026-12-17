@@ -1,3 +1,4 @@
+import { NO_PIN_ROLES } from "@orrn/auth/pin-roles";
 import type { createDb } from "@orrn/db";
 import { company, membership, platformAdmin } from "@orrn/db/schema";
 import type { CompanyRole } from "@orrn/db/schema/tenant";
@@ -42,7 +43,28 @@ export type ActiveMembership = {
    * Absent on an impersonation membership (support is never held by it).
    */
   requireStrongSignIn?: boolean;
+  /** The plant takes sessions made with a PIN (`company.settings.pinLogin`, off by default). */
+  pinLogin?: boolean;
 };
+
+/** The session was made with an email and a PIN (`@orrn/auth` pin.ts). */
+export const isPinSession = (ctx: { session?: { session: unknown } | null }): boolean =>
+  (ctx.session?.session as { signInMethod?: unknown } | undefined)?.signInMethod === "pin";
+
+/**
+ * A session is per person and the switch is per plant, so this is checked on every tenant call: a PIN taken by one
+ * plant never opens another, and switching PINs off, or making the person an admin, ends the access of PIN sessions.
+ */
+export function pinSessionRefused(ctx: {
+  session?: { session: unknown; user?: unknown } | null;
+  impersonation?: unknown;
+  membership?: ActiveMembership | null;
+}): boolean {
+  if (!isPinSession(ctx)) return false;
+  // Turning on the authenticator app ends the PIN, and the sessions it made.
+  if ((ctx.session?.user as { twoFactorEnabled?: unknown } | undefined)?.twoFactorEnabled === true) return true;
+  return Boolean(ctx.impersonation) || ctx.membership?.pinLogin !== true || (NO_PIN_ROLES as readonly string[]).includes(ctx.membership.role);
+}
 
 /**
  * The user's memberships in active companies, most recent first: the company
@@ -60,6 +82,8 @@ export async function listActiveMemberships(db: Db, userId: string) {
       onboardedAt: membership.onboardedAt,
       /** 1 when the plant requires secure sign-in (council round 1, A4). */
       strict: sql<number | null>`json_extract(${company.settings}, '$.requireStrongSignIn')`,
+      /** 1 when the plant takes PINs. */
+      pin: sql<number | null>`json_extract(${company.settings}, '$.pinLogin')`,
     })
     .from(membership)
     .innerJoin(company, eq(company.id, membership.companyId))
@@ -89,6 +113,7 @@ export async function resolveTenantContext(
         role: chosen.role,
         companyStatus: chosen.companyStatus,
         requireStrongSignIn: Number(chosen.strict) === 1,
+        pinLogin: Number(chosen.pin) === 1,
       }
     : null;
 

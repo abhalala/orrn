@@ -33,6 +33,7 @@ import { openSalesOrderStatuses, salesOrder, salesOrderStatuses, type SalesOrder
 import { company, invite, membership } from "@orrn/db/schema/tenant";
 
 import { actionProcedure, anyActionProcedure, portalProcedure, router, t } from "../index";
+import { isPinSession } from "../lib/tenantContext";
 import { atomicBatch, type SqliteBatchItem } from "../lib/atomic";
 import { auditInsert } from "../lib/audit";
 import { now as clockNow } from "../lib/clock";
@@ -727,6 +728,7 @@ const certificatesRouter = router({
 /** The session user's portal plants (authed, no portal row needed): the client routes on it. */
 const accessProcedure = t.procedure.query(async ({ ctx }) => {
   if (!ctx.session) throw new TRPCError({ code: "UNAUTHORIZED", message: "Authentication required" });
+  if (isPinSession(ctx)) return [];
   const rows = await listPortalAccess(ctx.db, ctx.session.user.id);
   return rows.map((r) => ({
     companyId: r.companyId,

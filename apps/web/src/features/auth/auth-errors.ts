@@ -31,6 +31,7 @@ const METHOD_ERRORS: Record<string, MessageKey> = {
   GOOGLE_EMAIL_NOT_VERIFIED: "auth.errors.googleEmailNotVerified",
   // Council r1 A6: the account has a passkey or the authenticator app; link Google from Settings.
   GOOGLE_LINK_FROM_SETTINGS: "auth.errors.googleLinkFromSettings",
+  PIN_REFUSED: "auth.pin.wrong",
   AUTH_CANCELLED: "auth.errors.passkeyCancelled",
   PASSKEY_NOT_FOUND: "auth.errors.passkeyNotFound",
   AUTHENTICATION_FAILED: "auth.errors.passkeyNotFound",
@@ -52,6 +53,8 @@ export function loginErrorKey(code: string | undefined): MessageKey | null {
   if (!code) return null;
   // Council r1 A4: the plant's secure sign-in notice is its own block on the page (it names the plant).
   if (code === "STRONG_SIGN_IN_NEEDED") return null;
+  // The plant stopped taking PINs, or never did (shared/lib/strong-sign-in.ts).
+  if (code === "PIN_SIGN_IN_OFF") return "auth.pin.off";
   return LOGIN_PAGE_ERRORS.has(code) ? METHOD_ERRORS[code]! : "auth.errors.signInFailed";
 }
 

@@ -263,6 +263,8 @@ export const companyRouter = router({
          * but is refused); it has its own audit row, `company.security.update`.
          */
         requireStrongSignIn: z.boolean().optional(),
+        /** "Allow PIN sign-in" (Settings > Security; `@orrn/auth` pin.ts): off by default, the owner's alone. */
+        pinLogin: z.boolean().optional(),
         /**
          * The owner's morning mail (XE parity REG #82): off by default; `hour` is the plant-time hour
          * (0 to 23) it goes out. Partial: only the fields sent change.
@@ -276,6 +278,9 @@ export const companyRouter = router({
       if (input.requireStrongSignIn !== undefined && ctx.role !== "owner") {
         throw new TRPCError({ code: "FORBIDDEN", message: "Only an owner can change secure sign-in" });
       }
+      if (input.pinLogin !== undefined && ctx.role !== "owner") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only an owner can change PIN sign-in" });
+      }
       const [row] = await ctx.db
         .select({ settings: company.settings })
         .from(company)
@@ -286,6 +291,7 @@ export const companyRouter = router({
       }
 
       const patch: Record<string, unknown> = {};
+      if (input.pinLogin !== undefined) patch.pinLogin = input.pinLogin;
       if (input.lengthUnit !== undefined) patch.lengthUnit = input.lengthUnit;
       if (input.units !== undefined) {
         // Merge over what the plant has today (the legacy `lengthUnit` counts as a stored length choice).

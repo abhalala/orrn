@@ -49,8 +49,10 @@ auth.changeInitialPassword	mutation	deny	reversible
 auth.completeOnboarding	mutation	deny	reversible
 auth.me	query	deny	reversible
 auth.methods	query	deny	reversible
+auth.removePin	mutation	deny	reversible
 auth.setNavOrder	mutation	deny	reversible
 auth.setPassword	mutation	deny	reversible
+auth.setPin	mutation	deny	reversible
 auth.signInMethods	query	deny	reversible
 backup.status	query	deny	reversible
 billing.export.ewbJson	query	deny	reversible

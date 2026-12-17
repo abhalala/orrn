@@ -1,10 +1,12 @@
 // The light subpath only: the full `@orrn/auth` (better-auth, passkey, expo) loads on the first
 // request in `createContext`, not at Worker startup (Cloudflare 10021 startup CPU cap).
 import { configureAuthHooks } from "@orrn/auth/auth-hooks";
+import { pinSessionOver } from "@orrn/auth/pin-roles";
 import { createDb } from "@orrn/db";
 import type { Context as HonoContext } from "hono";
 
 import { acceptLiveInvitesFor } from "./lib/acceptInvite";
+import { now } from "./lib/clock";
 import type { IngestSource } from "./lib/ingest/source";
 import { COMPANY_HEADER, IMPERSONATE_HEADER, resolveTenantContext } from "./lib/tenantContext";
 
@@ -33,9 +35,11 @@ export type CreateContextOptions = {
 export async function createContext({ context }: CreateContextOptions) {
   const db = createDb();
   const { createAuth } = await import("@orrn/auth");
-  const session = await createAuth(context.env).api.getSession({
+  const found = await createAuth(context.env).api.getSession({
     headers: context.req.raw.headers,
   });
+
+  const session = found && pinSessionOver(found.session, now().getTime()) ? null : found;
 
   const tenant = await resolveTenantContext(db, {
     userId: session?.user.id,

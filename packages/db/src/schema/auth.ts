@@ -160,6 +160,21 @@ export const passkey = sqliteTable(
   ],
 );
 
+/**
+ * The PIN a person signs in with beside their email (`@orrn/auth` pin.ts), one per person. Only a hash is kept.
+ * `failures` counts wrong tries in a row and `wrongTotal` every wrong try since it was set; at `PIN_TRIES` or
+ * `PIN_LIFETIME_TRIES` the PIN stops working until a new one is set.
+ */
+export const userPin = sqliteTable("user_pin", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  pinHash: text("pin_hash").notNull(),
+  failures: integer("failures").notNull().default(0),
+  wrongTotal: integer("wrong_total").notNull().default(0),
+  setAt: integer("set_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const userRelations = relations(user, ({ many }) => ({
   sessions: many(session),
   accounts: many(account),
