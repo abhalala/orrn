@@ -80,6 +80,8 @@ async function claimedBatch(db: OrrnDb, target: InviteRow, userId: string, at: D
           and(
             eq(invite.id, target.id),
             eq(invite.tokenHash, target.tokenHash),
+            // An admin may have moved the invite to another email since it was read (invite.confirmEmail).
+            eq(invite.email, target.email),
             isNull(invite.acceptedAt),
             isNull(invite.revokedAt),
             gt(invite.expiresAt, at),
@@ -111,6 +113,7 @@ async function claimLost(db: OrrnDb, target: InviteRow, at: Date): Promise<boole
       and(
         eq(invite.id, target.id),
         eq(invite.tokenHash, target.tokenHash),
+        eq(invite.email, target.email),
         isNull(invite.acceptedAt),
         isNull(invite.revokedAt),
         gt(invite.expiresAt, at),
