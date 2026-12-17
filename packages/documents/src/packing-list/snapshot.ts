@@ -38,6 +38,8 @@ export type PLSnapshot = {
     quantity: number;
     weightG: number;
     lengthMm: number;
+    /** kg/12ft and range as the server saved them on the list; printed as they are. Missing: worked out from mm. */
+    saved?: { kg12: number | null; band: number | null };
   }>;
   totals: {
     totalBundles: number;
