@@ -2764,6 +2764,7 @@ export const en = {
         setTitle: "Set PIN for {name}",
         new: "New 6-digit PIN",
         newHint: "Tell the person this PIN. It won't be shown again.",
+        only: "This person signs in with a PIN only. Invite them by email for this role.",
         usernameRule: "3 to 32 letters, numbers, dots or dashes. Start with a letter.",
         nameNeeded: "Type a name.",
         weak: "That PIN is too easy to guess. Don't use a date, a pattern or repeated digits.",

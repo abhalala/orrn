@@ -31,8 +31,8 @@ export function clientIp(headers: Headers | undefined | null): string | null {
   return ip ? ip.slice(0, 64) : null;
 }
 
-/** Counts one call on `key` and answers its number in the current window. */
-export async function throttleCount(db: Db, key: string, nowMs: number, limit: { windowMs: number }): Promise<number> {
+/** Counts one call on `key` and answers its number in the current window, and which window that is. */
+export async function throttleCount(db: Db, key: string, nowMs: number, limit: { windowMs: number }): Promise<{ hits: number; windowStart: number }> {
   const expired = sql`${authThrottle.windowStart} <= ${nowMs - limit.windowMs}`;
   const [row] = await db
     .insert(authThrottle)
@@ -44,13 +44,13 @@ export async function throttleCount(db: Db, key: string, nowMs: number, limit: {
         windowStart: sql`case when ${expired} then ${nowMs} else ${authThrottle.windowStart} end`,
       },
     })
-    .returning({ hits: authThrottle.hits });
-  return row?.hits ?? 1;
+    .returning({ hits: authThrottle.hits, windowStart: authThrottle.windowStart });
+  return row ?? { hits: 1, windowStart: nowMs };
 }
 
 /** Counts one call on `key`; true while it is within `max` for the current window. */
 export async function throttleHit(db: Db, key: string, nowMs: number, limit: { max: number; windowMs: number } = RESET_LIMIT): Promise<boolean> {
-  return (await throttleCount(db, key, nowMs, limit)) <= limit.max;
+  return (await throttleCount(db, key, nowMs, limit)).hits <= limit.max;
 }
 
 /** Counts the call against its address and its IP; throws the neutral 429 when either is over. */

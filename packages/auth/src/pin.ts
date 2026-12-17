@@ -88,20 +88,27 @@ export const pinLocked = (row: { failures: number; wrongTotal: number }) => row.
 
 const plantKey = (companyId: string) => `pin:c:${companyId}`;
 
+/** One counted try: its throttle key and the window it was counted in. */
+export type Try = { key: string; windowStart: number };
+
 /**
  * Takes one of the plant's tries for this window before the PIN is checked, so tries sent at once all count; a right PIN
- * gives it back. The first try past the limit is written to the plant's audit log.
+ * gives it back. The first try past the limit is written to the plant's audit log. Null when the plant is over.
  */
-async function takePlantTry(db: Db, person: { userId: string; companyId: string }, nowMs: number): Promise<boolean> {
-  const count = await throttleCount(db, plantKey(person.companyId), nowMs, PIN_PLANT_LIMIT);
-  if (count <= PIN_PLANT_LIMIT.max) return true;
-  if (count === PIN_PLANT_LIMIT.max + 1) await writeUserAudit(db, { ...person, action: "auth.pin.plantLimited" });
-  return false;
+async function takePlantTry(db: Db, person: { userId: string; companyId: string }, nowMs: number): Promise<Try | null> {
+  const key = plantKey(person.companyId);
+  const { hits, windowStart } = await throttleCount(db, key, nowMs, PIN_PLANT_LIMIT);
+  if (hits <= PIN_PLANT_LIMIT.max) return { key, windowStart };
+  if (hits === PIN_PLANT_LIMIT.max + 1) await writeUserAudit(db, { userId: person.userId, companyId: person.companyId, action: "auth.pin.plantLimited" });
+  return null;
 }
 
-/** Takes one counted try back out: it was a right PIN. */
-export const giveTryBack = (db: Db, key: string) =>
-  db.update(authThrottle).set({ hits: sql`max(0, ${authThrottle.hits} - 1)` }).where(eq(authThrottle.key, key));
+/** Takes one counted try back out: it was a right PIN. Only from its own window, never from a newer one's wrong tries. */
+export const giveTryBack = (db: Db, taken: Try) =>
+  db
+    .update(authThrottle)
+    .set({ hits: sql`max(0, ${authThrottle.hits} - 1)` })
+    .where(and(eq(authThrottle.key, taken.key), eq(authThrottle.windowStart, taken.windowStart)));
 
 /**
  * The person a username and PIN sign in, or null. Every refusal (no such username, no PIN, not allowed, ended, wrong) gives
@@ -111,12 +118,15 @@ export const giveTryBack = (db: Db, key: string) =>
 export async function personForPin(db: Db, input: { username: string; pin: string }, opts: { secret: string }): Promise<{ userId: string; pinHash: string } | null> {
   if (!/^\d{6}$/.test(input.pin)) return null;
   const found = await db
-    .select({ userId: userPin.userId, companyId: userPin.companyId })
+    .select({ userId: userPin.userId, companyId: userPin.companyId, failures: userPin.failures, wrongTotal: userPin.wrongTotal })
     .from(userPin)
     .where(eq(userPin.username, cleanUsername(input.username)))
     .get();
   const nowMs = Date.now();
-  const person = found && (await pinAllowed(db, found.userId, found.companyId)) && (await takePlantTry(db, found, nowMs)) ? found : null;
+  // A PIN already stopped costs the plant nothing, so one username cannot use up everybody's tries.
+  const usable = found && !pinLocked(found) && (await pinAllowed(db, found.userId, found.companyId)) ? found : null;
+  const plantTry = usable ? await takePlantTry(db, usable, nowMs) : null;
+  const person = plantTry ? usable : null;
   const userId = person?.userId;
   const [tried] = userId
     ? await db
@@ -126,7 +136,7 @@ export async function personForPin(db: Db, input: { username: string; pin: strin
         .returning({ pinHash: userPin.pinHash, failures: userPin.failures, wrongTotal: userPin.wrongTotal })
     : [];
   const typed = await keyed(opts.secret, userId ?? "nobody", input.pin);
-  if (!person || !userId || !tried) {
+  if (!person || !plantTry || !userId || !tried) {
     await hashPassword(typed);
     return null;
   }
@@ -142,7 +152,7 @@ export async function personForPin(db: Db, input: { username: string; pin: strin
     .where(and(eq(userPin.userId, userId), eq(userPin.pinHash, tried.pinHash)))
     .returning({ userId: userPin.userId });
   if (cleared.length !== 1) return null;
-  await giveTryBack(db, plantKey(person.companyId));
+  await giveTryBack(db, plantTry);
   return { userId, pinHash: tried.pinHash };
 }
 

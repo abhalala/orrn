@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12443 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12444 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -2298,7 +2298,7 @@ Counts: 12443 screen strings in 60 groups, 45 guides with 866 strings.
 | `collectors.backlog` | {count} waiting to send | {count} भेजने बाकी |
 | `collectors.error` | Last problem: {message} | आखिरी दिक्कत: {message} |
 
-### settings (367)
+### settings (368)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2456,6 +2456,7 @@ Counts: 12443 screen strings in 60 groups, 45 guides with 866 strings.
 | `team.pin.setTitle` | Set PIN for {name} | {name} का PIN रखें |
 | `team.pin.new` | New 6-digit PIN | नया 6 अंकों का PIN |
 | `team.pin.newHint` | Tell the person this PIN. It won't be shown again. | यह PIN उस व्यक्ति को बता दें। यह दोबारा नहीं दिखेगा। |
+| `team.pin.only` | This person signs in with a PIN only. Invite them by email for this role. | यह व्यक्ति सिर्फ़ PIN से साइन इन करता है। इस रोल के लिए उन्हें ईमेल से बुलाएँ। |
 | `team.pin.usernameRule` | 3 to 32 letters, numbers, dots or dashes. Start with a letter. | 3 से 32 अंग्रेज़ी अक्षर, अंक, डॉट या डैश। पहला अक्षर अंग्रेज़ी का हो। |
 | `team.pin.nameNeeded` | Type a name. | नाम टाइप करें। |
 | `team.pin.weak` | That PIN is too easy to guess. Don't use a date, a pattern or repeated digits. | यह PIN आसानी से पता चल सकता है। तारीख, पैटर्न या एक जैसे अंक न रखें। |

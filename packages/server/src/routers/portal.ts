@@ -33,6 +33,7 @@ import { openSalesOrderStatuses, salesOrder, salesOrderStatuses, type SalesOrder
 import { company, invite, membership } from "@orrn/db/schema/tenant";
 
 import { actionProcedure, anyActionProcedure, portalProcedure, router, t } from "../index";
+import { hasNoEmail } from "@orrn/auth/pin-roles";
 import { isPinSession } from "../lib/tenantContext";
 import { atomicBatch, type SqliteBatchItem } from "../lib/atomic";
 import { auditInsert } from "../lib/audit";
@@ -297,6 +298,8 @@ const usersRouter = router({
     .input(z.object({ customerId: id, email: z.string().trim().max(320).email() }))
     .mutation(async ({ ctx, input }) => {
       const email = input.email.toLowerCase();
+      // An operator's placeholder address receives nothing.
+      if (hasNoEmail(email)) throw new TRPCError({ code: "BAD_REQUEST", message: "Type a real email address" });
       const [co] = await ctx.db.select({ settings: company.settings }).from(company).where(eq(company.id, ctx.companyId)).limit(1);
       // Same reading as portalProcedure.
       if (!readFloorSettings((co?.settings ?? {}) as Record<string, unknown>).portalEnabled) {

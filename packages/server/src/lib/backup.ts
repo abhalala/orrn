@@ -56,6 +56,8 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "account",
   "verification",
   "two_factor",
+  // Operators' usernames and PIN hashes: a restored plant sets its PINs again (docs/PIN_LOGIN.md).
+  "user_pin",
   "invite",
   "spool_deployment",
   "backup_run",

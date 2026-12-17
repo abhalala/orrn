@@ -8,7 +8,9 @@ Floor staff can sign in with a username and a 6-digit PIN. They need no email an
 2. An owner or admin opens Settings > Team, presses "Add operator", and types a name, role, username and PIN. For somebody already in the team, press "Set PIN".
 3. The operator presses "Sign in with a PIN" on the sign-in page.
 
-An owner, admin or manager resets a PIN with "Set PIN". That also unlocks a PIN that wrong tries stopped, and signs out every session the old one made. A manager cannot add people.
+An owner, admin or manager resets a PIN with "Set PIN". That also unlocks a PIN that wrong tries stopped, and signs out every session the old one made. A manager cannot add people. Support staff acting as the plant can do neither. Moving a person off the floor roles deletes their PIN; somebody with no email cannot be moved off them.
+
+Usernames and PINs are not in plant backups. After a restore, set the PINs again.
 
 Turning the switch off ends the access of every PIN session in that plant on its next request.
 
@@ -23,11 +25,11 @@ A username is unique across all plants on the stage, because the sign-in page do
 | Risk | What stops it |
 | --- | --- |
 | Guessing one person's PIN | 10 wrong tries in a row stop it until a new one is set, and so do 100 over its life. There is no cooldown. Tries are counted before the PIN is checked, so tries sent at once all count. The plant's audit log shows it. Repeated digits, runs, keypad shapes and dates are refused as PINs. |
-| One person stopping everybody's PIN | 20 wrong tries per 15 minutes per IP address (an IPv6 /64 counts as one), so one address stops at most two people's PINs in that time. A right PIN is not counted. |
-| One common PIN tried on everybody | 100 wrong tries in 30 minutes across a plant's people: that plant then takes no PIN until the window ends, and its audit log shows it. Passwords still work. |
+| One person stopping everybody's PIN | 20 wrong tries per 15 minutes per IP address (an IPv6 /56 counts as one), so one address stops at most two people's PINs in that time. A right PIN is not counted. A device that somebody has signed in on with a PIN in the last 90 days has its own 20, so a stranger on the plant's Wi-Fi does not stop the plant's tablets. A new device on that Wi-Fi then waits up to 15 minutes. |
+| One common PIN tried on everybody | 100 wrong tries in 30 minutes across a plant's people: that plant then takes no PIN until the window ends, and its audit log shows it. Tries at a PIN already stopped are not counted. Passwords still work. |
 | Finding out who has an account | Every refusal is the same 401 with the same hashing work. The time taken still differs a little. An owner or admin who picks a taken username is told so. |
 | A copy of the database | `user_pin.pin_hash` is salted scrypt, the hash ORRN uses for passwords, over an HMAC of the PIN keyed with `BETTER_AUTH_SECRET`. Changing that secret ends every PIN. |
-| A stolen PIN becoming more | A PIN session cannot add or remove a sign-in method, or change or check a password or PIN. It never counts as secure sign-in, and never opens the customer portal or Godseye. |
+| A stolen PIN becoming more | At the sign-in endpoints a PIN session can only read itself, sign out or sign in another way. It cannot join another plant. It never counts as secure sign-in, and never opens the customer portal or Godseye. |
 | A tablet left signed in | The session ends 24 hours after sign-in, checked on the server. There is no idle lock, and a browser that restores its tabs can keep the session, so people must sign out on a shared device. |
 
 Somebody who knows a username can stop that PIN with 10 wrong tries. A manager then sets a new one.

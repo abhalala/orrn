@@ -446,7 +446,7 @@ function RoleSheet({ member, onClose }: { member: Member | null; onClose(): void
         void queryClient.invalidateQueries({ queryKey: trpc.company.membersList.queryKey() });
         onClose();
       },
-      onError: () => toast.error(t("settings.team.roleFailed")),
+      onError: (error) => toast.error(t((error as { data?: { meta?: { reason?: string } | null } | null }).data?.meta?.reason === "PIN_ONLY" ? "settings.team.pin.only" : "settings.team.roleFailed")),
     }),
   );
   const name = member ? member.user.name || member.user.email : "";

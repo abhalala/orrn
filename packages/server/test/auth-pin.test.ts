@@ -284,6 +284,9 @@ describe("what the security review broke", () => {
       ["change-password", { currentPassword: "x", newPassword: "a-long-new-password-1", revokeOtherSessions: true }],
       ["verify-password", { password: "x" }],
       ["two-factor/enable", { password: "x" }],
+      ["get-access-token", { providerId: "google" }],
+      ["refresh-token", { providerId: "google" }],
+      ["update-user", { name: "Someone" }],
     ] as const) {
       const res = await post(path, cookie, body);
       expect([path, res.status]).toEqual([path, 403]);
@@ -308,11 +311,12 @@ describe("what the security review broke", () => {
     expect((await signIn(p.username, PIN)).status).toBe(200);
   });
 
-  test("M5: an IPv6 /64 is one address", async () => {
+  test("M5: an IPv6 /56 is one address", async () => {
     const { ipKey } = await import("@orrn/auth/pin-sign-in");
     expect(ipKey("2001:db8:1:2::1")).toBe(ipKey("2001:0db8:1:2:ffff:1:2:3"));
     expect(ipKey("2001:db8::1")).toBe(ipKey("2001:db8:0:0:5::9"));
-    expect(ipKey("2001:db8:1:2::1")).not.toBe(ipKey("2001:db8:1:3::1"));
+    expect(ipKey("2001:db8:1:200::1")).toBe(ipKey("2001:db8:1:2ff::1"));
+    expect(ipKey("2001:db8:1:200::1")).not.toBe(ipKey("2001:db8:1:300::1"));
     expect(ipKey("203.0.113.9")).toBe("203.0.113.9");
   });
 
@@ -331,6 +335,100 @@ describe("what the security review broke", () => {
     const ctx = (twoFactorEnabled: boolean) => ({ session: { session: { signInMethod: "pin" }, user: { twoFactorEnabled } }, membership: { role: "packer", pinLogin: true } as never });
     expect(pinSessionRefused(ctx(false))).toBe(false);
     expect(pinSessionRefused(ctx(true))).toBe(true);
+  });
+});
+
+describe("what the review of the username version broke", () => {
+  const cookies = (res: Response) => (res.headers as unknown as { getSetCookie(): string[] }).getSetCookie().map((c) => c.slice(0, c.indexOf(";")));
+  const signInOn = async (username: string, pin: string, ip: string, cookie: string) =>
+    (await import("@orrn/auth")).createAuth().handler(
+      new Request("https://api.test/api/auth/sign-in/pin", {
+        method: "POST",
+        headers: { origin: "https://app.test", "content-type": "application/json", "cf-connecting-ip": ip, cookie },
+        body: JSON.stringify({ username, pin }),
+      }),
+    );
+  const memberOf = async (p: { id: string; companyId: string }) => (await env.caller({ role: "owner", companyId: p.companyId }).company.membersList()).find((m) => m.userId === p.id)!;
+
+  test("H1: a PIN session reads nothing about the account but itself", async () => {
+    const p = await person();
+    const auth = (await import("@orrn/auth")).createAuth();
+    const cookie = cookies(await signIn(p.username, PIN)).join("; ");
+    const read = (path: string) => auth.handler(new Request(`https://api.test/api/auth/${path}`, { headers: { cookie } }));
+    for (const path of ["list-accounts", "list-sessions", "passkey/list-user-passkeys"]) expect([path, (await read(path)).status]).toEqual([path, 403]);
+    expect((await read("get-session")).status).toBe(200);
+  });
+
+  test("M1: tries at a PIN already stopped cost the plant nothing", async () => {
+    const { PIN_TRIES } = await import("@orrn/auth/pin");
+    const { authThrottle } = await import("@orrn/db/schema/auth");
+    const p = await person();
+    for (let i = 0; i < PIN_TRIES + 5; i += 1) await signIn(p.username, "480274");
+    expect((await env.db.select().from(authThrottle).where(eq(authThrottle.key, `pin:c:${p.companyId}`)).get())?.hits).toBe(PIN_TRIES);
+  }, 60_000);
+
+  test("M2: an address used up by a stranger does not stop a device somebody has signed in on", async () => {
+    const { PIN_IP_LIMIT } = await import("@orrn/auth/pin-sign-in");
+    const { authThrottle } = await import("@orrn/db/schema/auth");
+    const p = await person();
+    const ip = "203.0.113.50";
+    const device = cookies(await signIn(p.username, PIN, ip)).find((c) => c.includes("pin_device"))!;
+    await env.db.update(authThrottle).set({ hits: PIN_IP_LIMIT.max }).where(eq(authThrottle.key, `pin:i:${ip}`));
+    expect((await signInOn(p.username, PIN, ip, "")).status).toBe(429);
+    expect((await signInOn(p.username, PIN, ip, device)).status).toBe(200);
+    expect((await signInOn(p.username, PIN, ip, `${device.slice(0, device.indexOf("="))}=${p.id}.forged`)).status).toBe(429);
+    await env.db.insert(authThrottle).values({ key: `pin:d:${p.id}`, windowStart: Date.now(), hits: PIN_IP_LIMIT.max }).onConflictDoUpdate({ target: authThrottle.key, set: { hits: PIN_IP_LIMIT.max } });
+    expect((await signInOn(p.username, PIN, ip, device)).status).toBe(429);
+  });
+
+  test("M3: a plant's backup leaves the PINs out", async () => {
+    const { EXCLUDED_TABLES } = await import("../src/lib/backup");
+    expect(EXCLUDED_TABLES.has("user_pin")).toBe(true);
+  });
+
+  test("L1, L2: a PIN session neither switches to another plant nor joins one", async () => {
+    const p = await person();
+    const other = await env.seedCompany({});
+    await env.addMembership(p.id, other.companyId, "packer");
+    const pinned = env.callerForUser(p.id, { signInMethod: "pin", company: p.companyId });
+    expect((await refusal(pinned.company.switch({ companyId: other.companyId })))?.code).toBeDefined();
+    const { noEmailFor } = await import("@orrn/auth/pin-roles");
+    expect((await refusal(env.caller({ role: "owner", companyId: other.companyId }).invite.create({ email: noEmailFor(p.id), role: "viewer" })))?.code).toBe("BAD_REQUEST");
+    const { invite } = await import("@orrn/db/schema");
+    const token = crypto.randomUUID();
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    const tokenHash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+    await env.db.insert(invite).values({ id: crypto.randomUUID(), companyId: other.companyId, email: p.email, role: "viewer", tokenHash, expiresAt: new Date(Date.now() + 60_000) } as never);
+    expect((await refusal(pinned.invite.acceptByToken({ token })))?.code).toBe("FORBIDDEN");
+  });
+
+  test("L3: only those who set PINs see an operator's username", async () => {
+    const { companyId } = await env.seedCompany({ settings: { pinLogin: true } });
+    const username = `hand-${crypto.randomUUID().slice(0, 8)}`;
+    await env.caller({ role: "owner", companyId }).company.membersAddOperator({ name: "Floor hand", role: "packer", username, pin: PIN });
+    expect(JSON.stringify(await env.caller({ role: "viewer", companyId }).company.membersList())).not.toContain(username);
+    expect(JSON.stringify(await env.caller({ role: "manager", companyId }).company.membersList())).toContain(username);
+  });
+
+  test("L5: leaving the floor roles deletes the PIN, and somebody with no email cannot leave them", async () => {
+    const p = await person();
+    const owner = env.caller({ role: "owner", companyId: p.companyId }).company;
+    await signIn(p.username, PIN);
+    await owner.membersUpdateRole({ membershipId: (await memberOf(p)).id, role: "office" });
+    expect(await rowOf(p.id)).toBeUndefined();
+    expect(await env.db.select().from(session).where(eq(session.userId, p.id)).all()).toEqual([]);
+    const { membershipId } = await owner.membersAddOperator({ name: "Floor hand", role: "packer", username: `hand-${crypto.randomUUID().slice(0, 8)}`, pin: PIN });
+    expect(await refusal(owner.membersUpdateRole({ membershipId, role: "admin" }))).toEqual({ code: "PRECONDITION_FAILED", reason: "PIN_ONLY" });
+    await owner.membersUpdateRole({ membershipId, role: "supervisor" });
+  });
+
+  test("L6: a try given back late leaves a newer window's wrong tries alone", async () => {
+    const { giveTryBack } = await import("@orrn/auth/pin");
+    const { authThrottle } = await import("@orrn/db/schema/auth");
+    const key = `pin:c:${crypto.randomUUID()}`;
+    await env.db.insert(authThrottle).values({ key, windowStart: 2_000, hits: 5 });
+    await giveTryBack(env.db as never, { key, windowStart: 1_000 });
+    expect((await env.db.select().from(authThrottle).where(eq(authThrottle.key, key)).get())?.hits).toBe(5);
   });
 });
 

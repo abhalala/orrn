@@ -27,12 +27,13 @@ import {
   type ThresholdError,
   readMorningSummarySettings,
   cleanUsername,
+  isPinRole,
   PIN_ROLES,
   USERNAME,
 } from "@orrn/domain";
 import { endPinSessions, hashPin, pinAllowed, pinLocked, pinProblem } from "@orrn/auth/pin";
 import { hasNoEmail, noEmailFor } from "@orrn/auth/pin-roles";
-import { user, userPin } from "@orrn/db/schema/auth";
+import { session, user, userPin } from "@orrn/db/schema/auth";
 import { env } from "@orrn/env/server";
 import { buddyRevokePlantStatements, buddyRevokeStatements } from "@orrn/auth/buddy-revoke";
 import { atomicBatch, atomicBatchLast, type OrrnDb } from "../lib/atomic";
@@ -44,7 +45,7 @@ import { companyTimezone, DEFAULT_TIMEZONE, isValidTimezone, monthStartMs, produ
 import { TRPCMetaError } from "../lib/errorMeta";
 import { ageingSettingsInput } from "../lib/ageingContracts";
 import { companyStandards, settingsPatchSql, shiftErrorMessage, shiftGapMinutes } from "../lib/companySettings";
-import { listActiveMemberships } from "../lib/tenantContext";
+import { isPinSession, listActiveMemberships } from "../lib/tenantContext";
 import { actionProcedure, authedProcedure, companyProcedure, router } from "../index";
 
 const THRESHOLD_MESSAGES: Record<ThresholdError, string> = {
@@ -64,12 +65,24 @@ function assertPinChoice(pin: string) {
   if (problem) throw new TRPCMetaError({ code: "BAD_REQUEST", message: problem === "format" ? "A PIN is 6 digits" : "That PIN is too easy to guess", meta: { reason: "PIN_WEAK" } });
 }
 
+/** Support staff would know the PIN, and a sign-in with it would carry no mark of theirs. */
+function refuseWhileImpersonating(ctx: { impersonation?: unknown }) {
+  if (ctx.impersonation) throw new TRPCError({ code: "FORBIDDEN", message: "Only the plant's own people set PINs" });
+}
+
 async function assertPlantTakesPins(db: OrrnDb, companyId: string) {
   const row = await db.select({ settings: company.settings }).from(company).where(eq(company.id, companyId)).get();
   if (row?.settings?.pinLogin !== true || row.settings.requireStrongSignIn === true) {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "PIN sign-in is off in this plant" });
   }
 }
+
+/** Deletes the PIN this plant set and the sessions it made. */
+const pinGone = (db: OrrnDb, userId: string, companyId: string) =>
+  [
+    db.delete(session).where(and(eq(session.userId, userId), eq(session.signInMethod, "pin"), sql`exists (select 1 from ${userPin} where ${userPin.userId} = ${userId} and ${userPin.companyId} = ${companyId})`)),
+    db.delete(userPin).where(and(eq(userPin.userId, userId), eq(userPin.companyId, companyId))),
+  ] as const;
 
 async function usernameTaken(write: () => Promise<unknown>) {
   try {
@@ -122,7 +135,7 @@ export const companyRouter = router({
     .input(z.object({ companyId: z.string().min(1).max(64) }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
-      const target = (await listActiveMemberships(ctx.db, userId)).find((m) => m.companyId === input.companyId);
+      const target = (await listActiveMemberships(ctx.db, userId, { pinSession: isPinSession(ctx) })).find((m) => m.companyId === input.companyId);
       if (!target) {
         throw new TRPCError({ code: "NOT_FOUND", message: "Not found" });
       }
@@ -168,8 +181,8 @@ export const companyRouter = router({
       const pin = pins.get(m.userId);
       return {
         ...m,
-        // An operator without an email reads as their username.
-        user: hasNoEmail(m.user.email) ? { ...m.user, email: pin?.username ?? "" } : m.user,
+        // An operator without an email reads as their username, to whoever may set it: ten wrong tries at a name stop a PIN.
+        user: hasNoEmail(m.user.email) ? { ...m.user, email: maySetPin ? (pin?.username ?? "") : "" } : m.user,
         /** The person's username and PIN, for whoever may set them. */
         pin: maySetPin && pin ? { username: pin.username, locked: pinLocked(pin) } : null,
       };
@@ -180,6 +193,7 @@ export const companyRouter = router({
   membersAddOperator: actionProcedure("member.invite")
     .input(z.strictObject({ name: z.string().trim().min(1).max(100), role: z.enum(PIN_ROLES), username: usernameInput, pin: pinInput }))
     .mutation(async ({ ctx, input }) => {
+      refuseWhileImpersonating(ctx);
       assertPinChoice(input.pin);
       await assertPlantTakesPins(ctx.db, ctx.companyId);
       const userId = crypto.randomUUID();
@@ -201,6 +215,7 @@ export const companyRouter = router({
   membersSetPin: actionProcedure("member.pin")
     .input(z.strictObject({ membershipId: z.string(), username: usernameInput, pin: pinInput }))
     .mutation(async ({ ctx, input }) => {
+      refuseWhileImpersonating(ctx);
       assertPinChoice(input.pin);
       await assertPlantTakesPins(ctx.db, ctx.companyId);
       const target = await ctx.db.query.membership.findFirst({ where: and(eq(membership.id, input.membershipId), eq(membership.companyId, ctx.companyId)) });
@@ -229,6 +244,12 @@ export const companyRouter = router({
           auditInsert(ctx, { action: "member.setPin", subjectType: "membership", subjectId: target.id, meta: { userId: target.userId, username: input.username, reset: Boolean(held) } }),
         ]),
       );
+      // The person may have left, or another plant set their PIN, while this one was being made.
+      const [mine] = await ctx.db.select({ pinHash: userPin.pinHash }).from(userPin).where(and(eq(userPin.userId, target.userId), eq(userPin.companyId, ctx.companyId)));
+      if (mine?.pinHash !== values.pinHash || !(await pinAllowed(ctx.db, target.userId, ctx.companyId))) {
+        await ctx.db.delete(userPin).where(and(eq(userPin.userId, target.userId), eq(userPin.companyId, ctx.companyId), eq(userPin.pinHash, values.pinHash)));
+        throw new TRPCError({ code: "CONFLICT", message: "This person changed while the PIN was being set. Try again." });
+      }
       return { success: true };
     }),
 
@@ -693,6 +714,14 @@ export const companyRouter = router({
       if (targetMembership.userId === ctx.session.user.id) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot change your own role" });
       }
+      const leavesFloor = !isPinRole(input.role);
+      if (leavesFloor) {
+        const target = await ctx.db.select({ email: user.email }).from(user).where(eq(user.id, targetMembership.userId)).get();
+        // A PIN is their only way in, and this role cannot use one.
+        if (target && hasNoEmail(target.email)) {
+          throw new TRPCMetaError({ code: "PRECONDITION_FAILED", message: "This person signs in with a PIN. Invite them by email for this role.", meta: { reason: "PIN_ONLY" } });
+        }
+      }
 
       await atomicBatch(ctx.db, [
         // orrn buddy (security M4): any role change ends the person's buddy grants in this plant; a later
@@ -700,6 +729,8 @@ export const companyRouter = router({
         ...(input.role === targetMembership.role
           ? []
           : buddyRevokeStatements(ctx.db, { userId: targetMembership.userId, companyId: ctx.companyId }, "role_changed", now())),
+        // A PIN does not wait for the person to come back to the floor.
+        ...(leavesFloor ? pinGone(ctx.db, targetMembership.userId, ctx.companyId) : []),
         ctx.db
           .update(membership)
           .set({ role: input.role })
@@ -753,8 +784,7 @@ export const companyRouter = router({
         // revives one (buddy-revoke.ts).
         ...buddyRevokeStatements(ctx.db, { userId: targetMembership.userId, companyId: ctx.companyId }, "membership_removed", now()),
         // Their PIN was for this plant only, and its username is free again.
-        ctx.db.delete(userPin).where(and(eq(userPin.userId, targetMembership.userId), eq(userPin.companyId, ctx.companyId))),
-        endPinSessions(ctx.db, targetMembership.userId),
+        ...pinGone(ctx.db, targetMembership.userId, ctx.companyId),
         ctx.db
           .delete(membership)
           .where(
