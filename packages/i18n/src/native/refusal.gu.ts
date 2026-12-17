@@ -116,6 +116,7 @@ export const refusalGu = {
     stillNeeds: "આ ઓર્ડર {status} છે. તેમાં હજી આ બાકી છે:",
     enterPieces: "પીસ લખો.",
     weightMore: "વજન 0 થી વધુ હોવું જોઈએ.",
+    noKnownWeight: "die {die} નું વજન હજી ખબર નથી. પીસની જગ્યાએ વજન લખો.",
     ratesOff: "આ પ્લાન્ટમાં ઓર્ડર પર રેટ બંધ છે.",
     planWindow: "પ્લાન શરૂ થયા પછી પૂરો થવો જોઈએ અને વધુમાં વધુ 24 કલાકનો હોવો જોઈએ.",
     thatPressRetired: "તે press બંધ છે.",

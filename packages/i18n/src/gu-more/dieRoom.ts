@@ -106,6 +106,8 @@ export const guDieRoom = {
       below: "ટિયર {tier} થી હલકું",
       above: "ટિયર {tier} થી ભારે",
       between: "ટિયર {tier} અને ટિયર {next} ની વચ્ચે",
+      wasReading: "આ die નું પહેલાનું એક વજન ટિયર {tier} માં હતું.",
+      wasRange: "die ની પોતાની વજન રેન્જ ટિયર {tier} છે.",
     },
     bands: {
       title: "વજન રેન્જ",

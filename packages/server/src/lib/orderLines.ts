@@ -7,12 +7,18 @@
  * Basis (Q-OP-1): `copy_current` = the latest reading of the pinned copy, else of the copy the die
  * room would pick first (`suggestFirstCopy`); with no reading it falls back to `band_start`
  * (`die.weight_min_g`) and says so in `basis_note`. `band_start` on request.
+ *
+ * A die with no known weight range and no reading has NO basis: a guessed range, an import's stand-in
+ * or 0 is never worked with. Such a line is ordered by kg (pieces are refused, asking for the kg) and
+ * stores null for the basis and the pieces; every later quote, edit, plan and weight refresh reads the
+ * basis again (`storedBasis`), so it fills in once a range is stated or the die is weighed.
  */
 import {
   orderGrams,
   orderPieces,
   readFloorSettings,
   suggestFirstCopy,
+  usableRange,
   type FloorSettings,
   type LengthUnit,
   type QtyBasis,
@@ -52,13 +58,10 @@ export async function companyFloor(db: OrrnDb, companyId: string): Promise<Compa
 export type SectionInfo = {
   id: string;
   sectionCode: string;
-  /** The range a line is estimated with: the stated one, else tier 1's start to the last tier's end. */
+  /** The stated range, else tier 1's start to the last tier's end, else 0/0. */
   weightMinG: number;
   weightMaxG: number;
-  /**
-   * False = nobody has stated a weight range for this die. The stored figures are then a guess: a line
-   * may still be entered (nothing is blocked), and the screen says its kg is only an estimate.
-   */
+  /** False = nobody has stated a weight range for this die: there is no band start to work with. */
   rangeKnown: boolean;
   alloy: string | null;
   temper: string | null;
@@ -85,9 +88,28 @@ export async function loadSection(db: OrrnDb, companyId: string, sectionId: stri
     .limit(1);
   if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Section not found" });
   const { rangeDeclared, wallTenthMm: _t, wallHundredthMm: _h, thicknessMm: _m, ...section } = row;
-  if (rangeDeclared) return { ...section, rangeKnown: true };
+  if (rangeDeclared && usableRange(row.weightMinG, row.weightMaxG)) return { ...section, rangeKnown: true };
   const tiers = sectionTiers(row, (await activeBands(db, companyId, [row.id])).get(row.id) ?? []);
-  return { ...section, ...(tiers.length ? shownRange(row, tiers) : {}), rangeKnown: tiers.length > 0 };
+  return { ...section, ...shownRange({ ...row, rangeDeclared: false }, tiers), rangeKnown: tiers.length > 0 };
+}
+
+/**
+ * The basis a line was locked with, or null when it had none. Lines saved before this rule hold 0 (no
+ * range) or 1 (the start of an import's 1 to 500000 stand-in): neither is a weight, so both read as none.
+ */
+export function storedBasis(kgPer12ftMilli: number | null | undefined): number | null {
+  return kgPer12ftMilli != null && kgPer12ftMilli > 1 ? kgPer12ftMilli : null;
+}
+
+/** A kg line of a die with no known weight: it is confirmed and planned by kg (`confirmBlockers`). */
+export function piecesUnknown(line: { qtyBasis?: QtyBasis | null; kgPer12ftMilli?: number | null }): boolean {
+  return line.qtyBasis === "kg" && storedBasis(line.kgPer12ftMilli) === null;
+}
+
+/** The basis a line that was saved without one would get now; null while the die still has none. */
+export async function currentBasis(db: OrrnDb, companyId: string, line: { sectionId: string; dieInstanceId: string | null }): Promise<number | null> {
+  const section = await loadSection(db, companyId, line.sectionId);
+  return chooseBasis(section, await sectionCopies(db, companyId, section), { pinnedCopyId: line.dieInstanceId }).basisMilli;
 }
 
 export type CopyInfo = {
@@ -137,10 +159,10 @@ export async function sectionCopies(db: OrrnDb, companyId: string, section: Sect
 }
 
 export type BasisChoice = {
-  weightBasis: WeightBasis;
-  /** The locked kg/12ft × 1000 every line figure is computed with. */
-  basisMilli: number;
-  bandStartMilli: number;
+  weightBasis: WeightBasis | null;
+  /** The locked kg/12ft × 1000 every line figure is computed with; null = the die's weight is not known yet. */
+  basisMilli: number | null;
+  bandStartMilli: number | null;
   copyMilli: number | null;
   readingId: string | null;
   basisNote: string | null;
@@ -153,13 +175,13 @@ export type BasisChoice = {
 export function chooseBasis(
   section: SectionInfo,
   copies: readonly CopyInfo[],
-  input: { pinnedCopyId?: string | null; weightBasis?: WeightBasis | null },
+  input: { pinnedCopyId?: string | null; weightBasis?: WeightBasis | null; rangeOnly?: boolean },
 ): BasisChoice {
   const pinned = input.pinnedCopyId ? (copies.find((c) => c.id === input.pinnedCopyId) ?? null) : null;
   const copy = pinned ?? suggestFirstCopy(copies.filter((c) => c.latestMilli != null)) ?? suggestFirstCopy(copies);
-  const bandStartMilli = section.weightMinG;
+  const bandStartMilli = section.rangeKnown ? section.weightMinG : null;
   const band = {
-    weightBasis: "band_start" as const,
+    weightBasis: bandStartMilli === null ? null : ("band_start" as const),
     basisMilli: bandStartMilli,
     bandStartMilli,
     copyMilli: copy?.latestMilli ?? null,
@@ -167,7 +189,9 @@ export function chooseBasis(
     copyId: copy?.id ?? null,
     copyCode: copy?.code ?? null,
   };
-  if (input.weightBasis === "band_start") return { ...band, basisNote: null };
+  // With no known range there is no band start to choose: the reading is used if there is one, except
+  // for a party's own order, which must never show what a copy it may not see weighs (`rangeOnly`).
+  if (input.rangeOnly || (input.weightBasis === "band_start" && bandStartMilli !== null)) return { ...band, basisNote: null };
   if (copy && copy.latestMilli != null && copy.latestMilli > 0) {
     return {
       weightBasis: "copy_current",
@@ -180,10 +204,11 @@ export function chooseBasis(
       copyCode: copy.code,
     };
   }
-  return { ...band, basisNote: NO_READING_NOTE };
+  return { ...band, basisNote: bandStartMilli === null ? null : NO_READING_NOTE };
 }
 
-export type LineQty = { qtyBasis: QtyBasis; pcs: number; kgG: number; impliedG: number };
+/** `pcs` and `impliedG` are null on a kg line whose die has no known weight. */
+export type LineQty = { qtyBasis: QtyBasis; pcs: number | null; kgG: number; impliedG: number | null };
 
 /**
  * The other side of the line from the side the clerk committed (FP-OP-03): pieces → kg is
@@ -191,16 +216,19 @@ export type LineQty = { qtyBasis: QtyBasis; pcs: number; kgG: number; impliedG: 
  */
 export function lineQty(
   input: { qtyBasis: QtyBasis; pcs?: number | null; kgG?: number | null; cutLengthMm: number },
-  basisMilli: number,
+  basisMilli: number | null,
   unit: LengthUnit,
+  sectionCode: string,
 ): LineQty {
   if (input.qtyBasis === "pcs") {
     if (!(input.pcs && input.pcs > 0)) throw new TRPCError({ code: "BAD_REQUEST", message: "Enter the pieces" });
+    if (basisMilli === null) throw new TRPCError({ code: "BAD_REQUEST", message: `No known weight for ${sectionCode}; enter the kg` });
     const kgG = orderGrams(input.pcs, input.cutLengthMm, basisMilli, unit);
     if (!(kgG > 0)) throw new TRPCError({ code: "BAD_REQUEST", message: "Weight must be more than 0" });
     return { qtyBasis: "pcs", pcs: input.pcs, kgG, impliedG: kgG };
   }
   if (!(input.kgG && input.kgG > 0)) throw new TRPCError({ code: "BAD_REQUEST", message: "Weight must be more than 0" });
+  if (basisMilli === null) return { qtyBasis: "kg", pcs: null, kgG: input.kgG, impliedG: null };
   const pcs = orderPieces(input.kgG, input.cutLengthMm, basisMilli, unit);
   return { qtyBasis: "kg", pcs, kgG: input.kgG, impliedG: orderGrams(pcs, input.cutLengthMm, basisMilli, unit) };
 }
@@ -262,7 +290,7 @@ export async function resolveLines(
   db: OrrnDb,
   companyId: string,
   lines: readonly LineEntry[],
-  opts: { canPrice: boolean; floor?: CompanyFloor },
+  opts: { canPrice: boolean; floor?: CompanyFloor; rangeOnly?: boolean },
 ): Promise<ResolvedLine[]> {
   const floor = opts.floor ?? (await companyFloor(db, companyId));
   const sections = new Map<string, SectionInfo>();
@@ -303,8 +331,8 @@ export async function resolveLines(
       out.push({ ...common, kgG: l.kgG, pcs: l.pcs ?? null, kgPer12ftMilli: l.kgPer12ftMilli ?? null });
       continue;
     }
-    const basis = chooseBasis(section, list!, { pinnedCopyId: l.dieInstanceId, weightBasis: l.weightBasis });
-    const qty = lineQty({ qtyBasis: l.qtyBasis, pcs: l.pcs, kgG: l.kgG, cutLengthMm: l.cutLengthMm }, basis.basisMilli, floor.unit);
+    const basis = chooseBasis(section, list!, { pinnedCopyId: l.dieInstanceId, weightBasis: l.weightBasis, rangeOnly: opts.rangeOnly });
+    const qty = lineQty({ qtyBasis: l.qtyBasis, pcs: l.pcs, kgG: l.kgG, cutLengthMm: l.cutLengthMm }, basis.basisMilli, floor.unit, section.sectionCode);
     out.push({
       ...common,
       kgG: qty.kgG,
@@ -390,7 +418,7 @@ export async function resolveLineEdits(
     const pin = input.dieInstanceId !== undefined ? input.dieInstanceId : sectionChanged ? null : stored.dieInstanceId;
     const pinChanged = (pin ?? null) !== (stored.dieInstanceId ?? null);
     const basisAsked = input.weightBasis !== undefined && input.weightBasis !== stored.weightBasis;
-    const rebased = sectionChanged || pinChanged || basisAsked || stored.qtyBasis == null || stored.kgPer12ftMilli == null;
+    const rebased = sectionChanged || pinChanged || basisAsked || stored.qtyBasis == null || storedBasis(stored.kgPer12ftMilli) === null;
     const entry: LineEntry = {
       ...input,
       qtyBasis,
@@ -416,7 +444,7 @@ export async function resolveLineEdits(
       })) as [ResolvedLine];
       // … and the figures from the basis the line was locked with.
       const basisMilli = stored.kgPer12ftMilli!;
-      const qty = lineQty({ qtyBasis, pcs: entry.pcs, kgG: entry.kgG, cutLengthMm: input.cutLengthMm }, basisMilli, floor.unit);
+      const qty = lineQty({ qtyBasis, pcs: entry.pcs, kgG: entry.kgG, cutLengthMm: input.cutLengthMm }, basisMilli, floor.unit, "");
       resolved = {
         ...base,
         dieInstanceId: pin,
@@ -432,11 +460,13 @@ export async function resolveLineEdits(
         basisNote: stored.basisNote,
       };
     }
+    // Pieces filled in for a line that had no basis are not a change of what was ordered.
+    const filledIn = storedBasis(stored.kgPer12ftMilli) === null && qtyBasis === "kg" && !stored.pcs;
     out.push({
       resolved,
       w1: true,
       rebased,
-      figuresChanged: resolved.kgG !== stored.kgG || resolved.pcs !== stored.pcs || sectionChanged || lengthChanged,
+      figuresChanged: resolved.kgG !== stored.kgG || (resolved.pcs !== stored.pcs && !filledIn) || sectionChanged || lengthChanged,
       pin: pin ?? null,
       pinChanged,
     });

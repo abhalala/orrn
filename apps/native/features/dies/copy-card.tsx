@@ -156,7 +156,7 @@ export function CopyCard({ id }: { id: string }) {
       />
 
       <View className="gap-1.5">
-        <TierFitText fit={data.fit} detail />
+        <TierFitText fit={data.fit} was={data.wasTier} detail />
         <Text className="font-sans text-[15px] text-ink">{`${t("dieRoom.copies.band")}: ${bandLine}`}</Text>
         {copy.tierRank != null ? <Text className="font-sans text-[15px] text-ink">{t("dieRoom.copies.tier", { rank: copy.tierRank })}</Text> : null}
         {data.owner?.name ? <Text className="font-sans text-[15px] text-ink">{`${t("dieRoom.card.ownerLabel")} ${data.owner.name}`}</Text> : null}

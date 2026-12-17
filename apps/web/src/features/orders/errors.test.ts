@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createI18n } from "@orrn/i18n";
 
-import { orderErrorLines, orderErrorText } from "./errors";
+import { orderErrorLines, orderErrorText, quoteProblem } from "./errors";
 
 const en = createI18n("en").t;
 const hi = createI18n("hi").t;
@@ -38,6 +38,14 @@ describe("orderErrorLines", () => {
     expect(orderErrorText(en, err("BAD_REQUEST", "1,200.000 kg is already dispatched on line 2, more than the new 1,100.000 kg"))).toBe(
       "Line 2: 1,200.000 kg is already dispatched, more than the new 1,100.000 kg.",
     );
+  });
+
+  test("a line that can't be worked out says why: a die with no known weight asks for the kg", () => {
+    for (const t of [en, hi]) {
+      expect(quoteProblem(t, "No known weight for 90001; enter the kg")).toBe(t("refusal.noKnownWeight", { die: "90001" }));
+      expect(quoteProblem(t, "Something new")).toBe(t("orders.form.quoteFailed"));
+      expect(quoteProblem(t, null)).toBe(t("orders.form.quoteFailed"));
+    }
   });
 
   test("a lost request reads as a network problem", () => {

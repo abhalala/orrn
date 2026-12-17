@@ -14,21 +14,23 @@
  * weight falls in (`source: "tier"`, no drift tone or percent), and without one it is null. Nothing
  * here ever stops a bundle.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import {
   bandPosition,
   driftPercentTenths,
   driftTone,
+  lighterTierBefore,
   readFloorSettings,
   usableRange,
   type BandPosition,
   type DriftBands,
   type DriftTone,
+  type WasTier,
   type WeightTier,
 } from "@orrn/domain";
 import { die } from "@orrn/db/schema/catalog";
-import { dieBand, dieInstance } from "@orrn/db/schema/dies";
+import { dieBand, dieInstance, dieWeightReading } from "@orrn/db/schema/dies";
 import { company } from "@orrn/db/schema/tenant";
 
 import { mapInChunks, type OrrnDb } from "./atomic";
@@ -49,9 +51,12 @@ export type BundleBand = {
   percentTenths: number | null;
   /** Which of the section's tiers the weight falls in; `count` 0 = "No known weight range". */
   fit: WeightFit;
+  /** The lighter tier its die was in before, when no drift is shown. Said in words, never a warning. */
+  wasTier: WasTier | null;
 };
 
-export type BandSubject = { dieId: string; dieInstanceId?: string | null; kgPer12ftMilli: number | null };
+/** `at` = when the bundle was packed (default now): only a reading from before it can say where its die was. */
+export type BandSubject = { dieId: string; dieInstanceId?: string | null; kgPer12ftMilli: number | null; at?: Date | null };
 
 type Band = { bandId: string | null; source: BandSource; minG: number; maxG: number };
 
@@ -61,6 +66,7 @@ export function bandVerdict(
   band: Band | null,
   drift?: DriftBands | null,
   tiers: readonly WeightTier[] = [],
+  earlierMilli?: number | null,
 ): BundleBand {
   const fit = weightFit(latestMilli, tiers);
   if (!band) {
@@ -75,6 +81,7 @@ export function bandVerdict(
       position: fitPosition(fit),
       tone: "none",
       percentTenths: null,
+      wasTier: lighterTierBefore(fit, tiers, earlierMilli),
     };
   }
   return {
@@ -87,6 +94,7 @@ export function bandVerdict(
     position: bandPosition(latestMilli, band.minG, band.maxG),
     tone: driftTone({ latestMilli, bandStartMilli: band.minG, bands: drift ?? null }),
     percentTenths: latestMilli == null ? null : driftPercentTenths(latestMilli, band.minG),
+    wasTier: null,
   };
 }
 
@@ -109,7 +117,7 @@ export async function bundleBandTones(
   if (subjects.length === 0) return [];
   const dieIds = [...new Set(subjects.map((s) => s.dieId))];
   const copyIds = [...new Set(subjects.flatMap((s) => (s.dieInstanceId ? [s.dieInstanceId] : [])))];
-  const [sections, copies, bands, sectionBands] = await Promise.all([
+  const [sections, copies, bands, sectionBands, lightest] = await Promise.all([
     mapInChunks(dieIds, (ids) =>
       db
         .select({
@@ -135,6 +143,20 @@ export async function bundleBandTones(
       : Promise.resolve([]),
     drift ? Promise.resolve(drift) : plantDriftBands(db, companyId),
     activeBands(db, companyId, dieIds),
+    copyIds.length
+      ? mapInChunks(copyIds, (ids) =>
+          db
+            .select({
+              id: dieWeightReading.dieInstanceId,
+              milli: sql<number>`min(${dieWeightReading.kgPer12ftMilli})`,
+              // SQLite reads a bare column beside min() from the row that holds the minimum.
+              readAt: sql<number>`${dieWeightReading.readAt}`,
+            })
+            .from(dieWeightReading)
+            .where(and(eq(dieWeightReading.companyId, companyId), inArray(dieWeightReading.dieInstanceId, ids)))
+            .groupBy(dieWeightReading.dieInstanceId),
+        )
+      : Promise.resolve([]),
   ]);
   const sectionBand = new Map<string, Band | null>(
     sections.map((s) => [
@@ -146,6 +168,7 @@ export async function bundleBandTones(
   );
   const tiers = new Map(sections.map((s) => [s.id, sectionTiers(s, sectionBands.get(s.id) ?? [])]));
   const copyById = new Map(copies.map((c) => [c.id, c]));
+  const lightestById = new Map(lightest.map((r) => [r.id, r]));
   return subjects.map((s) => {
     const own = sectionBand.get(s.dieId) ?? null;
     const sectionTier = tiers.get(s.dieId) ?? [];
@@ -158,7 +181,8 @@ export async function bundleBandTones(
           ? { bandId: copy.bandId, source: "copy", minG: copy.minG!, maxG: copy.maxG! }
           : primary;
     }
-    return bandVerdict(s.kgPer12ftMilli, band, bands, sectionTier);
+    const earlier = copy && copy.sectionId === s.dieId ? lightestById.get(copy.id) : undefined;
+    return bandVerdict(s.kgPer12ftMilli, band, bands, sectionTier, earlier && (!s.at || Number(earlier.readAt) <= s.at.getTime()) ? earlier.milli : null);
   });
 }
 

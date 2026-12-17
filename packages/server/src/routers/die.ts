@@ -24,6 +24,7 @@ import {
   customerNames,
   effectiveBand,
   latestReadingSql,
+  lightestEarlierSql,
   loadDriftBands,
   loadFloorSettings,
   primaryBand,
@@ -376,6 +377,7 @@ export const dieRouter = router({
             cavityCount: dieInstance.cavityCount,
             rackNo: dieInstance.rackNo,
             latest: latestReadingSql(),
+            earlier: lightestEarlierSql(),
           })
           .from(dieInstance)
           .where(and(eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.sectionId, item.id)))
@@ -412,7 +414,7 @@ export const dieRouter = router({
       const shown = shownRange(item, tiers);
       const bandById = new Map(bandRows.map((b) => [b.id, b]));
       const names = await customerNames(ctx.db, ctx.companyId, [item.ownerCustomerId, ...copyRows.map((c) => c.ownerCustomerId)]);
-      const copies = copyRows.map((c) => {
+      const copies = copyRows.map(({ earlier, ...c }) => {
         const band = effectiveBand(item, c.bandId ? bandById.get(c.bandId) : null, tiers);
         const ownerId = effectiveDieOwner(c.ownerCustomerId, item.ownerCustomerId);
         return {
@@ -420,7 +422,7 @@ export const dieRouter = router({
           effectiveBandId: band.id,
           ownerCustomerIdEffective: ownerId,
           ownerName: ownerId ? (names.get(ownerId) ?? null) : null,
-          ...copyFigures(c.latest, band, driftBands, tiers),
+          ...copyFigures(c.latest, band, driftBands, tiers, earlier),
           /** The tier its latest reading falls in. */
           fit: weightFit(c.latest, tiers),
         };

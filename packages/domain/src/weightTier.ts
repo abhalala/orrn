@@ -91,6 +91,31 @@ export function tierOfWeight(latestMilli: number | null | undefined, tiers: read
   return { state: "between", tiers: [Math.max(...lighter.map((c) => c.tier)), Math.min(...heavier.map((c) => c.tier))] };
 }
 
+/** The lighter tier a weight moved up from; `seen` = who says so: an earlier reading, or only the section's own stated range. */
+export type WasTier = { tier: number; seen: "reading" | "range" };
+
+/**
+ * A die that wears grows heavier, so one in tier 2 may be a worn tier 1 die. That is not a fault by
+ * itself (it may be a good tier 2 die), so it is said in plain words and never as a warning. Null when
+ * nothing shows a lighter tier. `earlierMilli` is the lightest reading before this weight.
+ */
+export function lighterTierBefore(
+  fit: TierFit,
+  tiers: readonly Pick<WeightTier, "id" | "tier" | "weightMinG" | "weightMaxG">[],
+  earlierMilli: number | null | undefined,
+): WasTier | null {
+  // Half a step up when the weight is past a tier: between 2 and 3, or heavier than the last one.
+  const at = fit.state === "in" ? Math.min(...fit.tiers) : fit.state === "between" || fit.state === "above" ? fit.tiers[0]! + 0.5 : null;
+  if (at === null) return null;
+  const before = tierOfWeight(earlierMilli, tiers);
+  if (before.state === "in") {
+    const tier = Math.max(...before.tiers);
+    if (tier < at) return { tier, seen: "reading" };
+  }
+  const own = tiers.find((t) => t.id === null);
+  return own && own.tier < at ? { tier: own.tier, seen: "range" } : null;
+}
+
 /** The words for a fit: a key under `dieRoom.fit` with its numbers. Null when there is no weight to place yet. */
 export type TierFitWords = {
   key: "unknown" | "in" | "inMany" | "below" | "above" | "between";

@@ -46,7 +46,7 @@ export function LiveReadout({ verdict, loading }: { verdict: LineVerdict | null;
             <VerdictChip verdict={verdict} />
             <DriftChip verdict={verdict} />
           </View>
-          {verdict.fit.state === "in" ? <TierFitText fit={verdict.fit} detail /> : null}
+          {verdict.fit.state === "in" || verdict.wasTier ? <TierFitText fit={verdict.fit} was={verdict.wasTier} detail /> : null}
           {verdict.band?.source === "tier" ? null : range ? (
             <Text className="font-sans text-sm text-ink-muted">{range}</Text>
           ) : verdict.fit.count === 0 ? (

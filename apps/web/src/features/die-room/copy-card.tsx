@@ -214,7 +214,7 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
             <span data-testid="current-chips" className="flex flex-wrap items-center gap-2">
               <PercentChip tone={card.tone} pctTenth={card.pctTenth} position={card.position} />
               <BandPositionChip position={card.position} />
-              <TierFitText fit={card.fit} />
+              <TierFitText fit={card.fit} was={card.wasTier} />
             </span>
             {band ? (
               <Badge tone="neutral" className="font-mono tabular-nums">

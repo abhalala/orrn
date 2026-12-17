@@ -729,7 +729,7 @@ function LiveReadout({
           </>
         )}
       </div>
-      {verdict && verdict.fit.count > 0 ? <TierFitText fit={verdict.fit} detail /> : null}
+      {verdict && verdict.fit.count > 0 ? <TierFitText fit={verdict.fit} was={verdict.wasTier} detail /> : null}
       {verdict && chip && drift ? (
         <p className="m-0 flex flex-wrap items-center gap-2 text-[13px] leading-5 text-muted-foreground" data-slot="drift">
           <Chip tone={chip} data-testid="drift-chip" data-drift-tone={verdict.driftTone}>

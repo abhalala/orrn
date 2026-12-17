@@ -1,4 +1,4 @@
-import { tierFitWords, type TierFit, type WeightTier } from "@orrn/domain";
+import { tierFitWords, type TierFit, type WasTier, type WeightTier } from "@orrn/domain";
 import { useT, type Translate } from "@orrn/i18n";
 
 import { useFmt } from "@/shared/lib/fmt";
@@ -15,10 +15,29 @@ export function fitText(t: Translate, fit: Fit | null | undefined): string {
 }
 
 /**
+ * The die has been lighter: an earlier weight of it was in a lighter tier, or (no such weight) its own range
+ * is one. A plain line, never a warning: it may be a good die of the heavier tier. Empty when nothing shows it.
+ */
+export function wasTierText(t: Translate, was: WasTier | null | undefined): string {
+  return was ? t(was.seen === "reading" ? "dieRoom.fit.wasReading" : "dieRoom.fit.wasRange", { tier: was.tier }) : "";
+}
+
+/**
  * One line under a measured weight. `detail` adds the wall and kg of every tier the weight matches (two
  * ranges may share their kg at two walls: both are named, none is picked). Never a gate, only words.
  */
-export function TierFitText({ fit, detail = false, className = "" }: { fit: Fit | null | undefined; detail?: boolean; className?: string }) {
+export function TierFitText({
+  fit,
+  was,
+  detail = false,
+  className = "",
+}: {
+  fit: Fit | null | undefined;
+  /** The server's `wasTier`, on the screens of one die or one bundle. */
+  was?: WasTier | null;
+  detail?: boolean;
+  className?: string;
+}) {
   const { t } = useT();
   const fmt = useFmt();
   const text = fitText(t, fit);
@@ -32,6 +51,11 @@ export function TierFitText({ fit, detail = false, className = "" }: { fit: Fit 
           {rangeTitle(t, fmt, r)}
         </span>
       ))}
+      {was ? (
+        <span data-testid="was-tier" className="text-[13px] text-muted-foreground">
+          {wasTierText(t, was)}
+        </span>
+      ) : null}
     </span>
   );
 }

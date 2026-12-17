@@ -404,6 +404,7 @@ async function loadBundleDetail(
     dieId: row.dieId,
     dieInstanceId: row.dieInstanceId,
     kgPer12ftMilli: row.kgPer12ftMilli ?? kgPer12ftMilli(row),
+    at: row.createdAt,
   });
 
   return {
@@ -460,6 +461,8 @@ async function previewLines(
     band: v.source ? { bandId: v.bandId, minG: v.minG!, maxG: v.maxG!, source: v.source } : null,
     /** The tier the weighed bundle falls in. Information only: nothing here stops a bundle. */
     fit: v.fit,
+    /** The lighter tier this die was in before. Information only. */
+    wasTier: v.wasTier,
     position: v.position,
     driftTone: v.tone,
     driftPercentTenths: v.percentTenths,
@@ -1150,7 +1153,7 @@ export const bundleRouter = router({
       const bands = await bundleBandTones(
         ctx.db,
         ctx.companyId,
-        bundles.map((b) => ({ dieId: b.dieId, dieInstanceId: b.dieInstanceId, kgPer12ftMilli: b.kgPer12ftMilli ?? kgPer12ftMilli(b) })),
+        bundles.map((b) => ({ dieId: b.dieId, dieInstanceId: b.dieInstanceId, kgPer12ftMilli: b.kgPer12ftMilli ?? kgPer12ftMilli(b), at: b.createdAt })),
       );
       return {
         group,
@@ -1248,7 +1251,7 @@ export const bundleRouter = router({
       const bands = await bundleBandTones(
         ctx.db,
         ctx.companyId,
-        items.map((b) => ({ dieId: b.dieId, dieInstanceId: b.dieInstanceId, kgPer12ftMilli: b.kgPer12ftMilli ?? kgPer12ftMilli(b) })),
+        items.map((b) => ({ dieId: b.dieId, dieInstanceId: b.dieInstanceId, kgPer12ftMilli: b.kgPer12ftMilli ?? kgPer12ftMilli(b), at: b.createdAt })),
       );
       // The listed bundles per status (Bundles "All" shows the breakdown) and the one in-stock figure.
       const statusRows = await ctx.db

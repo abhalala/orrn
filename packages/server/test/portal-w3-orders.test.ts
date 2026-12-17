@@ -7,7 +7,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { auditLog, die, salesOrder, salesOrderLine } from "@orrn/db/schema";
+import { auditLog, die, dieInstance, dieWeightReading, salesOrder, salesOrderLine } from "@orrn/db/schema";
 import { orderGrams } from "@orrn/domain";
 import { and, eq } from "drizzle-orm";
 
@@ -121,6 +121,20 @@ describe("portal.orders.create", () => {
     expect((await errOf(party.api.portal.orders.create({ lines: [{ sectionId: p.dieA, cutLengthMm: 3_658 }] }))).code).toBe("BAD_REQUEST");
     expect(await env.db.select().from(salesOrder).where(eq(salesOrder.companyId, p.companyId))).toHaveLength(0);
   }, SLOW);
+
+  test("a die whose weight range nobody has stated: pieces ask for the kg, kg is booked, and no copy's weight shows", async () => {
+    const { p, party } = await setup();
+    await env.db.update(die).set({ rangeDeclared: false }).where(eq(die.id, p.dieA));
+    const copyId = crypto.randomUUID();
+    await env.db.insert(dieInstance).values({ id: copyId, companyId: p.companyId, sectionId: p.dieA, seqNo: 91, code: "HIDDEN-91" });
+    await env.db.insert(dieWeightReading).values({ id: crypto.randomUUID(), companyId: p.companyId, dieInstanceId: copyId, kgPer12ftMilli: 2_500, readAt: new Date() });
+    expect(await errOf(party.api.portal.orders.create({ lines: [{ sectionId: p.dieA, cutLengthMm: 3_658, pcs: 10 }] }))).toEqual({
+      code: "BAD_REQUEST",
+      message: expect.stringMatching(/^No known weight for .+; enter the kg$/) as never,
+    });
+    const made = await party.api.portal.orders.create({ lines: [{ sectionId: p.dieA, cutLengthMm: 3_658, kgG: 100_000 }] });
+    expect((await env.db.select().from(salesOrderLine).where(eq(salesOrderLine.salesOrderId, made.id)))[0]).toMatchObject({ kgG: 100_000, pcs: null, kgPer12ftMilli: null });
+  });
 
   test("orders module off: FORBIDDEN; replay with the same key returns the same order", async () => {
     const { p, party } = await setup();

@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { trpc, trpcClient } from "@/shared/utils/trpc";
 
 import { blockLines, rowHasQty, totalsView, type BlockProblems, type DieBlock, type Totals } from "../die-blocks";
+import { quoteProblem } from "../errors";
 import { pcsText } from "../format";
 import { useDebounced } from "../hooks";
 import { cutLengthMm, quoteArgs, sameQuoteArgs, type Finish, type LineDraft, type QuoteArgs, type WeightBasis } from "../line-model";
@@ -26,16 +27,15 @@ import { PlantInput } from "@/shared/components/plant-input";
 import { LENGTH_MM, MASS_KG } from "@/shared/lib/plant-input";
 
 type Quote = {
-  pcs: number;
+  /** Null with `impliedG` and `basisMilli` while the die has no known weight (a line typed in kg). */
+  pcs: number | null;
   kgG: number;
-  impliedG: number;
-  basisMilli: number;
+  impliedG: number | null;
+  basisMilli: number | null;
   copyMilli: number | null;
   copyCode: string | null;
   locked: boolean;
-  weightBasis: string;
-  /** False: no known weight range and no reading, so the kg rests on a guess. */
-  rangeKnown?: boolean;
+  weightBasis: string | null;
   alloy?: string | null;
   temper?: string | null;
 };
@@ -45,6 +45,8 @@ export type RowQuote = {
   data: Quote | undefined;
   quoting: boolean;
   failed: boolean;
+  /** The server's sentence when the row was refused (`quoteProblem`). */
+  error?: string | null;
   /** The row's share of the order's kg in basis points (the server's), once every row is quoted. */
   shareBp: number | null;
 };
@@ -86,7 +88,7 @@ export function useOrderQuotes(blocks: readonly DieBlock[], unit: LengthUnit): O
     const r = current ? byKey.get(w.key) : undefined;
     const data = r?.quote ?? undefined;
     const failed = Boolean(r && r.error != null) || Boolean(current && q.isError);
-    out.set(w.key, { data, quoting: w.args != null && !data && !failed, failed, shareBp: settled && data ? (r?.shareBp ?? null) : null });
+    out.set(w.key, { data, quoting: w.args != null && !data && !failed, failed, error: r?.error ?? null, shareBp: settled && data ? (r?.shareBp ?? null) : null });
   }
   const shown = rows.length > 0 ? q.data : undefined;
   return {
@@ -331,7 +333,7 @@ function LengthRow({
     staleTime: 15_000,
   });
 
-  const pcsValue = row.basis === "pcs" ? row.pcsText : q && row.basis === "kg" ? String(q.pcs) : "";
+  const pcsValue = row.basis === "pcs" ? row.pcsText : q && row.basis === "kg" ? String(q.pcs ?? "") : "";
   const kgValue = row.basis === "kg" ? row.kgText : q && row.basis === "pcs" ? kgPlain3(fmt, q.kgG) : "";
   const bestPcs = q?.pcs ?? null;
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -431,16 +433,17 @@ function LengthRow({
           <div className="flex min-w-0 flex-col gap-2" data-quote="">
             {showBasis ? (
               <p className="m-0 text-[14px] leading-5 text-muted-foreground">
-                {q.locked
+                {q.basisMilli == null
+                  ? t("orders.form.rangeUnknown")
+                  : q.locked
                   ? t("orders.form.basisLocked", { sectionUnit: sectionUnit(fmt), milli: sectionText(fmt, q.basisMilli) })
                   : q.weightBasis === "copy_current"
                     ? t("orders.form.basisUsingCopy", { sectionUnit: sectionUnit(fmt), milli: sectionText(fmt, q.basisMilli), copy: q.copyCode ?? "" })
                     : t("orders.form.basisUsingBand", { sectionUnit: sectionUnit(fmt), milli: sectionText(fmt, q.basisMilli) })}
                 {!q.locked && q.weightBasis === "band_start" && q.copyMilli == null ? ` ${t("orders.form.noReading")}` : ""}
-                {!q.locked && q.weightBasis === "band_start" && q.rangeKnown === false ? ` ${t("orders.form.rangeUnknown")}` : ""}
               </p>
             ) : null}
-            {row.basis === "kg" ? (
+            {q.pcs == null || q.impliedG == null ? null : row.basis === "kg" ? (
               <>
                 <p className="m-0 text-[14px] leading-5">{t("orders.form.impliedLine", { massUnit: massUnit(fmt), pcs: countText(fmt, q.pcs), implied: kgGrouped3(fmt, q.impliedG), kg: kgGrouped3(fmt, q.kgG) })}</p>
                 <div className="flex flex-wrap gap-2">
@@ -463,7 +466,7 @@ function LengthRow({
           </div>
         ) : quote?.failed ? (
           <p role="alert" className="m-0 text-[14px] leading-5 text-destructive">
-            {t("orders.form.quoteFailed")}
+            {quoteProblem(t, quote.error)}
           </p>
         ) : null}
 

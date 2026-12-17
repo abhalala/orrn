@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12426 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -3763,7 +3763,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `terms.sections.availability.title` | Availability and termination | उपलब्धता और समाप्ति |
 | `terms.sections.availability.body` | The service is provided without a promise of uninterrupted availability. Planned maintenance, provider faults, and network failures can affect access. You may stop using orrn, and we may suspend access for breach or risk. Provisions about records and payment survive termination. | बिना रुकावट उपलब्धता का वादा नहीं किया जाता। Maintenance, प्रदाता की खराबी और network समस्या से उपयोग प्रभावित हो सकता है। आप orrn उपयोग बंद कर सकते हैं। उल्लंघन या जोखिम पर हम एक्सेस स्थगित कर सकते हैं। रिकॉर्ड और भुगतान की शर्तें समाप्ति के बाद भी लागू रहेंगी। |
 
-### refusal (182)
+### refusal (183)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3879,6 +3879,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `stillNeeds` | This order is {status}. It still needs: | यह ऑर्डर {status} है। इसमें अभी ये बाकी हैं: |
 | `enterPieces` | Enter the pieces. | पीस लिखें। |
 | `weightMore` | Weight must be more than 0. | वज़न 0 से ज़्यादा होना चाहिए। |
+| `noKnownWeight` | The weight of die {die} is not known yet. Enter the weight instead of the pieces. | die {die} का वज़न अभी पता नहीं है। पीस की जगह वज़न लिखें। |
 | `ratesOff` | Rates on orders are turned off for this plant. | इस प्लांट में ऑर्डर पर रेट बंद हैं। |
 | `planWindow` | The plan must end after it starts and last at most 24 hours. | प्लान शुरू होने के बाद खत्म होना चाहिए और ज़्यादा से ज़्यादा 24 घंटे का हो। |
 | `thatPressRetired` | That press is retired. | वह press बंद है। |
@@ -4663,7 +4664,7 @@ Please check, Lalubhai:
 | `emptyBody` | Nothing matches this filter. | इस फ़िल्टर में कुछ नहीं मिला। |
 | `error` | The requests didn't load. Check the connection and try again. | रिक्वेस्ट लोड नहीं हुईं। कनेक्शन देखें और फिर से कोशिश करें। |
 
-### dieRoom (513)
+### dieRoom (515)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4758,6 +4759,8 @@ Please check, Lalubhai:
 | `fit.below` | Lighter than tier {tier} | टियर {tier} से हल्का |
 | `fit.above` | Heavier than tier {tier} | टियर {tier} से भारी |
 | `fit.between` | Between tier {tier} and tier {next} | टियर {tier} और टियर {next} के बीच |
+| `fit.wasReading` | An earlier weight of this die was in tier {tier}. | इस die का पहले का एक वज़न टियर {tier} में था। |
+| `fit.wasRange` | The die's own weight range is tier {tier}. | die की अपनी वज़न रेंज टियर {tier} है। |
 | `bands.title` | Weight ranges | वज़न रेंज |
 | `bands.add` | Add weight range | वज़न रेंज जोड़ें |
 | `bands.wall` | Wall ({lengthUnit}) | दीवार ({lengthUnit}) |
@@ -5458,7 +5461,7 @@ Please check, Lalubhai:
 | `form.basisBandStart` | Start of the weight range | वज़न रेंज की शुरुआत |
 | `form.basisUsingCopy` | Using {milli} {sectionUnit}, the latest weight of copy {copy}. | {milli} {sectionUnit} ले रहे हैं, कॉपी {copy} का ताज़ा वज़न। |
 | `form.basisUsingBand` | Using {milli} {sectionUnit}, the start of the die's weight range. | {milli} {sectionUnit} ले रहे हैं, die की वज़न रेंज की शुरुआत। |
-| `form.rangeUnknown` | No known weight range for this die, so the weight is only an estimate. | इस die की वज़न रेंज पता नहीं, इसलिए वज़न सिर्फ़ अंदाज़ा है। |
+| `form.rangeUnknown` | No known weight for this die, so the pieces can't be worked out. The line is saved by weight. | इस die का वज़न पता नहीं, इसलिए पीस का हिसाब नहीं निकलता। लाइन वज़न से सेव होगी। |
 | `form.noReading` | The copy has no weight reading yet, so orrn uses the start of the weight range. | कॉपी का अभी कोई वज़न नहीं है; वज़न रेंज की शुरुआत ली गई। |
 | `form.quoteLine` | {pcs} pcs come to {kg} {massUnit}. | {pcs} पीस = {kg} {massUnit}। |
 | `form.impliedLine` | {pcs} pcs weigh {implied} {massUnit}. You typed {kg} {massUnit}. | {pcs} पीस का वज़न {implied} {massUnit} है। आपने {kg} {massUnit} डाला। |
@@ -12062,7 +12065,7 @@ Please check, Lalubhai:
 | `actions.plant_document__update` | Document changed | दस्तावेज़ बदला |
 | `actions.plant_document__file` | Document file attached | दस्तावेज़ की फ़ाइल लगाई |
 
-### portal (187)
+### portal (188)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -12152,6 +12155,7 @@ Please check, Lalubhai:
 | `orders.errors.qty` | Enter a whole number of pieces, or the {massUnit}. | पीस की पूरी संख्या या {massUnit} भरें। |
 | `orders.errors.dieClosed` | That die is no longer open for you. Go back and pick another die. | यह Die अब आपके लिए खुला नहीं है। वापस जाकर दूसरा Die चुनें। |
 | `orders.errors.noLines` | Add at least one line. | कम से कम एक लाइन जोड़ें। |
+| `orders.errors.enterKg` | The plant does not know the weight of die {die} yet. Order it by weight instead of pieces. | प्लांट को die {die} का वज़न अभी पता नहीं है। इसे पीस की जगह वज़न से ऑर्डर करें। |
 | `orders.errors.tooManyLines` | An order can have at most 20 lines. Place the rest as a second order. | एक ऑर्डर में ज़्यादा से ज़्यादा 20 लाइन हो सकती हैं। बाकी दूसरे ऑर्डर में दें। |
 | `orders.errors.plantPicks` | The plant picks the die copy and sets the rate. Leave those out. | Die की कॉपी और रेट प्लांट तय करता है। इन्हें न भेजें। |
 | `orders.errors.range` | A length or quantity is outside what the plant can take. Check the numbers. | कोई लंबाई या मात्रा प्लांट की सीमा से बाहर है। संख्याएं जांचें। |

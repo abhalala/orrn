@@ -160,7 +160,7 @@ export function LiftPage({ copyId }: { copyId: string }) {
           <div className="flex flex-wrap gap-2">
             <PercentChip tone={card.data.tone} pctTenth={card.data.pctTenth} position={card.data.position} />
             <BandPositionChip position={card.data.position} />
-            <TierFitText fit={card.data.fit} />
+            <TierFitText fit={card.data.fit} was={card.data.wasTier} />
           </div>
           {mine && mine.offBandMilli ? (
             <p className="m-0 text-[15px] font-semibold tabular-nums" data-testid="off-band">

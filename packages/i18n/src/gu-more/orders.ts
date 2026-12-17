@@ -165,7 +165,7 @@ export const guOrders = {
       basisBandStart: "વજન રેન્જની શરૂઆત",
       basisUsingCopy: "{milli} {sectionUnit} લઈએ છીએ, કૉપી {copy} નું તાજું વજન.",
       basisUsingBand: "{milli} {sectionUnit} લઈએ છીએ, die ની વજન રેન્જની શરૂઆત.",
-      rangeUnknown: "આ die ની વજન રેન્જ ખબર નથી, એટલે વજન ફક્ત અંદાજ છે.",
+      rangeUnknown: "આ die નું વજન ખબર નથી, એટલે પીસનો હિસાબ નીકળતો નથી. લાઇન વજનથી સેવ થશે.",
       noReading: "કૉપીનું હજી કોઈ વજન નથી; વજન રેન્જની શરૂઆત લીધી.",
       quoteLine: "{pcs} પીસ = {kg} {massUnit}.",
       impliedLine: "{pcs} પીસનું વજન {implied} {massUnit} છે. તમે {kg} {massUnit} લખ્યું.",

@@ -8,6 +8,7 @@ import {
   driftPercentTenths,
   driftTone,
   kgPerMetre,
+  lighterTierBefore,
   readFloorSettings,
   usableRange,
   wallHundredthsOf,
@@ -15,6 +16,7 @@ import {
   type BandPosition,
   type DriftBands,
   type DriftTone,
+  type WasTier,
   type WeightTier,
 } from "@orrn/domain";
 import { die } from "@orrn/db/schema/catalog";
@@ -143,6 +145,8 @@ export type CopyFigures = {
   position: BandPosition | null;
   /** kg per metre, 3 dp. Null without a reading. */
   kgPerMetre: number | null;
+  /** The lighter tier the die was in before, when no range was picked for it and no drift is shown. Said in words, never a warning. */
+  wasTier: WasTier | null;
 };
 
 /**
@@ -155,6 +159,8 @@ export function copyFigures(
   band: Pick<EffectiveBand, "id" | "weightMinG" | "weightMaxG" | "assumed">,
   bands: DriftBands,
   tiers: readonly WeightTier[],
+  /** The lightest reading before the latest one (`lightestEarlierSql`). */
+  earlierMilli?: number | null,
 ): CopyFigures {
   const latest = latestMilli ?? null;
   if (band.assumed || (band.id === null && !ownRangeApplies(latest, band, tiers))) {
@@ -164,6 +170,7 @@ export function copyFigures(
       tone: "none",
       position: fitPosition(weightFit(latest, tiers)),
       kgPerMetre: latest == null ? null : kgPerMetre(latest),
+      wasTier: lighterTierBefore(weightFit(latest, tiers), tiers, earlierMilli),
     };
   }
   return {
@@ -172,6 +179,8 @@ export function copyFigures(
     tone: driftTone({ latestMilli: latest, bandStartMilli: band.weightMinG, bands }),
     position: usableRange(band.weightMinG, band.weightMaxG) ? bandPosition(latest, band.weightMinG, band.weightMaxG) : null,
     kgPerMetre: latest == null ? null : kgPerMetre(latest),
+    // The drift against this range is the sign here.
+    wasTier: null,
   };
 }
 
@@ -195,6 +204,16 @@ export function latestReadingSql() {
     select r.kg_per_12ft_milli from die_weight_reading r
     where r.die_instance_id = ${I("id")} and r.company_id = ${I("company_id")}
     order by r.read_at desc limit 1
+  )`;
+}
+
+/** SQL beside `latestReadingSql`: the lightest reading before the latest one, null with fewer than two. */
+export function lightestEarlierSql() {
+  const I = (c: string) => sql`${sql.identifier("die_instance")}.${sql.identifier(c)}`;
+  const of = sql`r.die_instance_id = ${I("id")} and r.company_id = ${I("company_id")}`;
+  return sql<number | null>`(
+    select min(r.kg_per_12ft_milli) from die_weight_reading r
+    where ${of} and r.read_at < (select max(r.read_at) from die_weight_reading r where ${of})
   )`;
 }
 

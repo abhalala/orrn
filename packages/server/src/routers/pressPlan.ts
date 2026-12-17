@@ -32,7 +32,7 @@ import { now as clockNow } from "../lib/clock";
 import { productionDayWindow } from "../lib/dayWindow";
 import { allocateDocNumbers, nextDocNumber } from "../lib/docNumber";
 import { assertDieAllowed, checkDieAllowed } from "../lib/dieOwner";
-import { companyFloor } from "../lib/orderLines";
+import { companyFloor, currentBasis, storedBasis } from "../lib/orderLines";
 import { batchAbortUnless, isBatchAbort, kgText, lineBalancePage, lineBalances, type LineBalance } from "../lib/orders";
 import { lineStrips, planOverPlannedSql, type LineStrip } from "../lib/orderStrip";
 import { companySettings } from "../lib/press";
@@ -208,10 +208,14 @@ async function linesById(db: OrrnDb, companyId: string, ids: readonly string[]) 
   const extra = new Map<string, { basis: number | null; dieInstanceId: string | null }>();
   for (const part of chunk([...new Set(ids)], 80)) {
     const rows = await db
-      .select({ id: salesOrderLine.id, basis: salesOrderLine.kgPer12ftMilli, dieInstanceId: salesOrderLine.dieInstanceId })
+      .select({ id: salesOrderLine.id, sectionId: salesOrderLine.dieId, qtyBasis: salesOrderLine.qtyBasis, basis: salesOrderLine.kgPer12ftMilli, dieInstanceId: salesOrderLine.dieInstanceId })
       .from(salesOrderLine)
       .where(and(eq(salesOrderLine.companyId, companyId), inArray(salesOrderLine.id, part)));
-    for (const r of rows) extra.set(r.id, { basis: r.basis, dieInstanceId: r.dieInstanceId });
+    for (const r of rows) {
+      // A line saved while its die had no known weight takes the one known now (lib/orderLines.ts).
+      const basis = storedBasis(r.basis) ?? (r.qtyBasis ? await currentBasis(db, companyId, r) : null);
+      extra.set(r.id, { basis, dieInstanceId: r.dieInstanceId });
+    }
   }
   return new Map(
     balances.map((l) => [l.lineId, { ...l, basisMilli: extra.get(l.lineId)?.basis ?? null, dieInstanceId: extra.get(l.lineId)?.dieInstanceId ?? null }]),

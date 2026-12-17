@@ -257,6 +257,7 @@ export const SERVER_REFUSALS: readonly RefusalEntry[] = [
   { id: "lineOnPlan", re: /^Line ([\d, ]+) is on a press plan; change its kg instead of removing it$/, vars: (m) => ({ n: m[1]! }) },
   { id: "enterPieces", re: /^Enter the pieces$/ },
   { id: "weightMore", re: /^Weight must be more than 0$/ },
+  { id: "noKnownWeight", re: /^No known weight for (.+); enter the kg$/, vars: (m) => ({ die: m[1]! }) },
   { id: "ratesOff", re: /^Rates on sales orders are turned off for this plant$/ },
 
   // --- press plans --------------------------------------------------------------------------

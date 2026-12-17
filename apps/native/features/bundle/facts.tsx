@@ -1,4 +1,4 @@
-import { formatKg, gToKg } from "@orrn/domain";
+import { formatKg, gToKg, type WasTier } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
@@ -21,6 +21,7 @@ export type BundleBandView = {
   percentTenths: number | null;
   /** Which of the section's tiers (weight ranges) the bundle falls in. */
   fit: Fit;
+  wasTier?: WasTier | null;
 };
 
 type OrderRef = { orderNumber: string; lineNo: number; customerName: string };
@@ -106,7 +107,7 @@ export function BundleFacts({
             <Text className="font-mono-semibold text-base text-ink">{kg12}</Text>
             {bandKey ? <Chip tone={positionTone(serverBand!.position)} label={t(bandKey)} /> : null}
             {driftTone && drift ? <Chip tone={driftTone} label={t("pack.new.drift", { percent: drift })} /> : null}
-            {serverBand ? <TierFitText fit={serverBand.fit} detail /> : null}
+            {serverBand ? <TierFitText fit={serverBand.fit} was={serverBand.wasTier} detail /> : null}
           </View>
         ),
     },

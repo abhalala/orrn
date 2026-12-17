@@ -464,7 +464,7 @@ describe("one band rule (D15): copy band when a copy is named, else the section'
       rows: [{ quantity: line228.pcs, weightG: line228.weightG, lengthMm: line228.lengthMm }],
     });
     const serial = res.bundles[0]!.serial;
-    const expected = { bandId, source: "copy", minG: 2_250, maxG: 2_400, bandStartMilli: 2_250, position: "in", tone: "green", percentTenths: 13, fit: expect.objectContaining({ state: "in" }) as never } as const;
+    const expected = { bandId, source: "copy", minG: 2_250, maxG: 2_400, bandStartMilli: 2_250, position: "in", tone: "green", percentTenths: 13, fit: expect.objectContaining({ state: "in" }) as never, wasTier: null } as const;
 
     const onB = await p.owner.bundle.getBySerial({ serial });
     expect(onB.band).toEqual(expected);

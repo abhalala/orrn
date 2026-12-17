@@ -1,4 +1,4 @@
-import { formatKg, type Fmt, type LengthUnit } from "@orrn/domain";
+import { formatKg, type Fmt, type LengthUnit, type WasTier } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { Chip } from "@orrn/ui/components/chip";
 import { Link } from "@tanstack/react-router";
@@ -31,6 +31,7 @@ export type BundleBandView = {
   percentTenths: number | null;
   /** Which of the section's tiers (weight ranges) the bundle falls in. */
   fit: Fit;
+  wasTier?: WasTier | null;
 };
 
 /**
@@ -116,7 +117,7 @@ export function BundleFacts({
                 {t("pack.new.drift", { percent: drift })}
               </Chip>
             ) : null}
-            <TierFitText fit={band.fit} detail />
+            <TierFitText fit={band.fit} was={band.wasTier} detail />
           </span>
         ),
     },

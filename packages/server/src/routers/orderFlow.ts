@@ -37,8 +37,10 @@ import {
   companyFloor,
   lineQty,
   loadSection,
+  piecesUnknown,
   resolveLines,
   sectionCopies,
+  storedBasis,
 } from "../lib/orderLines";
 import { batchAbortUnless, isBatchAbort, kgText, lineBalancePage, lineTotals } from "../lib/orders";
 import { holdsOf, releaseOrderHoldsStatements } from "../lib/orderHold";
@@ -135,6 +137,7 @@ export async function orderConfirmBlockers(db: OrrnDb, companyId: string, order:
     poNumber: order.poNumber,
     dieRequired: floor.floor.dieRequiredOnSalesOrder,
     lines: lines.map((l) => ({
+      piecesUnknown: piecesUnknown(l),
       pcs: l.pcs,
       kgG: l.kgG,
       cutLengthMm: l.cutLengthMm,
@@ -270,7 +273,7 @@ async function quoteLine(
   const keepsBasis =
     stored != null &&
     stored.qtyBasis != null &&
-    stored.kgPer12ftMilli != null &&
+    storedBasis(stored.kgPer12ftMilli) !== null &&
     stored.dieId === input.sectionId &&
     (input.dieInstanceId ?? null) === (stored.dieInstanceId ?? null) &&
     (input.weightBasis === undefined || input.weightBasis === stored.weightBasis);
@@ -282,7 +285,7 @@ async function quoteLine(
       ? {
           weightBasis: stored.weightBasis ?? ("copy_current" as const),
           basisMilli: stored.kgPer12ftMilli!,
-          bandStartMilli: stored.bandStartMilli ?? section.weightMinG,
+          bandStartMilli: stored.bandStartMilli ?? (section.rangeKnown ? section.weightMinG : null),
           copyMilli: stored.copyMilli,
           readingId: stored.readingId,
           basisNote: stored.basisNote,
@@ -290,12 +293,12 @@ async function quoteLine(
           copyCode: stored.dieInstanceId ? (copies.find((c) => c.id === stored.dieInstanceId)?.code ?? null) : null,
         }
       : chooseBasis(section, copies, { pinnedCopyId: input.dieInstanceId, weightBasis: input.weightBasis });
-  const qty = lineQty(input, basis.basisMilli, floor.unit);
+  const qty = lineQty(input, basis.basisMilli, floor.unit, section.sectionCode);
   return {
     ...basis,
     ...qty,
     locked: keepsBasis,
-    /** False = no known weight range for this die, so a kg from the band start is only an estimate. */
+    /** False = no known weight range for this die. With no reading either, `basisMilli` and `pcs` are null. */
     rangeKnown: section.rangeKnown,
     alloy: section.alloy ?? floor.floor.defaultAlloy,
     temper: section.temper ?? floor.floor.defaultTemper,
@@ -559,7 +562,7 @@ export const orderFlowProcedures = {
         for (const t of [b, order]) {
           if (r.quote) {
             t.lines += 1;
-            t.pcs += r.quote.pcs;
+            t.pcs += r.quote.pcs ?? 0;
             t.kgG += r.quote.kgG;
           } else {
             t.failed += 1;

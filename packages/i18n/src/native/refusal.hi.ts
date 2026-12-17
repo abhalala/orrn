@@ -113,6 +113,7 @@ export const refusalHi = {
     stillNeeds: "यह ऑर्डर {status} है। इसमें अभी ये बाकी हैं:",
     enterPieces: "पीस लिखें।",
     weightMore: "वज़न 0 से ज़्यादा होना चाहिए।",
+    noKnownWeight: "die {die} का वज़न अभी पता नहीं है। पीस की जगह वज़न लिखें।",
     ratesOff: "इस प्लांट में ऑर्डर पर रेट बंद हैं।",
     planWindow: "प्लान शुरू होने के बाद खत्म होना चाहिए और ज़्यादा से ज़्यादा 24 घंटे का हो।",
     thatPressRetired: "वह press बंद है।",

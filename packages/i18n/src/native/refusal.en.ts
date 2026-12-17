@@ -118,6 +118,7 @@ export const refusalEn = {
     stillNeeds: "This order is {status}. It still needs:",
     enterPieces: "Enter the pieces.",
     weightMore: "Weight must be more than 0.",
+    noKnownWeight: "The weight of die {die} is not known yet. Enter the weight instead of the pieces.",
     ratesOff: "Rates on orders are turned off for this plant.",
     planWindow: "The plan must end after it starts and last at most 24 hours.",
     thatPressRetired: "That press is retired.",

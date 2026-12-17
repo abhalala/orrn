@@ -297,13 +297,19 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 - `tierOfWeight` says where a measured kg/12ft falls: in one tier, in several (overlapping ranges: all are named), lighter
   than tier 1, heavier than the last, or between two. It never picks the nearest, and a missing range ("No known weight
   range") never blocks a bundle. Words come from `tierFitWords` + `dieRoom.fit.*`, the same on web and phone.
-- Walls are hundredths of a mm (`wall_hundredth_mm`, migration 0071; 0.65 mm = 65); `wall_tenth_mm` stays beside it,
+- Walls are hundredths of a mm (`wall_hundredth_mm`; 0.65 mm = 65); `wall_tenth_mm` stays beside it,
   rounded, for older apps and the duplicate guard. Read them with `wallHundredthsOf`. 0 = the wall is not known.
 - On screen: "weight range" and "tier" for a range, never "band"; the hand-set `tier_rank` is "rank" / "die rank",
   never "tier". The table, column and procedure names (`die_band`, `tier_rank`, `proposeTier`) stay.
 - Brochure ranges are loaded by `packages/server/scripts/weight-tiers-backfill.ts` (dry run by default; inputs and
-  reports are files outside this public repo; `--undo`). Deploy 0071 and run it together on a plant whose section ranges
-  were guessed by an import: until it runs, those guesses still count as stated.
+  reports are files outside this public repo; `--undo`). The migration that added `range_declared` (`*_weight_classes`)
+  marks as guesses only what orrn made up itself: a die a bundle import created and nobody has saved since, and the
+  1 to 500000 stand-in. Any other guessed range counts as stated until a person or the backfill says otherwise, so
+  deploy both together on a plant whose section ranges were guessed by an import.
+- **A die that has grown heavier (`wasTier`, `lighterTierBefore`).** A die with no picked range that has moved past its own
+  range shows no drift, so the screens add one plain line: an earlier reading was in tier N (`seen: "reading"`), or, with
+  no such reading, the die's own stated range is tier N (`seen: "range"`; never worded as "was in"). It is never coloured,
+  never a warning and blocks nothing. It is null when a range was picked (the drift shows instead).
 - A rank (`tier_rank`, 1 = best, set by hand, several copies may share one) changes only through `die_tier_change`:
   `dieInstance.proposeTier` (die.rerank) opens an approval of kind `die_rerank` (subject = the tier
   change id), and `approval.decide` applies it in the decision's own batch through the per-kind hook
@@ -434,7 +440,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   is a CONFLICT. `orders.update` REQUIRES `serverSeq` (from `orders.get`): a save over a newer
   version answers CONFLICT, read and write time (review round 3).
 - **Order status.** booking → confirmed (`orders.confirm`) → dispatching (set by the first completed dispatch) → closed (`orders.close`); booking / confirmed → cancelled (`orders.cancel`). There is no reopen. These moves are the ONLY status moves (D11): `orders.create` makes a booking (a `status` other than booking is refused) and `orders.update` refuses any `status` other than the current one; an edit of a confirmed / dispatching order must still pass the confirm blockers and the owner check (purpose `plan`) on a changed pin.
-  - `orders.confirm` is the checked move (`confirmBlockers`): PO number present, at least one line, each line complete (pieces or kg, cut length, alloy, temper, a copy or a tier when `dieRequired` is on), owner check on a pinned copy. PO is unique per company + customer among non-cancelled orders (`assertPoFree` at read time, `poRepeatGuard` in the write).
+  - `orders.confirm` is the checked move (`confirmBlockers`): PO number present, at least one line, each line complete (pieces and kg, or kg alone while the die has no known weight, cut length, alloy, temper, a copy or a tier when `dieRequired` is on), owner check on a pinned copy. PO is unique per company + customer among non-cancelled orders (`assertPoFree` at read time, `poRepeatGuard` in the write).
   - `close` needs a reason while baki is left and is guarded by the order's `server_seq` (a kg raise meanwhile fails it); `cancel` needs a reason and nothing packed, planned or dispatched (also in the UPDATE's WHERE).
   - A line that has bundles or dispatch items cannot be removed or change section, and the order's customer cannot change once any line has links; these checks also sit in the UPDATE / DELETE WHERE with a `batchAbortUnless`, so an edit that loses a race fails whole (CONFLICT), never half-applies.
 - `dispatch_item.sales_order_line_id` and `bundle.sales_order_line_id` have no foreign key (SQLite
@@ -453,7 +459,11 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   basis = the pinned copy's latest reading, else the copy `suggestFirstCopy` picks, else band start
   (`die.weight_min_g`) with `basis_note`; `pcs` -> kg via `orderGrams`, kg -> pcs via `orderPieces`
   (`implied_g`), on the company's `lengthUnit` (inch companies use quarter-inch lengths, so 18 ft
-  is exactly 18 ft). Without `qtyBasis` PL-8 figures are stored as typed. Alloy / temper default
+  is exactly 18 ft). A die with no known weight range and no reading has NO basis (a guess, a stand-in or 0 is never
+  worked with): pieces are refused ("No known weight for X; enter the kg"), a kg line stores null pieces and basis
+  and still confirms and plans by kg (`piecesUnknown`), and every later quote, edit, plan and weight refresh reads the
+  basis again (`storedBasis` treats the 0 and 1 of older lines as none). A party's own order (`rangeOnly`) never falls
+  back to a reading, which would show what a hidden copy weighs. Without `qtyBasis` PL-8 figures are stored as typed. Alloy / temper default
   from the die, else `defaultAlloy` / `defaultTemper`.
 - Line edits (`orders.update`, `lib/orderLines.ts resolveLineEdits`): a W1 line keeps the basis it was locked with and recomputes the uncommitted side from it (typed kg on a pieces line is ignored); a section, pin or basis-choice change re-bases it like `repriceWeight` and writes `order.weight.refresh` (`via: "order.update"`). kg / pcs / length / section of a line on a released plan are refused (read time and in the line UPDATE's WHERE); a W1 line can't go below its dispatched kg. A line on any press plan can't be removed.
 - Price: `ratePaise` exists only on lines whose caller holds `order.price` and only while `priceOnSalesOrder` is on. Rates reach no other surface: not the portal, not the order book unless `withRates`, not the packing list. Accounts stay outside ORRN (O1): a rate is operational data, never a tax invoice. `price_breakup` (XE-PRICE) follows exactly the same gate (`orders.get` `lineDetails[].priceBreakup`). Lead decision (fix round 1 of PR #15, the safe reading; the review leaves the other reading to the owner): every pricing procedure that returns or writes an order-line rate also needs `order.price`, whatever `price.view` / `price.manage` say: `pricing.rates.get` and `rates.history` on a `line` row, `pricing.lines.overrides`, `pricing.lines.requestOverride`, `pricing.proforma.create|list|get` for an order, and the money in the audit rows `price.override.request`, `proforma.create` and `order.rate.correct` (`audit.list` / `forSubject` drop `ratePaise`, `computedPaisePerKg`, `totalPaise`, `fromPaise`, `toPaise` for others; `lib/pricingKit.ts` `assertOrderPrice` / `holdsOrderPrice`). Admin keeps the master screens (`price.view` / `price.manage`) but not order-line rates; see "Pricing" below.

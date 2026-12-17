@@ -1,3 +1,4 @@
+import type { WasTier } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { Badge } from "@orrn/ui/components/badge";
 import { Button } from "@orrn/ui/components/button";
@@ -72,6 +73,7 @@ type CopyView = {
   position: BandPosition | null;
   kgPerMetre: number | null;
   fit: Fit;
+  wasTier?: WasTier | null;
 };
 
 /** `/dies/$id`: the section (existing die page) with its weight ranges (tiers), copies and the copy to run first. */
@@ -480,7 +482,7 @@ function CopyRow({ copy }: { copy: CopyView }) {
             </span>
             <PercentChip tone={copy.tone} pctTenth={copy.pctTenth} position={copy.position} />
             <BandPositionChip position={copy.position} />
-            <TierFitText fit={copy.fit} />
+            <TierFitText fit={copy.fit} was={copy.wasTier} />
           </>
         )}
       </div>

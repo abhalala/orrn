@@ -62,6 +62,7 @@ import {
   effectiveBand,
   errorText,
   isDieRoomAbort,
+  lightestEarlierSql,
   loadDriftBands,
   loadFloorSettings,
   requireActiveBand,
@@ -287,6 +288,7 @@ export const dieInstanceRouter = router({
               where r.die_instance_id = ${dieInstance.id} and r.company_id = ${dieInstance.companyId}
               order by r.read_at desc limit 1
             )`,
+            lightestEarlierMilli: lightestEarlierSql(),
             /** When the latest reading was taken (ms), null for a copy never read. The phone's "no reading in 30 days". */
             latestReadAt: sql<number | null>`(
               select max(r.read_at) from die_weight_reading r
@@ -321,11 +323,11 @@ export const dieInstanceRouter = router({
       const total = Number(totalRow?.n ?? 0);
       const next = input.offset + items.length;
       return {
-        items: items.map(({ sectionWeightMinG, sectionWeightMaxG, sectionRangeDeclared, band: joined, ...item }) => {
+        items: items.map(({ sectionWeightMinG, sectionWeightMaxG, sectionRangeDeclared, lightestEarlierMilli, band: joined, ...item }) => {
           const section = { wallTenthMm: null, thicknessMm: null, weightMinG: sectionWeightMinG, weightMaxG: sectionWeightMaxG, rangeDeclared: sectionRangeDeclared };
           const tiers = sectionTiers(section, sectionBands.get(item.sectionId) ?? []);
           const band = effectiveBand(section, joined?.id ? joined : null, tiers);
-          const f = copyFigures(item.latestKgPer12ftMilli, band, driftBands, tiers);
+          const f = copyFigures(item.latestKgPer12ftMilli, band, driftBands, tiers, lightestEarlierMilli);
           return {
             ...item,
             latestMilli: f.currentMilli,
@@ -340,6 +342,7 @@ export const dieInstanceRouter = router({
             bandMaxG: band.weightMaxG,
             /** The tier its latest reading falls in (`count` 0 = no known weight range). */
             fit: weightFit(f.currentMilli, tiers),
+            wasTier: f.wasTier,
           };
         }),
         total,
@@ -356,7 +359,7 @@ export const dieInstanceRouter = router({
    */
   get: companyProcedure.input(z.object({ id: z.string().min(1) })).query(async ({ ctx, input }) => {
     const instance = await loadInstance(ctx, input.id);
-    const [sectionRows, readings, nitriding, tierChanges, files, bandRows, openIssue, openMakerJob, produced, driftBands, work] = await Promise.all([
+    const [sectionRows, readings, nitriding, tierChanges, files, bandRows, openIssue, openMakerJob, produced, driftBands, work, earlier] = await Promise.all([
       ctx.db
         .select({
           id: die.id,
@@ -445,6 +448,7 @@ export const dieInstanceRouter = router({
         .where(and(eq(dieWork.companyId, ctx.companyId), eq(dieWork.dieInstanceId, instance.id)))
         .orderBy(desc(dieWork.workedAt), desc(dieWork.createdAt))
         .limit(30),
+      ctx.db.select({ milli: lightestEarlierSql() }).from(dieInstance).where(and(eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.id, instance.id))),
     ]);
     const sectionRow = sectionRows[0] ?? null;
     const tiers = sectionRow ? sectionTiers(sectionRow, bandRows.filter((b) => b.active)) : [];
@@ -454,7 +458,7 @@ export const dieInstanceRouter = router({
     const bandById = new Map(bandRows.map((b) => [b.id, b]));
     const band = sectionRow ? effectiveBand(sectionRow, instance.bandId ? bandById.get(instance.bandId) : null, tiers) : null;
     const latest = readings[0]?.kgPer12ftMilli ?? null;
-    const figures = copyFigures(band ? latest : null, band ?? { id: null, weightMinG: 1, weightMaxG: 1 }, driftBands, tiers);
+    const figures = copyFigures(band ? latest : null, band ?? { id: null, weightMinG: 1, weightMaxG: 1 }, driftBands, tiers, earlier[0]?.milli);
     const ownerId = effectiveDieOwner(instance.ownerCustomerId, sectionRow?.ownerCustomerId);
     const names = await customerNames(ctx.db, ctx.companyId, [ownerId]);
     const pendingTierChange = tierChanges.find((t) => t.status === "pending") ?? null;
