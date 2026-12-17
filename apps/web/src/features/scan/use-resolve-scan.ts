@@ -1,9 +1,10 @@
 import { classifyCode, parseScan } from "@orrn/domain";
 import { useCallback } from "react";
+import type { BundleChoice } from "@orrn/server/lib/codeResolver";
 
 import { trpcClient } from "@/shared/utils/trpc";
 
-export type ScanCandidate = { bundleId: string; number: string; year: number };
+export type ScanCandidate = BundleChoice;
 
 export type ResolveScanResult =
   | { ok: true; bundle: { bundleId: string; number: string } }
@@ -15,8 +16,9 @@ export type ResolveScanResult =
  * What a scan or typed entry points at in this company. `parseScan` takes a
  * bare code or a label link (`…/b/26I4086?c=fourcubes`) and normalises case;
  * the server resolver then finds the bundle for any printed format: plant
- * number `26I4086`, old month-only `J540` (which may match several years:
- * `ambiguous`, the person picks), legacy FCMS id or `BG-` serial. Network and
+ * number `26I4086` (a live bundle and a sold one may share it: `ambiguous`, the
+ * person picks), old month-only `J540` (which may match several years: the
+ * same), legacy FCMS id or `BG-` serial. `number` is the code that opens it. Network and
  * server failures throw (the plain client: the sheet says what happened in
  * place, not as an extra error toast).
  */

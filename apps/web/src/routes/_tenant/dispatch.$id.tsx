@@ -186,7 +186,8 @@ function DispatchDetail({ data }: { data: DetailData }) {
       // Put back as it was: a bundle the office had added with no order goes back the same way (D12).
       const report = await trpcClient.dispatch.addBundlesBySerial.mutate({
         id: d.id,
-        serials: [item.serial],
+        // Its id, not its number: a sold bundle may have the same number.
+        serials: [item.bundleId],
         ...(can("order.manage") ? { allowUnassigned: true } : {}),
       });
       const outcome = addOutcome(report, item.serial);

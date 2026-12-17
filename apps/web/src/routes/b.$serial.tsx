@@ -10,6 +10,7 @@ import { useMemo } from "react";
 
 import { BundleAgeing } from "@/features/ageing/bundle-trace";
 import { BundleComplaints } from "@/features/complaints/bundle-complaints";
+import { BundleChoiceRow, choiceCode, type BundleChoice } from "@/features/scan/bundle-choice";
 import { BundleActions } from "@/features/stock/bundle-actions";
 import { BundleFacts } from "@/features/stock/bundle-facts";
 import { BundleHero } from "@/features/stock/bundle-hero";
@@ -28,8 +29,6 @@ import { TenantFrame } from "@/shell/tenant-frame";
 import { useFmt } from "@/shared/lib/fmt";
 import { kgGrouped2, massUnit } from "@/shared/lib/fmt-text";
 
-type Candidate = { bundleId: string; number: string; year: number };
-
 /**
  * `/b/$serial`: what a label QR and the "Scan or search" palette open. It sits
  * outside `_tenant` on purpose: a signed-out scan must not be forced to login
@@ -38,7 +37,9 @@ type Candidate = { bundleId: string; number: string; year: number };
  * - Member of a company: the tenant summary inside the app shell. The code in
  *   the URL can be any printed format (plant number `26I4086`, old month-only
  *   `J540`, legacy FCMS id, `BG-` serial): `resolve.byCode` finds the bundle and
- *   a non-canonical code is replaced by the bundle's own number.
+ *   a non-canonical code is replaced by the bundle's own number. A number two
+ *   bundles share (a live one and sold FCMS history) asks which; each of the two
+ *   has its own address, the old id on its label.
  * - Everyone else (signed out, or signed in without a company): the public
  *   view from `resolve.publicBundle` (company from `?c=`, else the host), only
  *   `{ number, section }`, and a button to sign in that returns here with `c`. Quantity and status stay behind a membership.
@@ -81,14 +82,15 @@ export const Route = createFileRoute("/b/$serial")({
     const hit = await trpcClient.resolve.byCode.query({ code: params.serial });
     if (hit.kind === "ambiguous") return { audience: "member" as const, kind: "ambiguous" as const, candidates: hit.candidates };
     if (hit.kind === "not_found") return { audience: "member" as const, kind: "notFound" as const };
-    if (hit.number !== params.serial) {
+    // A bundle's own id stays as it is: it is how a choice is opened when its number alone asks again.
+    if (hit.number !== params.serial && hit.bundleId !== params.serial) {
       throw redirect({ href: `${bundleDetailPath({ serial: hit.number })}${location.searchStr}`, replace: true });
     }
     try {
       // Plain client (a miss is this page's own message, not a toast), then seed the query cache.
-      const detail = await trpcClient.bundle.getBySerial.query({ serial: hit.number });
-      context.queryClient.setQueryData(trpc.bundle.getBySerial.queryKey({ serial: hit.number }), detail);
-      return { audience: "member" as const, kind: "bundle" as const, serial: hit.number, detail };
+      const detail = await trpcClient.bundle.getBySerial.query({ serial: params.serial });
+      context.queryClient.setQueryData(trpc.bundle.getBySerial.queryKey({ serial: params.serial }), detail);
+      return { audience: "member" as const, kind: "bundle" as const, serial: params.serial, detail };
     } catch (error) {
       if (!isNotFound(error)) throw error;
       return { audience: "member" as const, kind: "notFound" as const };
@@ -105,7 +107,7 @@ function BundlePage() {
       {data.kind === "bundle" ? (
         <BundleDetail serial={data.serial} initial={data.detail} />
       ) : data.kind === "ambiguous" ? (
-        <PickYear candidates={data.candidates} />
+        <PickBundle candidates={data.candidates} />
       ) : (
         <BundleNotFound />
       )}
@@ -157,7 +159,7 @@ function BundleDetail({ serial, initial }: { serial: string; initial: Detail }) 
   const lu = useLengthUnit();
   const when = useCompanyWhen();
   // Found in this plant: now it may count as recent in the palette (never for a "Not found" serial).
-  useRecordBundleVisit(serial);
+  useRecordBundleVisit(initial.bundle.serial, serial);
   const query = useQuery({
     ...trpc.bundle.getBySerial.queryOptions({ serial }),
     initialData: initial,
@@ -210,8 +212,8 @@ function BundleDetail({ serial, initial }: { serial: string; initial: Detail }) 
   );
 }
 
-/** An old month-only number (`J540`) that matches bundles from more than one year. */
-function PickYear({ candidates }: { candidates: Candidate[] }) {
+/** A number that names more than one bundle: a live one and a sold one, or an old month-only number (`J540`) of several years. */
+function PickBundle({ candidates }: { candidates: BundleChoice[] }) {
   const { t } = useT();
   const { serial } = Route.useParams();
   return (
@@ -222,11 +224,10 @@ function PickYear({ candidates }: { candidates: Candidate[] }) {
           <li key={c.bundleId} className="border-b border-border last:border-b-0">
             <Link
               to="/b/$serial"
-              params={{ serial: c.number }}
-              className="flex min-h-14 min-w-0 items-center justify-between gap-3 px-4 py-3 no-underline transition-colors duration-[var(--dur-fast)] hover:bg-accent"
+              params={{ serial: choiceCode(c, serial) }}
+              className="flex min-h-14 min-w-0 items-center px-4 py-3 text-foreground no-underline transition-colors duration-[var(--dur-fast)] hover:bg-accent"
             >
-              <span className="min-w-0 truncate font-mono text-[17px] font-semibold">{c.number}</span>
-              <span className="shrink-0 text-[15px] text-muted-foreground">{c.year}</span>
+              <BundleChoiceRow choice={c} />
             </Link>
           </li>
         ))}

@@ -157,7 +157,7 @@ export function BundleActions({
           <StickyBar className="sticky bottom-[calc(var(--shell-tabbar-offset)+8px)] z-10 rounded-card border border-border bg-card/95 p-2 shadow-md backdrop-blur-md md:hidden">
             {addButton("w-full")}
           </StickyBar>
-          <AddToDispatchSheet open={sheetOpen} onOpenChange={setSheetOpen} serial={bundle.serial} description={description} />
+          <AddToDispatchSheet open={sheetOpen} onOpenChange={setSheetOpen} bundleId={bundle.id} serial={bundle.serial} description={description} />
         </Can>
       ) : null}
       {transitionTo ? (

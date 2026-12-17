@@ -278,7 +278,10 @@ async function resolveCodes(db: OrrnDb, companyId: string, codes: string[]) {
   const ambiguous: string[] = [];
   const results = await Promise.all(codes.map((code) => resolveCode(db, companyId, code)));
   results.forEach((r, i) => {
+    // Only stock moves: a number one live bundle shares with sold FCMS history means the live one.
+    const live = r.kind === "ambiguous" && new Set(r.candidates.map((c) => c.serial)).size === 1 ? r.candidates.filter((c) => c.status !== "dispatched") : [];
     if (r.kind === "bundle") ids.push(r.bundleId);
+    else if (live.length === 1) ids.push(live[0]!.bundleId);
     else if (r.kind === "ambiguous") ambiguous.push(codes[i]!);
     else notFound.push(codes[i]!);
   });

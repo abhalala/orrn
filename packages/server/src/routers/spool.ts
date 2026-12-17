@@ -37,11 +37,14 @@ async function labelPayloadHash(body: { printer_id: number | string; template_id
 /**
  * The spool's exactly-once key (orrn-spool docs/print-exactly-once.md): one per print intent,
  * `bundle:<serial>:label:v<template version>:attempt:<n>`. The spool accepts 1-200 characters from
- * A-Z a-z 0-9 . _ : / # @ = + ~ -, so any other character of a serial becomes `_`.
+ * A-Z a-z 0-9 . _ : / # @ = + ~ -, so any other character of a serial becomes `_`. A bundle whose
+ * number another bundle also has goes by its address (`bundleCodes`), or the second label would be
+ * taken for a repeat of the first.
  */
 export function spoolJobKey(serial: string, labelVersion: number, attempt: number): string {
   return `bundle:${serial.replace(/[^A-Za-z0-9._:/#@=+~-]/g, "_")}:label:v${labelVersion}:attempt:${attempt}`.slice(0, 200);
 }
+import { bundleBySerial, bundleCodes } from "../lib/codeResolver";
 import { loadPackLabelVariables } from "../lib/pack";
 
 /** Get the active spool deployment for the current company, or throw. */
@@ -122,12 +125,10 @@ export const spoolRouter = router({
     sample: companyProcedure
       .input(z.object({ serial: z.string().trim().min(1).max(64).optional() }))
       .query(async ({ ctx, input }) => {
-        const bundleRow = await ctx.db.query.bundle.findFirst({
-          where: input.serial
-            ? and(eq(bundle.companyId, ctx.companyId), eq(bundle.serial, input.serial))
-            : eq(bundle.companyId, ctx.companyId),
-          orderBy: desc(bundle.createdAt),
-        });
+        // A preview only: a shared number shows the live bundle.
+        const bundleRow = input.serial
+          ? await bundleBySerial(ctx.db, ctx.companyId, input.serial, { live: true })
+          : await ctx.db.query.bundle.findFirst({ where: eq(bundle.companyId, ctx.companyId), orderBy: desc(bundle.createdAt) });
         if (!bundleRow) {
           if (input.serial) throw new TRPCError({ code: "NOT_FOUND", message: "Bundle not found" });
           return null;
@@ -680,7 +681,8 @@ export const spoolRouter = router({
         const changed = rows.some((r) => r.payloadHash != null && r.payloadHash !== payloadHash);
         attempt = (input.reprint && went) || changed ? latest.attempt + 1 : latest.attempt;
       }
-      const jobKey = spoolJobKey(bundleRow.serial, labelVersion, attempt);
+      const codes = await bundleCodes(ctx.db, ctx.companyId!, [bundleRow]);
+      const jobKey = spoolJobKey(codes.get(bundleRow.id)!, labelVersion, attempt);
 
       if (isEdgeV1Node) {
         const enqueued = await enqueueEdgePrintCommand(ctx.db, {

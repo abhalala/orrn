@@ -13,15 +13,17 @@ import { trpcClient } from "@/shared/utils/trpc";
  */
 export const Route = createFileRoute("/_tenant/bundles/$id")({
   loader: async ({ params, location }) => {
-    let serial: string;
+    let code: string;
     try {
       // Plain client: a miss is this page's own message, not an error toast.
-      serial = (await trpcClient.bundle.getBundle.query({ id: params.id })).bundle.serial;
+      const hit = await trpcClient.resolve.byCode.query({ code: params.id });
+      if (hit.kind !== "bundle") return null;
+      code = hit.number;
     } catch (error) {
       if (!isNotFound(error)) throw error;
       return null;
     }
-    throw redirect({ href: `${bundleDetailPath({ serial })}${location.searchStr}`, replace: true });
+    throw redirect({ href: `${bundleDetailPath({ serial: code })}${location.searchStr}`, replace: true });
   },
   component: BundleNotFound,
 });
