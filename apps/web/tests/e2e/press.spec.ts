@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, request as pwRequest, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, request as pwRequest, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 import { signInViaApi, localPassword, type LocalRole } from "./helpers/accounts";
 import { lockOwnMelt, openOwnCast } from "./helpers/own-foundry";
@@ -99,6 +99,18 @@ async function clean(page: Page) {
   await expectNoHorizontalScroll(page);
   await expectNoClippedText(page, "main#main");
   expect(await axeSerious(page)).toEqual([]);
+}
+
+/** The whole of `target` can be seen: inside the window, and nothing (a pinned Save bar, the tab bar, a sheet footer) lies over it. */
+async function expectInSight(target: Locator) {
+  await expect(async () => {
+    const hidden = await target.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      return [r.top + 2, r.top + r.height / 2, r.bottom - 2].filter((y) => !el.contains(document.elementFromPoint(x, y)));
+    });
+    expect(hidden).toEqual([]);
+  }).toPass({ timeout: 5_000 });
 }
 
 async function shot(page: Page, width: number, name: string) {
@@ -844,6 +856,66 @@ for (const width of WIDTHS) {
     });
   });
 }
+
+test.describe("a failed save is always in sight", () => {
+  let fx: Fixture;
+  const created = newCreated();
+  // Short screens: the phone, and an 11-inch tablet on its side.
+  const SCREENS = [{ width: 375, height: 667 }, { width: 820, height: 600 }, { width: 1194, height: 600 }];
+
+  test.beforeAll(async () => {
+    fx = await makeFixture(375, created);
+    const press = await apiAs("press");
+    try {
+      await press.m("press.runs.start", { id: fx.ready.id });
+      await press.m("press.runs.stop", { id: fx.ready.id });
+      await press.m("press.runs.count", { id: fx.ready.id });
+    } finally {
+      await press.dispose();
+    }
+  });
+  test.afterAll(async () => {
+    await cleanup(created);
+  });
+
+  for (const screen of SCREENS) {
+    test(`counting at ${screen.width}: the message clears the Save bar, also the second time`, async ({ browser }) => {
+      const { page, context } = await openAs(browser, "press", screen.width, `/press/runs/${fx.ready.id}`);
+      await page.setViewportSize(screen);
+      await expect(page.locator('[data-slot="counting"]')).toBeVisible();
+      await page.route(/\/trpc\/[^?]*press\.runs\.billets/, (route) => route.abort("failed"));
+      await pickOption(page, page.getByLabel("Cast the billets came from"), /billet stock/);
+      await page.getByLabel("Billets", { exact: true }).fill("4");
+      await page.getByLabel("Weighed kg", { exact: true }).fill("77");
+      const failed = page.locator('[data-slot="save-error"]');
+      for (let i = 0; i < 2; i++) {
+        await page.getByRole("button", { name: "Save and next" }).click();
+        await expect(failed).toContainText("Could not save. What you typed is still here.");
+        await expectInSight(failed);
+        await expectInSight(failed.getByRole("button", { name: "Try again" }));
+        // Back up to the boxes: the next failure comes into sight again.
+        await page.evaluate(() => window.scrollTo(0, 0));
+      }
+      await clean(page);
+      await context.close();
+    });
+
+    test(`late entry sheet at ${screen.width}: a refusal clears the sheet's buttons, also the same one twice`, async ({ browser }) => {
+      const { page, context } = await openAs(browser, "supervisor", screen.width, `/press/lines/${fx.lineId}`);
+      await page.setViewportSize(screen);
+      await page.getByRole("button", { name: "Late entry" }).click();
+      const sheet = page.getByRole("dialog");
+      const window7 = sheet.locator('[data-slot="late-window"]');
+      for (let i = 0; i < 2; i++) {
+        await window7.scrollIntoViewIfNeeded();
+        await sheet.getByRole("button", { name: "Enter the run" }).click();
+        await expect(sheet.getByRole("alert")).toContainText("Stop must be after start.");
+        await expectInSight(sheet.getByRole("alert"));
+      }
+      await context.close();
+    });
+  }
+});
 
 test.describe("press in Hindi and Gujarati at 375", () => {
   test.describe.configure({ mode: "serial" });
