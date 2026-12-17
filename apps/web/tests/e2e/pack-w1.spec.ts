@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { signInViaApi, type LocalRole } from "./helpers/accounts";
 import { mockScale, silent, steady, type MockReading } from "./helpers/mock-scale";
+import { confirmBundle, confirmPopup } from "./helpers/pack-each";
 import { ownSection } from "./helpers/plant-stock";
 import { ownerApi } from "./helpers/owner-api";
 import { API_URL, WEB_ORIGIN } from "./helpers/ports";
@@ -79,7 +80,8 @@ async function source(page: Page, opts: { orderName?: RegExp } = {}) {
 async function bundle(page: Page, kgText: string, pcs: string) {
   await weight(page).fill(kgText);
   await pieces(page).fill(pcs);
-  await page.getByRole("button", { name: "Save bundle" }).click();
+  await page.getByRole("button", { name: "Check bundle" }).click();
+  await confirmBundle(page);
 }
 
 async function axeSerious(page: Page) {
@@ -152,13 +154,11 @@ test.describe("pack: the scale and typed weights", () => {
     // No reason is asked for a weight that came from the scale.
     await expect(page.getByLabel("Why type the weight")).toHaveCount(0);
     await pieces(page).fill("20");
-    await page.getByRole("button", { name: "Save bundle" }).click();
-    await expect(savedRows(page)).toHaveCount(1);
-
-    await page.getByRole("button", { name: "Review", exact: true }).click();
-    await page.getByRole("button", { name: "Save session" }).click();
+    await page.getByRole("button", { name: "Check bundle" }).click();
+    await expect(page.getByTestId("confirm-bundle")).toBeEnabled();
+    await page.getByTestId("confirm-bundle").click();
     // The server asks the node, not the screen: no node reports a scale here, so a "scale" weight is refused in words.
-    await expect(page.locator("[data-slot='pack-save-error']")).toContainText("The scale is not connected now. Type the weights and say why.");
+    await expect(confirmPopup(page).locator("[data-slot='pack-save-error']")).toContainText("The scale is not connected now. Type the weights and say why.");
   });
 
   test("with the scale silent a typed weight asks why, saves the reason, and the session saves", async ({ page }) => {
@@ -170,17 +170,18 @@ test.describe("pack: the scale and typed weights", () => {
     await pieces(page).fill("20");
     const why = page.getByLabel("Why type the weight");
     await expect(why).toBeVisible();
-    await page.getByRole("button", { name: "Save bundle" }).click();
+    await page.getByRole("button", { name: "Check bundle" }).click();
     await expect(page.getByText("Say why you typed the weight.")).toBeVisible();
     await expect(savedRows(page)).toHaveCount(0);
     await why.fill("Indicator was off");
-    await page.getByRole("button", { name: "Save bundle" }).click();
+    await page.getByRole("button", { name: "Check bundle" }).click();
+    await confirmBundle(page);
     await expect(savedRows(page)).toHaveCount(1);
     await expect(savedRows(page).first()).toContainText("Typed");
 
     await page.getByRole("button", { name: "Review", exact: true }).click();
     await expect(page.locator("[data-slot='review-typed']")).toContainText("1 bundle was typed, not weighed");
-    await page.getByRole("button", { name: "Save session" }).click();
+    await page.getByRole("button", { name: "Finish session" }).click();
     await page.waitForURL((url) => /^\/pack\/[^/]+$/.test(url.pathname) && url.pathname !== "/pack/new");
     const groupId = new URL(page.url()).pathname.split("/").pop()!;
     const group = await trpcQuery<{ bundles: { weightSource: string; weightOverrideReason: string | null }[] }>(page, "bundle.getGroup", { id: groupId });
@@ -210,7 +211,7 @@ test.describe("pack: rejects at pack", () => {
     await page.getByRole("button", { name: "Review", exact: true }).click();
     await expect(page.locator("[data-slot='review-rejects']")).toContainText("2 pieces rejected");
     await expect(page.locator("[data-slot='review-rejects']")).toContainText("1.5 kg at plant scrap");
-    await page.getByRole("button", { name: "Save session" }).click();
+    await page.getByRole("button", { name: "Finish session" }).click();
     await page.waitForURL((url) => /^\/pack\/[^/]+$/.test(url.pathname) && url.pathname !== "/pack/new");
     const groupId = new URL(page.url()).pathname.split("/").pop()!;
     const rej = await trpcQuery<{ items: { pcs: number; weightG: number | null; reason: string; groupId: string }[] }>(page, "stock.rejections", { limit: 50 });
@@ -329,12 +330,13 @@ test.describe("pack: party number after save, one tone everywhere, labels with n
       await weight(page).fill("47.90");
       await pieces(page).fill("20");
       await expect(live(page)).toContainText("In range");
-      await page.getByRole("button", { name: "Save bundle" }).click();
+      await page.getByRole("button", { name: "Check bundle" }).click();
+      await confirmBundle(page);
+      // The row names the customer's own number at once.
+      await expect(savedRows(page).first()).toContainText("Party no.");
       await page.getByRole("button", { name: "Review", exact: true }).click();
       await expect(page.getByText(name.slice(0, 12), { exact: false }).first()).toBeVisible();
-      await page.getByRole("button", { name: "Save session" }).click();
-      // The toast names the party number at once.
-      await expect(page.locator("[data-sonner-toast]").filter({ hasText: /Party number/ })).toBeVisible();
+      await page.getByRole("button", { name: "Finish session" }).click();
       await page.waitForURL((url) => /^\/pack\/[^/]+$/.test(url.pathname) && url.pathname !== "/pack/new");
       const groupId = new URL(page.url()).pathname.split("/").pop()!;
       const group = await trpcQuery<{ bundles: { serial: string; partyNo: string | null; band: { position: string } }[] }>(page, "bundle.getGroup", { id: groupId });
@@ -484,13 +486,9 @@ async function decodeStickerQr(sticker: ReturnType<Page["locator"]>): Promise<st
 }
 
 test.describe("pack: a save whose reply is lost is sent again safely (BACKLOG 50)", () => {
-  test("the first save lands but its reply is cut; Save again replays it: one bundle set, the same serials", async ({ page }) => {
+  test("the first save lands but its reply is cut; it is sent again with the same key: one bundle, the same number", async ({ page }) => {
     await open(page, "/pack/new", { width: 820 });
     await source(page);
-    await bundle(page, "47.90", "20");
-    await bundle(page, "48.10", "20");
-    await expect(savedRows(page)).toHaveCount(2);
-    await page.getByRole("button", { name: "Review", exact: true }).click();
 
     // The first request reaches orrn and packs; the browser never hears back (yard Wi-Fi drops).
     const sent: { key: string; body: string }[] = [];
@@ -506,9 +504,12 @@ test.describe("pack: a save whose reply is lost is sent again safely (BACKLOG 50
       }
       await route.fulfill({ response });
     });
-    await page.getByRole("button", { name: "Save session" }).click();
-    await expect(page.locator("[data-slot='pack-save-error']")).toContainText("Tap Save again", { timeout: 15_000 });
-    await page.getByRole("button", { name: "Save session" }).click();
+    await bundle(page, "47.90", "20");
+    await expect(savedRows(page)).toHaveCount(1);
+    await bundle(page, "48.10", "20");
+    await expect(savedRows(page)).toHaveCount(2);
+    await page.getByRole("button", { name: "Review", exact: true }).click();
+    await page.getByRole("button", { name: "Finish session" }).click();
     await page.waitForURL((url) => /^\/pack\/[^/]+$/.test(url.pathname) && url.pathname !== "/pack/new", { timeout: 20_000 });
     await page.unroute("**/trpc/bundle.createReceipt*");
 

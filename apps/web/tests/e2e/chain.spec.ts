@@ -5,6 +5,7 @@ import { expect, request as pwRequest, test, type Browser, type BrowserContext, 
 
 import { localPassword, type LocalRole } from "./helpers/accounts";
 import { fillVehicleIfAsked } from "./helpers/dispatch-vehicle";
+import { confirmBundle } from "./helpers/pack-each";
 import { API_URL, WEB_ORIGIN } from "./helpers/ports";
 import { expectNoHorizontalScroll } from "../helpers/layout-guards";
 
@@ -782,28 +783,7 @@ for (const width of WIDTHS) {
       await page.getByRole("button", { name: "Next", exact: true }).click();
       await expect(page.getByRole("heading", { level: 2, name: "Bundles" })).toBeVisible();
 
-      const weight = page.getByLabel("Weight (kg)", { exact: true });
-      const pieces = page.getByLabel("Pieces", { exact: true });
-      for (const [i, b] of BUNDLES.entries()) {
-        await weight.fill(b.kg);
-        await pieces.fill(String(PCS_PER_BUNDLE));
-        // The live chip is the server's kg/12 ft for exactly these figures, inside the 11.5–12.5 band.
-        await expect(page.getByTestId("live-k12-value")).toHaveText(b.k12);
-        await expect(page.locator("[data-slot='live-k12']")).toContainText("In range");
-        await page.getByRole("button", { name: "Save bundle" }).click();
-        await expect(page.locator("[data-slot='saved-bundle']")).toHaveCount(i + 1);
-      }
-      await page.getByRole("button", { name: "Add reject" }).click();
-      await page.getByLabel("Reject pieces", { exact: true }).fill(String(REJECT.pcs));
-      await page.getByLabel("kg", { exact: true }).last().fill("1.5");
-      await page.getByLabel("Reason", { exact: true }).selectOption("bend");
-      await page.getByRole("button", { name: "Save reject" }).click();
-      await expect(page.locator("[data-slot='reject-row']")).toContainText("2 pieces rejected");
-      await page.getByRole("button", { name: "Review", exact: true }).click();
-      await expect(page.locator("[data-slot='review-rejects']")).toContainText("1.5 kg at plant scrap");
-      await shot(page, width, "pack-review");
-
-      // The first save reaches orrn and packs, but the reply is lost; Save again replays the same key.
+      // The first save reaches orrn and packs, but the reply is lost; the screen sends the same key again.
       const sent: { key: string; body: string }[] = [];
       let cut = true;
       await page.route("**/trpc/bundle.createReceipt*", async (route) => {
@@ -819,16 +799,35 @@ for (const width of WIDTHS) {
         }
         await route.fulfill({ response });
       });
-      await page.getByRole("button", { name: "Save session" }).click();
-      await expect(page.locator("[data-slot='pack-save-error']")).toContainText("Tap Save again", { timeout: 15_000 });
-      await page.getByRole("button", { name: "Save session" }).click();
-      await page.waitForURL((url) => /^\/pack\/[^/]+$/.test(url.pathname) && url.pathname !== "/pack/new", { timeout: 20_000 });
+      const weight = page.getByLabel("Weight (kg)", { exact: true });
+      const pieces = page.getByLabel("Pieces", { exact: true });
+      for (const [i, b] of BUNDLES.entries()) {
+        await weight.fill(b.kg);
+        await pieces.fill(String(PCS_PER_BUNDLE));
+        // The live chip is the server's kg/12 ft for exactly these figures, inside the 11.5–12.5 band.
+        await expect(page.getByTestId("live-k12-value")).toHaveText(b.k12);
+        await expect(page.locator("[data-slot='live-k12']")).toContainText("In range");
+        await page.getByRole("button", { name: "Check bundle" }).click();
+        await confirmBundle(page);
+        await expect(page.locator("[data-slot='saved-bundle']")).toHaveCount(i + 1);
+      }
       await page.unroute("**/trpc/bundle.createReceipt*");
       expect(sent).toHaveLength(2);
       expect(sent[1]!.key).toBe(sent[0]!.key);
       expect(sent[0]!.body).toContain('"replayed":false');
       expect(sent[1]!.body).toContain('"replayed":true');
-      await expect(page.locator("[data-sonner-toast]").filter({ hasText: /Party number/ })).toBeVisible();
+      await page.getByRole("button", { name: "Add reject" }).click();
+      await page.getByLabel("Reject pieces", { exact: true }).fill(String(REJECT.pcs));
+      await page.getByLabel("kg", { exact: true }).last().fill("1.5");
+      await page.getByLabel("Reason", { exact: true }).selectOption("bend");
+      await page.getByRole("button", { name: "Save reject" }).click();
+      await expect(page.locator("[data-slot='reject-row']")).toContainText("2 pieces rejected");
+      await page.getByRole("button", { name: "Review", exact: true }).click();
+      await expect(page.locator("[data-slot='review-rejects']")).toContainText("1.5 kg at plant scrap");
+      await shot(page, width, "pack-review");
+
+      await page.getByRole("button", { name: "Finish session" }).click();
+      await page.waitForURL((url) => /^\/pack\/[^/]+$/.test(url.pathname) && url.pathname !== "/pack/new", { timeout: 20_000 });
       const groupId = new URL(page.url()).pathname.split("/").pop()!;
       await expectNoHorizontalScroll(page);
       await shot(page, width, "pack-saved");
