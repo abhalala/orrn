@@ -294,8 +294,18 @@ test.describe("Stock numbers and changes", () => {
     if (other && other.kgG > 0) await expect(topRows.last().locator("td").nth(1)).toHaveText(chartKg(other.kgG));
   });
 
-  test("pages through every bundle 50 at a time", async ({ page }) => {
+  test("the list opens on what is in stock: sold, dispatched and void bundles are one chip away", async ({ page }) => {
     await open(page, "/stock/bundles", { width: 1280 });
+    await expect(page.getByRole("button", { name: "In stock", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("stock-totals")).toBeVisible();
+    await expect(page.getByTestId("stock-listed")).toHaveCount(0);
+    await page.getByRole("button", { name: "All", exact: true }).click();
+    await expect(page).toHaveURL(/status=all/);
+    await expect(page.getByTestId("stock-listed")).toBeVisible();
+  });
+
+  test("pages through every bundle 50 at a time", async ({ page }) => {
+    await open(page, "/stock/bundles?status=all", { width: 1280 });
     const all = await trpcQuery<{ total: number }>(page, "bundle.listBundles", { limit: 1 });
     const total = Number(all.total);
     expect(total).toBeGreaterThan(50);
@@ -468,7 +478,7 @@ test.describe("All bundles", () => {
   });
 
   test("a page past the end lands on the last page, with a way back", async ({ page }) => {
-    await open(page, "/stock/bundles?page=9", { width: 1280 });
+    await open(page, "/stock/bundles?status=all&page=9", { width: 1280 });
     const all = await trpcQuery<{ total: number }>(page, "bundle.listBundles", { limit: 1 });
     const last = Math.ceil(Number(all.total) / 50);
     await expect(page).toHaveURL(new RegExp(`page=${last}`));

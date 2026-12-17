@@ -78,7 +78,7 @@ export const GUIDE_SLUGS_FP = [
 export const GUIDE_SLUGS = [...GUIDE_SLUGS_BASE, ...GUIDE_SLUGS_FP] as const;
 
 /**
- * Guides that also exist in Gujarati: the floor flows (pack, scan, dispatch, press station, die issue and
+ * Guides that also exist in Gujarati: the floor flows (pack, scan, dispatch, void, press station, die issue and
  * return). Every other guide reads the English book in gu, like any other missing gu text.
  */
 export const GUIDE_SLUGS_GU = [
@@ -86,6 +86,7 @@ export const GUIDE_SLUGS_GU = [
   "reprint-label",
   "scan-bundle",
   "build-dispatch",
+  "void-bundle",
   "dispatch-from-order",
   "press-station-day",
   "press-downtime",
