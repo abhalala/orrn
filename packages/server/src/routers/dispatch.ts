@@ -84,6 +84,7 @@ import {
   type OffBandRow,
   type OffBandState,
 } from "../lib/dispatchOffBand";
+import { refuseOtherOwnersDies } from "../lib/dispatchOwners";
 import { can } from "../lib/permissions";
 import { bundlesPendingReallocation, pendingReallocationOf } from "../lib/reallocate";
 import {
@@ -2045,6 +2046,7 @@ export const dispatchRouter = router({
             message: "Bundles here are linked to this customer's orders. Unlink them before changing the customer.",
           });
         }
+        await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: existing.id, customerId: input.customerId }, "customer");
       }
 
       // A corrected customer gets the scan's suggestion for every bundle already on the dispatch
@@ -3012,6 +3014,8 @@ export const dispatchRouter = router({
           message: foreign.map((h) => `${h.serial}: ${heldForOrderBlock(h, d.customerId)!.reason}`).join("; "),
         });
       }
+      // The die's owner may have been filled in, or an exception closed, after the bundle was let on.
+      await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: d.id, customerId: d.customerId }, "complete");
 
       // Spec S-2: the link is decided again now, so kg that leave for a customer with an open line
       // for the section meet the order (an order entered after the scan, a reopened order).
