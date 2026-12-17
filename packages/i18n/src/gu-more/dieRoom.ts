@@ -484,6 +484,10 @@ export const guDieRoom = {
       settingBody: "જ્યારે રનની die નો અહીં કોઈ નંબર ન હોય, ત્યારે press, સુપરવાઇઝર કે die રૂમ તેને ઉમેરીને તરત વાપરી શકે છે. તે die ટ્રાયલમાં જતી નથી અને die રૂમ તપાસે તે માટે ટૂંકી યાદીમાં રહે છે. Press અને સુપરવાઇઝર રૅકની die પણ રાહ જોતા રનને આપી શકે છે.",
       settingSaved: "સેટિંગ સેવ થઈ",
       off: "આ પ્લાન્ટમાં press પરથી die ઉમેરવાનું બંધ છે.",
+      markedTyped: "Die પર લખેલો નંબર",
+      confirmTyped: "ઉમેરો અને વાપરો",
+      typeNumber: "Die પર લખેલો નંબર લખો.",
+      waiting: "Die ની રાહ જોતા રન",
     },
     board: {
       tilesLabel: "સ્થિતિ મુજબ કૉપી",

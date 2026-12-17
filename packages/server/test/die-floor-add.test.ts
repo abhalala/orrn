@@ -181,6 +181,30 @@ describe("one confirm", () => {
   });
 });
 
+describe("a plant that types its die numbers", () => {
+  const typed = { floorOnboarding: true, naming: "typed" };
+
+  test("the number on the die is asked for and becomes the die's number; orrn never makes one up", async () => {
+    const p = await plant(typed);
+    const runId = await queuedRun(p);
+    expect((await p.press.dieInstance.floor.sheet({ pressRunId: runId })).next.code).toBeNull();
+    await expect(p.press.dieInstance.floor.add({ pressRunId: runId, clientRequestId: key() })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await dies(p)).toEqual([]);
+    const out = await p.press.dieInstance.floor.add({ pressRunId: runId, clientRequestId: key(), markedNo: "Q-77" });
+    expect(out.code).toBe("Q-77");
+    expect(await runRow(runId)).toMatchObject({ status: "die_issued", dieInstanceId: out.dieInstanceId });
+  });
+
+  test("a number another die has is refused and nothing is written", async () => {
+    const p = await plant(typed);
+    await p.owner.dieInstance.create({ sectionId: p.sectionId, status: "available", code: "Q-78" });
+    const runId = await queuedRun(p);
+    await expect(p.press.dieInstance.floor.add({ pressRunId: runId, clientRequestId: key(), markedNo: "Q-78" })).rejects.toThrow();
+    expect(await dies(p)).toHaveLength(1);
+    expect(await runRow(runId)).toMatchObject({ status: "queued", dieInstanceId: null });
+  });
+});
+
 describe("never two dies for one", () => {
   test("the same tap sent again answers the first die", async () => {
     const p = await plant();
@@ -403,6 +427,18 @@ describe("the die manager's list", () => {
 });
 
 describe("the bundles packed from the run", () => {
+  test("carry the die one at a time too: the first opens the session, the next ones are added to it", async () => {
+    const p = await plant();
+    const yard = key();
+    await env.db.insert(location).values({ id: yard, companyId: p.companyId, code: "Y1", name: "Yard 1", kind: "yard" });
+    const out = await p.press.dieInstance.floor.add({ pressRunId: await queuedRun(p), clientRequestId: key() });
+    const one = { dieId: p.sectionId, unit: "pcs" as const, locationId: yard, dieInstanceId: out.dieInstanceId, rows: [{ quantity: 10, weightG: 23_400, lengthMm: 3_658 }] };
+    const first = await p.owner.bundle.createReceipt({ ...one, clientRequestId: key() });
+    await p.owner.bundle.addToReceipt({ ...one, groupId: first.groupId, clientRequestId: key() });
+    const rows = await env.db.select().from(bundle).where(eq(bundle.companyId, p.companyId));
+    expect(rows.map((b) => b.dieInstanceId)).toEqual([out.dieInstanceId, out.dieInstanceId]);
+  });
+
   test("carry the die; bundles from before stay without one and still pack", async () => {
     const p = await plant();
     const yard = key();

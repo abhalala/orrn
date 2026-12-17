@@ -12,7 +12,7 @@ import { API_URL, WEB_ORIGIN } from "./ports";
  * public sign-up), `invite.acceptByToken`, and the welcome step done over the API. Local stack only.
  */
 
-export type PlantRole = "owner" | "office" | "packer";
+export type PlantRole = "owner" | "office" | "packer" | "press";
 type Member = { email: string; password: string };
 /** Owner and office always; others (a packer) only after `addPlantMember`. */
 export type FreshPlant = { companyId: string; companyName: string; members: Record<"owner" | "office", Member> & Partial<Record<PlantRole, Member>> };

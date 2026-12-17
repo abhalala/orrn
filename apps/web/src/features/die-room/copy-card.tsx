@@ -47,6 +47,7 @@ import { TierFitText } from "./tier-fit";
 import { PrintCard, printCard } from "./print-card";
 import { ShareSheet } from "./share-sheet";
 import { TrialPanel } from "./trial-panel";
+import { FloorCheckList } from "./floor-check";
 import { PendingPanel } from "./pending-panel";
 import { WorkPanel } from "./card-work";
 import { ReadingPad } from "./reading-pad";
@@ -256,6 +257,7 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
 
         <TrialPanel card={card} />
         <PendingPanel card={card} />
+        <FloorCheckList dieInstanceId={instance.id} />
         <PartyPanel card={card} />
 
         <Card className="min-w-0">

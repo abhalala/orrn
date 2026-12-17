@@ -37,6 +37,7 @@ import {
   type BoardTile } from "./board-model";
 import { BulkDrawingsSheet } from "./bulk-drawings";
 import { NamingSetting } from "./naming-setting";
+import { FloorAddSetting, FloorCheckList } from "./floor-check";
 import { TrialSetting } from "./trial-setting";
 import { copyBandCell } from "./copy-band";
 import { WorstToneChip } from "./drift-chips";
@@ -277,6 +278,8 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
         <p className="m-0 text-[13px] leading-5 text-muted-foreground">{t("dieRoom.board.slashHint")}</p>
       </div>
 
+      <FloorCheckList />
+
       {counts.data ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6" role="group" aria-label={t("dieRoom.board.tilesLabel")} data-testid="board-tiles">
           {BOARD_TILES.map((id) => (
@@ -465,6 +468,7 @@ export function DieRoomBoard({ q, offset, tile, kind, owner, sort, onSearch, onP
       )}
 
       <TrialSetting />
+      <FloorAddSetting />
       <NamingSetting />
 
       <ImportSheet

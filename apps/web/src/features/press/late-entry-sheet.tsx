@@ -10,6 +10,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { AddDieButton } from "@/features/die-room/floor-add";
 import { CopyPicker, type PickedCopy } from "@/features/die-room/pickers";
 import { useCompanyTimeZone } from "@/features/dispatch/hooks";
 import { fromZonedInput, toZonedInput } from "@/features/orders/view";
@@ -216,6 +217,7 @@ export function LateEntrySheet({
               <p className="m-0 text-[13px] leading-5 text-muted-foreground">
                 {t(chosenRun.purpose === "die_trial" ? "press.late.copyHintTrial" : "press.late.copyHint", { section: chosenRun.sectionCode })}
               </p>
+              <AddDieButton runId={chosenRun.id} />
             </div>
           )
         ) : null}

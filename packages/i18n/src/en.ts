@@ -5444,6 +5444,10 @@ export const en = {
       settingBody: "When the die for a run has no number here yet, the press, a supervisor or the die room can add it and use it at once. That die skips the trial and waits in a short list for the die room to check. The press and supervisors can also give a die from the rack to a waiting run.",
       settingSaved: "Setting saved",
       off: "Adding dies from the press is off for this plant.",
+      markedTyped: "Number marked on the die",
+      confirmTyped: "Add it and use it",
+      typeNumber: "Type the number marked on the die.",
+      waiting: "Runs waiting for a die",
     },
     board: {
       tilesLabel: "Copies by state",
