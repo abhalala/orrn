@@ -1040,6 +1040,12 @@ export const hi = {
     cameraOff: "कैमरा बंद करें",
     ambiguous: "इस नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें।",
     madeIn: "{year} में बना",
+    choice: {
+      inStock: "स्टॉक में",
+      sold: "बिक गया",
+      pieces: "{count} पीस",
+      packed: "{date} को पैक हुआ",
+    },
     recent: "हाल के स्कैन",
     torchOn: "टॉर्च चालू करें",
     torchOff: "टॉर्च बंद करें",
@@ -1352,7 +1358,7 @@ export const hi = {
     restored: "Bundle वापस आ गया",
     publicSignIn: "स्टॉक की जानकारी देखने के लिए साइन इन करें",
     ambiguousTitle: "कौन सा bundle?",
-    ambiguousBody: "{code} नंबर के एक से ज़्यादा bundle हैं। जिस साल पैक हुआ वह साल चुनें।",
+    ambiguousBody: "{code} नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें।",
     byActor: "{name} ने",
   },
 

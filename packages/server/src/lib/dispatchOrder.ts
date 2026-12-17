@@ -21,6 +21,7 @@ import { dispatchItem } from "@orrn/db/schema/dispatch";
 import { bundle } from "@orrn/db/schema/inventory";
 
 import { chunk, mapInChunks, type OrrnDb } from "./atomic";
+import { bundleCodes } from "./codeResolver";
 import { lineBalances, type LineBalance } from "./orders";
 import { classifyBundles, type ScanBundle } from "./scan";
 
@@ -103,6 +104,8 @@ export function orderProgress(lines: readonly LineBalance[], items: readonly Ite
 export type SuggestedBundle = {
   id: string;
   serial: string;
+  /** What adds this bundle: its number, or its own address when a sold bundle has the same number. */
+  code: string;
   partyNo: string | null;
   group: "order" | "plant";
   dieId: string;
@@ -264,7 +267,7 @@ export async function suggestBundlesFor(
   );
 
   const left = new Map(progress.lines.map((l) => [l.lineId, l.leftG]));
-  const items: SuggestedBundle[] = [];
+  const items: Omit<SuggestedBundle, "code">[] = [];
   const counts = { order: 0, plant: 0, fits: 0 };
   let fitsG = 0;
   for (const { b, group, own } of placed) {
@@ -300,5 +303,7 @@ export async function suggestBundlesFor(
     });
   }
   const truncated = capped || items.length > opts.limit;
-  return { items: items.slice(0, opts.limit), progress, counts, fitsG, truncated };
+  const listed = items.slice(0, opts.limit);
+  const codes = await bundleCodes(db, companyId, listed);
+  return { items: listed.map((i) => ({ ...i, code: codes.get(i.id)! })), progress, counts, fitsG, truncated };
 }
