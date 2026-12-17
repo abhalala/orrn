@@ -48,7 +48,7 @@ export const SAMPLE_BUNDLE: Record<LabelVariable, string> = {
   poNumber: "PO-2471",
   seriesName: '(3/4)" 2 Track Top',
   weight: "48.7 kg",
-  weight12ft: "1.78 kg/12ft",
+  weight12ft: "1.78 kg per 12 ft",
   weight_each: "2.029",
   layout: "x0",
   cast: "K31",

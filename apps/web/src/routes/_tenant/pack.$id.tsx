@@ -314,7 +314,11 @@ function PackSession() {
               ? t("pack.detail.unitInch")
               : group.unit === "mm"
                 ? t("pack.detail.unitMm")
-                : group.unit}
+                : group.unit === "ft"
+                  ? t("units.ft")
+                  : group.unit === "in"
+                    ? t("units.inch")
+                    : group.unit}
           </Fact>
           <Fact label={t("pack.detail.packedAt")}>
             <span className="tabular-nums">{whenText}</span>

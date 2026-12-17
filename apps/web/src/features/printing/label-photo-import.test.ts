@@ -64,6 +64,8 @@ describe("captions and values", () => {
   test("recognises the captions printed on bundle labels", () => {
     const cases: Array<[string, string]> = [
       ["Quantity", "quantity"],
+      ["Quantity (pcs)", "quantity"],
+      ["Qty (pcs)", "quantity"],
       ["Qty:", "quantity"],
       ["PCS", "quantity"],
       ["Cut length", "length"],
@@ -93,6 +95,8 @@ describe("captions and values", () => {
 
   test("falls back to value patterns", () => {
     expect(valueVariable("1.78 kg/12ft", null)).toBe("weight12ft");
+    expect(valueVariable("1.78 kg per 12 ft", null)).toBe("weight12ft");
+    expect(valueVariable("144 inch", null)).toBe("length");
     expect(valueVariable("48.7 kg", null)).toBe("weight");
     expect(valueVariable("24 pcs", null)).toBe("quantity");
     expect(valueVariable("13.66 ft", null)).toBe("length");
@@ -129,7 +133,7 @@ describe("a photo of the operations dense label", () => {
   });
 
   test("keeps the captions as fixed text", () => {
-    for (const caption of ["Quantity", "Cut length", "Weight / 12ft", "Weight / cut", "PO", "Sales order", "Cast", "Series", "Total weight"]) {
+    for (const caption of ["Quantity (pcs)", "Cut length", "Weight per 12 ft", "PO", "Sales order", "Cast", "Series", "Total weight"]) {
       const item = byText(items, caption);
       expect([caption, item?.role, item?.binding]).toEqual([caption, "caption", null]);
       expect(document.elements.some((element) => element.content === caption)).toBe(true);

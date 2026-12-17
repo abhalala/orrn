@@ -25,7 +25,7 @@ function args(over: Partial<Args["bundleRow"]> = {}, unit = "mm"): Args {
 describe("buildBundleLabelVariables", () => {
   test("weight12ft is kg per 12 ft piece, not per foot", () => {
     const v = buildBundleLabelVariables(args());
-    expect(v.weight12ft).toBe("2.495 kg/12ft");
+    expect(v.weight12ft).toBe("2.495 kg per 12 ft");
   });
 
   test("other outputs are unchanged", () => {
@@ -42,14 +42,30 @@ describe("buildBundleLabelVariables", () => {
     });
   });
 
-  test("the section number prints after the series, and FCMS stock prints inches", () => {
+  test("the section number prints after the series, and FCMS stock prints the feet it was typed in", () => {
     const a = args();
     const v = buildBundleLabelVariables({ ...a, dieRow: { ...a.dieRow, series: "27mm DOMAL", sectionCode: "18303" } as never, groupRow: { ...a.groupRow, unit: "legacy" } as never });
     expect(v.seriesName).toBe("27mm DOMAL 18303");
-    expect(v.length).toBe("144 inch");
-    // 14.6 ft is not on a quarter inch: it stays 175.2, not 175.25.
+    expect(v.length).toBe("12 ft");
     const tenth = buildBundleLabelVariables({ ...args({ lengthMm: 4_450 }), groupRow: { ...a.groupRow, unit: "legacy" } as never });
-    expect(tenth.length).toBe("175.2 inch");
+    expect(tenth.length).toBe("14.6 ft");
+  });
+
+  test("the cut length prints in the unit it was typed in", () => {
+    const length = (lengthMm: number, unit: string) => buildBundleLabelVariables(args({ lengthMm }, unit)).length;
+    expect(length(3_658, "ft")).toBe("12 ft");
+    expect(length(3_505, "ft")).toBe("11.5 ft");
+    expect(length(3_664, "ft")).toBe("12.02 ft");
+    expect(length(3_658, "in")).toBe("144 inch");
+    expect(length(3_556, "in")).toBe("140 inch");
+    expect(length(3_564, "in")).toBe("140.3 inch");
+    expect(length(3_658, "mm")).toBe("3658 mm");
+  });
+
+  test("a session that only knows the plant works in feet and inches prints whole feet, else inches", () => {
+    const length = (lengthMm: number) => buildBundleLabelVariables(args({ lengthMm }, "inch")).length;
+    expect(length(3_658)).toBe("12 ft");
+    expect(length(3_505)).toBe("138 inch");
   });
 
   test("a section whose series is its own number prints once, not twice", () => {
@@ -64,7 +80,7 @@ describe("buildBundleLabelVariables", () => {
 
   test("zero pieces gives an em dash, not NaN", () => {
     const v = buildBundleLabelVariables(args({ quantity: 0 }));
-    expect(v.weight12ft).toBe("— kg/12ft");
+    expect(v.weight12ft).toBe("— kg per 12 ft");
   });
 });
 

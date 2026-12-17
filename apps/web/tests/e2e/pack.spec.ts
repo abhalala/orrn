@@ -227,7 +227,7 @@ test.describe("pack", () => {
     }>(page, "bundle.getGroup", { id: groupId });
     expect(group.bundles).toHaveLength(40);
     expect(new Set(group.bundles.map((b) => b.lengthMm))).toEqual(new Set([3505]));
-    expect(group.group.unit).toBe("inch");
+    expect(group.group.unit).toBe("ft");
     const locations = await trpcQuery<{ items: { id: string; code: string }[] }>(page, "stock.locations.list", {});
     const y2 = locations.items.find((l) => l.code === "Y2")!.id;
     expect(new Set(group.bundles.map((b) => b.locationId))).toEqual(new Set([y2]));

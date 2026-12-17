@@ -53,6 +53,8 @@ export type StickerLabel = {
   weightG: number;
   pieces: number;
   lengthMm: number;
+  /** The cut length as the label prints it, in the unit it was typed in. */
+  length: string;
   kgPer12ftMilli: number | null;
   poNumber: string | null;
 };

@@ -26,14 +26,12 @@ function serialBarcode(id: string, xMm: number, yMm: number, heightMm: number): 
 const header = [text("serial", 4, 4, 6, { variable: "serialNumber" }), qr("qr", 74, 3)];
 
 const measures = [
-  text("quantity-label", 4, 13, 3, { content: "Quantity" }),
+  text("quantity-label", 4, 13, 3, { content: "Quantity (pcs)" }),
   text("quantity", 4, 17, 6, { variable: "quantity" }),
   text("length-label", 38, 13, 3, { content: "Cut length" }),
   text("length", 38, 17, 6, { variable: "length" }),
-  text("weight12-label", 4, 27, 3, { content: "Weight / 12ft" }),
+  text("weight12-label", 4, 27, 3, { content: "Weight per 12 ft" }),
   text("weight12", 4, 31, 3, { variable: "weight12ft" }),
-  text("weight-each-label", 38, 27, 3, { content: "Weight / cut" }),
-  text("weight-each", 38, 31, 3, { variable: "weight_each" }),
   text("po-label", 4, 38, 3, { content: "PO" }),
   text("po", 4, 42, 3, { variable: "poNumber" }),
 ];
