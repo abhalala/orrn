@@ -16,9 +16,11 @@ export const Route = createFileRoute("/_tenant/bundles/$id")({
     let code: string;
     try {
       // Plain client: a miss is this page's own message, not an error toast.
-      const hit = await trpcClient.resolve.byCode.query({ code: params.id });
-      if (hit.kind !== "bundle") return null;
-      code = hit.number;
+      const { serial } = (await trpcClient.bundle.getBundle.query({ id: params.id })).bundle;
+      // Two bundles may share that number: then this one's own address.
+      const hit = await trpcClient.resolve.byCode.query({ code: serial });
+      const own = hit.kind === "ambiguous" ? hit.candidates.find((c) => c.bundleId === params.id) : undefined;
+      code = own?.number ?? serial;
     } catch (error) {
       if (!isNotFound(error)) throw error;
       return null;
