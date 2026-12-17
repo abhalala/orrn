@@ -66,3 +66,10 @@ export function standardLine(l: Pick<StickerLabel, "standard" | "cml">): string 
 export function stickerPartyNo(l: Pick<StickerLabel, "serial" | "partyNo">): string | null {
   return l.partyNo && l.partyNo !== l.serial ? l.partyNo : null;
 }
+
+/** The stickers of one bundle, named by its id (an old link: by its number), or all of them. */
+export function onlyLabels<T extends Pick<StickerLabel, "bundleId" | "serial">>(labels: readonly T[], only?: string): T[] {
+  if (!only) return [...labels];
+  const own = labels.filter((l) => l.bundleId === only);
+  return own.length > 0 ? own : labels.filter((l) => l.serial === only);
+}

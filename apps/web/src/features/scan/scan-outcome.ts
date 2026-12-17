@@ -40,6 +40,8 @@ export type RefusedRow = {
   customerName: string | null;
   candidates: string[];
   choices?: BundleChoice[];
+  /** Set on this device when the bundle was picked from `choices`: what adds it again (its number would ask again). */
+  sendCode?: string;
   /** `held_for_order`: the sales order it is held for. */
   orderNumber?: string | null;
 };

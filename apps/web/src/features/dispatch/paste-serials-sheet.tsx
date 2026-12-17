@@ -9,14 +9,14 @@ import type { StatusTone } from "@orrn/domain";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { sendOnce } from "./request-key";
-import { blockMessage, blocksOf, renderScanMessage, scanErrorText, type AddBundlesReport } from "@/features/scan/scan-outcome";
+import { blockMessage, blocksOf, renderScanMessage, scanErrorText, type AddBundlesReport, type BundleBlock } from "@/features/scan/scan-outcome";
 import { CandidateList, choiceCode, type BundleChoice } from "@/features/scan/bundle-choice";
 import { Can } from "@/shared/components/can";
 import { trpcClient } from "@/shared/utils/trpc";
 
 import { CapacityBanner } from "./capacity-banner";
 import { overLineText } from "./over-tolerance";
-import { addInChunks, askedCodes, withPicked, type ChunkedAddResult } from "./paste";
+import { addInChunks, askedRows, noOrderCodes, withPicked, type ChunkedAddResult } from "./paste";
 import { useFmt } from "@/shared/lib/fmt";
 
 type Props = {
@@ -96,12 +96,13 @@ export function PasteSerialsSheet({ open, onOpenChange, dispatchId, onAdded }: P
   const pick = async (typed: string, choice: BundleChoice) => {
     if (phase.kind !== "report" || addingAnyway) return;
     setAddingAnyway(true);
+    const code = choiceCode(choice, typed);
     try {
       const r = (await sendOnce((clientRequestId) =>
-        trpcClient.dispatch.scan.mutate({ id: dispatchId, serials: [choiceCode(choice, typed)], clientRequestId }),
+        trpcClient.dispatch.scan.mutate({ id: dispatchId, serials: [code], clientRequestId }),
       )) as AddBundlesReport;
       if (r.added.length > 0) onAdded(r);
-      setPhase({ kind: "report", result: { ...phase.result, report: withPicked(phase.result.report, typed, r) }, total: phase.total });
+      setPhase({ kind: "report", result: { ...phase.result, report: withPicked(phase.result.report, typed, r, code) }, total: phase.total });
     } catch (e) {
       setPhase({ kind: "report", result: { ...phase.result, error: e }, total: phase.total });
     } finally {
@@ -213,8 +214,10 @@ type ReportLine = { kind: LineKind; count: number; text: string; serials: { seri
 
 function reportLines(t: Translate, report: AddBundlesReport): ReportLine[] {
   // A code that asks which bundle is listed once, with its choices, not also under "not found".
-  const asked = askedCodes(report);
-  const notFound = report.notFound.filter((s) => !asked.has(s));
+  const asked = askedRows(report);
+  const notFound = report.notFound.filter((s) => !asked.some((a) => a.serial === s));
+  const blocks = blocksOf({ ...report, refused: (report.refused ?? []).filter((x) => x.code !== "ambiguous") });
+  const why = (u: BundleBlock) => renderScanMessage(t, blockMessage(u));
   return [
     { kind: "added" as const, count: report.added.length, text: t("dispatch.paste.added", { count: report.added.length }), serials: report.added.map((serial) => ({ serial })) },
     {
@@ -226,9 +229,12 @@ function reportLines(t: Translate, report: AddBundlesReport): ReportLine[] {
     { kind: "notFound" as const, count: notFound.length, text: t("dispatch.paste.notFound", { count: notFound.length }), serials: notFound.map((serial) => ({ serial })) },
     {
       kind: "unavailable" as const,
-      count: blocksOf(report).length,
-      text: t("dispatch.paste.unavailable", { count: blocksOf(report).length }),
-      serials: blocksOf(report).map((u) => ({ serial: u.serial, why: renderScanMessage(t, blockMessage(u)), code: u.code, ...(asked.has(u.serial) ? { choices: u.choices } : {}) })),
+      count: blocks.length + asked.length,
+      text: t("dispatch.paste.unavailable", { count: blocks.length + asked.length }),
+      serials: [
+        ...blocks.map((u) => ({ serial: u.serial, why: why(u), code: u.code })),
+        ...asked.map((u) => ({ serial: u.serial, why: why(u), code: u.code, choices: u.choices })),
+      ],
     },
   ].filter((l) => l.count > 0);
 }
@@ -259,7 +265,7 @@ function PasteReport({
   const fmt = useFmt();
   const lines = reportLines(t, result.report);
   const done = total - result.unsent.length;
-  const noOrder = blocksOf(result.report).filter((b) => b.code === "unassigned").map((b) => b.serial);
+  const noOrder = noOrderCodes(result.report);
 
   return (
     <div className="flex flex-col gap-4 pt-1">
@@ -301,7 +307,7 @@ function PasteReport({
           {l.kind === "added" && l.count > 12 ? null : (
             <ul className="m-0 flex list-none flex-col divide-y divide-border rounded-card border border-border p-0">
               {l.serials.map((s) => (
-                <li key={s.serial} className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3.5 py-2">
+                <li key={`${s.serial} ${s.code ?? ""}`} className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3.5 py-2">
                   <span className="font-mono text-[15px] font-semibold [overflow-wrap:anywhere]">{s.serial}</span>
                   {s.why ? <span className="text-[14px] text-muted-foreground">{s.why}</span> : null}
                   {s.choices?.length ? (
