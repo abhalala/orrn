@@ -23,7 +23,7 @@ import {
 import { packLineChoices } from "./pack-lines";
 import { useCasts, useDieCopies, useOpenLines, useOwnerCheck, useTrolleyLines } from "./use-pack-server";
 import { useFmt } from "@/shared/lib/fmt";
-import { kgGrouped1, massUnit, sectionOrNull } from "@/shared/lib/fmt-text";
+import { kgGrouped1, massUnit, sectionOrNull, sectionText, sectionUnit } from "@/shared/lib/fmt-text";
 
 const NONE = "";
 
@@ -92,7 +92,12 @@ export function SourceExtras({
         </span>
       ),
       ariaLabel: `${l.orderNumber}/${l.lineNo} ${l.customerName}`,
-      detail: t("pack.source.lineDetail", { massUnit: massUnit(fmt), baki: kgGrouped1(fmt, (l.bakiG)), ordered: kgGrouped1(fmt, (l.orderedG)) }),
+      detail: [
+        t("pack.source.lineDetail", { massUnit: massUnit(fmt), baki: kgGrouped1(fmt, (l.bakiG)), ordered: kgGrouped1(fmt, (l.orderedG)) }),
+        l.wantedKgPer12ftMilli != null ? t("orders.line.wantedValue", { milli: sectionText(fmt, l.wantedKgPer12ftMilli), sectionUnit: sectionUnit(fmt) }) : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
     })),
   ];
 

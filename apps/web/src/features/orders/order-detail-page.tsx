@@ -400,6 +400,11 @@ export function OrderDetailPage({ id }: { id: string }) {
                   {kgGrouped3(fmt, line.orderedG)} {massUnit(fmt)}
                   {rate != null ? ` · ${t("orders.detail.rate", { rate: rateText(fmt, rate) })}` : ""}
                 </p>
+                {line.wantedKgPer12ftMilli != null ? (
+                  <p data-wanted={line.lineNo} className="m-0 text-[14px] leading-5">
+                    {t("orders.line.wantedValue", { milli: sectionText(fmt, line.wantedKgPer12ftMilli), sectionUnit: sectionUnit(fmt) })}
+                  </p>
+                ) : null}
                 {/* XE-PRICE: the frozen price sheet of the line, for people the server sends a breakup to. */}
                 {d && "priceBreakup" in d && showsPriceSheet(d.priceBreakup, meQuery.data?.company?.modules) ? (
                   <LinePriceSheet line={{ lineId: line.lineId, lineNo: line.lineNo, orderNumber: order.number }} breakup={d.priceBreakup} />

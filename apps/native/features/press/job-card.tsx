@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 
 import { Chip } from "@/components/ui/chip";
 import { PressableScale } from "@/components/ui/pressable-scale";
+import { kg12Text } from "@/features/pack/line-preview";
 import { useLengthUnit } from "@/utils/length";
 
 import { runBanner, type JobCard } from "./press-model";
@@ -38,6 +39,7 @@ export function JobCardView({ card, onOpen }: { card: JobCard; onOpen: () => voi
       {card.lines.map((l, i) => (
         <Text key={`${l.orderNumber}-${l.cutLengthMm}-${i}`} className="font-mono text-sm text-ink-muted">
           {t("native.press.jobLine", { order: l.orderNumber, length: lu.formatLength(l.cutLengthMm), pcs: l.pcs, kg: formatKgTotal(gToKg(l.kgG)) })}
+          {l.wantedKgPer12ftMilli != null ? `, ${t("orders.line.wantedValue", { milli: kg12Text(l.wantedKgPer12ftMilli) ?? "", sectionUnit: "kg/12ft" })}` : ""}
         </Text>
       ))}
       <View className="flex-row flex-wrap items-baseline justify-between gap-2">

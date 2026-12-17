@@ -5532,6 +5532,8 @@ export const hi = {
       copyCode: "कॉपी {code}",
       copyPinned: "कॉपी तय है",
       tierShort: "टियर {rank}",
+      wanted: "माँगा गया {sectionUnit}",
+      wantedValue: "माँगा गया {milli} {sectionUnit}",
     },
     finish: {
       none: "मिल फ़िनिश",
@@ -5741,6 +5743,7 @@ export const hi = {
       basisUsingCopy: "{milli} {sectionUnit} ले रहे हैं, कॉपी {copy} का ताज़ा वज़न।",
       basisUsingBand: "{milli} {sectionUnit} ले रहे हैं, die के बैंड की शुरुआत।",
       noReading: "कॉपी का अभी कोई वज़न नहीं है; बैंड की शुरुआत ली गई।",
+      wantedHint: "ग्राहक ने जो माँगा है। इससे कोई वज़न नहीं बदलता और कोई काम नहीं रुकता।",
       quoteLine: "{pcs} पीस = {kg} {massUnit}।",
       impliedLine: "{pcs} पीस का वज़न {implied} {massUnit} है। आपने {kg} {massUnit} डाला।",
       minusPiece: "-1 पीस",
@@ -5754,6 +5757,7 @@ export const hi = {
         length: "कट लंबाई डालें।",
         qty: "पीस या {massUnit} डालें।",
         rate: "रेट रुपये में डालें, जैसे 285.50।",
+        wanted: "माँगा गया {sectionUnit} 0 से बड़े नंबर में डालें, या खाली छोड़ें।",
       },
     },
     stock: {

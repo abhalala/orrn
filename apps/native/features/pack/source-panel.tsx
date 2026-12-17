@@ -54,7 +54,12 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
     ...(gate.lines.data ?? []).map((l, i) => ({
       value: l.lineId,
       label: `${l.orderNumber}/${l.lineNo}  ${l.customerName}`,
-      detail: t("pack.source.lineDetail", { baki: formatKgTotal(gToKg(l.bakiG)), ordered: formatKgTotal(gToKg(l.orderedG)) }),
+      detail: [
+        t("pack.source.lineDetail", { baki: formatKgTotal(gToKg(l.bakiG)), ordered: formatKgTotal(gToKg(l.orderedG)) }),
+        l.wantedKgPer12ftMilli != null ? t("orders.line.wantedValue", { milli: kg12Text(l.wantedKgPer12ftMilli) ?? "", sectionUnit: "kg/12ft" }) : null,
+      ]
+        .filter(Boolean)
+        .join(", "),
       tag: i === 0 ? <Chip tone="blue" label={t("pack.source.suggested")} /> : undefined,
     })),
   ];

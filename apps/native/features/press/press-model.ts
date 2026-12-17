@@ -131,7 +131,7 @@ export function gateTexts(t: Translate, gates: readonly string[]): string[] {
 // Job cards (queue)
 // ---------------------------------------------------------------------------
 
-export type JobLine = { orderNumber: string; cutLengthMm: number; pcs: number; kgG: number; pressedG: number };
+export type JobLine = { orderNumber: string; cutLengthMm: number; pcs: number; kgG: number; wantedKgPer12ftMilli: number | null; pressedG: number };
 
 export type JobCard = {
   id: string;

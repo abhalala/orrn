@@ -23,7 +23,7 @@ import { useFmt } from "@/shared/lib/fmt";
 import { countText, kgGrouped3, lengthIsMetres, kgPlain3, massUnit, sectionText, sectionUnit } from "@/shared/lib/fmt-text";
 import { FeetInchesGroup } from "@/shared/components/feet-inches-group";
 import { PlantInput } from "@/shared/components/plant-input";
-import { LENGTH_MM, MASS_KG } from "@/shared/lib/plant-input";
+import { LENGTH_MM, MASS_KG, SECTION_KG12 } from "@/shared/lib/plant-input";
 
 type Quote = {
   pcs: number;
@@ -296,7 +296,7 @@ function LengthRow({
   customerId: string | null;
   quote: RowQuote | undefined;
   showBasis: boolean;
-  problems: { length?: MessageKey; qty?: MessageKey } | undefined;
+  problems: { length?: MessageKey; qty?: MessageKey; wanted?: MessageKey } | undefined;
   share: string | null;
   focus: boolean;
   onFocused(): void;
@@ -417,6 +417,9 @@ function LengthRow({
             onKeyDown={onKey}
             aria-label={t("orders.line.kg")}
           />
+        </Field>
+        <Field label={t("orders.line.wanted")} hint={t("orders.form.wantedHint")} error={problems?.wanted ? t(problems.wanted) : undefined}>
+          <PlantInput spec={SECTION_KG12} value={row.wantedKg12} onValueChange={(wantedKg12) => onChange({ wantedKg12 })} aria-label={t("orders.line.wanted")} />
         </Field>
       </div>
 

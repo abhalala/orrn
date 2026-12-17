@@ -1,0 +1,1 @@
+ALTER TABLE `sales_order_line` ADD `wanted_kg_per_12ft_milli` integer;

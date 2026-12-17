@@ -678,6 +678,7 @@ export const pressRunRouter = router({
               cutLengthMm: pressPlanLine.cutLengthMm,
               pcs: pressPlanLine.pcs,
               kgG: pressPlanLine.kgG,
+              wantedKgPer12ftMilli: salesOrderLine.wantedKgPer12ftMilli,
               orderId: salesOrder.id,
               orderNumber: salesOrder.number,
               poNumber: salesOrder.poNumber,

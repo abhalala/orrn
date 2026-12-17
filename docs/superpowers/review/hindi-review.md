@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12410 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12414 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -5171,7 +5171,7 @@ Please check, Lalubhai:
 | `makers.nameRequired` | Write the name. | नाम लिखें। |
 | `makers.added` | Die maker added | Die मेकर जुड़ गया |
 
-### orders (400)
+### orders (404)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -5274,6 +5274,8 @@ Please check, Lalubhai:
 | `line.copyCode` | Copy {code} | कॉपी {code} |
 | `line.copyPinned` | Copy pinned | कॉपी तय है |
 | `line.tierShort` | tier {rank} | टियर {rank} |
+| `line.wanted` | Wanted {sectionUnit} | माँगा गया {sectionUnit} |
+| `line.wantedValue` | Wanted {milli} {sectionUnit} | माँगा गया {milli} {sectionUnit} |
 | `finish.none` | Mill finish | मिल फ़िनिश |
 | `finish.anodise` | Anodise | एनोडाइज़ |
 | `finish.pvd` | PVD | PVD |
@@ -5449,6 +5451,7 @@ Please check, Lalubhai:
 | `form.basisUsingCopy` | Using {milli} {sectionUnit}, the latest weight of copy {copy}. | {milli} {sectionUnit} ले रहे हैं, कॉपी {copy} का ताज़ा वज़न। |
 | `form.basisUsingBand` | Using {milli} {sectionUnit}, the start of the die's band. | {milli} {sectionUnit} ले रहे हैं, die के बैंड की शुरुआत। |
 | `form.noReading` | The copy has no weight reading yet, so orrn uses the band start. | कॉपी का अभी कोई वज़न नहीं है; बैंड की शुरुआत ली गई। |
+| `form.wantedHint` | What the customer asked for. It changes no weight and stops nothing. | ग्राहक ने जो माँगा है। इससे कोई वज़न नहीं बदलता और कोई काम नहीं रुकता। |
 | `form.quoteLine` | {pcs} pcs come to {kg} {massUnit}. | {pcs} पीस = {kg} {massUnit}। |
 | `form.impliedLine` | {pcs} pcs weigh {implied} {massUnit}. You typed {kg} {massUnit}. | {pcs} पीस का वज़न {implied} {massUnit} है। आपने {kg} {massUnit} डाला। |
 | `form.minusPiece` | -1 piece | -1 पीस |
@@ -5461,6 +5464,7 @@ Please check, Lalubhai:
 | `form.errors.length` | Enter the cut length. | कट लंबाई डालें। |
 | `form.errors.qty` | Enter pieces or {massUnit}. | पीस या {massUnit} डालें। |
 | `form.errors.rate` | Enter the rate as rupees, like 285.50. | रेट रुपये में डालें, जैसे 285.50। |
+| `form.errors.wanted` | Enter the wanted {sectionUnit} as a number above 0, or leave it blank. | माँगा गया {sectionUnit} 0 से बड़े नंबर में डालें, या खाली छोड़ें। |
 | `stock.title` | Stock for this die and length | इस die और लंबाई का स्टॉक |
 | `stock.hint` | Bundles of this die that are already made. Book the order, then use Take ready stock on its line to put them on it. | इस die के बने हुए bundle। ऑर्डर बुक करें, फिर उसकी लाइन पर "तैयार स्टॉक लें" से इन्हें उस पर डालें। |
 | `stock.takeTitle` | Ready stock for line {n} | लाइन {n} के लिए तैयार स्टॉक |

@@ -5550,6 +5550,8 @@ export const en = {
       copyCode: "Copy {code}",
       copyPinned: "Copy pinned",
       tierShort: "tier {rank}",
+      wanted: "Wanted {sectionUnit}",
+      wantedValue: "Wanted {milli} {sectionUnit}",
     },
     finish: {
       none: "Mill finish",
@@ -5759,6 +5761,7 @@ export const en = {
       basisUsingCopy: "Using {milli} {sectionUnit}, the latest weight of copy {copy}.",
       basisUsingBand: "Using {milli} {sectionUnit}, the start of the die's band.",
       noReading: "The copy has no weight reading yet, so orrn uses the band start.",
+      wantedHint: "What the customer asked for. It changes no weight and stops nothing.",
       quoteLine: "{pcs} pcs come to {kg} {massUnit}.",
       impliedLine: "{pcs} pcs weigh {implied} {massUnit}. You typed {kg} {massUnit}.",
       minusPiece: "-1 piece",
@@ -5772,6 +5775,7 @@ export const en = {
         length: "Enter the cut length.",
         qty: "Enter pieces or {massUnit}.",
         rate: "Enter the rate as rupees, like 285.50.",
+        wanted: "Enter the wanted {sectionUnit} as a number above 0, or leave it blank.",
       },
     },
     stock: {

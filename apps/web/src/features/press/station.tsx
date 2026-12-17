@@ -37,7 +37,7 @@ import { reasonLabel, type ReasonWording } from "./reason-label";
 import { CountingPanel } from "./station-count";
 import type { RunDetail } from "./types";
 import { useFmt } from "@/shared/lib/fmt";
-import { kgGrouped1, massUnit } from "@/shared/lib/fmt-text";
+import { kgGrouped1, massUnit, sectionText, sectionUnit } from "@/shared/lib/fmt-text";
 
 const NONE = "__none";
 
@@ -429,6 +429,11 @@ export function RunCard({ data, unit, tz }: { data: RunDetail; unit: LengthUnit;
                 <span className="whitespace-nowrap tabular-nums">
                   {fmt.q("bundle.length", l.cutLengthMm)} × {l.pcs} {t("units.pcs")} · {kgGrouped1(fmt, l.kgG)} {massUnit(fmt)}
                 </span>
+                {l.wantedKgPer12ftMilli != null ? (
+                  <span data-slot="wanted" className="basis-full text-[13px] text-muted-foreground tabular-nums">
+                    {t("orders.line.wantedValue", { milli: sectionText(fmt, l.wantedKgPer12ftMilli), sectionUnit: sectionUnit(fmt) })}
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>

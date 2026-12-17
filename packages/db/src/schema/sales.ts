@@ -162,6 +162,11 @@ export const salesOrderLine = sqliteTable(
       .notNull(),
     /** XE ADM #76: mode of packing (`plant_master` kind packing_mode), printed on the PL. */
     packingModeId: text("packing_mode_id"),
+    /**
+     * The weight per 12 ft the customer wants, in grams (= kg/12ft × 1000). Information only: no
+     * kg, band, approval or pack rule reads it (`kg_per_12ft_milli` is the basis they use).
+     */
+    wantedKgPer12ftMilli: integer("wanted_kg_per_12ft_milli"),
   },
   (table) => [
     uniqueIndex("sales_order_line_order_no_unique").on(table.salesOrderId, table.lineNo),

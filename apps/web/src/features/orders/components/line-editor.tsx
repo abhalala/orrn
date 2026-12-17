@@ -22,7 +22,7 @@ import { useFmt } from "@/shared/lib/fmt";
 import { countText, kgGrouped3, lengthIsMetres, kgPlain3, massUnit, sectionText, sectionUnit } from "@/shared/lib/fmt-text";
 import { FeetInchesGroup } from "@/shared/components/feet-inches-group";
 import { PlantInput } from "@/shared/components/plant-input";
-import { LENGTH_MM, MASS_KG } from "@/shared/lib/plant-input";
+import { LENGTH_MM, MASS_KG, SECTION_KG12 } from "@/shared/lib/plant-input";
 
 /**
  * One line of the new-order form. The person types ONE side (pieces or kg); the other side, the
@@ -214,6 +214,9 @@ export function LineEditor({
             <option value="anodise">{t("orders.finish.anodise")}</option>
             <option value="pvd">{t("orders.finish.pvd")}</option>
           </FieldSelect>
+        </Field>
+        <Field label={t("orders.line.wanted")} hint={t("orders.form.wantedHint")} error={shown && ownProblems.wanted ? t(ownProblems.wanted) : undefined}>
+          <PlantInput spec={SECTION_KG12} value={line.wantedKg12} onValueChange={(wantedKg12) => onChange({ wantedKg12 })} aria-label={t("orders.line.wanted")} />
         </Field>
         {showRates ? (
           <Field label={t("orders.line.rate")} error={shown && ownProblems.rate ? t(ownProblems.rate) : undefined}>

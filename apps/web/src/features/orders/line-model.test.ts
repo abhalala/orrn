@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { cutLengthMm, draftFromLine, lengthInputOf, lineProblems, newLine, parseKgG, parsePieces, quoteArgs, ratePaiseOf, toLineEditInput, toLineInput, type LineDraft } from "./line-model";
+import { cutLengthMm, draftFromLine, lengthInputOf, lineProblems, newLine, parseKgG, parsePieces, quoteArgs, ratePaiseOf, toLineEditInput, toLineInput, wantedMilliOf, type LineDraft } from "./line-model";
 
 const base = (patch: Partial<LineDraft>): LineDraft => ({
   ...newLine("k"),
@@ -204,5 +204,44 @@ describe("a PL-8 line left untouched", () => {
     expect(same).not.toHaveProperty("qtyBasis");
     const touched = toLineEditInput({ ...d, kgText: "120" }, "inch", false);
     expect(touched).toMatchObject({ id: "l", qtyBasis: "kg", kgG: 120_000 });
+  });
+});
+
+describe("wanted kg/12ft (information only)", () => {
+  const stored = { lineId: "l1", sectionId: "die-1", sectionCode: "14701", sectionName: "Patti", series: "S", cutLengthMm: 5486, orderedPcs: 30, orderedG: 553_500, finish: null };
+  const w1 = { dieInstanceId: null, tierRank: null, qtyBasis: "pcs", weightBasis: "copy_current", alloy: null, temper: null };
+
+  test("typed kg becomes grams per 12 ft; blank, zero and junk are none", () => {
+    expect(wantedMilliOf("2.45")).toBe(2_450);
+    expect(wantedMilliOf("12")).toBe(12_000);
+    for (const text of ["", "0", "2,5", "abc", "-1"]) expect(wantedMilliOf(text)).toBeNull();
+  });
+
+  test("a new line sends it only when typed; a wrong number is a problem, a blank is not", () => {
+    const line = (wantedKg12: string) => base({ basis: "pcs", pcsText: "30", wantedKg12 });
+    expect(toLineInput(line("2.45"), "inch", false)).toMatchObject({ wantedKgPer12ftMilli: 2_450 });
+    expect("wantedKgPer12ftMilli" in toLineInput(line(""), "inch", false)).toBe(false);
+    expect(lineProblems(line("2,5"), "inch")).toEqual({ wanted: "orders.form.errors.wanted" });
+    expect(lineProblems(line("0"), "inch")).toEqual({ wanted: "orders.form.errors.wanted" });
+    expect(lineProblems(line(""), "inch")).toEqual({});
+  });
+
+  test("it is not part of the quote", () => {
+    const line = base({ basis: "pcs", pcsText: "30" });
+    expect(quoteArgs({ ...line, wantedKg12: "2.45" }, "inch")).toEqual(quoteArgs(line, "inch"));
+  });
+
+  test("a saved line comes back to edit and clearing the box sends null", () => {
+    const d = draftFromLine("k", { ...stored, wantedKgPer12ftMilli: 2_450 }, w1, "inch", false);
+    expect(d.wantedKg12).toBe("2.450");
+    expect(toLineEditInput(d, "inch", false)).toMatchObject({ id: "l1", wantedKgPer12ftMilli: 2_450 });
+    expect(toLineEditInput({ ...d, wantedKg12: "" }, "inch", false).wantedKgPer12ftMilli).toBeNull();
+  });
+
+  test("writing it on an older line keeps that line's stored kg and pieces", () => {
+    const d = draftFromLine("k", { ...stored, wantedKgPer12ftMilli: null }, { ...w1, qtyBasis: null, weightBasis: null }, "inch", false);
+    const sent = toLineEditInput({ ...d, wantedKg12: "2.45" }, "inch", false);
+    expect(sent).toMatchObject({ kgG: 553_500, pcs: 30, wantedKgPer12ftMilli: 2_450 });
+    expect("qtyBasis" in sent).toBe(false);
   });
 });

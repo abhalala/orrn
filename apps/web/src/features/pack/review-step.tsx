@@ -18,7 +18,7 @@ import type { SaveErrorKind } from "./save-error";
 import type { PackDraft } from "./use-pack-draft";
 import { useCasts, useDieCopies, useLinesPreview, useOpenLines, useTrolleyLines } from "./use-pack-server";
 import { useFmt } from "@/shared/lib/fmt";
-import { kgGrouped1, kgGrouped3, kgGrouped2, massUnit, sectionOrNull, sectionUnit } from "@/shared/lib/fmt-text";
+import { kgGrouped1, kgGrouped3, kgGrouped2, massUnit, sectionOrNull, sectionUnit, sectionText } from "@/shared/lib/fmt-text";
 
 type Props = {
   draft: PackDraft;
@@ -140,6 +140,11 @@ export const ReviewStep = forwardRef<HTMLDivElement, Props>(function ReviewStep(
           )}
           {line ? <span className="ml-2 text-[13px] text-muted-foreground">{line.customerName}</span> : null}
         </Fact>
+        {line?.wantedKgPer12ftMilli != null ? (
+          <Fact label={t("orders.line.wanted")}>
+            <span data-slot="review-wanted" className="font-mono font-semibold">{`${sectionText(fmt, line.wantedKgPer12ftMilli)} ${sectionUnit(fmt)}`}</span>
+          </Fact>
+        ) : null}
         {copyCode ? (
           <Fact label={t("pack.source.copy")}>
             <span className="font-mono font-semibold">{copyCode}</span>

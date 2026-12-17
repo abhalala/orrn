@@ -93,6 +93,11 @@ export const orderLineInput = z.object({
   temper: text(8).nullable().optional(),
   /** Rs/kg in paise; needs `priceOnSalesOrder` and `order.price` (C23). */
   ratePaise: z.number().int().min(0).max(100_000_000).nullable().optional(),
+  /**
+   * The kg/12ft the customer wants, in grams per 12 ft. Information only: nothing is worked out from
+   * it or refused because of it. On an edit, omitted keeps it and null clears it.
+   */
+  wantedKgPer12ftMilli: z.number().int().min(1).max(500_000).nullable().optional(),
 });
 
 /** Exported so the Infinity Portal merge checks an order exactly as `orders.create` does (plan A8). */
@@ -177,6 +182,8 @@ async function createFingerprint(input: z.infer<typeof createInput>): Promise<st
       blank(l.alloy),
       blank(l.temper),
       l.ratePaise ?? null,
+      // Only when set, so the fingerprint of an order without one stays what it was.
+      ...(l.wantedKgPer12ftMilli != null ? [{ wanted: l.wantedKgPer12ftMilli }] : []),
     ]),
   };
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(order)));
@@ -270,6 +277,7 @@ function lineRow(
     readingId: cols.readingId ?? null,
     basisNote: cols.basisNote ?? null,
     ratePaise: cols.ratePaise ?? null,
+    wantedKgPer12ftMilli: input.wantedKgPer12ftMilli ?? null,
   };
 }
 
@@ -817,6 +825,7 @@ export const salesOrderRouter = router({
               cutLengthMm: c.cutLengthMm,
               finish: blank(c.finish),
               note: blank(c.note),
+              ...(c.wantedKgPer12ftMilli !== undefined ? { wantedKgPer12ftMilli: c.wantedKgPer12ftMilli } : {}),
               ...(pricing.breakupPatch.has(c.id) ? { priceBreakup: pricing.breakupPatch.get(c.id) as unknown as Record<string, unknown> | null } : {}),
               serverSeq: seq,
             })

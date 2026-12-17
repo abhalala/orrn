@@ -227,6 +227,7 @@ const queueRouter = router({
             cutLengthMm: pressPlanLine.cutLengthMm,
             pcs: pressPlanLine.pcs,
             kgG: pressPlanLine.kgG,
+            wantedKgPer12ftMilli: salesOrderLine.wantedKgPer12ftMilli,
             preferredDieInstanceId: pressPlanLine.preferredDieInstanceId,
             pressedG: sql<number>`(select coalesce(sum(rl.good_g), 0) from press_run_line rl join press_run lr on lr.id = rl.press_run_id and lr.company_id = rl.company_id where rl.company_id = ${pressPlanLine.companyId} and rl.sales_order_line_id = ${pressPlanLine.salesOrderLineId} and lr.status = 'logged')`,
           })

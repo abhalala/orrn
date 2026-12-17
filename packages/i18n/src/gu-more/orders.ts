@@ -33,6 +33,8 @@ export const guOrders = {
       copyCode: "કૉપી {code}",
       copyPinned: "કૉપી નક્કી છે",
       tierShort: "ટિયર {rank}",
+      wanted: "માંગેલું {sectionUnit}",
+      wantedValue: "માંગેલું {milli} {sectionUnit}",
     },
     weightBasis: {
       copy_current: "કૉપીનું તાજું વજન",
@@ -166,6 +168,7 @@ export const guOrders = {
       basisUsingCopy: "{milli} {sectionUnit} લઈએ છીએ, કૉપી {copy} નું તાજું વજન.",
       basisUsingBand: "{milli} {sectionUnit} લઈએ છીએ, die ના બૅન્ડની શરૂઆત.",
       noReading: "કૉપીનું હજી કોઈ વજન નથી; બૅન્ડની શરૂઆત લીધી.",
+      wantedHint: "ગ્રાહકે જે માંગ્યું છે. એનાથી કોઈ વજન બદલાતું નથી અને કોઈ કામ અટકતું નથી.",
       quoteLine: "{pcs} પીસ = {kg} {massUnit}.",
       impliedLine: "{pcs} પીસનું વજન {implied} {massUnit} છે. તમે {kg} {massUnit} લખ્યું.",
       minusPiece: "-1 પીસ",
@@ -179,6 +182,7 @@ export const guOrders = {
         length: "કટ લંબાઈ લખો.",
         qty: "પીસ કે {massUnit} લખો.",
         rate: "રેટ રૂપિયામાં લખો, જેમ કે 285.50.",
+        wanted: "માંગેલું {sectionUnit} 0 થી મોટા નંબરમાં લખો, અથવા ખાલી છોડો.",
       },
     },
     hold: {

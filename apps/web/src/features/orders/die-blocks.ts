@@ -37,11 +37,11 @@ export function setBlockDie(block: DieBlock, die: DieBlock["die"]): DieBlock {
   return { ...block, die, copy: "any" };
 }
 
-/** What a new length row inherits from the row above it: the die's alloy, temper, finish, basis and rate. */
+/** What a new length row inherits from the row above it: the die's alloy, temper, finish, basis, rate and wanted kg/12ft. */
 function inherit(from: LineDraft | undefined, key: string): LineDraft {
   const fresh = newLine(key);
   if (!from) return fresh;
-  return { ...fresh, alloy: from.alloy, temper: from.temper, finish: from.finish, weightBasis: from.weightBasis, rate: from.rate };
+  return { ...fresh, alloy: from.alloy, temper: from.temper, finish: from.finish, weightBasis: from.weightBasis, rate: from.rate, wantedKg12: from.wantedKg12 };
 }
 
 /** A blank length row right after `afterKey` (at the end when it is not found). */

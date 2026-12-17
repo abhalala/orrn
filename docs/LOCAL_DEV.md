@@ -314,6 +314,7 @@ on top of the new head; the SQL header of a renumbered file says what it was cal
 | 0062 | xe_maint | XE parity lane MAINT: `maint_asset`, `maint_plan`, `maint_work_order`, `maint_wo_spare`, `maint_reading_kind`, `maint_reading`, `maint_setting` (0055 to 0059 belong to other XE lanes) |
 | 0063 | xe_foundry | XE parity lane FOUNDRY (number reserved by CONTRACTS-W2; renumbered at merge, D30): `homog_batch`, `homog_line`, `homog_reading`, `log_receipt`, `billet_cut`, `billet_issue`, `foundry_reject`, `cast_plan_line`, `charge_chemistry`; `cast.source`, `furnace.kind`, `location.press_line_id` |
 | 0064 | fcms_cutover_historical | `bundle.historical`: sold legacy bundles remain scannable without entering operational stock |
+| 0073 | wanted_kg_12ft | `sales_order_line.wanted_kg_per_12ft_milli`: the kg/12ft the customer wants, information only (0065 to 0072 belong to other lanes of the same week; whoever merges second re-chains `prevId` and `when`) |
 
 The two data steps and the 0028 refusal are what [DEPLOY_PROMOTION.md](DEPLOY_PROMOTION.md) checks before a real database
 gets them. If you need a number before a lane merges, take the next one after the highest merged and tell whoever is merging.

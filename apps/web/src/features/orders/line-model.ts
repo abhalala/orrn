@@ -38,6 +38,8 @@ export type LineDraft = {
   temper: string | null;
   finish: Finish;
   rate: string;
+  /** The kg/12ft the customer wants, as typed; blank when they asked for none. Information only. */
+  wantedKg12: string;
 };
 
 export function newLine(key: string): LineDraft {
@@ -56,6 +58,7 @@ export function newLine(key: string): LineDraft {
     temper: null,
     finish: "none",
     rate: "",
+    wantedKg12: "",
   };
 }
 
@@ -84,6 +87,12 @@ export function parseKgG(text: string): number | null {
 export function ratePaiseOf(text: string): number | null {
   const r = toCanonical("order.rate", text, "inr_kg", { mode: "round" });
   return r.ok ? r.value : null;
+}
+
+/** Grams per 12 ft from typed kg/12ft (to the gram), else null. */
+export function wantedMilliOf(text: string): number | null {
+  const r = toCanonical("die.band", text, "kg_12ft", { mode: "round" });
+  return r.ok && r.value >= 1 ? r.value : null;
 }
 
 export type QuoteArgs = {
@@ -126,7 +135,7 @@ export function sameQuoteArgs(a: QuoteArgs, b: QuoteArgs): boolean {
   return keys.every((k) => (a[k] ?? null) === (b[k] ?? null));
 }
 
-export type LineProblems = { die?: MessageKey; length?: MessageKey; qty?: MessageKey; rate?: MessageKey };
+export type LineProblems = { die?: MessageKey; length?: MessageKey; qty?: MessageKey; rate?: MessageKey; wanted?: MessageKey };
 
 /**
  * What is wrong with a line. With `withRate`, a rate that is written but is not a plain number of rupees ("10,00") is a problem;
@@ -135,6 +144,7 @@ export type LineProblems = { die?: MessageKey; length?: MessageKey; qty?: Messag
 export function lineProblems(d: LineDraft, unit: LengthUnit, withRate = false): LineProblems {
   const out: LineProblems = {};
   if (withRate && d.rate.trim() !== "" && ratePaiseOf(d.rate) === null) out.rate = "orders.form.errors.rate";
+  if (d.wantedKg12.trim() !== "" && wantedMilliOf(d.wantedKg12) === null) out.wanted = "orders.form.errors.wanted";
   if (!d.die) out.die = "orders.form.errors.die";
   if (cutLengthMm(d, unit) == null) out.length = "orders.form.errors.length";
   if (d.basis == null || (d.basis === "pcs" ? parsePieces(d.pcsText) : parseKgG(d.kgText)) == null) out.qty = "orders.form.errors.qty";
@@ -153,6 +163,7 @@ export function toLineInput(d: LineDraft, unit: LengthUnit, withRate: boolean) {
   const alloy = (d.alloy ?? "").trim();
   const temper = (d.temper ?? "").trim();
   const ratePaise = withRate ? ratePaiseOf(d.rate) : null;
+  const wantedKgPer12ftMilli = wantedMilliOf(d.wantedKg12);
   return {
     sectionId: args.sectionId,
     cutLengthMm: args.cutLengthMm,
@@ -166,6 +177,7 @@ export function toLineInput(d: LineDraft, unit: LengthUnit, withRate: boolean) {
     ...(temper ? { temper } : {}),
     finish: d.finish === "none" ? null : d.finish,
     ...(ratePaise != null ? { ratePaise } : {}),
+    ...(wantedKgPer12ftMilli != null ? { wantedKgPer12ftMilli } : {}),
   };
 }
 
@@ -188,6 +200,7 @@ export type StoredLine = {
   orderedPcs: number | null;
   orderedG: number;
   finish: string | null;
+  wantedKgPer12ftMilli: number | null;
 };
 
 export type StoredLineDetail = {
@@ -222,30 +235,35 @@ export function draftFromLine(key: string, line: StoredLine, d: StoredLineDetail
     temper: d.temper,
     finish,
     rate: withRate && d.ratePaise != null ? rateText(d.ratePaise) : "",
+    wantedKg12: line.wantedKgPer12ftMilli != null ? kgFieldText(line.wantedKgPer12ftMilli) : "",
   };
   if (d.qtyBasis == null) draft.legacy = { kgG: line.orderedG, pcs: line.orderedPcs, shown: shownKey(draft) };
   return draft;
 }
 
+/** The wanted kg/12ft is left out: writing it on a PL-8 line must not switch the line's weight maths. */
 function shownKey(d: LineDraft): string {
-  const { key: _k, legacy: _l, ...rest } = d;
+  const { key: _k, legacy: _l, wantedKg12: _wanted, ...rest } = d;
   return JSON.stringify(rest);
 }
 
 /**
  * One `orders.update` line: the saved line's id (a new line has none), only the typed side, and the
- * copy choice spelled out (null unpins: an omitted pin would keep the old one).
+ * copy choice spelled out (null unpins: an omitted pin would keep the old one). The wanted kg/12ft
+ * is spelled out the same way, so clearing the box clears it.
  */
 export function toLineEditInput(d: LineDraft, unit: LengthUnit, withRate: boolean) {
   const { dieInstanceId, tierRank } = copyChoiceInput(d.copy);
+  const wantedKgPer12ftMilli = wantedMilliOf(d.wantedKg12);
   if (d.legacy && d.id && shownKey(d) === d.legacy.shown) {
     const { qtyBasis: _q, weightBasis: _w, pcs: _p, kgG: _g, ...rest } = toLineInput(d, unit, withRate);
-    return { id: d.id, ...rest, kgG: d.legacy.kgG, pcs: d.legacy.pcs, dieInstanceId, tierRank };
+    return { id: d.id, ...rest, kgG: d.legacy.kgG, pcs: d.legacy.pcs, dieInstanceId, tierRank, wantedKgPer12ftMilli };
   }
   return {
     ...(d.id ? { id: d.id } : {}),
     ...toLineInput(d, unit, withRate),
     dieInstanceId,
     tierRank,
+    wantedKgPer12ftMilli,
   };
 }

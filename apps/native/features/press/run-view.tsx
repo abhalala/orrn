@@ -13,6 +13,7 @@ import { Screen } from "@/components/ui/screen";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state";
 import { useRefresh } from "@/features/stock/use-refresh";
 import { useFormat } from "@/lib/use-format";
+import { kg12Text } from "@/features/pack/line-preview";
 import { useLengthUnit } from "@/utils/length";
 import { trpc } from "@/utils/trpc";
 
@@ -117,6 +118,7 @@ export function PressRunView() {
                 {data.planLines.map((l) => (
                   <Text key={l.id} className="font-mono text-sm text-ink">
                     {t("native.press.jobLine", { order: l.orderNumber, length: lu.formatLength(l.cutLengthMm), pcs: l.pcs, kg: formatKgTotal(gToKg(l.kgG)) })}
+                    {l.wantedKgPer12ftMilli != null ? `, ${t("orders.line.wantedValue", { milli: kg12Text(l.wantedKgPer12ftMilli) ?? "", sectionUnit: "kg/12ft" })}` : ""}
                   </Text>
                 ))}
                 <Text className="font-mono-semibold text-[15px] text-ink">

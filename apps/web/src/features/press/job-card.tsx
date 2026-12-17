@@ -10,7 +10,7 @@ import { Can } from "@/shared/components/can";
 
 import type { QueueCard, QueueLine } from "./types";
 import { useFmt } from "@/shared/lib/fmt";
-import { kgGrouped1, massUnit } from "@/shared/lib/fmt-text";
+import { kgGrouped1, massUnit, sectionText, sectionUnit } from "@/shared/lib/fmt-text";
 
 const STATUS_TONE: Record<string, "amber" | "blue" | "green" | "neutral" | "red"> = {
   queued: "amber",
@@ -39,6 +39,11 @@ function LineRow({ line, formatLength, onPullBack, canPullBack }: { line: QueueL
       <span className="whitespace-nowrap text-[14px] tabular-nums">
         {formatLength(line.cutLengthMm)} × {line.pcs} {t("units.pcs")} · {kgGrouped1(fmt, line.kgG)} {massUnit(fmt)}
       </span>
+      {line.wantedKgPer12ftMilli != null ? (
+        <span data-slot="wanted" className="basis-full text-[13px] text-muted-foreground tabular-nums">
+          {t("orders.line.wantedValue", { milli: sectionText(fmt, line.wantedKgPer12ftMilli), sectionUnit: sectionUnit(fmt) })}
+        </span>
+      ) : null}
       {canPullBack && onPullBack ? (
         <Can do="press.queue">
           <Button variant="ghost" size="md" onClick={onPullBack} aria-label={`${t("press.plan.pullBack")}: ${line.orderNumber} ${formatLength(line.cutLengthMm)}`}>

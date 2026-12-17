@@ -74,6 +74,8 @@ export type LineBalance = {
   sectionName: string | null;
   cutLengthMm: number;
   kgPer12ftMilli: number | null;
+  /** The kg/12ft the customer wants (grams per 12 ft); information only. */
+  wantedKgPer12ftMilli: number | null;
   finish: string | null;
   note: string | null;
   orderedG: number;
@@ -221,6 +223,7 @@ function lineSelect(db: OrrnDb) {
       sectionName: die.name,
       cutLengthMm: salesOrderLine.cutLengthMm,
       kgPer12ftMilli: salesOrderLine.kgPer12ftMilli,
+      wantedKgPer12ftMilli: salesOrderLine.wantedKgPer12ftMilli,
       finish: salesOrderLine.finish,
       note: salesOrderLine.note,
       orderedG: salesOrderLine.kgG,
