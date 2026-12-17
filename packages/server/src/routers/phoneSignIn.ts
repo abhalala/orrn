@@ -7,6 +7,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNotNull, ne, or } from "drizzle-orm";
 import { z } from "zod";
 
+import { PIN_MESSAGE, PIN_SESSION_LIMITED } from "@orrn/auth/enrolment-guard";
 import { otpSenderFor } from "@orrn/auth/otp-sender";
 import { toE164 } from "@orrn/auth/phone-number";
 import { phoneSignInAllowed, redeemOtp, sendLoginCode, sendOtp } from "@orrn/auth/phone-otp";
@@ -20,6 +21,7 @@ import { atomicBatch } from "../lib/atomic";
 import { auditInsert } from "../lib/audit";
 import { now } from "../lib/clock";
 import { TRPCMetaError } from "../lib/errorMeta";
+import { isPinSession } from "../lib/tenantContext";
 import { FRESH_SIGN_IN_NEEDED } from "./buddy";
 
 const FRESH_MS = 10 * 60 * 1000;
@@ -28,11 +30,15 @@ const BUSY = "Too many requests. Try again in a few minutes.";
 
 type Person = Pick<Context, "db" | "impersonation" | "session"> & { via?: unknown };
 
-/** A tool token or an impersonating platform admin never reads or changes a person's sign-in number. */
+/**
+ * A tool token or an impersonating platform admin never reads or changes a person's sign-in number. Nor does a session
+ * made with a PIN (docs/PIN_LOGIN.md): six digits on a shared tablet must not add or remove a way in.
+ */
 function assertPerson(ctx: Person): string {
   if (ctx.via !== undefined || ctx.impersonation || !ctx.session) {
     throw new TRPCError({ code: "FORBIDDEN", message: "You don't have permission to do that" });
   }
+  if (isPinSession(ctx)) throw new TRPCMetaError({ code: "FORBIDDEN", message: PIN_MESSAGE, meta: { reason: PIN_SESSION_LIMITED } });
   return ctx.session.user.id;
 }
 

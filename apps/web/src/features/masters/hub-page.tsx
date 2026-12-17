@@ -66,7 +66,7 @@ function useCounts(enabled: { vendors: boolean; storeItems: boolean; foundry: bo
   const store = useQuery({ ...trpc.store.items.list.queryOptions(), enabled: enabled.storeItems });
   const locations = useQuery(trpc.stock.locations.list.queryOptions({ includeInactive: false }));
   const sections = useQuery(trpc.die.list.queryOptions({ limit: 1, offset: 0 }));
-  const copies = useQuery(trpc.dieInstance.list.queryOptions({ limit: 1, offset: 0 }));
+  const copies = useQuery(trpc.dieInstance.list.queryOptions({ limit: 1, offset: 0, includeReturned: true }));
   const reasons = useQuery(trpc.reasonCodes.list.queryOptions());
   const furnaces = useQuery({ ...trpc.foundry.furnaces.list.queryOptions(), enabled: enabled.foundry });
   const alloys = useQuery({ ...trpc.foundry.alloys.list.queryOptions(), enabled: enabled.foundry });

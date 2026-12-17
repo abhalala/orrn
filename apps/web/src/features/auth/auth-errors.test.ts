@@ -31,6 +31,7 @@ describe("signInErrorKey", () => {
 
 describe("signInErrorKey: passkey and Google (plan 2026-11-18)", () => {
   test("Google refusals from the server get their own words", () => {
+    expect(signInErrorKey({ code: "SIGN_UP_INVITE_GOOGLE_ONLY", status: 403 })).toBe("auth.errors.inviteGoogleOnly");
     expect(signInErrorKey({ code: "GOOGLE_NOT_INVITED", status: 403 })).toBe("auth.errors.googleNotInvited");
     expect(signInErrorKey({ code: "GOOGLE_NOT_FOR_STAFF", status: 403 })).toBe("auth.errors.googleNotForStaff");
     expect(signInErrorKey({ code: "GOOGLE_EMAIL_NOT_VERIFIED", status: 403 })).toBe("auth.errors.googleEmailNotVerified");
@@ -57,6 +58,7 @@ describe("signInErrorKey: passkey and Google (plan 2026-11-18)", () => {
 describe("loginErrorKey (the sign-in page's ?error=, from the Google callback and the API error page)", () => {
   test("the server's Google refusal codes", () => {
     expect(loginErrorKey("GOOGLE_NOT_INVITED")).toBe("auth.errors.googleNotInvited");
+    expect(loginErrorKey("GOOGLE_INVITE_WAITING")).toBe("auth.errors.googleInviteWaiting");
     expect(loginErrorKey("GOOGLE_NOT_FOR_STAFF")).toBe("auth.errors.googleNotForStaff");
     expect(loginErrorKey("GOOGLE_EMAIL_NOT_VERIFIED")).toBe("auth.errors.googleEmailNotVerified");
     expect(loginErrorKey("GOOGLE_LINK_FROM_SETTINGS")).toBe("auth.errors.googleLinkFromSettings");
@@ -108,6 +110,7 @@ describe("inviteSignUpRefusal (sign-up needs a live invite, security review 2026
 describe("inviteAcceptOutcome", () => {
   test("maps the accept errors to what the invite page shows", () => {
     expect(inviteAcceptOutcome({ data: { code: "FORBIDDEN" } })).toBe("wrongEmail");
+    expect(inviteAcceptOutcome({ data: { code: "PRECONDITION_FAILED" } })).toBe("googleOnly");
     expect(inviteAcceptOutcome({ data: { code: "NOT_FOUND" } })).toBe("expired");
     expect(inviteAcceptOutcome({ data: { code: "BAD_REQUEST" } })).toBe("expired");
     expect(inviteAcceptOutcome({ data: { code: "INTERNAL_SERVER_ERROR" } })).toBe("failed");

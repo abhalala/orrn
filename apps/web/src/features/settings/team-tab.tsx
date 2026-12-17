@@ -1,4 +1,4 @@
-import { mayHandOutRole } from "@orrn/domain";
+import { isPinRole, mayHandOutRole } from "@orrn/domain";
 import { COMPANY_ROLES, useT, type CompanyRole } from "@orrn/i18n";
 import { Badge } from "@orrn/ui/components/badge";
 import { Button } from "@orrn/ui/components/button";
@@ -26,6 +26,7 @@ import { requestIdFor } from "@/features/dispatch/request-key";
 import { useOnceMutation } from "@/shared/lib/once-mutation";
 import { trpc } from "@/shared/utils/trpc";
 
+import { OperatorPinSheet } from "./operator-pin";
 import { MemberAssign } from "./member-assign";
 import { MemberPhone } from "./member-phone";
 import { invitableRoles, isExpired, validEmail } from "./model";
@@ -50,6 +51,9 @@ export function TeamTab() {
   const [inviteLink, setInviteLink] = useState<InviteLinkView | null>(null);
   const [roleFor, setRoleFor] = useState<Member | null>(null);
   const [removing, setRemoving] = useState<Member | null>(null);
+  const [pinFor, setPinFor] = useState<Member | "new" | null>(null);
+  // The server refuses a PIN where the plant does not take one, so no button there.
+  const pinsOn = me?.company?.settings.pinLogin === true && me.company.requireStrongSignIn !== true;
 
   const memberColumns: ResponsiveListColumn<Member>[] = [
     {
@@ -58,6 +62,7 @@ export function TeamTab() {
       cell: (m) => (
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="font-semibold break-words">{m.user.name || m.user.email}</span>
+          {m.pin?.locked ? <Badge tone="warning">{t("settings.team.pin.locked")}</Badge> : null}
           {m.userId === me?.user.id ? <Badge tone="neutral">{t("settings.team.you")}</Badge> : null}
         </span>
       ),
@@ -83,12 +88,25 @@ export function TeamTab() {
       key: "actions",
       header: t("settings.team.actions"),
       headerHidden: true,
-      cell: (m) => <MemberActions member={m} onChangeRole={() => setRoleFor(m)} onRemove={() => setRemoving(m)} />,
+      cell: (m) => <MemberActions member={m} onChangeRole={() => setRoleFor(m)} onRemove={() => setRemoving(m)} onSetPin={pinsOn && isPinRole(m.role) ? () => setPinFor(m) : null} />,
     },
   ];
 
   const inviteColumns: ResponsiveListColumn<Invite>[] = [
-    { key: "email", header: t("settings.team.email"), cell: (i) => <span className="font-semibold break-all">{i.email}</span> },
+    {
+      key: "email",
+      header: t("settings.team.email"),
+      cell: (i) => (
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="font-semibold break-all">{i.email}</span>
+          {claimWaits(i) ? (
+            <span className="text-[13px] leading-5 font-semibold break-words text-tone-amber-ink" data-testid="invite-claim">
+              {t("settings.team.claim.waiting", { email: i.claimEmail ?? "" })}
+            </span>
+          ) : null}
+        </span>
+      ),
+    },
     { key: "role", header: t("settings.team.role"), cell: (i) => <Badge tone="neutral">{t(`roles.${i.role}`)}</Badge> },
     {
       key: "expires",
@@ -106,7 +124,8 @@ export function TeamTab() {
       headerHidden: true,
       cell: (i) => (
         <div className="flex flex-wrap gap-2">
-          {/* The server's own rule: only an owner resends an owner's invite. */}
+          {/* The server's own rule: only an owner confirms or resends an owner's invite. */}
+          {claimWaits(i) && mayHandOutRole(me?.company?.role, i.role) ? <ConfirmClaim invite={i} /> : null}
           {mayHandOutRole(me?.company?.role, i.role) ? <ResendInvite invite={i} onResent={setInviteLink} /> : null}
           <RevokeInvite invite={i} />
         </div>
@@ -124,6 +143,11 @@ export function TeamTab() {
             do="member.invite"
             fallback={<p className="m-0 text-[13px] text-muted-foreground" data-testid="team-read-only">{t("settings.team.readOnly")}</p>}
           >
+            {pinsOn ? (
+              <Button variant="secondary" onClick={() => setPinFor("new")} aria-haspopup="dialog" data-testid="operator-add">
+                {t("settings.team.pin.add")}
+              </Button>
+            ) : null}
             <Button onClick={() => setInviteOpen(true)} aria-haspopup="dialog" data-testid="invite-open">
               <UserPlus aria-hidden="true" strokeWidth={2} />
               {t("settings.team.invite")}
@@ -174,6 +198,9 @@ export function TeamTab() {
         <InviteSheet open={inviteOpen} onOpenChange={setInviteOpen} onInvited={setInviteLink} />
         <InviteLinkDialog link={inviteLink} onClose={() => setInviteLink(null)} />
       </Can>
+      <Can do="member.pin">
+        <OperatorPinSheet open={pinFor !== null} member={pinFor === "new" ? null : pinFor} onClose={() => setPinFor(null)} />
+      </Can>
       <Can do="member.updateRole">
         <RoleSheet member={roleFor} onClose={() => setRoleFor(null)} />
       </Can>
@@ -205,6 +232,70 @@ function RevokeInvite({ invite }: { invite: Invite }) {
       >
         {t("settings.team.revoke")}
       </Button>
+    </Can>
+  );
+}
+
+/** A different Google account opened this invite and the link still works: an admin can confirm it. */
+const claimWaits = (invite: Invite) => Boolean(invite.claimEmail) && !isExpired(invite.expiresAt);
+
+/**
+ * "Confirm email" on an invite opened with a different Google account (`invite.confirmEmail`). The dialog
+ * keeps the email it opened with, so what is confirmed is what was read, even if the list changes behind it.
+ */
+function ConfirmClaim({ invite }: { invite: Invite }) {
+  const { t } = useT();
+  const queryClient = useQueryClient();
+  const [email, setEmail] = useState<string | null>(null);
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: trpc.invite.list.queryKey() });
+  const confirm = useOnceMutation(
+    trpc.invite.confirmEmail.mutationOptions({
+      onSuccess: () => {
+        toast.success(t("settings.team.claim.done"));
+        setEmail(null);
+        refresh();
+      },
+      onError: (e) => {
+        toast.error(t(accessErrorKey(e, "settings.team.claim.failed")));
+        setEmail(null);
+        refresh();
+      },
+    }),
+  );
+  return (
+    <Can do="member.invite">
+      <Button
+        aria-haspopup="dialog"
+        aria-label={`${t("settings.team.claim.button")}: ${invite.claimEmail ?? ""}`}
+        data-testid="invite-claim-open"
+        onClick={() => setEmail(invite.claimEmail)}
+      >
+        {t("settings.team.claim.button")}
+      </Button>
+      <Dialog
+        open={email !== null}
+        onOpenChange={(o) => !o && setEmail(null)}
+        title={t("settings.team.claim.title", { email: email ?? "" })}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setEmail(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              loading={confirm.isPending}
+              data-testid="invite-claim-confirm"
+              onClick={() => email && confirm.mutate({ inviteId: invite.id, email })}
+            >
+              {t("settings.team.claim.confirm")}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex min-w-0 flex-col gap-3 text-[15px] leading-6 [overflow-wrap:anywhere]">
+          <p className="m-0">{t("settings.team.claim.body", { invited: invite.email })}</p>
+          <p className="m-0">{t("settings.team.claim.effect", { role: t(`roles.${invite.role}`), invited: invite.email })}</p>
+        </div>
+      </Dialog>
     </Can>
   );
 }
@@ -390,7 +481,7 @@ function InviteSheet({ open, onOpenChange, onInvited }: { open: boolean; onOpenC
 }
 
 /** Role and Remove buttons for one member. Hidden on your own row, and on an owner's row unless you are an owner. */
-function MemberActions({ member, onChangeRole, onRemove }: { member: Member; onChangeRole(): void; onRemove(): void }) {
+function MemberActions({ member, onChangeRole, onRemove, onSetPin }: { member: Member; onChangeRole(): void; onRemove(): void; onSetPin: (() => void) | null }) {
   const { t } = useT();
   const { data: me } = useMe();
   if (member.userId === me?.user.id) return null;
@@ -400,6 +491,13 @@ function MemberActions({ member, onChangeRole, onRemove }: { member: Member; onC
   }
   return (
     <div className="flex flex-wrap gap-2">
+      {onSetPin ? (
+        <Can do="member.pin">
+          <Button variant="secondary" size="sm" aria-label={`${t("settings.team.pin.set")}: ${name}`} onClick={onSetPin} data-testid="member-set-pin">
+            {t("settings.team.pin.set")}
+          </Button>
+        </Can>
+      ) : null}
       <Can do="member.updateRole">
         <Button variant="secondary" size="sm" aria-label={`${t("settings.team.changeRole")}: ${name}`} onClick={onChangeRole} data-testid="member-change-role">
           {t("settings.team.changeRole")}
@@ -433,7 +531,7 @@ function RoleSheet({ member, onClose }: { member: Member | null; onClose(): void
         void queryClient.invalidateQueries({ queryKey: trpc.company.membersList.queryKey() });
         onClose();
       },
-      onError: (e) => toast.error(t(accessErrorKey(e, "settings.team.roleFailed"))),
+      onError: (error) => toast.error(t((error as { data?: { meta?: { reason?: string } | null } | null }).data?.meta?.reason === "PIN_ONLY" ? "settings.team.pin.only" : accessErrorKey(error, "settings.team.roleFailed"))),
     }),
   );
   const name = member ? member.user.name || member.user.email : "";

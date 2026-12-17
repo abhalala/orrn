@@ -50,6 +50,8 @@ import { PhonePlan } from "./components/phone-plan";
 import { parseKgG } from "./line-model";
 import { isTrialPurpose, PLAN_PURPOSES, trialDraftProblems, trialPlanInput, type PlanPurpose } from "./plan-purpose";
 import { EMPTY_TRIAL, PlanTrialForm, type TrialDraft } from "./plan-trial-form";
+import { DieOwnerTag } from "@/shared/components/die-owner-tag";
+import { useDieOwners } from "@/shared/lib/die-owners";
 import { useFmt } from "@/shared/lib/fmt";
 import { dayOf, dayTimeAt, kgGrouped3, massUnit } from "@/shared/lib/fmt-text";
 import { PlantInput } from "@/shared/components/plant-input";
@@ -221,6 +223,7 @@ function PlanBuilder() {
   const win = startMs == null || endMs == null ? "order" : windowState(startMs, endMs);
 
   const dies = candidates.data?.dies ?? [];
+  const ownerOf = useDieOwners({ sectionIds: [...dies.map((d) => d.sectionId), ...draft.map((d) => d.sectionId)] });
   const draftSections = useMemo(() => draft.map((d) => d.sectionId), [draft]);
   const draftLineIds = useMemo(() => draft.flatMap((d) => d.lineIds), [draft]);
   // FP-OP-15 / rank 30 while drafting: every other open line on the draft's dies, from the server.
@@ -535,6 +538,7 @@ function PlanBuilder() {
                           <p className="m-0 font-mono text-[15px] font-semibold tabular-nums">
                             {dieTitle({ sectionCode: d.sectionCode, sectionName: l.sectionName, series: l.series })}
                           </p>
+                          <DieOwnerTag die={ownerOf({ sectionId: d.sectionId })} />
                           <p className="m-0 text-[14px] leading-5 break-words">
                             {l.orderNumber} · {l.customerName}
                             {l.poNumber ? ` · ${l.poNumber}` : ""}
@@ -588,6 +592,7 @@ function PlanBuilder() {
                           {index + 1}.{" "}
                           {dieTitle({ sectionCode, sectionName: first?.sectionName, series: first?.series })}
                         </CardTitle>
+                        <DieOwnerTag die={ownerOf({ sectionId: d.sectionId })} />
                         <div className="flex flex-wrap gap-2">
                           <Button variant={d.urgent ? "primary" : "secondary"} aria-pressed={d.urgent} onClick={() => setDraft((cur) => toggleUrgent(cur, d.sectionId))}>
                             {d.urgent ? t("press.plan.urgent") : t("orders.plan.markUrgent")}

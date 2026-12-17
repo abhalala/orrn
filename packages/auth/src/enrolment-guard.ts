@@ -46,6 +46,10 @@ export function assertNotPhoneSession(signInMethod: unknown): void {
 const MESSAGE = "A plant you belong to needs a passkey, Google or your authenticator code. Sign in with one of them, then add this.";
 const REMOVE_MESSAGE = "A plant you belong to needs a passkey, Google or your authenticator code. Sign in with one of them, then remove this.";
 
+/** A PIN session adds no other way in (that would turn six digits into a strong session) and removes none. */
+export const PIN_SESSION_LIMITED = "PIN_SESSION_LIMITED";
+export const PIN_MESSAGE = "You signed in with a PIN. Sign in another way to change how you sign in.";
+
 const ENROLMENT_PATHS = new Set([
   "/two-factor/enable",
   "/two-factor/verify-totp",
@@ -66,6 +70,7 @@ type Ctx = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 export async function assertEnrolmentAllowed(db: Db, input: { userId: string; signInMethod: unknown; removing?: boolean }): Promise<void> {
   assertNotPhoneSession(input.signInMethod);
   if (isStrongSession(input.signInMethod)) return;
+  if (input.signInMethod === "pin") throw new APIError("FORBIDDEN", { code: PIN_SESSION_LIMITED, message: PIN_MESSAGE });
   if (!(await plantRequiresStrongSignIn(db, input.userId))) return;
   if (!hasStrongMethod(await signInMethodsFor(db, input.userId))) return;
   throw new APIError("FORBIDDEN", { code: STRONG_SIGN_IN_NEEDED, message: input.removing ? REMOVE_MESSAGE : MESSAGE });

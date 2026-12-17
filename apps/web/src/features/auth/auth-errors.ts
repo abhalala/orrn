@@ -29,12 +29,17 @@ function isNotAllowed(error: AuthClientError): boolean {
  */
 const METHOD_ERRORS: Record<string, MessageKey> = {
   GOOGLE_NOT_INVITED: "auth.errors.googleNotInvited",
+  // The invite was for another email; this one now waits for an admin to confirm it.
+  GOOGLE_INVITE_WAITING: "auth.errors.googleInviteWaiting",
+  // Sign-up on an invite whose Google email an admin confirmed (sign-up-guard.ts).
+  SIGN_UP_INVITE_GOOGLE_ONLY: "auth.errors.inviteGoogleOnly",
   GOOGLE_NOT_FOR_STAFF: "auth.errors.googleNotForStaff",
   GOOGLE_EMAIL_NOT_VERIFIED: "auth.errors.googleEmailNotVerified",
   // Council r1 A6: the account has a passkey or the authenticator app; link Google from Settings.
   GOOGLE_LINK_FROM_SETTINGS: "auth.errors.googleLinkFromSettings",
   // The plant does not take sign-in with a WhatsApp code (`shared/lib/strong-sign-in.ts` signed the person out).
   PHONE_SIGN_IN_OFF: "auth.errors.phoneSignInOff",
+  PIN_REFUSED: "auth.pin.wrong",
   AUTH_CANCELLED: "auth.errors.passkeyCancelled",
   PASSKEY_NOT_FOUND: "auth.errors.passkeyNotFound",
   AUTHENTICATION_FAILED: "auth.errors.passkeyNotFound",
@@ -44,7 +49,7 @@ const METHOD_ERRORS: Record<string, MessageKey> = {
 };
 
 /** Google refusals that can reach the sign-in page as `?error=CODE`. */
-const LOGIN_PAGE_ERRORS = new Set(["GOOGLE_NOT_INVITED", "GOOGLE_NOT_FOR_STAFF", "GOOGLE_EMAIL_NOT_VERIFIED", "GOOGLE_LINK_FROM_SETTINGS", "PHONE_SIGN_IN_OFF"]);
+const LOGIN_PAGE_ERRORS = new Set(["GOOGLE_NOT_INVITED", "GOOGLE_INVITE_WAITING", "GOOGLE_NOT_FOR_STAFF", "GOOGLE_EMAIL_NOT_VERIFIED", "GOOGLE_LINK_FROM_SETTINGS", "PHONE_SIGN_IN_OFF"]);
 
 /**
  * The sign-in page's `?error=`: Google refusals (the callback lands on `/login?error=CODE`) and
@@ -56,6 +61,8 @@ export function loginErrorKey(code: string | undefined): MessageKey | null {
   if (!code) return null;
   // Council r1 A4: the plant's secure sign-in notice is its own block on the page (it names the plant).
   if (code === "STRONG_SIGN_IN_NEEDED") return null;
+  // The plant stopped taking PINs, or never did (shared/lib/strong-sign-in.ts).
+  if (code === "PIN_SIGN_IN_OFF") return "auth.pin.off";
   return LOGIN_PAGE_ERRORS.has(code) ? METHOD_ERRORS[code]! : "auth.errors.signInFailed";
 }
 
@@ -160,13 +167,15 @@ export function inviteSignUpRefusal(error: AuthClientError): "expired" | "wrongE
 }
 
 /** What the invite page shows when `invite.acceptByToken` fails. */
-export type InviteAcceptOutcome = "wrongEmail" | "expired" | "failed";
+export type InviteAcceptOutcome = "wrongEmail" | "googleOnly" | "expired" | "failed";
 
 export function inviteAcceptOutcome(error: unknown): InviteAcceptOutcome {
   const code =
     error && typeof error === "object" ? (error as { data?: { code?: unknown } | null }).data?.code : undefined;
   // Signed in as someone else than the invited email.
   if (code === "FORBIDDEN") return "wrongEmail";
+  // The right email, but an admin confirmed it from Google and this account never proved it.
+  if (code === "PRECONDITION_FAILED") return "googleOnly";
   // Unknown token, or expired / revoked / already used.
   if (code === "NOT_FOUND" || code === "BAD_REQUEST") return "expired";
   return "failed";

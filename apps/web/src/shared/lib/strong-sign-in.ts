@@ -9,12 +9,13 @@
  * - `STRONG_METHOD_NEEDED` (they have none yet): read `auth.me` again and go to /welcome, whose
  *   mandatory "Secure your sign-in" step adds one (that upgrades the session, so they get in).
  *
- * A third reason rides the same way: `PHONE_SIGN_IN_OFF`, a session made with a WhatsApp code in a plant that does not
- * take them (docs/WHATSAPP_OTP.md). Sign out, and the sign-in page says so.
+ * - `PIN_SIGN_IN_OFF` (the session was made with a PIN and this plant, or the role, does not take one) and
+ *   `PHONE_SIGN_IN_OFF` (made with a WhatsApp code in a plant that does not take them, docs/WHATSAPP_OTP.md): sign
+ *   out, and the sign-in page says to use another way.
  *
  * Decided on the server's code, never its English sentence.
  */
-export type StrongSignInReason = "STRONG_SIGN_IN_NEEDED" | "STRONG_METHOD_NEEDED" | "PHONE_SIGN_IN_OFF";
+export type StrongSignInReason = "STRONG_SIGN_IN_NEEDED" | "STRONG_METHOD_NEEDED" | "PIN_SIGN_IN_OFF" | "PHONE_SIGN_IN_OFF";
 
 export const STRONG_SIGN_IN_ERROR = "STRONG_SIGN_IN_NEEDED";
 export const STRONG_SIGN_IN_PLANT_KEY = "orrn.strongSignInPlant";
@@ -26,7 +27,7 @@ export function strongSignInRefusal(error: unknown): { reason: StrongSignInReaso
   const data = (error && typeof error === "object" ? (error as TrpcLike) : null)?.data;
   if (data?.code !== "FORBIDDEN") return null;
   const reason = data.meta?.reason;
-  if (reason !== "STRONG_SIGN_IN_NEEDED" && reason !== "STRONG_METHOD_NEEDED" && reason !== "PHONE_SIGN_IN_OFF") return null;
+  if (reason !== "STRONG_SIGN_IN_NEEDED" && reason !== "STRONG_METHOD_NEEDED" && reason !== "PIN_SIGN_IN_OFF" && reason !== "PHONE_SIGN_IN_OFF") return null;
   const plant = typeof data.meta?.plant === "string" && data.meta.plant.trim() ? data.meta.plant.trim().slice(0, 120) : null;
   return { reason, plant };
 }
@@ -71,7 +72,7 @@ export type StrongSignInDeps = {
   /** Ends the session and clears the cache; resolves when done (or failed). */
   signOut(): Promise<unknown>;
   /** Goes to `/login?error=<reason>`. */
-  toLogin(reason: StrongSignInReason): Promise<unknown> | void;
+  toLogin(reason: Exclude<StrongSignInReason, "STRONG_METHOD_NEEDED">): Promise<unknown> | void;
   /** Reads `auth.me` again. */
   refreshMe(): Promise<unknown>;
   /** Goes to /welcome (its own guard sends a person who needs nothing back home). */

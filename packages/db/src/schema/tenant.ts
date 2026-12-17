@@ -126,6 +126,18 @@ export const invite = sqliteTable(
      */
     kind: text("kind", { enum: inviteKinds }).notNull().default("member"),
     customerId: text("customer_id"),
+    /**
+     * The email of a different Google account that opened this invite, waiting for an admin to confirm it
+     * (`invite.confirmEmail`). It gives nothing by itself: only `email` is ever matched to let someone in.
+     */
+    claimEmail: text("claim_email"),
+    claimAt: integer("claim_at", { mode: "timestamp_ms" }),
+    /**
+     * Set once an admin has confirmed such an email. The link went to someone else's mailbox first, so from then
+     * on it proves nothing: only an account whose email is proven joins, and no password account is made from it.
+     * Sending the invite again clears it, with that link.
+     */
+    claimConfirmedAt: integer("claim_confirmed_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     index("invite_company_idx").on(table.companyId),

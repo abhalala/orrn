@@ -21,7 +21,7 @@ export type InviteRole = "owner" | "admin" | "manager" | "operator" | "packer" |
  */
 export async function devInvite(
   request: APIRequestContext,
-  input: { email: string; role: InviteRole; expired?: boolean; companyName?: string; companyId?: string },
+  input: { email: string; role: InviteRole; expired?: boolean; claimEmail?: string; companyName?: string; companyId?: string },
 ) {
   const res = await request.post(`${API}/dev/invite`, { data: input });
   expect(res.ok(), `/dev/invite returned ${res.status()}: ${await res.text()}`).toBe(true);

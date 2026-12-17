@@ -9,6 +9,7 @@ import { Skeleton } from "@orrn/ui/components/skeleton";
 import { useQueries } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { DieOwnerTag, DieSplitLine } from "@/shared/components/die-owner-tag";
 import { INLINE_ERROR_META } from "@/shared/lib/query-errors";
 import { trpc, trpcClient } from "@/shared/utils/trpc";
 
@@ -97,6 +98,7 @@ function DieLifeBody({ search, onSearch }: { search: DieLifeSearch; onSearch: (n
           <p className="m-0 text-[14px] text-muted-foreground" data-testid="die-life-counts">
             {t("reports.dieLife.counts", first.data.counts)}
           </p>
+          <DieSplitLine own={first.data.counts.copies} customers={first.data.counts.customerOwned} />
           <ReportTableFrame label={t("reports.dieLife.title")}>
             <table data-testid="die-life-table" className="report-table w-full border-collapse text-left text-[13px] leading-5">
               <caption className="sr-only">{t("reports.dieLife.title")}</caption>
@@ -120,6 +122,7 @@ function DieLifeBody({ search, onSearch }: { search: DieLifeSearch; onSearch: (n
                       <UiLink to={`/dies/copies/${i.dieInstanceId}?tab=runs`} className="text-foreground underline underline-offset-4">
                         {i.code}
                       </UiLink>
+                      <DieOwnerTag die={i} className="mt-1 max-w-[14rem] font-sans" />
                     </th>
                     <td className={`${TD} min-w-[8rem]`}>{i.sectionName ? `${i.sectionCode} ${i.sectionName}` : i.sectionCode}</td>
                     <td className={`${TD} whitespace-nowrap`}>{statusLabel(i.status)}</td>

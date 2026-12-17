@@ -807,6 +807,23 @@ describe("the Expo sign-in proxy only sends the browser to Google (council round
     expect(stateCookieSet(res)).toBe(false);
   });
 
+  test("only the state of a sign-in this server started is put in a cookie", async () => {
+    const start = await call("sign-in/social", { body: { provider: "google", callbackURL: "https://app.test/", disableRedirect: true } });
+    const url = new URL(((await start.json()) as { url: string }).url);
+    const person = await makeUser({ emailVerified: true });
+    await passwordSignIn(person.email);
+    const own = await env.db.select().from(session).where(eq(session.userId, person.id)).get();
+    const started = url.searchParams.get("state")!;
+    for (const state of [null, "abc", own!.token, "A".repeat(32), `${started.slice(1)}x`]) {
+      if (state === null) url.searchParams.delete("state");
+      else url.searchParams.set("state", state);
+      const res = await proxy({ authorizationURL: url.toString() });
+      expect([state, res.status]).toEqual([state, 400]);
+      expect(await codeOf(res)).toBe("EXPO_PROXY_REFUSED");
+      expect(setCookies(res)).toEqual([]);
+    }
+  });
+
   test("an oauthState parameter is refused, even with a Google URL", async () => {
     const res = await proxy({ authorizationURL: "https://accounts.google.com/o/oauth2/v2/auth?state=abc", oauthState: "attacker-state" });
     expect(res.status).toBe(400);

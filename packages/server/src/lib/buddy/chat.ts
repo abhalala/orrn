@@ -30,6 +30,7 @@ import { z } from "zod";
 import type { Context } from "../../context";
 import { now } from "../clock";
 import { DEFAULT_TIMEZONE } from "../dayWindow";
+import { pinSessionRefused } from "../tenantContext";
 import { buddyAccess, buddyEnv, requestOriginAllowed } from "./access";
 import { BUDDY_LIMIT, finishBuddyCall, logBuddyCall, reserveBuddyCall } from "./callLog";
 import { hermesChatUrl, resolveHermesConfig } from "./config";
@@ -305,6 +306,7 @@ export async function handleBuddyChat(request: Request, ctx: Context, deps: Chat
   const method = (ctx.session.session as { signInMethod?: unknown } | undefined)?.signInMethod;
   if (ctx.membership.requireStrongSignIn === true && !isStrongSession(method)) return empty(403);
   if (method === "whatsapp" && ctx.membership.whatsappOtpLogin !== true) return empty(403);
+  if (pinSessionRefused(ctx)) return empty(403);
   const cfg = resolveHermesConfig(buddyEnv());
   if (!cfg.ok) return empty(404);
 

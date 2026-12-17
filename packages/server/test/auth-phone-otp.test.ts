@@ -399,6 +399,17 @@ describe("proving a number in Settings", () => {
     expect(sent).toHaveLength(0);
   });
 
+  test("a session made with a PIN reads, proves and removes no number", async () => {
+    const p = await person();
+    const asPin = env.callerForUser(p.userId, { signInMethod: "pin" }).auth.phone;
+    const phone = newPhone();
+    for (const call of [() => asPin.mine(), () => asPin.startVerify({ phone }), () => asPin.confirmVerify({ phone, code: "123456" }), () => asPin.remove()]) {
+      expect(await refusal(call())).toMatchObject({ code: "FORBIDDEN", meta: { reason: "PIN_SESSION_LIMITED" } });
+    }
+    expect(sent).toHaveLength(0);
+    expect(await env.db.select().from(userPhone).where(eq(userPhone.userId, p.userId))).toHaveLength(1);
+  });
+
   test("one person cannot text many numbers", async () => {
     const p = await fresh();
     await p.caller.startVerify({ phone: newPhone() });
@@ -549,6 +560,9 @@ describe("what a session made with a code can never do", () => {
     expect(await refusal(byCode.invite.create({ email: "thief@test.orrn", role: "owner" }))).toMatchObject(refused);
     expect(await refusal(byCode.invite.resend({ inviteId }))).toMatchObject(refused);
     expect(await refusal(byCode.company.membersUpdateRole({ membershipId: target!.id, role: "admin" }))).toMatchObject(refused);
+    expect(await refusal(byCode.invite.confirmEmail({ inviteId, email: "thief@test.orrn" }))).toMatchObject(refused);
+    expect(await refusal(byCode.company.membersAddOperator({ name: "Thief", role: "packer", username: "thief.one", pin: "493817" }))).toMatchObject(refused);
+    expect(await refusal(byCode.company.membersSetPin({ membershipId: target!.id, username: "thief.two", pin: "493817" }))).toMatchObject(refused);
     expect(await refusal(byCode.portal.users.grant({ customerId: "none", email: "thief@test.orrn" }))).toMatchObject(refused);
     expect(await refusal(byCode.edge.enroll({ nodeName: "Test node", siteLabel: "Test site" } as never))).toMatchObject(refused);
     expect(await refusal(byCode.die.share.create({ sectionId: "none" }))).toMatchObject(refused);

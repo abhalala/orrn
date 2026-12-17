@@ -7,7 +7,7 @@ import type { Context } from "./context";
 import { errorMetaOf, TRPCMetaError } from "./lib/errorMeta";
 import { assertModule, moduleForPath } from "./lib/moduleGate";
 import { PORTAL_REFUSALS, resolvePortalAccess } from "./lib/portal";
-import { COMPANY_HEADER, IMPERSONATE_HEADER } from "./lib/tenantContext";
+import { COMPANY_HEADER, IMPERSONATE_HEADER, isPinSession, pinSessionRefused } from "./lib/tenantContext";
 import { can, canAny, type Action } from "./lib/permissions";
 import { ScanRefusalError } from "./lib/scanRefusal";
 
@@ -86,6 +86,11 @@ function assertPhoneSignInTaken(ctx: Parameters<typeof phoneSignInTaken>[0]) {
   });
 }
 
+/** The session was made with a PIN and this plant, or the person's role in it, does not take one. Clients sign out and say so. */
+export const PIN_SIGN_IN_OFF = "PIN_SIGN_IN_OFF";
+const pinRefusal = () =>
+  new TRPCMetaError({ code: "FORBIDDEN", message: "You can't use a PIN here. Sign in another way.", meta: { reason: PIN_SIGN_IN_OFF } });
+
 /**
  * "Require secure sign-in" is enforced here, for every tenant procedure. Only `auth.*` (authed, not
  * tenant: `auth.me`, `auth.signInMethods`, `auth.completeOnboarding`, the password steps),
@@ -122,6 +127,7 @@ export const companyProcedure = authedProcedure.use(async ({ ctx, next, path, ty
 
   await assertStrongSignIn({ ...ctx, companyId: ctx.companyId, membership: ctx.membership });
   assertPhoneSignInTaken({ session: ctx.session, impersonation: ctx.impersonation, membership: ctx.membership });
+  if (pinSessionRefused(ctx)) throw pinRefusal();
 
   // FP-PF-07: a mutation of a module that is off for this plant is refused at the router level
   // (lib/moduleGate ROUTER_MODULE), whatever the role allows. Reads are not gated.
@@ -212,6 +218,7 @@ export const platformProcedure = authedProcedure.use(({ ctx, next }) => {
       message: "Platform staff access required",
     });
   }
+  if (isPinSession(ctx)) throw pinRefusal();
 
   return next({
     ctx: {
@@ -266,6 +273,8 @@ export const portalProcedure = t.procedure.use(async ({ ctx, next }) => {
   if (!ctx.session) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: "Authentication required", cause: "No session" });
   }
+  // Only a plant a person works in takes PINs.
+  if (isPinSession(ctx)) throw pinRefusal();
   if (ctx.impersonation || ctx.impersonationHeaderRejected || ctx.request.headers.get(IMPERSONATE_HEADER)) {
     throw new TRPCError({ code: "FORBIDDEN", message: PORTAL_REFUSALS.impersonation });
   }

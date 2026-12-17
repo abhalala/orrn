@@ -17,11 +17,13 @@ import { and, eq } from "drizzle-orm";
  * - `/magic-link/verify` (a sign-in link);
  * - `/sign-in/phone-number` (a code sent over WhatsApp, phone-sign-in.ts). Not strong, and accepted only by a plant
  *   with `settings.whatsappOtpLogin` on (`companyProcedure`).
+ * - `/sign-in/pin` (a username and a PIN, pin-sign-in.ts). Not strong, and accepted only by the plant that set the PIN,
+ *   with `settings.pinLogin` on, for floor roles (`companyProcedure`).
  * `/two-factor/verify-otp` is an emailed one-time code (not set up in ORRN): it is not the
  * authenticator app, so it never counts. Any other path that makes a session (two-factor off, which
  * remakes it) keeps the value Better Auth carried over from the session it replaced, else "other".
  */
-export const SIGN_IN_METHODS = ["passkey", "google", "totp", "password", "magicLink", "whatsapp", "other"] as const;
+export const SIGN_IN_METHODS = ["passkey", "google", "totp", "password", "magicLink", "whatsapp", "pin", "other"] as const;
 export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
 
 /** The methods a plant that requires secure sign-in accepts. */
@@ -42,6 +44,7 @@ const BY_PATH: Readonly<Record<string, SignInMethod>> = {
   "/sign-up/email": "password",
   "/magic-link/verify": "magicLink",
   "/sign-in/phone-number": "whatsapp",
+  "/sign-in/pin": "pin",
 };
 
 /** The method a session made on `path` gets, or null when the path does not decide it. */
@@ -201,21 +204,28 @@ type CookieCtx = {
  * so the hooks that upgrade a session use this instead. Null when there is no cookie, it is not signed
  * with our secret, or the session has ended.
  */
-export async function sessionOfRequest(db: Db, ctx: unknown): Promise<{ id: string; userId: string; signInMethod: string | null } | null> {
+export async function sessionOfRequest(db: Db, ctx: unknown): Promise<RequestSession | null> {
   try {
-    const c = ctx as CookieCtx | null;
-    const name = c?.context?.authCookies?.sessionToken?.name;
-    const secret = c?.context?.secret;
-    if (!c?.getSignedCookie || !name || !secret) return null;
-    const token = await c.getSignedCookie(name, secret);
-    if (!token) return null;
-    const row = await db
-      .select({ id: session.id, userId: session.userId, expiresAt: session.expiresAt, signInMethod: session.signInMethod })
-      .from(session)
-      .where(eq(session.token, token))
-      .get();
-    return row && row.expiresAt.getTime() > Date.now() ? { id: row.id, userId: row.userId, signInMethod: row.signInMethod ?? null } : null;
+    return await readSessionOfRequest(db, ctx);
   } catch {
     return null;
   }
+}
+
+type RequestSession = { id: string; userId: string; signInMethod: string | null };
+
+/** `sessionOfRequest` for a guard: a failed read throws, so it never passes for "no session". */
+export async function readSessionOfRequest(db: Db, ctx: unknown): Promise<RequestSession | null> {
+  const c = ctx as CookieCtx | null;
+  const name = c?.context?.authCookies?.sessionToken?.name;
+  const secret = c?.context?.secret;
+  if (!c?.getSignedCookie || !name || !secret) return null;
+  const token = await c.getSignedCookie(name, secret);
+  if (!token) return null;
+  const row = await db
+    .select({ id: session.id, userId: session.userId, expiresAt: session.expiresAt, signInMethod: session.signInMethod })
+    .from(session)
+    .where(eq(session.token, token))
+    .get();
+  return row && row.expiresAt.getTime() > Date.now() ? { id: row.id, userId: row.userId, signInMethod: row.signInMethod ?? null } : null;
 }

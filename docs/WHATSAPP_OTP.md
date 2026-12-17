@@ -50,8 +50,10 @@ Set them on the GitHub environment (`development` or `production`) and deploy th
 - The person confirms their number in Settings > Sign-in: a code goes to it, and typing the code proves it
   (`user_phone`). That needs a sign-in from the last 10 minutes that was not itself made with a code.
 - A session made with a code cannot change how the account signs in: no passkey, password, authenticator or Google added
-  or removed, no buddy key made, no number proved. Nor can it give access: no invite, role change, party login, edge node or
-  shared drawing link. Otherwise a borrowed phone could leave a lasting way in.
+  or removed, no buddy key made, no number proved. Nor can it give access: no invite (or confirming one for another
+  email), role change, operator or PIN, party login, edge node or shared drawing link. Otherwise a borrowed phone could
+  leave a lasting way in.
+- A session made with a PIN ([PIN_LOGIN.md](PIN_LOGIN.md)) cannot see, confirm or remove a number.
 - It signs in an **existing** account. It never makes one, and nobody sends a password over WhatsApp.
 - One number belongs to one person. Proving a number takes it from whoever had it, because operators reissue numbers.
   Changing, moving or removing a number ends the sessions its codes made.

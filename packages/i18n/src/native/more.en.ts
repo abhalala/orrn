@@ -33,5 +33,6 @@ export const moreEn = {
     checkAccount: "Check my account",
     tryAgain: "Try again",
     signOutOther: "Sign out and use another account",
+    googleOnly: "This invite works with Google only. Tap \"Sign out and use another account\", then open the link in your browser and tap \"Continue with Google\".",
   },
 } as const;

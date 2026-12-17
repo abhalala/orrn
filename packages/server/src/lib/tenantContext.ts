@@ -1,5 +1,7 @@
+import { isPinRole } from "@orrn/domain";
 import type { createDb } from "@orrn/db";
 import { company, membership, platformAdmin } from "@orrn/db/schema";
+import { userPin } from "@orrn/db/schema/auth";
 import type { CompanyRole } from "@orrn/db/schema/tenant";
 import { and, desc, eq, sql } from "drizzle-orm";
 
@@ -44,14 +46,35 @@ export type ActiveMembership = {
   requireStrongSignIn?: boolean;
   /** The plant takes sessions made with a WhatsApp code (`company.settings.whatsappOtpLogin`, off by default). */
   whatsappOtpLogin?: boolean;
+  /** The plant takes sessions made with a PIN (`company.settings.pinLogin`, off by default) and it set this person's PIN. */
+  pinLogin?: boolean;
 };
+
+/** The session was made with a username and a PIN (`@orrn/auth` pin.ts). */
+export const isPinSession = (ctx: { session?: { session: unknown } | null }): boolean =>
+  (ctx.session?.session as { signInMethod?: unknown } | undefined)?.signInMethod === "pin";
+
+/**
+ * A session is per person and the switch is per plant, so this is checked on every tenant call: a PIN taken by one
+ * plant never opens another, and switching PINs off, or moving the person off the floor roles, ends the access of PIN sessions.
+ */
+export function pinSessionRefused(ctx: {
+  session?: { session: unknown; user?: unknown } | null;
+  impersonation?: unknown;
+  membership?: ActiveMembership | null;
+}): boolean {
+  if (!isPinSession(ctx)) return false;
+  // Turning on the authenticator app ends the PIN, and the sessions it made.
+  if ((ctx.session?.user as { twoFactorEnabled?: unknown } | undefined)?.twoFactorEnabled === true) return true;
+  return Boolean(ctx.impersonation) || ctx.membership?.pinLogin !== true || !isPinRole(ctx.membership.role);
+}
 
 /**
  * The user's memberships in active companies, most recent first: the company
  * last chosen with `company.switch`, else the newest membership.
  */
-export async function listActiveMemberships(db: Db, userId: string) {
-  return db
+export async function listActiveMemberships(db: Db, userId: string, opts: { pinSession?: boolean } = {}) {
+  const rows = await db
     .select({
       id: membership.id,
       companyId: membership.companyId,
@@ -64,11 +87,16 @@ export async function listActiveMemberships(db: Db, userId: string) {
       strict: sql<number | null>`json_extract(${company.settings}, '$.requireStrongSignIn')`,
       /** 1 when the plant takes WhatsApp codes. */
       whatsappOtp: sql<number | null>`json_extract(${company.settings}, '$.whatsappOtpLogin')`,
+      /** 1 when the plant takes PINs. */
+      pin: sql<number | null>`json_extract(${company.settings}, '$.pinLogin')`,
+      /** 1 when this plant set the person's PIN: the only plant a PIN session is in. */
+      pinPlant: sql<number>`exists (select 1 from ${userPin} where ${userPin.userId} = ${membership.userId} and ${userPin.companyId} = ${membership.companyId})`,
     })
     .from(membership)
     .innerJoin(company, eq(company.id, membership.companyId))
     .where(and(eq(membership.userId, userId), eq(company.status, "active")))
     .orderBy(desc(membership.lastActiveAt), desc(membership.createdAt), desc(membership.id));
+  return opts.pinSession ? rows.filter((m) => Number(m.pinPlant) === 1) : rows;
 }
 
 /**
@@ -78,10 +106,10 @@ export async function listActiveMemberships(db: Db, userId: string) {
  */
 export async function resolveTenantContext(
   db: Db,
-  input: { userId: string | null | undefined; companyHeader?: string | null; impersonateHeader?: string | null },
+  input: { userId: string | null | undefined; companyHeader?: string | null; impersonateHeader?: string | null; pinSession?: boolean },
 ) {
   const { userId } = input;
-  const memberships = userId ? await listActiveMemberships(db, userId) : [];
+  const memberships = userId ? await listActiveMemberships(db, userId, { pinSession: input.pinSession }) : [];
   const requested = input.companyHeader
     ? memberships.find((m) => m.companyId === input.companyHeader)
     : undefined;
@@ -94,6 +122,7 @@ export async function resolveTenantContext(
         companyStatus: chosen.companyStatus,
         requireStrongSignIn: Number(chosen.strict) === 1,
         whatsappOtpLogin: Number(chosen.whatsappOtp) === 1,
+        pinLogin: Number(chosen.pin) === 1 && Number(chosen.pinPlant) === 1,
       }
     : null;
 

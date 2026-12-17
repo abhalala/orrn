@@ -4,12 +4,14 @@ import { z } from "zod";
 
 import { buddyRevokeStatements } from "@orrn/auth/buddy-revoke";
 import { hashPassword } from "@orrn/auth/password";
-import { account, passkey, session as sessionTable, user } from "@orrn/db/schema/auth";
+import { account, passkey, session as sessionTable, user, userPin } from "@orrn/db/schema/auth";
 import { company, membership } from "@orrn/db/schema/tenant";
 import { createAuth } from "@orrn/auth";
 import { PHONE_SESSION_MESSAGE } from "@orrn/auth/enrolment-guard";
 import { phoneSignInOffered } from "@orrn/auth/phone-otp";
 import { passkeyConfigForEnv } from "@orrn/auth/passkey-config";
+import { pinSignInOffered } from "@orrn/auth/pin";
+import { hasNoEmail } from "@orrn/auth/pin-roles";
 import { isStrongSession } from "@orrn/auth/session-method";
 import { hasStrongMethod, plantRequiresStrongSignIn, signInMethodsFor } from "@orrn/auth/sign-in-methods";
 import { env } from "@orrn/env/server";
@@ -20,9 +22,10 @@ import { atomicBatch, type SqliteBatchItem } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { settingsPatchSql } from "../lib/companySettings";
 import { can, type MemberNavOrder } from "../lib/permissions";
-import { listActiveMemberships } from "../lib/tenantContext";
+import { isPinSession, listActiveMemberships, pinSessionRefused } from "../lib/tenantContext";
 import { buddyAccess, buddyOn } from "../lib/buddy/access";
 import { now } from "../lib/clock";
+import type { Context } from "../context";
 import { authedProcedure, companyProcedure, publicProcedure, router, phoneSignInTaken } from "../index";
 import { phoneSignInRouter } from "./phoneSignIn";
 
@@ -83,13 +86,19 @@ function readNavOrder(preferences: unknown): MemberNavOrder | null {
  */
 /** See `completeOnboarding`: may this session write the plant's onboarding keys (council round 2, N-M1)? */
 async function companyKeysAllowed(
-  ctx: { db: Parameters<typeof signInMethodsFor>[0]; impersonation?: unknown; membership?: { requireStrongSignIn?: boolean; whatsappOtpLogin?: boolean } | null; session: { session: unknown } },
+  ctx: { db: Parameters<typeof signInMethodsFor>[0]; impersonation?: unknown; membership?: Context["membership"]; session: { session: unknown } },
   userId: string,
 ): Promise<boolean> {
   if (!phoneSignInTaken(ctx)) return false;
+  if (pinSessionRefused(ctx)) return false;
   if (ctx.impersonation || ctx.membership?.requireStrongSignIn !== true) return true;
   if (isStrongSession((ctx.session.session as { signInMethod?: unknown }).signInMethod)) return true;
   return !hasStrongMethod(await signInMethodsFor(ctx.db, userId));
+}
+
+/** A session made with a PIN never changes how the person signs in. */
+function refusePinSession(ctx: Parameters<typeof isPinSession>[0]) {
+  if (isPinSession(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "You signed in with a PIN. Sign in another way to change how you sign in." });
 }
 
 export const authRouter = router({
@@ -98,14 +107,15 @@ export const authRouter = router({
    * of its secrets are set; the passkey relying party is the web host (`passkey-config.ts`, the same
    * value the auth plugin uses). `native`: whether each phone app's passkey association is set up
    * on this stage (the iOS Team ID is bound; the Android key hash is an allowed origin); the phone
-   * hides its passkey button otherwise. `whatsapp`: the stage can send codes and some plant takes them (which
-   * plant is never said). Never add a secret or a per-user fact here: anyone can call it.
+   * hides its passkey button otherwise. `whatsapp`: the stage can send codes and some plant takes them. `pin`: some
+   * plant on this stage takes PINs. Which plant is never said. Never add a secret or a per-user fact here: anyone can call it.
    */
   methods: publicProcedure.query(async ({ ctx }) => ({
     google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
     passkey: { rpID: passkeyConfigForEnv(env).rpID },
     native: { ios: Boolean(env.ORRN_APPLE_TEAM_ID?.trim()), android: Boolean(env.ANDROID_APK_KEY_HASH?.trim()) },
     whatsapp: await phoneSignInOffered(ctx.db as never, env),
+    pin: await pinSignInOffered(ctx.db),
   })),
 
   phone: phoneSignInRouter,
@@ -159,7 +169,7 @@ export const authRouter = router({
 
     // `setupPending`: this plant's onboarding is still open for the person (`membership.onboarded_at`
     // is null; plan 2026-11-18, Task 9). The plant picker marks such a plant "Setup pending".
-    const memberships = (await listActiveMemberships(ctx.db, userId)).map((m) => ({
+    const memberships = (await listActiveMemberships(ctx.db, userId, { pinSession: isPinSession(ctx) })).map((m) => ({
       companyId: m.companyId,
       name: m.name,
       role: m.role,
@@ -188,7 +198,12 @@ export const authRouter = router({
       user: {
         id: userId,
         name: ctx.session.user.name,
-        email: ctx.session.user.email,
+        // An operator without an email reads as their username.
+        email: hasNoEmail(ctx.session.user.email)
+          ? ((await ctx.db.select({ username: userPin.username }).from(userPin).where(eq(userPin.userId, userId)).get())?.username ?? "")
+          : ctx.session.user.email,
+        /** Signed in with a username and PIN: a way in of its own, which only their manager changes. */
+        pinSession: isPinSession(ctx),
         image: ctx.session.user.image ?? null,
         onboardingCompleted: userRow?.onboardingCompleted ?? false,
         twoFactorEnabled: userRow?.twoFactorEnabled ?? false,
@@ -314,6 +329,7 @@ export const authRouter = router({
       if ((ctx.session.session as { signInMethod?: unknown }).signInMethod === "whatsapp") {
         throw new TRPCError({ code: "FORBIDDEN", message: PHONE_SESSION_MESSAGE });
       }
+      refusePinSession(ctx);
       // First password for a magic-link account only. Better Auth refuses a
       // second one with a generic 500; say CONFLICT so the welcome stepper can
       // move on instead of showing a crash (Task 17).
@@ -371,6 +387,7 @@ export const authRouter = router({
   changeInitialPassword: authedProcedure
     .input(z.object({ newPassword: z.string().min(8) }))
     .mutation(async ({ ctx, input }) => {
+      refusePinSession(ctx);
       const userId = ctx.session.user.id;
 
       const flagRow = await ctx.db
