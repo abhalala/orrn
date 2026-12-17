@@ -1304,6 +1304,17 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   `settings.update`) adds a "kg/pc" column to the screen, the PDF, the v2 print and the Excel
   sheet (render-time option `kgPerPiece`; stored snapshots do not change). One rounding rule:
   grams per piece half up (`kgPerPieceG`).
+- What a packing list copy prints: staff may leave parts off ONE copy ("What to print" on the packing list): company
+  details, transit insurance policy, notes, transport, our own dispatch / order / invoice numbers, and the letters
+  before the PL number. `PL_PARTS` in `@orrn/documents/packing-list` `parts.ts` is the list, the render option is `hide`
+  (default none, so the default print never changes), and the choice is never stored and never a setting. Without the
+  company details the insurance policy always goes too (owner decision 2026-12-17, `plHidden`). Every renderer works from
+  `plCopy(snapshot, hide)` and `plCopyCode(code, hide)`, the ONE place parts are taken off, so nothing is left in the
+  header, footer, title, file name or PDF metadata; a part that is gone takes its label with it. A new renderer, or a new
+  snapshot field that names the plant, goes through them too (`parts.test.ts`, `packingListPdf.test.ts`). Screens draw the
+  choices from `plPartChoices` (a part the list does not have shows "Not on this copy"). The shortened PL number is print
+  only: the stored number stays, and the dispatch search finds it by any part of it. The screen previews the copy; the
+  party portal always shows the list as issued.
 - `reports.salesRegisterCsv({ month })` (reports.read or export.accounts): one CSV row per completed
   dispatch in the company calendar month, cells guarded against spreadsheet formulas.
 - Packing list print (BACKLOG 65, done): PDF and HTML print stay English. Both carry the tax and revision footer and "Page x of y", with HTML footers in `@page` margin boxes. The grand total stays with four signature lines: Packed by, Checked by, Driver, Receiver's signature. PDF footers keep the legal company name. Print-only group headings read optional ordered kg/12ft and PO date. PDF and HTML titles use the safe PL number and customer filename.
