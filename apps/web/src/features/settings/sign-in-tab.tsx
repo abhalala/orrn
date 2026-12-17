@@ -59,6 +59,7 @@ export function SignInTab() {
   const { error: linkCode } = useSearch({ from: "/_tenant/settings" });
   const [googleError] = useState(() => googleLinkErrorKey(linkCode));
   const query = useSignInMethods();
+  const { data: me } = useMe();
   const listed = query.data;
   return (
     <section aria-labelledby="sign-in-heading" className="flex min-w-0 flex-col gap-4" data-testid="settings-sign-in">
@@ -69,7 +70,9 @@ export function SignInTab() {
         <Note>{t("settings.signIn.body")}</Note>
       </div>
       <TabState query={query}>
-        {listed ? (
+        {me?.user.pinSession ? (
+          <Note>{t("settings.signIn.pinSession")}</Note>
+        ) : listed ? (
           <>
             <PasskeysCard listed={listed} />
             <GoogleCard listed={listed} initialError={googleError} />

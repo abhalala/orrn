@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12427 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12461 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -293,7 +293,7 @@ Counts: 12427 screen strings in 60 groups, 45 guides with 866 strings.
 | `keepOrder` | Keep my order | मेरा क्रम रखें |
 | `arrangeHint` | Items above More stay at the top of the menu. Drag an item across the line to move it. | "और" वाली रेखा के ऊपर के आइटम मेन्यू में सबसे ऊपर रहते हैं। किसी आइटम को रेखा के पार खींचकर ले जाएं। |
 
-### auth (160)
+### auth (171)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -310,6 +310,7 @@ Counts: 12427 screen strings in 60 groups, 45 guides with 866 strings.
 | `login.showPasswordAgain` | Show repeated password | दोहराया पासवर्ड दिखाएं |
 | `login.forgot` | Forgot password? | पासवर्ड भूल गए? |
 | `login.or` | or | या |
+| `login.pin` | Sign in with a PIN | PIN से साइन इन करें |
 | `login.passkey` | Sign in with a passkey | पासकी से साइन इन करें |
 | `login.google` | Continue with Google | Google से जारी रखें |
 | `login.finishing` | Signing you in | साइन इन हो रहा है |
@@ -320,6 +321,16 @@ Counts: 12427 screen strings in 60 groups, 45 guides with 866 strings.
 | `login.strongSignInNeededPlant` | This plant needs a passkey, Google or your authenticator code. Sign in with one of them. | इस प्लांट के लिए पासकी, Google या आपका authenticator कोड चाहिए। इनमें से किसी एक से साइन इन करें। |
 | `login.strongSignInNeededPhone` | {plant} needs a passkey, Google or your authenticator code. If this phone can't use a passkey or Google, sign in on the web with your passkey or Google, then turn on the authenticator app in Settings > Sign-in. | {plant} के लिए पासकी, Google या आपका authenticator कोड चाहिए। अगर इस फ़ोन पर पासकी या Google नहीं चलता, तो वेब पर अपनी पासकी या Google से साइन इन करें, फिर सेटिंग्स > साइन इन में authenticator ऐप चालू करें। |
 | `login.strongSignInNeededPhonePlant` | This plant needs a passkey, Google or your authenticator code. If this phone can't use a passkey or Google, sign in on the web with your passkey or Google, then turn on the authenticator app in Settings > Sign-in. | इस प्लांट के लिए पासकी, Google या आपका authenticator कोड चाहिए। अगर इस फ़ोन पर पासकी या Google नहीं चलता, तो वेब पर अपनी पासकी या Google से साइन इन करें, फिर सेटिंग्स > साइन इन में authenticator ऐप चालू करें। |
+| `pin.title` | Sign in with your PIN | अपने PIN से साइन इन करें |
+| `pin.body` | Type the username and 6-digit PIN your manager gave you. | मैनेजर का दिया हुआ यूज़रनेम और 6 अंकों का PIN टाइप करें। |
+| `pin.username` | Username | यूज़रनेम |
+| `pin.usernameNeeded` | Type your username. | अपना यूज़रनेम टाइप करें। |
+| `pin.label` | PIN | PIN |
+| `pin.sixDigits` | Type all 6 digits. | पूरे 6 अंक टाइप करें। |
+| `pin.wrong` | Username or PIN is wrong, or the PIN has stopped working. Try again, or ask your manager for a new PIN. | यूज़रनेम या PIN गलत है, या PIN बंद हो गया है। फिर से कोशिश करें, या मैनेजर से नया PIN माँगें। |
+| `pin.off` | You can't use a PIN for this plant. Sign in another way. | इस प्लांट में आप PIN इस्तेमाल नहीं कर सकते। दूसरे तरीके से साइन इन करें। |
+| `pin.limited` | You signed in with a PIN. Sign in another way to change this. | आपने PIN से साइन इन किया है। इसे बदलने के लिए दूसरे तरीके से साइन इन करें। |
+| `pin.back` | Sign in another way | दूसरे तरीके से साइन इन करें |
 | `totp.title` | Enter your code | अपना कोड डालें |
 | `totp.body` | Open your authenticator app and type the 6-digit code for orrn. | अपना authenticator ऐप खोलें और orrn वाला 6 अंकों का कोड लिखें। |
 | `totp.code` | 6-digit code | 6 अंकों का कोड |
@@ -2294,7 +2305,7 @@ Counts: 12427 screen strings in 60 groups, 45 guides with 866 strings.
 | `collectors.backlog` | {count} waiting to send | {count} भेजने बाकी |
 | `collectors.error` | Last problem: {message} | आखिरी दिक्कत: {message} |
 
-### settings (357)
+### settings (376)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2329,6 +2340,9 @@ Counts: 12427 screen strings in 60 groups, 45 guides with 866 strings.
 | `security.body` | How people in this plant sign in. | इस प्लांट के लोग कैसे साइन इन करते हैं। |
 | `security.require` | Require secure sign-in | सुरक्षित साइन-इन ज़रूरी करें |
 | `security.requireHint` | Everyone signs in to this plant with a passkey, Google or their authenticator code. A password alone no longer opens it: a person who signs in that way is signed out and asked for one of them. Anyone who has none is asked to add one the next time they open this plant. | इस प्लांट में हर कोई पासकी, Google या अपने authenticator कोड से साइन इन करता है। सिर्फ़ पासवर्ड से यह प्लांट अब नहीं खुलता: जो ऐसे साइन इन करता है, उसे साइन आउट करके इनमें से एक माँगा जाता है। जिसके पास इनमें से कोई नहीं है, उसे अगली बार यह प्लांट खोलने पर एक जोड़ने को कहा जाएगा। |
+| `security.pin` | Allow PIN sign-in | PIN से साइन इन चालू करें |
+| `security.pinHint` | Floor staff can sign in with a username and 6-digit PIN, with no email or Google account. An owner or admin adds them in Settings > Team. A manager can reset their PIN. | फ़्लोर स्टाफ़ यूज़रनेम और 6 अंकों के PIN से साइन इन कर सकता है। ईमेल या Google अकाउंट की ज़रूरत नहीं। मालिक या एडमिन उन्हें सेटिंग्स > टीम में जोड़ते हैं। मैनेजर उनका PIN रीसेट कर सकता है। |
+| `security.pinBlocked` | Secure sign-in is on, so PINs don't work in this plant. | सुरक्षित साइन इन चालू है, इसलिए इस प्लांट में PIN काम नहीं करता। |
 | `security.ownerOnly` | Only an owner can change this. | इसे सिर्फ़ मालिक बदल सकता है। |
 | `security.saved` | Secure sign-in saved. | सुरक्षित साइन-इन सेव हुआ। |
 | `security.saveFailed` | Could not save. Try again. | सेव नहीं हुआ। फिर कोशिश करें। |
@@ -2372,6 +2386,7 @@ Counts: 12427 screen strings in 60 groups, 45 guides with 866 strings.
 | `signIn.sendLink` | Email me the link | मुझे लिंक ईमेल करें |
 | `signIn.linkSent` | We sent a link to {email}. It works once, for an hour. | हमने {email} पर लिंक भेजा है। यह एक बार, एक घंटे तक चलेगा। |
 | `signIn.linkFailed` | Couldn't send the link. Try again in a few minutes. | लिंक नहीं भेजा जा सका। कुछ मिनट बाद फिर कोशिश करें। |
+| `signIn.pinSession` | You signed in with a PIN. Ask your manager to change it. | आपने PIN से साइन इन किया है। इसे बदलने के लिए मैनेजर से कहें। |
 | `signIn.authenticator` | Authenticator app | authenticator ऐप |
 | `signIn.authenticatorHint` | A 6-digit code from an app on your phone, asked after your password. | आपके फ़ोन के ऐप का 6 अंकों का कोड, पासवर्ड के बाद पूछा जाता है। |
 | `signIn.turnOn` | Turn on | चालू करें |
@@ -2442,6 +2457,21 @@ Counts: 12427 screen strings in 60 groups, 45 guides with 866 strings.
 | `company.letterheadSubmit` | Save letterhead | लेटरहेड सेव करें |
 | `company.letterheadSaved` | Letterhead saved | लेटरहेड सेव हो गया |
 | `company.gstinInvalid` | GSTIN is 15 letters and digits. | GSTIN में 15 अक्षर और अंक होते हैं। |
+| `team.pin.add` | Add operator | ऑपरेटर जोड़ें |
+| `team.pin.addTitle` | Add operator | ऑपरेटर जोड़ें |
+| `team.pin.set` | Set PIN | PIN रखें |
+| `team.pin.setTitle` | Set PIN for {name} | {name} का PIN रखें |
+| `team.pin.new` | New 6-digit PIN | नया 6 अंकों का PIN |
+| `team.pin.newHint` | Tell the person this PIN. It won't be shown again. | यह PIN उस व्यक्ति को बता दें। यह दोबारा नहीं दिखेगा। |
+| `team.pin.only` | This person signs in with a PIN only. Invite them by email for this role. | यह व्यक्ति सिर्फ़ PIN से साइन इन करता है। इस रोल के लिए उन्हें ईमेल से बुलाएँ। |
+| `team.pin.usernameRule` | 3 to 32 letters, numbers, dots or dashes. Start with a letter. | 3 से 32 अंग्रेज़ी अक्षर, अंक, डॉट या डैश। पहला अक्षर अंग्रेज़ी का हो। |
+| `team.pin.nameNeeded` | Type a name. | नाम टाइप करें। |
+| `team.pin.weak` | That PIN is too easy to guess. Don't use a date, a pattern or repeated digits. | यह PIN आसानी से पता चल सकता है। तारीख, पैटर्न या एक जैसे अंक न रखें। |
+| `team.pin.taken` | That username is taken. Try another. | यह यूज़रनेम पहले से लिया हुआ है। दूसरा चुनें। |
+| `team.pin.cannot` | This person can't use a PIN here. | यह व्यक्ति यहाँ PIN इस्तेमाल नहीं कर सकता। |
+| `team.pin.saved` | PIN saved. | PIN सेव हो गया। |
+| `team.pin.added` | Operator added. | ऑपरेटर जुड़ गया। |
+| `team.pin.locked` | PIN stopped | PIN बंद |
 | `team.members` | Members | सदस्य |
 | `team.invite` | Invite member | सदस्य को इनवाइट करें |
 | `team.inviteTitle` | Invite a team member | टीम में किसी को इनवाइट करें |
@@ -11577,7 +11607,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (485)
+### audit (489)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -11744,6 +11774,10 @@ Please check, Lalubhai:
 | `actions.auth__passkey__remove` | Passkey removed | पासकी हटाई |
 | `actions.auth__password_force_change` | Password change asked for | पासवर्ड बदलने को कहा |
 | `actions.auth__password_set` | Password set | पासवर्ड सेट किया |
+| `actions.auth__pin__locked` | PIN stopped after wrong tries | बार-बार गलत डालने पर PIN बंद हुआ |
+| `actions.auth__pin__plantLimited` | PINs paused after many wrong tries | बहुत से गलत PIN के बाद PIN साइन इन रुका |
+| `actions.member__addOperator` | Operator added | ऑपरेटर जोड़ा |
+| `actions.member__setPin` | PIN set | PIN रखा |
 | `actions.backup__drill` | Backup drill run | बैकअप ड्रिल चलाई |
 | `actions.backup__drill__discard` | Backup drill thrown away | बैकअप ड्रिल हटाई |
 | `actions.backup__export` | Backup downloaded | बैकअप डाउनलोड किया |
