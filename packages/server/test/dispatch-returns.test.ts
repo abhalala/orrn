@@ -4,11 +4,15 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { auditLog, bundle, bundleStatusEvent, dispatchItem, dispatchReturn, location, packingListLine, salesOrderLine, stockLedger } from "@orrn/db/schema";
+import { auditLog, bundle, bundleStatusEvent, dieInstance, dispatchItem, dispatchReturn, labelTemplate, location, packingListLine, printerProfile, printLog, salesOrderLine, stockLedger } from "@orrn/db/schema";
+import { spoolDeployment } from "@orrn/db/schema/spool";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { setClockForTests } from "../src/lib/clock";
+import { createEdgeEnrollmentNode, pollEdgeCommands } from "../src/lib/edge-v1";
+import { DEV_MASTER_KEY } from "./env-mock";
 import { createTestEnv, type TestEnv } from "./harness";
+import { FT12, opHelpers } from "./orders-w1-fixture";
 import { confirmOrder, ist, kg, NOON, ROLES, salesHelpers, SLOW, type SalesPlant } from "./sales-fixture";
 
 let env: TestEnv;
@@ -548,6 +552,84 @@ describe("changing a bundle that left and came back", () => {
     expect(await undo()).toBeNull();
     expect((await p.owner.dispatch.getDispatch({ id })).totals).toMatchObject({ bundles: 4, weightG: kg(1_000) });
     await helpers.expectLedgerConsistent(p);
+  }, SLOW);
+});
+
+describe("a returned bundle is ordinary stock again", () => {
+  const { opPlant } = opHelpers(() => env);
+  const OTHERS = /the die belongs to another customer/;
+
+  /** One plant-stock bundle of a copy, sent to the plant's first customer and brought back. */
+  async function cameBack(ownedByCustomer: boolean) {
+    const p = await opPlant();
+    const section = await p.section();
+    const copy = await p.copy(section, { milli: 12_000 });
+    const made = await p.owner.bundle.createReceipt({
+      dieId: section, dieInstanceId: copy, unit: "pcs", locationId: p.yard, source: "plant_stock", rows: [{ quantity: 5, lengthMm: FT12, weightG: kg(60) }],
+    });
+    // A customer's own die is never packed as plant stock, so its owner is named after the packing.
+    if (ownedByCustomer) await env.db.update(dieInstance).set({ ownerCustomerId: p.customerId }).where(eq(dieInstance.id, copy));
+    const serial = made.bundles[0]!.serial;
+    const load = async (customerId: string) => (await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId })).id;
+    const add = (id: string) => p.owner.dispatch.addBundlesBySerial({ id, serials: [serial], allowUnassigned: true });
+    const first = await load(p.customerId);
+    expect((await add(first)).added).toEqual([serial]);
+    await p.owner.dispatch.reserve({ id: first });
+    await p.owner.dispatch.complete({ id: first });
+    const [b] = await env.db.select({ id: bundle.id }).from(bundle).where(and(eq(bundle.companyId, p.companyId), eq(bundle.serial, serial)));
+    const returnedOn = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10); // today on the plant's clock
+    await p.owner.dispatch.returns.create({ dispatchId: first, bundleIds: [b!.id], returnedOn, reason: "Wrong size" });
+    return { p, copy, serial, first, load, add, bundleId: b!.id };
+  }
+
+  test("off a customer's own die: another customer's load refuses it at the scan and at a change of customer; the owner's takes it", async () => {
+    const { p, serial, load, add, bundleId } = await cameBack(true);
+    expect((await add(await load(p.otherCustomer))).results[0]).toMatchObject({ outcome: "owned_die" });
+    const id = await load(p.customerId);
+    expect((await add(id)).added).toEqual([serial]);
+    const changed = await refusal(p.owner.dispatch.update({ id, customerId: p.otherCustomer }));
+    expect(changed!.message).toMatch(OTHERS);
+    expect(changed!.message).toStartWith(`${serial}:`);
+    await p.owner.dispatch.reserve({ id });
+    expect(await p.owner.dispatch.complete({ id })).toMatchObject({ success: true });
+    expect(await row(bundleId)).toMatchObject({ status: "dispatched", currentDispatchId: id });
+  }, SLOW);
+
+  test("an owner named after it was put on another customer's load: Complete refuses it, and the first dispatch is left as it was", async () => {
+    const { p, copy, serial, first, load, add, bundleId } = await cameBack(false);
+    const id = await load(p.otherCustomer);
+    expect((await add(id)).added).toEqual([serial]);
+    await p.owner.dispatch.reserve({ id });
+    const name = (ownerCustomerId: string | null) => env.db.update(dieInstance).set({ ownerCustomerId }).where(eq(dieInstance.id, copy));
+    await name(p.customerId);
+    expect((await refusal(p.owner.dispatch.complete({ id })))!.message).toMatch(OTHERS);
+    expect(await row(bundleId)).toMatchObject({ status: "reserved", currentDispatchId: id });
+    expect((await p.owner.dispatch.getDispatch({ id: first })).totals).toMatchObject({ bundles: 0, weightG: 0 });
+    await name(null);
+    expect(await p.owner.dispatch.complete({ id })).toMatchObject({ success: true });
+  }, SLOW);
+
+  test("its label prints: one still waiting is handed over, a reprint is a new label; only once it is void is it refused and cancelled", async () => {
+    const { p, serial, bundleId } = await cameBack(false);
+    const { deploymentId } = await createEdgeEnrollmentNode(env.db, { companyId: p.companyId, nodeName: "Plant Edge", siteLabel: "Main", masterKey: DEV_MASTER_KEY });
+    await env.db.update(spoolDeployment).set({ installId: crypto.randomUUID(), status: "active" }).where(eq(spoolDeployment.id, deploymentId));
+    const [templateId, profileId] = [crypto.randomUUID(), crypto.randomUUID()];
+    await env.db.insert(labelTemplate).values({ id: templateId, companyId: p.companyId, name: "Label", kind: "bundle", schema: {}, version: 1 });
+    await env.db.insert(printerProfile).values({ id: profileId, companyId: p.companyId, name: "Printer", spoolPrinterId: "tsc", deploymentId, templateId });
+    const poll = async () => (await pollEdgeCommands(env.db, { companyId: p.companyId, deploymentId })).commands;
+    const log = async (id: string) => (await env.db.select().from(printLog).where(eq(printLog.id, id)).get())!;
+
+    const job = await p.owner.spool.printBundleLabel({ bundleId });
+    expect((await poll()).map((c) => [c.kind, c.commandId])).toEqual([["print_job", job.commandId!]]);
+    await env.db.update(printLog).set({ status: "sent", spoolJobId: "agent-1" }).where(eq(printLog.id, job.id));
+    const again = await p.owner.spool.printBundleLabel({ bundleId, reprint: true });
+    expect((await log(again.id)).attempt).toBe(2);
+
+    await p.owner.bundle.transitionStatus({ id: bundleId, toStatus: "void", reason: "Bent" });
+    expect(await refusal(p.owner.spool.printBundleLabel({ bundleId }))).toEqual({ code: "CONFLICT", message: `Bundle ${serial} is void; no label is printed for it` });
+    expect((await poll()).some((c) => c.commandId === again.commandId)).toBe(false);
+    expect(await log(again.id)).toMatchObject({ status: "cancelled" });
+    expect(await log(job.id)).toMatchObject({ status: "sent" });
   }, SLOW);
 });
 
