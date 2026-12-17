@@ -4074,7 +4074,7 @@ Counts: 12414 screen strings in 60 groups, 45 guides with 866 strings.
 | `dispatch.pasteReady` | {count} {count:serial\|serials} ready to add | {count} serial जोड़ने के लिए तैयार |
 | `dispatch.pasteChecking` | Checking | जांच हो रही है |
 | `dispatch.pastePartial` | {count} {count:serial\|serials} not sent. Check the dispatch, then paste them again. | {count} serial भेजे नहीं {count:गया\|गए}। Dispatch देखें, फिर इन्हें दोबारा पेस्ट करें। |
-| `dispatch.pasteAmbiguous` | {serials} match more than one bundle. Type the full number. | {serials} एक से ज़्यादा bundle से मिलते हैं। पूरा नंबर लिखें। |
+| `dispatch.pasteAmbiguous` | {serials} match more than one bundle. Scan each label, or type the full number. | {serials} एक से ज़्यादा bundle से मिलते हैं। हर लेबल स्कैन करें, या पूरा नंबर लिखें। |
 | `dispatch.pasteAgain` | Paste more | और पेस्ट करें |
 | `dispatch.doneMeta` | {customer} | {customer} |
 | `dispatch.noPackingList` | No packing list yet. | अभी पैकिंग लिस्ट नहीं है। |
