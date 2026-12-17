@@ -9,6 +9,8 @@
  */
 import { mock } from "bun:test";
 
+import "./keep-child-pipes";
+
 export const DEV_MASTER_KEY = Buffer.from("orrn-test-master-key-0123456789a").toString("base64");
 
 export const workersEnv: Record<string, unknown> = {

@@ -5,7 +5,7 @@ import { hasStrongMethod, mustSecureSignIn, needsPassword, plantSetupPending } f
 export { hasStrongMethod, needsPassword };
 
 /** A step the welcome stepper can still ask for, in the order it asks. */
-export type WelcomeStep = "password" | "secureSignIn" | "company";
+export type WelcomeStep = "pin" | "password" | "secureSignIn" | "company";
 
 /** What the stepper shows: the open steps, then the closing "done" screen. */
 export type WelcomeStage = WelcomeStep | "done";
@@ -15,6 +15,7 @@ export type WelcomeStage = WelcomeStep | "done";
  * alone (spec section 3, `/welcome`; owner amendment 2026-11-18), so leaving,
  * reloading or signing in again resumes where they are instead of skipping steps:
  *
+ * - pin: signed in with a temporary PIN, so they choose their own. The server opens nothing else meanwhile;
  * - password: a forced change for temp-password accounts, or the first
  *   password for an account with no way in at all (no password, passkey or
  *   Google). User-level: it does not depend on the plant;
@@ -31,7 +32,8 @@ export type WelcomeStage = WelcomeStep | "done";
  */
 export function welcomeSteps(me: Me): WelcomeStep[] {
   const steps: WelcomeStep[] = [];
-  if (needsPassword(me)) steps.push("password");
+  if (me.user.mustChangePin === true) steps.push("pin");
+  else if (needsPassword(me)) steps.push("password");
   if (mustSecureSignIn(me)) steps.push("secureSignIn");
   if (plantSetupPending(me) && me.company && COMPANY_SETUP_ROLES.includes(me.company.role)) steps.push("company");
   return steps;

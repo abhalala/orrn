@@ -6,7 +6,7 @@ import { API_URL, WEB_ORIGIN } from "./helpers/ports";
 
 /**
  * Sign-in with a username and PIN, as the plant meets it (docs/PIN_LOGIN.md): the owner turns it on and adds an
- * operator, who signs in on a small phone; ten wrong PINs stop it, a new PIN starts it again, and turning the switch
+ * operator, who signs in on a small phone and chooses their own PIN; ten wrong PINs stop it, a new PIN starts it again, and turning the switch
  * off signs the operator out. The rules themselves are tested in packages/server/test/auth-pin.test.ts.
  */
 
@@ -66,6 +66,32 @@ test("an owner sets up an operator, who signs in with a PIN on a phone, is stopp
     await expectNoHorizontalScroll(phone);
     await expectNoClippedText(phone);
     expect(await typePin(phone, "480273")).toBe(200);
+
+    // The manager's PIN was temporary: nothing opens until the person chooses their own.
+    await expect(phone.getByRole("heading", { level: 1, name: "Choose your own PIN" })).toBeVisible({ timeout: 20_000 });
+    await phone.goto("/pack");
+    await expect(phone).toHaveURL(/\/welcome/, { timeout: 20_000 });
+    const [first, second] = [phone.getByLabel("New 6-digit PIN"), phone.getByLabel("Type the new PIN again")];
+    const save = phone.getByRole("button", { name: "Save PIN" });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await expect(phone.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await first.fill("716394");
+    await second.fill("716395");
+    await expect(phone.getByText("The two PINs don't match. Type it again.")).toBeVisible();
+    await first.fill("480273");
+    await second.fill("480273");
+    await expect(phone.getByText("That's the temporary PIN. Choose a different one.")).toBeVisible();
+    await first.fill("123456");
+    await second.fill("123456");
+    await expect(phone.getByText("That PIN is too easy to guess.")).toBeVisible();
+    for (const [language, title] of [["हिंदी", "अपना PIN चुनें"], ["ગુજરાતી", "તમારો પોતાનો PIN પસંદ કરો"], ["English", "Choose your own PIN"]] as const) {
+      await phone.getByRole("radio", { name: language }).click();
+      await expect(phone.getByRole("heading", { level: 1, name: title })).toBeVisible();
+      await expectNoHorizontalScroll(phone);
+      await expectNoClippedText(phone);
+    }
+    await first.fill("716394");
+    await second.fill("716394");
     await expect(phone).toHaveURL(/\/today/, { timeout: 20_000 });
 
     // Signing out keeps the device's own count of wrong tries, so this run uses up nobody else's on this address.
@@ -73,13 +99,14 @@ test("an owner sets up an operator, who signs in with a PIN on a phone, is stopp
     expect(out.ok()).toBe(true);
     await openPinStep(phone, username);
     for (let i = 0; i < 10; i += 1) expect(await typePin(phone, "480274")).toBe(401);
-    expect(await typePin(phone, "480273")).toBe(401);
+    expect(await typePin(phone, "716394")).toBe(401);
     await page.reload();
     await expect(row.getByText("PIN stopped")).toBeVisible({ timeout: 20_000 });
 
     await row.getByTestId("member-set-pin").click();
     await expect(page.getByTestId("operator-username")).toHaveValue(username);
     await page.getByLabel("New 6-digit PIN").fill("905318");
+    await page.getByTestId("operator-pin-temporary").uncheck();
     await page.getByTestId("operator-pin-save").click();
     // The open sheet hides the table, so wait for the save itself first.
     await expect(page.getByText("PIN saved.")).toBeVisible();

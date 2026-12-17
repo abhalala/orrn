@@ -21,6 +21,12 @@ describe("homeFor", () => {
     expect(homeFor(me({ company: { ...me().company!, role: "viewer" } }))).toBe("/today");
   });
 
+  test("a temporary PIN holds them at /welcome, with a plant or without", () => {
+    const user = { ...me().user, pinSession: true, mustChangePin: true };
+    expect(homeFor(me({ user }))).toBe("/welcome");
+    expect(homeFor(me({ user, company: null }))).toBe("/welcome");
+  });
+
   test("platform staff without a company land on /admin, not /no-access", () => {
     expect(homeFor(me({ company: null, isPlatformAdmin: true, platformRole: "owner" as never }))).toBe("/admin");
   });
