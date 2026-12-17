@@ -136,6 +136,21 @@ describe("V1 spool router callers", () => {
     expect((await env.db.select().from(spoolDeployment).where(eq(spoolDeployment.id, node.deploymentId)).get())!.configVersion).toBe(2);
   });
 
+  test("nothing is queued for a void bundle: not a label, a job that names it, or a retry of its old label", async () => {
+    const { companyId } = await env.seedCompany();
+    const node = await enrolledNode(companyId);
+    const refs = await printRefs(companyId, node.deploymentId);
+    const [b] = await env.seedBundles(companyId, await env.seedDie(companyId), 1);
+    const owner = env.caller({ role: "owner", companyId });
+    const { id } = await owner.spool.printBundleLabel({ bundleId: b!.id });
+    await owner.bundle.transitionStatus({ id: b!.id, toStatus: "void", reason: "Counted twice" });
+    const refused = { code: "CONFLICT", meta: { reason: "BUNDLE_VOID" } };
+    await expect(owner.spool.printBundleLabel({ bundleId: b!.id })).rejects.toMatchObject(refused);
+    await expect(owner.spool.createJob({ profileId: refs.profileId, bundleId: b!.id, variables: {} })).rejects.toMatchObject(refused);
+    await expect(owner.spool.retryJob({ id })).rejects.toMatchObject(refused);
+    expect(await env.db.select().from(edgeCommand).where(eq(edgeCommand.companyId, companyId))).toHaveLength(1);
+  });
+
   test("a deployment id alone does not convert legacy cancellation or retry into V1 commands", async () => {
     const { companyId } = await env.seedCompany();
     const deploymentId = crypto.randomUUID();

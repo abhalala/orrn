@@ -130,6 +130,26 @@ describe("spool.printBundleLabel job key", () => {
     expect([...stored.keys()]).toEqual([1, 2].map((n) => `bundle:${p.serial}:label:v1:attempt:${n}`));
   });
 
+  test("a void bundle gets no label, first or again; the others of the run print, and so does it once restored", async () => {
+    const p = await plant();
+    const [other] = await env.seedBundles(p.companyId, await env.seedDie(p.companyId), 1);
+    const supervisor = env.caller({ role: "supervisor", companyId: p.companyId });
+    const refused = { code: "CONFLICT", meta: { reason: "BUNDLE_VOID" } };
+    await supervisor.bundle.transitionStatus({ id: p.bundleId, toStatus: "void", reason: "Counted twice" });
+    const run = await Promise.allSettled([p.bundleId, other!.id].map((bundleId) => p.packer.spool.printBundleLabel({ bundleId })));
+    expect(run.map((r) => r.status)).toEqual(["rejected", "fulfilled"]);
+    await expect(p.packer.spool.printBundleLabel({ bundleId: p.bundleId, reprint: true })).rejects.toMatchObject(refused);
+    expect(posts).toHaveLength(1);
+    expect(await p.logs()).toEqual([]);
+
+    await supervisor.bundle.transitionStatus({ id: p.bundleId, toStatus: "available", reason: "Found" });
+    const { id } = await p.packer.spool.printBundleLabel({ bundleId: p.bundleId });
+    await supervisor.bundle.transitionStatus({ id: p.bundleId, toStatus: "void", reason: "Counted twice" });
+    await expect(env.caller({ role: "owner", companyId: p.companyId }).spool.retryJob({ id })).rejects.toMatchObject(refused);
+    expect(posts).toHaveLength(2);
+    expect((await p.logs()).map((l) => [l.status, l.attempt])).toEqual([["sent", 1]]);
+  });
+
   test("a transport retry (the reply was lost) reuses the key: the spool answers duplicate:true, which is success with the first job id", async () => {
     const p = await plant();
     mode = "lose-reply";

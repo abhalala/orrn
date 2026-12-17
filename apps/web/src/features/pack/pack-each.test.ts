@@ -15,6 +15,7 @@ import {
   sessionFull,
   setLabel,
   startSave,
+  dropVoid,
   syncSaved,
   writeDraft,
   type DraftBundle,
@@ -93,6 +94,13 @@ describe("saved rows", () => {
     expect(syncSaved(after, [row("b1")])).toBe(after);
     expect(sessionFull({ ...after, removed: MAX_BUNDLES - 2 })).toBe(true);
   });
+});
+
+test("a bundle made void while a row typed earlier is being saved: that row keeps its own place", () => {
+  const d = draft({ groupId: "g1", bundles: [{ ...B, saved: { id: "b1", serial: "26J1" } }, { ...B, saved: { id: "b2", serial: "26J2" } }, { weightG: 48_000, pieces: 20 }] });
+  const after = saveLanded(dropVoid(start(d, d.bundles[2]!, "key-1", 2), "b1"), answer("b3", "26J3"), true);
+  expect(after.bundles.map((b) => [b.saved?.id, b.weightG])).toEqual([["b2", 47_900], ["b3", 48_000]]);
+  expect(after.removed).toBe(1);
 });
 
 describe("labels one behind the other", () => {
