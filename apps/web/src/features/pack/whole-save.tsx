@@ -5,12 +5,13 @@ import { Can } from "@/shared/components/can";
 
 import { SaveErrorNotice } from "./save-error-notice";
 import type { SaveProblem } from "./use-pack-each";
+import { WaysOut } from "./ways-out";
 
 /**
  * In place of the bundles while the save of an older version of this screen has no answer: nothing can be
- * typed, changed or discarded, because all of it may be in orrn already.
+ * typed or changed, because all of it may be in orrn already. A failed retry offers the ways out.
  */
-export function WholeSave({ count, busy, problem, onRetry }: { count: number; busy: boolean; problem: SaveProblem | null; onRetry(): void }) {
+export function WholeSave({ count, busy, problem, onRetry, onStartNew }: { count: number; busy: boolean; problem: SaveProblem | null; onRetry(): void; onStartNew(): void }) {
   const { t } = useT();
   return (
     <div data-slot="whole-save" aria-busy={busy || undefined} className="flex flex-col items-start gap-4 rounded-card border border-border bg-card p-4">
@@ -20,11 +21,14 @@ export function WholeSave({ count, busy, problem, onRetry }: { count: number; bu
       {problem && !busy ? (
         <>
           <SaveErrorNotice problem={problem} />
-          <Can do="bundle.pack">
-            <Button size="lg" onClick={onRetry}>
-              {t("pack.each.tryAgain")}
-            </Button>
-          </Can>
+          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-col">
+            <Can do="bundle.pack">
+              <Button size="lg" onClick={onRetry}>
+                {t("pack.each.tryAgain")}
+              </Button>
+            </Can>
+            <WaysOut onStartNew={onStartNew} />
+          </div>
         </>
       ) : null}
     </div>

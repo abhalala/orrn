@@ -1136,8 +1136,10 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - **What a failed pack save means (`sendSave`, `mayBeSaved` in `save-error.ts`).** No answer and a 5xx both leave the save
   open ("may be saved", only the same save may follow); only a refusal of the pack itself settles it, never a refusal at
   the door (signed out, no access). A draft from before saves were one by one whose Save was tapped (`sessionKey`, no
-  session yet) is sent first as the one request it was, under its old key (`resumeWholeSave`); nothing else can be done
-  in that draft until orrn answers.
+  session yet) is sent first as the one request it was, under its old key (`resumeWholeSave`); nothing can be typed
+  in that draft until orrn answers. The packer is never stuck (`ways-out.tsx`): a failed retry also offers the bundle
+  list and a new session, which first warns that the bundles may be saved and then forgets the draft, and a session
+  can finish without rejects that got no clear answer. "Request id was already used" counts as may be saved.
 - **Plant stock (D20).** `createReceipt` with source Plant stock writes a `bundle_transfer` to plant
   and no ledger row, so the floor can scan it onto any load under D12's office rule. Imported legacy
   bundles stay unassigned until the office acts.

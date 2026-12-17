@@ -26,7 +26,7 @@ import { ConfirmBundle } from "./confirm-bundle";
 import { LabelFallback } from "./print-panel";
 import { RejectsPanel } from "./rejects-panel";
 import { RemoveBundle } from "./remove-bundle";
-import { SaveErrorNotice } from "./save-error-notice";
+import { FinishNotice } from "./save-error-notice";
 import type { Outcome, PackEach, SaveProblem } from "./use-pack-each";
 import {
   gramsToFieldText,
@@ -73,6 +73,11 @@ type Props = {
   onFinish(): void;
   finishing: boolean;
   finishProblem: SaveProblem | null;
+  onSkipRejects(): void;
+  /** Asks before the stuck session is left behind. */
+  onStartNew(): void;
+  /** That question is open: the popup makes room for it. */
+  leaving: boolean;
 };
 
 /** The bundle in the popup: a new one (`at` null), a row typed earlier but not saved, or a saved one changed. */
@@ -107,6 +112,9 @@ export function BundlesStep({
   onFinish,
   finishing,
   finishProblem,
+  onSkipRejects,
+  onStartNew,
+  leaving,
 }: Props) {
   const fmt = useFmt();
   const { t } = useT();
@@ -702,7 +710,7 @@ export function BundlesStep({
       />
 
       <PackBar
-        notice={finishProblem ? <SaveErrorNotice problem={finishProblem} rejects /> : null}
+        notice={finishProblem ? <FinishNotice problem={finishProblem} onSkip={onSkipRejects} /> : null}
         summary={
           <div className="flex min-w-0 flex-col">
             <span className="text-[12px] font-medium text-muted-foreground max-sm:sr-only">
@@ -724,7 +732,7 @@ export function BundlesStep({
         </Button>
       </PackBar>
 
-      {confirm ? (
+      {confirm && !leaving ? (
         <ConfirmBundle
           bundle={confirm.bundle}
           draft={draft}
@@ -737,6 +745,7 @@ export function BundlesStep({
           problem={failed?.problem ?? null}
           mustRetry={failed?.unsure === true}
           onConfirm={() => void go()}
+          onStartNew={onStartNew}
           onBack={() => {
             setConfirm(null);
             setFailed(null);

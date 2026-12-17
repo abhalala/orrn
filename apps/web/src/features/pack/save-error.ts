@@ -24,6 +24,9 @@ export type SaveErrorKind = "forbidden" | "yard" | "unsure" | "owned" | "cast" |
 /** `bundle.ts` createReceipt: "Die copy 12170-1 is pending catalogue review; pack from the section without it ...". */
 const PENDING_COPY = /^Die copy (\S+) is pending catalogue review/;
 
+/** `requestReplay.ts` REPLAY_CONFLICT. */
+const KEY_USED = /^This request id was already used/;
+
 export function saveErrorKind(error: unknown): SaveErrorKind {
   if (isConnectionError(error)) return "unsure";
   const e = (error && typeof error === "object" ? error : {}) as {
@@ -52,12 +55,15 @@ export function saveErrorKind(error: unknown): SaveErrorKind {
  * Whether a save may be in orrn after this error, given that it `might` have been before it. No answer
  * and a server error (5xx) both leave it open: the bundles can be written and only the answer lost. Only a
  * refusal of the pack itself settles it, because orrn looks for the same save before it refuses one. A
- * refusal at the door (signed out, no access, too many calls) says nothing about an earlier try.
+ * refusal at the door (signed out, no access, too many calls) says nothing about an earlier try, and
+ * "already used for a different request" means something IS saved under this key.
  */
 export function mayBeSaved(error: unknown, might: boolean): boolean {
   const kind = saveErrorKind(error);
   if (kind === "unsure") return true;
-  const code = (error as { data?: { code?: string } | null }).data?.code;
+  const { data, message } = error as { data?: { code?: string } | null; message?: unknown };
+  if (typeof message === "string" && KEY_USED.test(message)) return true;
+  const code = data?.code;
   const refused = kind === "owned" || code === "BAD_REQUEST" || code === "NOT_FOUND" || code === "CONFLICT";
   return refused ? false : might;
 }
