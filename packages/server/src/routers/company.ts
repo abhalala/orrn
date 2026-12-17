@@ -201,8 +201,11 @@ export const companyRouter = router({
         portalEnabled: z.boolean().optional(),
         /** null = automatic (on after the first locked melt, FP-FD-16). */
         requireCastOnBundle: z.boolean().nullable().optional(),
-        /** Die room (FP-DR-17): new copies and copies back from the maker start on trial. */
-        dieRoom: z.object({ newCopyOnTrial: z.boolean() }).optional(),
+        /**
+         * Die room (FP-DR-17): new copies and copies back from the maker start on trial; `floorOnboarding`:
+         * a die that is not in orrn can be added from the press.
+         */
+        dieRoom: z.object({ newCopyOnTrial: z.boolean().optional(), floorOnboarding: z.boolean().optional() }).optional(),
         /** W3-AG-S: ageing switches (manualLoad, split, requireForPack, requireAgeing, requireAgeingSince). */
         ageing: ageingSettingsInput.optional(),
         /**
@@ -358,7 +361,7 @@ export const companyRouter = router({
       }
       if (input.requireCastOnBundle !== undefined) patch.requireCastOnBundle = input.requireCastOnBundle;
       if (input.dieRoom !== undefined) {
-        patch.dieRoom = { ...((row.settings?.dieRoom ?? {}) as Record<string, unknown>), newCopyOnTrial: input.dieRoom.newCopyOnTrial };
+        patch.dieRoom = { ...((row.settings?.dieRoom ?? {}) as Record<string, unknown>), ...Object.fromEntries(Object.entries(input.dieRoom).filter(([, v]) => v !== undefined)) };
       }
       if (input.foundry !== undefined) {
         const next = applyFoundrySettingsEdit(readFloorSettings(row.settings).foundry, input.foundry, now().getTime());

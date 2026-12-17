@@ -84,6 +84,8 @@ const MATRIX: Record<string, CompanyRole[]> = {
   // Wave 1 contracts (FP). Moving bundles between orders is order.reallocate (D6), never bundle.transfer.
   "die.issue": ["die_room"],
   "die.maker": ["die_room"],
+  // Adding a die from the press: every procedure behind it also needs the plant setting (die-floor-add.test.ts).
+  "die.onboard": ["press", "supervisor", "die_room"],
   "order.plan": ["office", "manager"],
   "order.price": ["office", "manager", "accountant"],
   "order.reallocate": ["supervisor", "office", "manager", "admin"],

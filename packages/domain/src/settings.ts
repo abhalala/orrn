@@ -207,7 +207,8 @@ export type FloorSettings = {
   ageing: { manualLoad: boolean; split: boolean; requireForPack: boolean; requireAgeing: boolean; requireAgeingSince: string | null };
   letterhead: Letterhead;
   /** Wave 2 (FP-DR-17): new copies and copies back from the maker start `on_trial` (default on). */
-  dieRoom: { newCopyOnTrial: boolean };
+  /** `floorOnboarding`: a die that is not in orrn can be added from the press, for the run it goes to (default off). */
+  dieRoom: { newCopyOnTrial: boolean; floorOnboarding: boolean };
   /** Continue the paper cast book (FP-FD-02, Q-FD-2): the month's first seq. null = start at 1. */
   castSeriesStart: CastSeriesStart | null;
   /** Wave 2 (FP-OP-01, Q8): days from the order date to the expected date a new order starts with. */
@@ -259,7 +260,7 @@ export const FLOOR_SETTINGS_DEFAULTS: FloorSettings = {
   press: { balanceWarnBp: PRESS_BALANCE_WARN_BP },
   ageing: { manualLoad: true, split: false, requireForPack: false, requireAgeing: false, requireAgeingSince: null },
   letterhead: { legalName: null, gstin: null, address: null, phone: null },
-  dieRoom: { newCopyOnTrial: true },
+  dieRoom: { newCopyOnTrial: true, floorOnboarding: false },
   castSeriesStart: null,
   orderLeadDays: ORDER_LEAD_DAYS_DEFAULT,
   packingList: { kgPerPiece: false, scope: "one_customer" },
@@ -384,7 +385,10 @@ export function readFloorSettings(raw: Record<string, unknown> | null | undefine
         typeof ageing.requireAgeingSince === "string" && /^\d{4}-\d{2}-\d{2}$/.test(ageing.requireAgeingSince) ? ageing.requireAgeingSince : null,
     },
     letterhead: { legalName: nstr(lh.legalName), gstin: nstr(lh.gstin), address: nstr(lh.address), phone: nstr(lh.phone) },
-    dieRoom: { newCopyOnTrial: bool(obj(s.dieRoom).newCopyOnTrial, d.dieRoom.newCopyOnTrial) },
+    dieRoom: {
+      newCopyOnTrial: bool(obj(s.dieRoom).newCopyOnTrial, d.dieRoom.newCopyOnTrial),
+      floorOnboarding: bool(obj(s.dieRoom).floorOnboarding, d.dieRoom.floorOnboarding),
+    },
     castSeriesStart: readCastSeriesStart(s.castSeriesStart),
     orderLeadDays:
       typeof s.orderLeadDays === "number" && Number.isInteger(s.orderLeadDays) && s.orderLeadDays >= 0 && s.orderLeadDays <= ORDER_LEAD_DAYS_MAX

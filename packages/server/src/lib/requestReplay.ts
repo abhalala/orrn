@@ -32,6 +32,8 @@ export type ReplayKind =
   | "stock.move"
   | "dispatch.create"
   | "die_reading.add"
+  // A die added from the press for a queued run (routers/dieFloor.ts).
+  | "die_floor.add"
   // W2-FD-S: the foundry's two irreversible steps and the correction that redoes a melt.
   | "cast.close"
   | "melt.lock"

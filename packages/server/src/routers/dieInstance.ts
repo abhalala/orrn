@@ -77,6 +77,7 @@ import { likeContains } from "../lib/search";
 import { nextCompanySeq } from "../lib/sequence";
 import { isStoreDrawAbort, loadStoreItem, prepareStoreDraws } from "../lib/store";
 import { dieFileRouter } from "./dieFile";
+import { dieFloorRouter } from "./dieFloor";
 import { dieIssueRouter } from "./dieIssue";
 import { dieMakerRouter } from "./dieMaker";
 import { dieWorkRouter } from "./dieWork";
@@ -1728,6 +1729,7 @@ export const dieInstanceRouter = router({
     }),
 
   issues: dieIssueRouter,
+  floor: dieFloorRouter,
   maker: dieMakerRouter,
   files: dieFileRouter,
   work: dieWorkRouter,

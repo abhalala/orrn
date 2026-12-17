@@ -35,7 +35,7 @@ describe("cast numbers (month letter + seq; year stored, never printed)", () => 
 
 describe("floor settings (Wave 2 keys)", () => {
   test("defaults: new copies on trial, no cast book start", () => {
-    expect(FLOOR_SETTINGS_DEFAULTS.dieRoom).toEqual({ newCopyOnTrial: true });
+    expect(FLOOR_SETTINGS_DEFAULTS.dieRoom).toEqual({ newCopyOnTrial: true, floorOnboarding: false });
     expect(readFloorSettings({}).dieRoom.newCopyOnTrial).toBe(true);
     expect(readFloorSettings({}).castSeriesStart).toBeNull();
   });
@@ -43,6 +43,8 @@ describe("floor settings (Wave 2 keys)", () => {
   test("reads the plant's choice; malformed falls back", () => {
     expect(readFloorSettings({ dieRoom: { newCopyOnTrial: false } }).dieRoom.newCopyOnTrial).toBe(false);
     expect(readFloorSettings({ dieRoom: { newCopyOnTrial: "no" } }).dieRoom.newCopyOnTrial).toBe(true);
+    expect(readFloorSettings({ dieRoom: { floorOnboarding: true } }).dieRoom).toEqual({ newCopyOnTrial: true, floorOnboarding: true });
+    expect(readFloorSettings({ dieRoom: { floorOnboarding: "yes" } }).dieRoom.floorOnboarding).toBe(false);
     expect(readFloorSettings({ castSeriesStart: { period: "2026-10", start: 12 } }).castSeriesStart).toEqual({ period: "2026-10", start: 12 });
   });
 });
