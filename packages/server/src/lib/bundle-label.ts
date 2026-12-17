@@ -79,6 +79,17 @@ function mmToInches(mm: number): number {
   return typedFeetMm(mm) / 25.4;
 }
 
+/**
+ * The section number must be on the sticker: a series alone does not say which profile it is. A section
+ * with no series of its own carries its number as the series too; that prints once.
+ */
+function sectionText(dieRow: DieRow | null): string {
+  const series = dieRow?.series?.trim() ?? "";
+  const code = dieRow?.sectionCode?.trim() ?? "";
+  if (series.toLowerCase() === code.toLowerCase()) return code;
+  return [series, code].filter(Boolean).join(" ");
+}
+
 function labelLength(bundleRow: BundleRow, groupRow: BundleGroupRow): { value: number; unit: string } {
   const unit = groupRow.unit || "mm";
   // FCMS imports carry the unit "legacy"; their lengths were typed in feet.
@@ -116,8 +127,7 @@ export function buildBundleLabelVariables({
     poNumber: bundlePo || groupRow.purchaseOrderRef || "",
     quantity: String(quantity),
     serialNumber: bundleRow.serial,
-    // The section number must be on the sticker: a series alone does not say which profile it is.
-    seriesName: [dieRow?.series, dieRow?.sectionCode].filter(Boolean).join(" "),
+    seriesName: sectionText(dieRow),
     weight: formatUnit(weightKg, "kg"),
     weight12ft: formatUnit(weight12ft, "kg/12ft"),
     weight_each: formatUnit(weightEach, ""),
