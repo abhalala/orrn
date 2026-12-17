@@ -372,6 +372,145 @@ describe("undoing a wrong return", () => {
     expect(await undo()).toBeNull();
     expect(o.id).toBeTruthy();
   }, SLOW);
+
+  test("recorded again with an earlier day: the return keeps the day typed, its ledger row stands just after the undo, and the balance is right", async () => {
+    const { p, o, lineId, id, b } = await sent();
+    const s = { id, lineId, orderId: o.id };
+    setClockForTests(ist("2026-10-06T12:00:00"));
+    const back = (returnedOn: string) => p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [b(0)], returnedOn, reason: "Bent in transit" });
+    const first = await back("2026-10-05");
+    await p.owner.dispatch.returns.undo({ returnId: first.returnId, reason: "Wrong day" });
+    const second = await back("2026-10-04");
+
+    const detail = await p.owner.dispatch.getDispatch({ id });
+    expect(detail.returns.find((r) => r.id === second.returnId)).toMatchObject({ returnedOn: "2026-10-04", undoneAt: null });
+    const rows = (await env.db.select().from(stockLedger).where(and(eq(stockLedger.companyId, p.companyId), eq(stockLedger.itemRef, b(0))))).sort((x, y) => x.postedAt.getTime() - y.postedAt.getTime());
+    expect(rows.map((r) => [r.voucherType, r.qtyG])).toEqual([
+      ["pack", kg(100)],
+      ["dispatch", -kg(100)],
+      ["dispatch_return", kg(100)],
+      ["dispatch_return_undo", -kg(100)],
+      ["dispatch_return", kg(100)],
+    ]);
+    // Rows are never dated before the one they follow, so stock of 4 and 5 October does not show the second return.
+    expect(rows[4]!.postedAt.getTime()).toBe(rows[3]!.postedAt.getTime() + 1);
+    expect(rows[4]!.postedAt.getTime()).toBeGreaterThanOrEqual(ist("2026-10-06T00:00:00").getTime());
+    expect((await row(b(0))).status).toBe("available");
+    expect((await p.lineOf(lineId)).dispatchedG).toBe(kg(900));
+    expect((await p.owner.dispatch.getDispatch(s)).totals).toMatchObject({ bundles: 3, weightG: kg(900) });
+    await helpers.expectLedgerConsistent(p);
+  }, SLOW);
+});
+
+describe("changing a bundle that left and came back", () => {
+  const LEFT = (serial: string) => `Bundle ${serial} left on a dispatch and came back. Void it and pack it again to change its figures.`;
+  const figuresOf = (kgs: number) => ({ quantity: 10, weightG: kg(kgs), lengthMm: 3_658 });
+
+  test("its figures are what the packing list says, so they can't be corrected; the old dispatch and its list stay", async () => {
+    const { p, id, b, serials } = await sent();
+    const { returnId } = await p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [b(0)], returnedOn: DAY, reason: "Bent in transit" });
+    const said = await refusal(p.owner.bundle.correct({ id: b(0), ...figuresOf(90) }));
+    const detail = await p.owner.dispatch.getDispatch({ id });
+    const next = await p.owner.packingList.regenerate({ id: (await helpers.plRow(id))!.id });
+    const undone = await p.owner.dispatch.returns.undo({ returnId, reason: "Wrong one" });
+    expect({
+      sent: detail.sent.weightG,
+      returned: detail.returned.weightG,
+      list: (next.snapshot.summary as { weightG: number }).weightG,
+      undone: undone.weightG,
+      said,
+    }).toEqual({ sent: kg(1_000), returned: kg(100), list: kg(1_000), undone: kg(100), said: { code: "BAD_REQUEST", message: LEFT(serials[0]!) } });
+    await helpers.expectLedgerConsistent(p);
+  }, SLOW);
+
+  test("a bundle that never left, and one only taken off a load, can still be corrected", async () => {
+    setClockForTests(NOON);
+    const p = await helpers.plant();
+    const [serial] = await p.pack(p.dieA, [{ kg: 100 }]);
+    const { id: draft } = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+    await p.owner.dispatch.addBundlesBySerial({ id: draft, serials: [serial!], allowUnassigned: true });
+    await p.owner.dispatch.cancel({ id: draft });
+    const [made] = await env.db.select().from(bundle).where(and(eq(bundle.companyId, p.companyId), eq(bundle.serial, serial!)));
+    expect(await p.owner.bundle.correct({ id: made!.id, ...figuresOf(90) })).toMatchObject({ changed: true });
+    await helpers.expectLedgerConsistent(p);
+  }, SLOW);
+
+  test("leaving and coming back between the read and the write stops the correction too, in the same words", async () => {
+    setClockForTests(NOON);
+    const p = await helpers.plant();
+    const serials = await p.pack(p.dieA, [{ kg: 100 }]);
+    const [made] = await env.db.select().from(bundle).where(and(eq(bundle.companyId, p.companyId), eq(bundle.serial, serials[0]!)));
+    const race = beforeBatch(/sticker_stale/, async () => {
+      const id = await p.held(serials);
+      await p.owner.dispatch.complete({ id });
+      await p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [made!.id], returnedOn: DAY, reason: "Bent in transit" });
+      // The version the correction read, so only the rule itself can stop it.
+      await env.db.update(bundle).set({ serverSeq: made!.serverSeq }).where(eq(bundle.id, made!.id));
+    });
+    const said = await refusal(p.owner.bundle.correct({ id: made!.id, ...figuresOf(90) }));
+    race.restore();
+    expect(race.ran()).toBe(true);
+    expect(said).toEqual({ code: "BAD_REQUEST", message: LEFT(serials[0]!) });
+    expect(await row(made!.id)).toMatchObject({ status: "available", weightG: kg(100) });
+    await helpers.expectLedgerConsistent(p);
+  }, SLOW);
+
+  test("void it and pack it again works: the ledger balances and the old dispatch reads as before", async () => {
+    const { p, o, lineId, id, b } = await sent();
+    const s = { id, lineId, orderId: o.id };
+    await p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [b(0)], returnedOn: DAY, reason: "Bent in transit" });
+    const before = await p.owner.dispatch.getDispatch({ id });
+    const pl = await helpers.plRow(id);
+
+    await p.owner.bundle.transitionStatus({ id: b(0), toStatus: "void", reason: "Weighed again" });
+    const same = async () => {
+      const now = await p.owner.dispatch.getDispatch({ id });
+      expect({ sent: now.sent, totals: now.totals, returned: now.returned }).toEqual({ sent: before.sent, totals: before.totals, returned: before.returned });
+      allEqual(await figures(p, s), kg(900));
+      await helpers.expectLedgerConsistent(p);
+    };
+    await same();
+
+    const [again] = await p.pack(p.dieA, [{ kg: 90 }], lineId);
+    await same();
+    expect(await helpers.plRow(id)).toEqual(pl);
+    expect(await p.lineOf(lineId)).toMatchObject({ dispatchedG: kg(900), producedG: kg(990) });
+
+    // The new bundle goes out on its own load, and a regenerated old list still carries the one that left.
+    const next = await p.held([again!]);
+    await p.owner.dispatch.complete({ id: next });
+    expect((await p.lineOf(lineId)).dispatchedG).toBe(kg(990));
+    expect((await p.owner.packingList.regenerate({ id: pl!.id })).snapshot.summary).toMatchObject({ weightG: kg(1_000) });
+    await helpers.expectLedgerConsistent(p);
+  }, SLOW);
+
+  test("a voided bundle never goes back on the dispatch: the undo refuses, also when the void lands after its read", async () => {
+    const { p, id, b, serials } = await sent();
+    const { returnId } = await p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [b(0), b(1)], returnedOn: DAY, reason: "Bent in transit" });
+    const undo = () => refusal(p.owner.dispatch.returns.undo({ returnId, reason: "Wrong one" }));
+    const voidIt = (i: number) => p.owner.bundle.transitionStatus({ id: b(i), toStatus: "void", reason: "Scrapped" });
+    const unchanged = async () => {
+      expect((await row(b(0))).status).toBe("void");
+      expect(await row(b(1))).toMatchObject({ status: "available", currentDispatchId: null });
+      expect((await p.owner.dispatch.getDispatch({ id })).returned).toMatchObject({ bundles: 2, weightG: kg(300) });
+      await helpers.expectLedgerConsistent(p);
+    };
+
+    const race = beforeBatch(/"undo_reason"/, () => voidIt(0));
+    expect(await undo()).toMatchObject({ code: "CONFLICT" });
+    race.restore();
+    expect(race.ran()).toBe(true);
+    await unchanged();
+
+    expect((await undo())!.message).toBe(`Cannot undo. Void now, restore first: ${serials[0]}`);
+    await unchanged();
+
+    // Restored, the whole return can be undone, as the words say.
+    await p.owner.bundle.transitionStatus({ id: b(0), toStatus: "available", reason: "Not scrap" });
+    expect(await undo()).toBeNull();
+    expect((await p.owner.dispatch.getDispatch({ id })).totals).toMatchObject({ bundles: 4, weightG: kg(1_000) });
+    await helpers.expectLedgerConsistent(p);
+  }, SLOW);
 });
 
 describe("who, and whose", () => {
