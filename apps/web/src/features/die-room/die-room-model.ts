@@ -44,6 +44,7 @@ export function statusTone(status: CopyStatus): StatusTone {
     case "pending":
       return "amber";
     case "retired":
+    case "returned_to_party":
       return "neutral";
   }
 }

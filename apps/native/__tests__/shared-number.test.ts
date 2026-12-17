@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { emptyReport, splitAsked } from "../features/dispatch/paste";
 import { addOutcome, blockOf, unavailableMessage, type AddBundlesReport, type RefusedRow } from "../features/scan/outcome";
-import { bundleHref, choiceCode, choiceStatus } from "../features/scan/scan-flow";
+import { bundleHref, bundlesOf, choiceCode, choiceStatus, numberQuestion } from "../features/scan/scan-flow";
 
 const read = (f: string) => readFileSync(join(import.meta.dir, "..", f), "utf8");
 
@@ -59,5 +59,37 @@ describe("a bundle number two bundles share", () => {
     expect(ambiguous).toEqual(["26A7"]);
     expect(rest).toMatchObject({ added: ["26A1"], notFound: ["26A99"], unavailable: [] });
     expect(splitAsked(emptyReport()).ambiguous).toEqual([]);
+  });
+});
+
+describe("a number that is on two bundles and is also a section and its die", () => {
+  const dies = [
+    { kind: "die", id: "copy-1", code: "90001-1" },
+    { kind: "section", id: "section-2", code: "90001-1" },
+  ];
+  const shared = choices.map((c) => ({ ...c, serial: "90001-1" }));
+
+  test("asks both questions at once: every bundle and every die is listed", () => {
+    const q = numberQuestion(bundlesOf({ kind: "ambiguous", candidates: shared }), dies);
+    expect(q).toEqual({ key: "dieRoom.lookup.title", dies, bundles: shared });
+    // A picked bundle still goes by its own code, so the same question is not asked again.
+    expect(q.bundles!.map((b) => choiceCode(b, "90001-1"))).toEqual(["c-live", "c-sold"]);
+  });
+
+  test("one bundle beside the dies is listed too", () => {
+    const one = bundlesOf({ kind: "bundle", number: "90001-1", bundleId: "id-live" });
+    expect(numberQuestion(one, dies).bundles).toEqual([{ bundleId: "id-live", number: "90001-1", year: 0 }]);
+  });
+
+  test("a number that hits one case only asks that question", () => {
+    expect(numberQuestion(shared, [])).toEqual({ key: "scan.ambiguous", dies: null, bundles: shared });
+    expect(numberQuestion(bundlesOf({ kind: "not_found" }), dies)).toEqual({ key: "dieRoom.lookup.title", dies, bundles: null });
+  });
+
+  test("the scan tab asks this way from the bundle lookup and from the die lookup, and a pick clears both lists", () => {
+    const scan = read("features/scan/scan-view.tsx");
+    expect(scan).toMatch(/ask\(id, serial, target\.candidates, orDie && mayBeDieNumber\(serial\) \? await findDies\(serial\) : \[\]\)/);
+    expect(scan).toMatch(/ask\(id, code, bundlesOf\(hit\), matches\)/);
+    expect(scan.match(/setCandidates\(null\);\s+setDieChoices\(null\);/g)!.length).toBeGreaterThanOrEqual(4);
   });
 });

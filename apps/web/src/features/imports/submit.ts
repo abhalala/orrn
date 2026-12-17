@@ -9,6 +9,7 @@
  * chosen again later) answers `replayed` instead of saving its rows twice
  * (packages/server/src/lib/importReplay.ts).
  */
+import { SERIES_NEEDED_MESSAGE } from "@orrn/domain";
 import type { MessageKey } from "@orrn/i18n";
 
 import {
@@ -58,7 +59,7 @@ export type ImportOp<R extends ParsedRow = ParsedRow> = { row: number; data: R; 
 /** What `die.validateImport` said about the rows (only the parts the sheet needs). */
 export type DieCheck = {
   duplicates: readonly (DieImportRow & { existingId: string })[];
-  errors: readonly DieImportRow[];
+  errors: readonly (DieImportRow & { error?: string })[];
 };
 
 export type DieOp = ImportOp<DieImportRow>;
@@ -79,14 +80,15 @@ export function planDies(
   sectionColumn = "Section code",
 ): { ops: DieOp[]; existing: number; blocked: RejectedRow[] } {
   const existingIds = new Map(check.duplicates.map((d) => [dieKey(d), d.existingId]));
-  const deleted = new Set(check.errors.map(dieKey));
+  const refused = new Map(check.errors.map((d) => [dieKey(d), d.error === SERIES_NEEDED_MESSAGE ? ("imports.reason.seriesNeeded" as const) : ("imports.reason.deletedDie" as const)]));
   const ops: DieOp[] = [];
   const blocked: RejectedRow[] = [];
   ok.forEach((data, i) => {
     const row = okRows[i]!;
     const key = dieKey(data);
-    if (deleted.has(key)) {
-      blocked.push({ row, reason: "imports.reason.deletedDie", column: sectionColumn });
+    const refusal = refused.get(key);
+    if (refusal) {
+      blocked.push({ row, reason: refusal, column: sectionColumn });
       return;
     }
     const existingId = existingIds.get(key);
@@ -114,8 +116,8 @@ export function dieChunkInput(ops: readonly DieOp[]) {
 
 export type DieRef = { series: string; sectionCode: string };
 
-/** What `bundle.importCheck` said: the sheet's dies that were deleted in orrn. */
-export type BundleCheck = { deleted: readonly DieRef[] };
+/** What `bundle.importCheck` said: the sheet's dies that were deleted in orrn, and those that need their series filled in. */
+export type BundleCheck = { deleted: readonly DieRef[]; seriesNeeded?: readonly DieRef[] };
 
 /** Each (series, section code) in the sheet once, in sheet order: the input of `bundle.importCheck`. */
 export function uniqueDies(rows: readonly BundleImportRow[]): DieRef[] {
@@ -143,12 +145,16 @@ export function planBundles(
   sectionColumn = "Section code",
 ): { ops: ImportOp<BundleImportRow>[]; blocked: RejectedRow[] } {
   const deleted = new Set(check.deleted.map(dieKey));
+  const seriesNeeded = new Set((check.seriesNeeded ?? []).map(dieKey));
   const ops: ImportOp<BundleImportRow>[] = [];
   const blocked: RejectedRow[] = [];
   ok.forEach((data, i) => {
     const row = okRows[i]!;
-    if (deleted.has(dieKey({ series: data.dieSeries, sectionCode: data.dieSectionCode }))) {
+    const key = dieKey({ series: data.dieSeries, sectionCode: data.dieSectionCode });
+    if (deleted.has(key)) {
       blocked.push({ row, reason: "imports.reason.dieDeleted", column: sectionColumn });
+    } else if (seriesNeeded.has(key)) {
+      blocked.push({ row, reason: "imports.reason.seriesNeeded", column: sectionColumn });
     } else {
       ops.push({ row, data });
     }

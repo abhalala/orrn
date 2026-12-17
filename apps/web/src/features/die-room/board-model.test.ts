@@ -62,6 +62,7 @@ describe("a copy-status tile lists copies, so the list total is the tile's count
     });
     expect(copyListInput({ q: "", tile: "at_maker", kind: "hollow", owner: "plant", sort: "band" }, { limit: 50, offset: 0 })).toEqual({
       status: "at_maker",
+      owner: "plant",
       limit: 50,
       offset: 0,
     });
@@ -88,12 +89,17 @@ describe("tiles", () => {
   test("counts come from the server: copies by status, dies without copies", () => {
     const counts = {
       sectionsWithoutCopies: 4,
-      copies: { available: 10, in_use: 2, at_nitriding: 1, at_maker: 0, retired: 3, on_trial: 5, pending: 7 },
+      copies: { available: 10, in_use: 2, at_nitriding: 1, at_maker: 0, retired: 3, on_trial: 5, pending: 7, returned_to_party: 0 },
+      customerOwned: {
+        sectionsWithoutCopies: 1,
+        copies: { available: 3, in_use: 0, at_nitriding: 0, at_maker: 0, retired: 0, on_trial: 0, pending: 0, returned_to_party: 2 },
+      },
     };
-    expect(tileCount("on_trial", counts)).toBe(5);
-    expect(tileCount("none", counts)).toBe(4);
-    expect(tileCount("available", counts)).toBe(10);
-    expect(tileCount("pending", counts)).toBe(7);
+    expect(tileCount("on_trial", counts)).toEqual({ own: 5, customers: 0 });
+    expect(tileCount("none", counts)).toEqual({ own: 4, customers: 1 });
+    expect(tileCount("available", counts)).toEqual({ own: 10, customers: 3 });
+    expect(tileCount("pending", counts)).toEqual({ own: 7, customers: 0 });
+    expect(tileCount("returned_to_party", counts)).toEqual({ own: 0, customers: 2 });
   });
 
   test("filters are on when any is set or the sort is not the default", () => {

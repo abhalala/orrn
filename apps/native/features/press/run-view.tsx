@@ -1,4 +1,4 @@
-import { formatKgTotal, gToKg } from "@orrn/domain";
+import { dieLabel, formatKgTotal, gToKg } from "@orrn/domain";
 import { useT, type Translate } from "@orrn/i18n";
 import { cn } from "@orrn/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Screen } from "@/components/ui/screen";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state";
+import { DieOwnerTag } from "@/features/dies/owner-tag";
+import { useDieOwners } from "@/features/dies/use-die-owners";
 import { useRefresh } from "@/features/stock/use-refresh";
 import { useFormat } from "@/lib/use-format";
 import { useLengthUnit } from "@/utils/length";
@@ -65,6 +67,7 @@ export function PressRunView() {
 
   const data = q.data;
   const run = data?.run;
+  const ownerOf = useDieOwners({ copyIds: [data?.copy?.id], sectionIds: [run?.sectionId] });
   const banner = run ? runBanner(run.status) : null;
   const logged = run?.status === "logged";
   // A logged run shows what was stored; an open one the live figures the server worked out.
@@ -96,7 +99,8 @@ export function PressRunView() {
             </View>
 
             <View className="gap-2 rounded-card border border-hairline bg-surface p-4">
-              <Text className="font-display-bold text-xl text-ink">{[run.series, run.sectionCode].filter(Boolean).join(" ")}</Text>
+              <Text className="font-display-bold text-xl text-ink">{dieLabel(run.series, run.sectionCode)}</Text>
+              <DieOwnerTag die={ownerOf({ copyId: data.copy?.id, sectionId: run.sectionId })} />
               {run.sectionName ? <Text className="font-sans text-[15px] text-ink-muted">{run.sectionName}</Text> : null}
               <Fact label={t("native.press.line")} value={data.line?.code} />
               <Fact label={t("native.press.dieCopy")} value={data.copy?.code} />

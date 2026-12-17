@@ -4,6 +4,8 @@ import { Text, View } from "react-native";
 
 import { Chip } from "@/components/ui/chip";
 import { PressableScale } from "@/components/ui/pressable-scale";
+import { dieOwnerText, type OwnedDie } from "@/features/dies/owner";
+import { DieOwnerTag } from "@/features/dies/owner-tag";
 import { useLengthUnit } from "@/utils/length";
 
 import { runBanner, type JobCard } from "./press-model";
@@ -14,7 +16,7 @@ const TONE = { neutral: "neutral", blue: "blue", green: "green", amber: "amber",
  * One die's job card (FP-PR-02): the sales order numbers with cut length, pieces and kg for each, the
  * totals and how much is already pressed. Read only; it opens the run.
  */
-export function JobCardView({ card, onOpen }: { card: JobCard; onOpen: () => void }) {
+export function JobCardView({ card, owner, onOpen }: { card: JobCard; owner: OwnedDie; onOpen: () => void }) {
   const { t } = useT();
   const lu = useLengthUnit();
   const banner = runBanner(card.status);
@@ -23,7 +25,7 @@ export function JobCardView({ card, onOpen }: { card: JobCard; onOpen: () => voi
   return (
     <PressableScale
       accessibilityRole="button"
-      accessibilityLabel={`${card.number}, ${die}, ${t(banner.headline)}, ${t("native.press.jobTotals", { pcs: card.totals.pcs, kg })}`}
+      accessibilityLabel={[card.number, die, dieOwnerText(t, owner), t(banner.headline), t("native.press.jobTotals", { pcs: card.totals.pcs, kg })].filter(Boolean).join(", ")}
       onPress={onOpen}
       className="gap-2 rounded-card border border-hairline bg-surface p-4"
     >
@@ -35,6 +37,7 @@ export function JobCardView({ card, onOpen }: { card: JobCard; onOpen: () => voi
         </View>
       </View>
       <Text className="font-sans-semibold text-[15px] text-ink">{die}</Text>
+      <DieOwnerTag die={owner} />
       {card.lines.map((l, i) => (
         <Text key={`${l.orderNumber}-${l.cutLengthMm}-${i}`} className="font-mono text-sm text-ink-muted">
           {t("native.press.jobLine", { order: l.orderNumber, length: lu.formatLength(l.cutLengthMm), pcs: l.pcs, kg: formatKgTotal(gToKg(l.kgG)) })}

@@ -10,6 +10,7 @@ import { Field } from "@/components/ui/field";
 import { ListRow } from "@/components/ui/list-row";
 import { Screen } from "@/components/ui/screen";
 import { dieCode, kgText } from "@/features/dies/die-display";
+import { dieOwnerText } from "@/features/dies/owner";
 import { PagedList } from "@/features/more/paged-list";
 import { useDebounced } from "@/features/more/use-debounced";
 import { trpc } from "@/utils/trpc";
@@ -63,12 +64,13 @@ export default function DiesScreen() {
           const range = t("dies.rangeValue", { min: kgText(d.weightMinG), max: kgText(d.weightMaxG) });
           const code = dieCode(d);
           const name = d.name ?? t("dies.unnamed");
+          const owner = dieOwnerText(t, d);
           return (
             <ListRow
               key={d.id}
               title={code}
-              subtitle={name}
-              accessibilityLabel={`${code}, ${name}, ${range} ${t("units.kgPer12ft")}`}
+              subtitle={[name, owner].filter(Boolean).join("\n")}
+              accessibilityLabel={[code, name, owner, `${range} ${t("units.kgPer12ft")}`].filter(Boolean).join(", ")}
               onPress={() => router.push({ pathname: "/more/dies/[id]", params: { id: d.id } })}
               trailing={
                 <>

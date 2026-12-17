@@ -279,6 +279,7 @@ export const ingestHi = {
     in_use: "इस्तेमाल में",
     at_maker: "मेकर के पास",
     on_trial: "ट्रायल पर",
+    returned_to_party: "पार्टी को वापस दी",
   },
   row: {
     state: "लाइन की स्थिति",
@@ -688,6 +689,7 @@ export const ingestHi = {
     legMm: "लेग",
     status: "स्थिति",
     tierRank: "टियर",
+    dieNo: "Die नंबर",
     makerDieNo: "मेकर का die नंबर",
     makerProjectNo: "मेकर का प्रोजेक्ट नंबर",
     supplier: "सप्लायर",
@@ -745,6 +747,11 @@ export const ingestHi = {
     // screens work order: reasons the server sends now (PORTAL-X-FIX-REPORT.md "For the web lane")
     over_dispatched: "ऑर्डर से ज़्यादा dispatch हो चुका है।",
     no_quantity: "इस लाइन में न वज़न है, न पीस।",
+    die_no_invalid: "{field} में अक्षर, अंक, बिंदु और हाइफ़न ही हों, बिना स्पेस के, 40 तक। फ़ाइल में ठीक करें।",
+    die_no_taken: "यह नंबर पहले से किसी सेक्शन या दूसरी die का है। फ़ाइल में इस die को दूसरा नंबर दें।",
+    die_no_by_orrn: "इस प्लांट में die के नंबर orrn देता है। {field} खाली छोड़ें, या सेटिंग्स में प्लांट को नंबर लिखने दें।",
+    die_no_not_next: "इस प्लांट में die के नंबर orrn देता है, और यह अपने सेक्शन का अगला नंबर नहीं है। लाइनें क्रम में रखें, बीच में नंबर न छूटे, या {field} खाली छोड़ें।",
+    die_no_differs: "यह मेकर die नंबर orrn में दूसरे die नंबर पर है। Die का नंबर नहीं बदलता। फ़ाइल ठीक करें, या लाइन छोड़ दें।",
     magnitude: "यह संख्या अपनी यूनिट के हिसाब से बहुत बड़ी या बहुत छोटी लगती है।",
     magnitude_unit: "आपकी बताई यूनिट में फिर से पढ़ा गया।",
     magnitude_confirmed: "आपने कहा कि यह संख्या सही है।",
