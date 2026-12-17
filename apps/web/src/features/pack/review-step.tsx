@@ -2,9 +2,8 @@ import type { LengthUnit } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { BigNumber } from "@orrn/ui/components/big-number";
 import { Button } from "@orrn/ui/components/button";
-import { UiLink } from "@orrn/ui/components/link";
 import { cn } from "@orrn/ui/lib/utils";
-import { AlertCircle, AlertTriangle } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { forwardRef, useMemo } from "react";
 
 import { Can } from "@/shared/components/can";
@@ -14,7 +13,8 @@ import { draftTotals } from "./pack-math";
 import { type LineVerdict } from "./line-preview";
 import { Measure, PackBar, type RangeState } from "./pack-ui";
 import { VerdictChip } from "./bundles-step";
-import type { SaveErrorKind } from "./save-error";
+import { SaveErrorNotice } from "./save-error-notice";
+import type { SaveProblem } from "./use-pack-each";
 import type { PackDraft } from "./use-pack-draft";
 import { useCasts, useDieCopies, useLinesPreview, useOpenLines, useTrolleyLines } from "./use-pack-server";
 import { useFmt } from "@/shared/lib/fmt";
@@ -28,24 +28,22 @@ type Props = {
   rangeState: RangeState;
   /** The session's yard code, or null for a company without yards. */
   yardCode: string | null;
-  canPrint: boolean;
-  saving: boolean;
-  saveError: { kind: SaveErrorKind; ownerName?: string | null; text?: string } | null;
+  finishing: boolean;
+  problem: SaveProblem | null;
   /** The success moment: the totals block pops before the session page opens. */
   popped: boolean;
   onBack(): void;
-  onSave(): void;
+  onFinish(): void;
 };
 
 /**
  * Step 3: the totals the packer checks against the floor (bundles, pieces,
  * kg) in the step's one loud block, a calm amber note for out-of-range
- * bundles (it never blocks saving), the session details and every bundle.
- * The main button says what it will do: print labels only when this person
- * can print and label printing is connected.
+ * bundles, the session details and every bundle. The bundles are saved already;
+ * the button saves the rejects and ends the session.
  */
 export const ReviewStep = forwardRef<HTMLDivElement, Props>(function ReviewStep(
-  { draft, unit, die, rangeState, yardCode, canPrint, saving, saveError, popped, onBack, onSave },
+  { draft, unit, die, rangeState, yardCode, finishing, problem, popped, onBack, onFinish },
   ref,
 ) {
   const { t } = useT();
@@ -102,7 +100,7 @@ export const ReviewStep = forwardRef<HTMLDivElement, Props>(function ReviewStep(
       {outside > 0 ? (
         <p className="m-0 flex items-start gap-2.5 rounded-card bg-tone-amber-tint px-4 py-3 text-[14px] leading-6 font-medium text-tone-amber-ink">
           <AlertTriangle aria-hidden="true" strokeWidth={2} className="mt-0.5 size-5 shrink-0" />
-          <span>{t("pack.new.outOfRange", { count: outside })}</span>
+          <span>{t("pack.each.outOfRange", { count: outside })}</span>
         </p>
       ) : null}
 
@@ -245,14 +243,14 @@ export const ReviewStep = forwardRef<HTMLDivElement, Props>(function ReviewStep(
         </div>
       </section>
 
-      {/* A failed save shows in the bar itself, right above Save: never under the bar or below a long list. */}
-      <PackBar notice={saveError ? <SaveErrorNotice kind={saveError.kind} ownerName={saveError.ownerName ?? null} text={saveError.text ?? null} /> : null}>
+      {/* A failed save shows in the bar itself, right above Finish: never under the bar or below a long list. */}
+      <PackBar notice={problem ? <SaveErrorNotice problem={problem} rejects /> : null}>
         {/* Phones show "Back" so the bar stays one row; the name is still "Back to bundles". */}
         <Button
           variant="secondary"
           size="lg"
           onClick={onBack}
-          disabled={saving}
+          disabled={finishing}
           aria-label={t("pack.new.backToBundles")}
           className="max-sm:px-5"
         >
@@ -260,60 +258,14 @@ export const ReviewStep = forwardRef<HTMLDivElement, Props>(function ReviewStep(
           <span className="max-sm:hidden">{t("pack.new.backToBundles")}</span>
         </Button>
         <Can do="bundle.pack">
-          <Button size="lg" onClick={onSave} loading={saving} className="max-sm:px-5 sm:min-w-[220px]">
-            {canPrint ? t("pack.new.saveAndPrint") : t("pack.new.saveOnly")}
+          <Button size="lg" onClick={onFinish} loading={finishing} className="max-sm:px-5 sm:min-w-[220px]">
+            {t("pack.each.finish")}
           </Button>
         </Can>
       </PackBar>
     </div>
   );
 });
-
-function SaveErrorNotice({ kind, ownerName, text: said }: { kind: SaveErrorKind; ownerName: string | null; text: string | null }) {
-  const { t } = useT();
-  const text =
-    kind === "forbidden"
-      ? t("pack.new.forbidden")
-      : kind === "yard"
-        ? t("pack.new.yardRequired")
-        : kind === "unsure"
-          ? t("pack.new.saveUnsure")
-          : kind === "owned"
-            ? ownerName
-              ? t("pack.dieOwned", { name: ownerName })
-              : t("pack.dieOwnedOther")
-            : kind === "cast"
-              ? t("pack.new.saveCast")
-              : kind === "copy"
-                ? t("pack.new.saveCopy")
-                : kind === "reason"
-                  ? t("pack.new.saveReason")
-                  : kind === "scale"
-                    ? t("pack.new.saveScale")
-                    : kind === "order"
-                      ? t("pack.new.saveOrder")
-                      : (kind === "trolley" || kind === "pending") && said
-                        ? said
-                        : [t("pack.new.saveFailed"), said].filter(Boolean).join(" ");
-  return (
-    <div
-      role="alert"
-      data-slot="pack-save-error"
-      className="flex flex-wrap items-start gap-x-3 gap-y-1 rounded-input bg-tone-red-tint px-3 py-2.5 text-[14px] leading-5 font-medium text-tone-red-ink"
-    >
-      <AlertCircle aria-hidden="true" strokeWidth={2} className="mt-px size-5 shrink-0" />
-      <span className="min-w-0 flex-1 basis-[12rem]">{text}</span>
-      {kind === "unsure" ? (
-        <UiLink
-          to="/pack"
-          className="inline-flex min-h-11 items-center font-semibold text-tone-red-ink underline underline-offset-2"
-        >
-          {t("pack.new.openPack")}
-        </UiLink>
-      ) : null}
-    </div>
-  );
-}
 
 function Total({
   label,

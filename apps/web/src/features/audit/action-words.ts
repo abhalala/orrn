@@ -114,6 +114,8 @@ export const AUDIT_ACTION_WORDS: ReadonlySet<string> = new Set([
   "buddy.grant.renew",
   "buddy.draft.report",
   "bundle.import",
+  "bundle.correct",
+  "bundle.receipt.add",
   "bundle.receipt.create",
   "bundle.receipt.pin_override",
   "bundle.transition",
