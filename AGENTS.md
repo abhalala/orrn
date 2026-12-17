@@ -1107,6 +1107,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   from `driftTone` with the plant's `drift` settings. `bundle.previewLine`, `bundle.getBySerial`
   (`/b/$serial`), the pack session and the stock views all call it; never compute a tone elsewhere.
   Drift limits are the plant's (Settings > Standards > Thresholds), default green 800 bp, amber 1000.
+- **Cut length on the web pack screen.** Three boxes (Feet, Inch, mm), each holding the WHOLE length; typing in one fills the others. The phone app and the order lines add feet and inches, so `lengthDoubt` (`features/pack/length-three.ts`) asks before a length that is under 3 ft or that replaced a different length typed in another box, and offers the two added up. Enter in a length box moves to the next question and never submits (`pack-length-guard.spec.ts`).
 - **Weight.** Server derives kg per 12 ft; a typed weight needs a reason whenever the plant's edge
   node reports a scale (`weightNeedsReason`); `weight_source` is `scale` or `manual`, and `scale` with
   no scale on the node is refused. Pack rejects take a `qc_reject` reason code (`rejectReasons`).
