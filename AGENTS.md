@@ -295,6 +295,13 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 - FCMS-seeded copies enter only through `legacy.importDieCopies` as `pending`: no tier, measured weight or
   cavities, no production transition and no bundle copy link. Sections can still pack without them. `releasePending`
   (masters.publish) requires an active section, measured kg/12ft, effective cavity count, approved tier and a review note.
+- **How a new die is numbered** (`settings.dieRoom.naming`, owner and admin; `lib/dieNaming.ts` is the one rule). `oblique`
+  (default): orrn gives the next number and passes over any number a live section or another die has, so nobody is
+  asked for one. `typed`: the person adding the die types it (`code` on `dieInstance.create`). Either way a die is never
+  renamed, and a new number may not equal a section number or another die's. Older rows may clash: `resolve.dieCode`
+  (`lib/dieLookup.ts`) returns every match and the person picks. The die copies sheet import has a `dieNo` column under
+  the same rule (`newDieNoCheck`); a row whose maker number names a die with another number here is refused
+  (`die_no_differs`).
 - The oblique code `{sectionCode}-{n}` and `n` are allocated inside the insert (`INSERT … SELECT`),
   unique per section, permanent, never reused; `update` cannot change them.
 - A tier (`tier_rank`, 1 = best, several copies may share one) changes only through `die_tier_change`:
@@ -318,6 +325,13 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   on a copy that is back on the rack (`runIssueClose` asserts it).
 - Multi-row die room writes use `dieRoomAbortUnless(db, landedSql)` as the last guard of the batch
   (D1 has no transactions); catch with `isDieRoomAbort` and re-read to give the precise refusal.
+- **Back with the party.** `dieInstance.party.giveBack` / `cameBack` (`routers/diePartyReturn.ts`, table `die_party_return`)
+  move a customer's die to `returned_to_party` and back to the status it left from. `isDieCopyGone` (retired or returned)
+  is the one test for "not here". A phone in use may not know the status, so the server only sends it when asked:
+  `dieInstance.list` and `die.get` leave such copies out, and `dieInstance.get` says `retired`, unless the caller sends
+  `includeReturned: true` (a status filter also counts as asking). A screen that shows or names dies asks; one that
+  picks a die to press does not. A new copy status follows the same rule, and the phone shows a status it does not
+  know with a plain label and no action (`isKnownStatus`).
 - Copy status by hand: the card (`dieInstance.update`) can only retire a copy from the rack. Nitriding
   moves only through `nitridingOut` / `nitridingBack`, issue through `issues.*`, maker through
   `maker.jobs.*`.
@@ -390,6 +404,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 ## Die room rules that live elsewhere
 
 - Owner gate: `assertDieAllowed` (`lib/dieOwner.ts`) is called for purposes `plan`, `press`, `pack` and `dispatch`; a customer's own die never goes to another party's order, run, bundle or load unless an approved `die_owner_override` exists. A section grant in the portal never overrides another party's ownership (see Customer portal).
+- **A customer's die with no name yet** (`owner_unknown` on `die` and `die_instance`): `dieOwnership` in `@orrn/domain` decides whose die it is. Such a die is nobody's until the name is filled in: press, pack and dispatch refuse it for every customer without an approved `die_owner_override`. The refusal meta has `ownerUnknown: true` and `ownerName: null`, and screens say "a customer whose name is not filled in", never "belongs to" with a blank. Customers' dies are counted beside the plant's own, never inside them.
 - A press run's close reaches the copy through `applyTrialVerdictOnReturn` (see Press); drift on a reading is never stored (above); die life (`life_g` against logged runs) is a report (see Analytics).
 - Nitriding: maker send/receive (on trial) and nitriding out/back (server-derived close) are covered by `die-room-flows.spec.ts`.
 - Nitriding close is server-derived: the client sends `openG` and `usedG` and the server derives `closeG = open - used` (a `closeG` still sent must equal it; used above open is refused).
@@ -1292,7 +1307,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - What a packing list prints: staff may leave parts off (`PL_PARTS` in `packages/domain/src/packingListParts.ts`): company
   details, transit insurance policy, notes, transport, PO numbers, our dispatch number, our order and invoice numbers,
   and the letters before the PL number. The choice is saved as the parts left OUT, JSON text `pl_hide` (migration
-  `0068_packing_list_parts`), and `plHideFor` is the one order of precedence: the dispatch's own choice, then the client's
+  `0069_packing_list_parts`), and `plHideFor` is the one order of precedence: the dispatch's own choice, then the client's
   default, then everything. NULL means nobody chose; an empty list means "print everything", even over a client default.
   Defaults apply when a list is read, never copied onto it: changing a client's default also changes a reprint of an old
   list that has no choice of its own. Snapshots are never changed.
@@ -1874,7 +1889,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 
 - Other agents and the owner share the machine. Run e2e with `E2E_WORKERS=2`, never two heavy gates (server tests, build, e2e) at once in one worktree. Retain the first failure; a later isolated pass does not establish that it was only load. Wait for observable readiness, never hide a failure behind API retries, automatic reloads or a swallowed warmup. Never kill a process you did not start: port 3001 is the owner's.
 - Filter e2e with Playwright directly, after sourcing the worktree's ports: `cd apps/web && bunx playwright test --project=e2e tests/e2e/<spec>.spec.ts`. `bun run --cwd apps/web test:e2e -- <spec>` does NOT filter (bun passes the argument oddly) and runs the whole suite.
-- The full e2e suite (57 grouped spec files; `ingest-shots`, run by hand with `SHOTS=1`, and the three label specs `label-photo-import`, `label-studio` and `printing-labels` are in no group, and the script warns about them) runs in three groups A, B and C, one after another on one port pair: `bun run e2e:group A|B|C` (`apps/web/scripts/e2e-group.sh`, membership and historical durations in `apps/web/tests/e2e/GROUPS.md`). The script defaults to two workers and zero retries; diagnostic retries still fail the gate when a test is flaky. Add new specs to both places.
+- The full e2e suite (58 grouped spec files; `ingest-shots`, run by hand with `SHOTS=1`, and the three label specs `label-photo-import`, `label-studio` and `printing-labels` are in no group, and the script warns about them) runs in three groups A, B and C, one after another on one port pair: `bun run e2e:group A|B|C` (`apps/web/scripts/e2e-group.sh`, membership and historical durations in `apps/web/tests/e2e/GROUPS.md`). The script defaults to two workers and zero retries; diagnostic retries still fail the gate when a test is flaky. Add new specs to both places.
 - One bun process running many Miniflare D1 files can cascade a poisoned stub into later files. Use `bun run test:server:files` (one process and log per file, `JOBS=1`, `RETRY=0` by default, optional name filters and slowest-file summary). `RETRY=1` is diagnostic: both attempts stay in the log and FLAKY still exits non-zero; with parallel jobs the retry is not guaranteed to run alone. Timeout increases require measured work, not blanket load allowances.
 - **Disk hygiene (rule 14).** Before finishing in a worktree delete `apps/server/.wrangler/logs`, `apps/web/test-results`, `apps/web/playwright-report` and `apps/web/dist` (wrangler logs alone reached 11 GB in the FP build and took the disk down once). A merger also retires a merged lane's worktree (`git worktree remove --force` once the branch is an ancestor of the integration branch and the tree is clean) and prunes `~/Library/Preferences/.wrangler/logs` files older than an hour. Never delete anything under the owner's `orrn/` checkout or another lane's uncommitted work.
 - **Never delete shared temp dirs (rule 15).** Do not sweep `/var/folders/*/T`, `/tmp` outside your own `/tmp/<lane>` paths or `~/Library/Caches`: live Miniflare and workerd processes of other lanes hold handles there and silently start failing. If the disk is short, clean your own worktree and report; the orchestrator owns anything shared. (FINAL-FIXES-2 once removed 3,257 stale `miniflare-*` dirs older than an hour under the system temp folder during the disk-full incident; that is the thing this rule forbids.)

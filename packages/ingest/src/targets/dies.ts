@@ -14,7 +14,7 @@ export const diesTarget: TargetDef = {
   id: "dies",
   order: 30,
   fields: [
-    field("series", { required: true }),
+    field("series", { note: "Blank when the die has no series" }),
     field("sectionCode", { required: true }),
     field("weightMinG", { kind: "linear_mass", required: true, check: band, note: "Lowest weight of the band, per 12 ft", magnitude: "die.band" }),
     field("weightMaxG", { kind: "linear_mass", required: true, check: band, note: "Highest weight of the band, per 12 ft", magnitude: "die.band" }),

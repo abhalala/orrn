@@ -13,6 +13,9 @@ import { toast } from "sonner";
 import { CopyPicker, type PickedCopy } from "@/features/die-room/pickers";
 import { useCompanyTimeZone } from "@/features/dispatch/hooks";
 import { fromZonedInput, toZonedInput } from "@/features/orders/view";
+import { isDieCopyGone } from "@orrn/domain";
+
+import { dieOwnerText } from "@/shared/components/die-owner-tag";
 import { trpc } from "@/shared/utils/trpc";
 
 import { ErrorLines } from "./error-lines";
@@ -85,8 +88,8 @@ export function LateEntrySheet({
   const copyOptions = useMemo(
     () =>
       (copies.data?.items ?? [])
-        .filter((c) => c.status !== "retired")
-        .map((c) => ({ value: c.id, label: `${c.code} · ${c.sectionCode}` })),
+        .filter((c) => !isDieCopyGone(c.status))
+        .map((c) => ({ value: c.id, label: [c.code, c.sectionCode, dieOwnerText(t, c)].filter(Boolean).join(" · ") })),
     [copies.data],
   );
   const people = useMemo(

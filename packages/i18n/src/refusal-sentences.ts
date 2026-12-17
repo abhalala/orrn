@@ -97,6 +97,9 @@ function messageSentences(src: string): string[] {
   return out;
 }
 
+/** The sentences of one server file, as `message:` or through a local `bad("...")` (refusal-die-fields.test.ts). */
+export const sentencesOf = (file: string): string[] => [...messageSentences(SRC(file)), ...badSentences(SRC(file))];
+
 /** The string literals of the statement that starts at `startMarker`, up to its first `;` outside a literal. */
 function blockLiterals(src: string, startMarker: string): string[] {
   const at = src.indexOf(startMarker);
@@ -123,6 +126,8 @@ function blockLiterals(src: string, startMarker: string): string[] {
 export const FILES = [
   "routers/dieIssue.ts",
   "routers/dieInstance.ts",
+  "routers/diePartyReturn.ts",
+  "lib/dieNaming.ts",
   "routers/dieMaker.ts",
   "routers/orderFlow.ts",
   "routers/salesOrder.ts",

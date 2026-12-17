@@ -291,7 +291,7 @@ const guidesEnBase: GuideBookBase = {
       },
       {
         title: "Enter the code",
-        body: "Fill in the series, section code and name. The floor sees the section code when picking a die in Pack.",
+        body: "Fill in the section code and name, and the series if the die has one. The floor sees the section code when picking a die in Pack.",
       },
       {
         title: "Set the weight range",

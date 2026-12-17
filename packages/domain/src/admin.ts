@@ -304,7 +304,7 @@ export function insuranceForPl(ins: TransitInsurance | null, today: string): { p
 // ---------------------------------------------------------------------------
 
 /** Kinds of the simple per-plant lists in `plant_master`. */
-export const PLANT_MASTER_KINDS = ["department", "designation", "packing_mode", "die_category"] as const;
+export const PLANT_MASTER_KINDS = ["department", "designation", "packing_mode", "die_category", "die_size"] as const;
 export type PlantMasterKind = (typeof PLANT_MASTER_KINDS)[number];
 
 /** The lists a new plant starts with (one tap to add, never forced). */
@@ -313,6 +313,8 @@ export const PLANT_MASTER_STARTERS: Readonly<Record<PlantMasterKind, readonly st
   designation: ["Supervisor", "Operator", "Helper", "Manager", "Clerk"],
   packing_mode: ["Paper wrap", "Poly wrap", "Wooden crate", "Carton", "Loose"],
   die_category: ["Solid", "Hollow", "Semi-hollow", "Porthole", "Multi-cavity"],
+  // Diameter by thickness, mm. Suggestions only: another press takes other sizes.
+  die_size: ["190-110", "220-110", "240-110"],
 };
 
 // ---------------------------------------------------------------------------

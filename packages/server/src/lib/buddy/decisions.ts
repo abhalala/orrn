@@ -114,6 +114,8 @@ export const BUDDY_DECISIONS = {
     // The §10 scan: queries that write rows, call outside services, mint links or return bulk exports.
     "reasonCodes.list": deny("§10 scan: the read inserts the default reason codes on first use."),
     "press.reasons": deny("§10 scan: the read inserts the default reason codes on first use."),
+    "dieInstance.party.giveBack": deny("Handing a party's die back is a person's act on the die screen; not yet reviewed for the buddy."),
+    "dieInstance.party.cameBack": deny("Taking a party's die in again is a person's act on the die screen; not yet reviewed for the buddy."),
     "dieInstance.work.kinds": deny("§10 scan: the read inserts the default reason codes on first use."),
     "press.collector.runSummary": deny("§10 scan: the read rebuilds the run's collector summary rows."),
     "dieInstance.files.url": deny("§10 scan: mints a signed file link, which would leave orrn through the chat."),

@@ -204,7 +204,7 @@ export function vendorStatusView(status: VendorStatus): StatusView {
 }
 
 
-/** Green = ready to run, blue = on the press, amber = away (nitriding, die maker) or on trial, neutral = retired. */
+/** Green = ready to run, blue = on the press, amber = away (nitriding, die maker) or on trial, neutral = retired or back with its party. */
 export function dieCopyStatusView(status: DieCopyStatus): StatusView {
   const tone: Record<DieCopyStatus, StatusTone> = {
     available: "green",
@@ -213,6 +213,7 @@ export function dieCopyStatusView(status: DieCopyStatus): StatusView {
     at_maker: "amber",
     on_trial: "amber",
     pending: "amber",
+    returned_to_party: "neutral",
     retired: "neutral",
   };
   return { tone: tone[status], key: `masters.dieCopies.status.${status}` as MessageKey };

@@ -21,12 +21,14 @@ export const admEn = {
     designation: "Designations",
     packing_mode: "Modes of packing",
     die_category: "Die categories",
+    die_size: "Die sizes",
   },
   kindOne: {
     department: "Department",
     designation: "Designation",
     packing_mode: "Mode of packing",
     die_category: "Die category",
+    die_size: "Die size",
   },
   tooling: {
     bolster: "Bolster",

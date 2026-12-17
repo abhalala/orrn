@@ -53,6 +53,24 @@ export function lookupTarget(hit: ResolveHit): LookupTarget {
   return { kind: "message", key: "scan.notFound" };
 }
 
+/** The bundles a resolved number names, ready to list. */
+export function bundlesOf(hit: ResolveHit): Candidate[] {
+  if (hit.kind === "ambiguous") return hit.candidates;
+  return hit.kind === "bundle" ? [{ bundleId: hit.bundleId ?? hit.number, number: hit.number, year: 0 }] : [];
+}
+
+/**
+ * What to ask when a number is more than one thing. The same number can be on two bundles AND be a section
+ * and its die: both lists are shown, so neither question hides the other.
+ */
+export function numberQuestion<D>(bundles: readonly Candidate[], dies: readonly D[]): { key: MessageKey; dies: readonly D[] | null; bundles: Candidate[] | null } {
+  return {
+    key: dies.length > 0 ? "dieRoom.lookup.title" : "scan.ambiguous",
+    dies: dies.length > 0 ? dies : null,
+    bundles: bundles.length > 0 ? [...bundles] : null,
+  };
+}
+
 export type ScanLogKind = "added" | "already" | "rejected" | "notFound" | "opened" | "error";
 
 export type ScanLogEntry = { id: string; serial: string; kind: ScanLogKind; text?: string };

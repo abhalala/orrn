@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 
 import { authClient } from "@/shared/lib/auth-client";
 
-import { AltSignIn, useAltSignInButtons } from "./alt-sign-in";
+import { AltSignIn, OrLine, useAltSignInButtons } from "./alt-sign-in";
 import { offersPasswordLink, signInErrorKey, totpErrorKey } from "./auth-errors";
 import { CodeField } from "./code-field";
 import { FormAlert } from "./form-alert";
@@ -253,7 +253,8 @@ export function SignInForm({
   // The alert names neither field, so both point at it (WCAG 3.3.1, 1.3.1).
   const alertId = `${bodyId}-alert`;
   const stepTitle = mode === "password" ? t("auth.login.title") : mode === "totp" ? t("auth.totp.title") : t("auth.totp.backupTitle");
-  usePageTitle(heading ? stepTitle : null);
+  // The PIN step names itself.
+  usePageTitle(heading && mode !== "pin" ? stepTitle : null);
 
   if (mode === "pin") return <PinSignIn finish={finish} onBack={() => switchMode("password")} />;
 
@@ -416,8 +417,19 @@ export function SignInForm({
         ) : null}
       </form>
 
+      {/* First of the other ways in: floor staff look for it on a small phone, above the fold. */}
+      {pinOffered && mode === "password" ? (
+        <div className="flex flex-col gap-4">
+          <OrLine />
+          <Button type="button" size="lg" variant="secondary" className="w-full" data-testid="sign-in-pin-open" disabled={pending} onClick={() => switchMode("pin")}>
+            {t("auth.login.pin")}
+          </Button>
+        </div>
+      ) : null}
+
       {alternatives && mode === "password" ? (
         <AltSignIn
+          divider={!pinOffered}
           next={next}
           finish={finish}
           error={altErrorOnTop ? null : altError}
@@ -429,12 +441,6 @@ export function SignInForm({
           onPasskeyEnded={() => setAutofillRound((n) => n + 1)}
           disabled={pending}
         />
-      ) : null}
-
-      {pinOffered && mode === "password" ? (
-        <Button type="button" size="lg" variant="secondary" className="w-full" data-testid="sign-in-pin-open" disabled={pending} onClick={() => switchMode("pin")}>
-          {t("auth.login.pin")}
-        </Button>
       ) : null}
 
       {mode === "password" ? footer : null}

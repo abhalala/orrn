@@ -353,7 +353,7 @@ export function branding(settings: Record<string, unknown> | null): { tagline: s
 }
 
 function itemText(item: PlItemInput): string {
-  const base = item.sectionName?.trim() || item.series;
+  const base = item.sectionName?.trim() || item.series.trim() || item.sectionCode;
   const finish = item.line?.finish?.trim();
   return finish ? `${base} (${finish})` : base;
 }
