@@ -83,6 +83,11 @@ describe("pl-flow 61 tolerance at scan on the phone (parity with web)", () => {
     );
   });
 
+  test("a die of another customer names the bundles to take off (web parity)", () => {
+    const message = "26A1, 26A2 and 3 more: the die belongs to another customer. Take them off before this dispatch can complete.";
+    expect(completeRefusalText(t, { message, data: { code: "BAD_REQUEST" } })).toBe("26A1, 26A2 +3: the die belongs to another customer. Take them off this dispatch, then try again.");
+  });
+
   test("pl-flow 61 (web parity): the Dispatch sheet's note goes with Complete only while a line is over and something is written", async () => {
     const { overdrawExtras, overdrawLines } = await import("../features/dispatch/off-band");
     const line = { lineId: "l1", orderNumber: "SO-4", lineNo: 2, overG: 30_000, covered: false };
