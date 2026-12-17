@@ -41,9 +41,21 @@ export function castRequired(settings: unknown, liveCasts: number): boolean {
   return castRequiredOnBundle(readFloorSettings(settings as Record<string, unknown> | null | undefined), liveCasts > 0);
 }
 
-/** Copies that can still be packed from (retired copies and copies at the maker are not offered). */
+/** Copies that can still be packed from (retired copies, copies at the maker and copies waiting for review are not offered). */
 export function packableCopy(status: string): boolean {
-  return status !== "retired" && status !== "at_maker";
+  return status !== "retired" && status !== "at_maker" && status !== "pending";
+}
+
+/**
+ * The choice without a copy that cannot be packed from: a kept draft can still name one (it was offered before, or its
+ * status changed since). A copy that is not in the loaded list stays, and so does an order line's pinned copy (the caller
+ * leaves that one alone: the server packs on the pin whatever is sent).
+ */
+export function dropUnpackableCopy<T extends { dieInstanceId?: string }>(choice: T, copies: readonly { id: string; status: string }[] | undefined): T {
+  const copy = choice.dieInstanceId ? copies?.find((c) => c.id === choice.dieInstanceId) : undefined;
+  if (!copy || packableCopy(copy.status)) return choice;
+  const { dieInstanceId: _drop, ...rest } = choice;
+  return rest as T;
 }
 
 /** Choosing another order line may change who owns the material: a copy chosen before stays only if still valid. */

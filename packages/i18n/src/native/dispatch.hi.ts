@@ -35,6 +35,6 @@ export const dispatchHi = {
     sharing: "फ़ाइल बन रही है",
     plSection: "{label} · {count} bundle",
     plFacts: "{pcs} पीस, {length}, {kg12} kg/12ft",
-    plBand: "बैंड {band}",
+    plBand: "रेंज /12' {band}",
   },
 } as const;

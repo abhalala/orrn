@@ -20,6 +20,7 @@ import {
   type EdgeSnapshotSectionDescriptor,
   edgeSnapshotSections,
 } from "@orrn/edge-runtime";
+import { shownRangeSql } from "./weightTiers";
 
 type SqliteBatchItem = BatchItem<"sqlite">;
 
@@ -108,6 +109,7 @@ type BuiltSectionData = {
 const OUT_OF_PLANT_STATUSES = ["dispatched", "void"] as const;
 
 async function buildStockSection(db: OrrnDb, companyId: string): Promise<BuiltSectionData> {
+  const shown = shownRangeSql(); // a guessed range never leaves the server: 0/0 when none is known
   const [bundles, dies, locations, groups, totals] = await db.batch([
     db
       .select({
@@ -138,8 +140,8 @@ async function buildStockSection(db: OrrnDb, companyId: string): Promise<BuiltSe
         series: die.series,
         sectionCode: die.sectionCode,
         name: die.name,
-        weightMinG: die.weightMinG,
-        weightMaxG: die.weightMaxG,
+        weightMinG: shown.min,
+        weightMaxG: shown.max,
       })
       .from(die)
       .where(eq(die.companyId, companyId)),
@@ -182,7 +184,7 @@ async function buildStockSection(db: OrrnDb, companyId: string): Promise<BuiltSe
     const grp = groupMap.get(b.groupId);
 
     let bandVerdict: "in_band" | "under" | "over" | "unknown" = "unknown";
-    if (d && b.kgPer12ftMilli != null) {
+    if (d && d.weightMaxG > 0 && b.kgPer12ftMilli != null) {
       if (b.kgPer12ftMilli < d.weightMinG) bandVerdict = "under";
       else if (b.kgPer12ftMilli > d.weightMaxG) bandVerdict = "over";
       else bandVerdict = "in_band";
@@ -211,8 +213,8 @@ async function buildStockSection(db: OrrnDb, companyId: string): Promise<BuiltSe
         weightG: b.weightG,
         lengthMm: b.lengthMm,
         kgPer12ftMilli: b.kgPer12ftMilli ?? null,
-        bandMinG: d?.weightMinG ?? null,
-        bandMaxG: d?.weightMaxG ?? null,
+        bandMinG: d?.weightMinG || null,
+        bandMaxG: d?.weightMaxG || null,
         bandVerdict,
         status: b.status,
         createdAt: b.createdAt ? b.createdAt.toISOString() : null,
@@ -425,6 +427,7 @@ async function buildOrdersSection(db: OrrnDb, companyId: string): Promise<BuiltS
 }
 
 async function buildDiesSection(db: OrrnDb, companyId: string): Promise<BuiltSectionData> {
+  const shown = shownRangeSql();
   // Explicit projection omitting drawingKey and r2Key
   const [dies, copies, bands, files, customers] = await db.batch([
     db
@@ -437,8 +440,8 @@ async function buildDiesSection(db: OrrnDb, companyId: string): Promise<BuiltSec
         widthMm: die.widthMm,
         thicknessMm: die.thicknessMm,
         dimensions: die.dimensions,
-        weightMinG: die.weightMinG,
-        weightMaxG: die.weightMaxG,
+        weightMinG: shown.min,
+        weightMaxG: shown.max,
         status: die.status,
         notes: die.notes,
         alloy: die.alloy,

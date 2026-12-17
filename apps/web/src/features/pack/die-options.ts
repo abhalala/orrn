@@ -1,3 +1,5 @@
+import type { WeightTier } from "@orrn/domain";
+
 /**
  * What the Pack die picker lists. The plant has about a thousand sections and
  * `die.list` returns at most 100 per call, so the picker never pretends its
@@ -14,6 +16,8 @@ export type DieOption = {
   weightMinG: number;
   weightMaxG: number;
   status: string;
+  /** The section's weight ranges, lightest first (`die.get` only). */
+  tiers?: readonly WeightTier[];
   customerOwned?: boolean;
   ownerName?: string | null;
 };

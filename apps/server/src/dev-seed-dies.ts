@@ -62,12 +62,15 @@ type ExtraCopy = {
   hardness?: number;
 };
 
-/** Section key -> [heavier band min, max, wall in tenths of a mm]. The band start is the section's own max. */
-const HEAVY_BANDS: Record<string, { code: string; wallTenthMm: number; widthG: number }> = {
+/**
+ * Section key -> the next tier (a heavier weight range). It starts at the section's own max, or `gapG` above it:
+ * a die in that gap is worn past tier 1 and not yet in tier 2, so its drift still shows.
+ */
+const HEAVY_BANDS: Record<string, { code: string; wallTenthMm: number; widthG: number; gapG?: number }> = {
   patti1: { code: "14701", wallTenthMm: 32, widthG: 200 },
-  angle1: { code: "11250", wallTenthMm: 32, widthG: 200 },
+  angle1: { code: "11250", wallTenthMm: 32, widthG: 200, gapG: 50 },
   flat2: { code: "14730", wallTenthMm: 32, widthG: 200 },
-  chan075: { code: "12212", wallTenthMm: 30, widthG: 200 },
+  chan075: { code: "12212", wallTenthMm: 30, widthG: 200, gapG: 50 },
   angle125: { code: "11262", wallTenthMm: 32, widthG: 200 },
 };
 
@@ -85,19 +88,20 @@ export function buildDieExtras(input: {
   const { companyId, clock, ownerId, dieroomId, nextSeq } = input;
   const pastAt = (daysAgo: number, hour: number) => new Date(clock.pastAt(daysAgo, hour));
 
-  // Ladder: one heavier band on five sections (band start = the section's current max).
+  // Ladder: one heavier band on five sections (it starts at the section's current max, or a little above).
   const bandId = (key: string) => `dev-band-${HEAVY_BANDS[key]!.code}-heavy`;
   const bands: DieExtras["bands"] = Object.entries(HEAVY_BANDS).map(([key, spec]) => {
     const s = input.section(key);
+    const minG = s.weightMaxG + (spec.gapG ?? 0);
     return {
       id: bandId(key),
       companyId,
       serverSeq: nextSeq(),
       sectionId: s.id,
       wallTenthMm: spec.wallTenthMm,
-      weightMinG: s.weightMaxG,
-      weightMaxG: s.weightMaxG + spec.widthG,
-      label: `${(s.weightMaxG / 1000).toFixed(1)}-${((s.weightMaxG + spec.widthG) / 1000).toFixed(1)}`,
+      weightMinG: minG,
+      weightMaxG: minG + spec.widthG,
+      label: `${minG / 1000}-${(minG + spec.widthG) / 1000}`,
       createdBy: ownerId,
       createdAt: pastAt(9, 10),
       updatedAt: pastAt(9, 10),
@@ -105,7 +109,7 @@ export function buildDieExtras(input: {
   });
 
   const extra: ExtraCopy[] = [
-    // Patti 14701 (2.400-2.600): 14701-1 runs on Press 1 (main seed); -2 reads amber, a lift to the heavier band is proposed.
+    // Patti 14701 (2.400-2.600): 14701-1 runs on Press 1 (main seed); -2 reads in tier 2 (the heavier range), and a move to it is proposed.
     { section: "patti1", code: "14701-2", seqNo: 2, tier: 2, status: "available", readings: [2_560, 2_640] },
     // Angle 11250 (2.000-2.200): -1 green and on Press 2 now (PR-10); -2 reads red and is at nitriding.
     { section: "angle1", code: "11250-1", seqNo: 1, tier: 1, status: "in_use", readings: [2_040, 2_090], hardness: 1_020 },
@@ -115,7 +119,7 @@ export function buildDieExtras(input: {
     { section: "chan075", code: "12212-2", seqNo: 2, tier: 2, status: "at_maker", readings: [2_330, 2_410] },
     { section: "patti15", code: "14715-1", seqNo: 1, tier: 1, status: "available", readings: [3_050] },
     { section: "angle125", code: "11262-1", seqNo: 1, tier: 1, status: "available", readings: [2_540] },
-    // Flat 14730 (2.900-3.100): -1 green, -2 red.
+    // Flat 14730 (2.900-3.100): -1 green, -2 in tier 2.
     { section: "flat2", code: "14730-1", seqNo: 1, tier: 1, status: "available", readings: [3_120] },
     { section: "flat2", code: "14730-2", seqNo: 2, tier: 2, status: "available", readings: [3_200, 3_260] },
     { section: "tee1", code: "13072-1", seqNo: 1, tier: 1, status: "available", readings: [2_150] },

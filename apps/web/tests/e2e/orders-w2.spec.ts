@@ -228,7 +228,7 @@ test.describe("the order form: lengths under their die, expected date", () => {
         await page.getByRole("option", { name: new RegExp(party.name) }).click();
         await page.getByRole("combobox", { name: "Die", exact: true }).fill("14701");
         await page.getByRole("option", { name: /14701/ }).first().click();
-        await page.getByLabel("Die copy").selectOption({ label: "Tier 1 or better" });
+        await page.getByLabel("Die copy").selectOption({ label: "Die rank 1" });
 
         const block = page.locator("[data-die-block='1']");
         const row1 = block.locator("[data-length-row='1']");

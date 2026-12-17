@@ -386,6 +386,16 @@ export async function runFcmsCutoverImport(argv: readonly string[], overrides: P
   if (minGapMs < DEFAULT_MIN_GAP_MS) {
     log(`--min-gap-ms ${minGapMs} is below ${DEFAULT_MIN_GAP_MS}. On 2026-12-12 chunks sent back to back overloaded prod D1 for every tenant`);
   }
+  // Why each section's range is what it is, from the package's copies files (every package has them, the
+  // sections files never say it). A range guessed from bundles, or the stand-in, must not land as a stated one.
+  const sectionKey = (series: string, code: string) => `${series}\u0000${code}`;
+  const rangeStated = new Map<string, boolean>();
+  for (const step of prepared.values()) {
+    if (step.kind !== "copies") continue;
+    for (const row of step.input.rows) {
+      rangeStated.set(sectionKey(row.dieSeries, row.dieSectionCode), row.reviewReason === "brochure" || row.reviewReason === "declared");
+    }
+  }
   const confirmed = () => manifest.steps.filter((step) => receipt.completed[step.clientRequestId]).length;
   // A stopped step leaves the receipt as it was after the last confirmed step.
   const sendOrStop = async <T>(label: string, send: () => Promise<T>): Promise<T> => {
@@ -417,7 +427,10 @@ export async function runFcmsCutoverImport(argv: readonly string[], overrides: P
         }
         return client.die.processImport.mutate({
           clientRequestId: step.clientRequestId,
-          newRows: reviewed.validRows,
+          newRows: reviewed.validRows.map((row) => {
+            const stated = rangeStated.get(sectionKey(row.series, row.sectionCode));
+            return stated === undefined ? row : { ...row, rangeStated: stated };
+          }),
           updatedRows: [],
         });
       }

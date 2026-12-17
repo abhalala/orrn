@@ -41,6 +41,7 @@ import { codesUnderASeries } from "../lib/dieLookup";
 import { assertFirstPiece } from "../lib/qa";
 import { formatBundleSerial, formatGroupCode } from "../lib/bundleSerial";
 import { bundleBandTone, bundleBandTones } from "../lib/bundleBand";
+import { activeBands, sectionTiers, shownRange, shownRangeSql } from "../lib/weightTiers";
 import { kgPer12ftMilli } from "../lib/bundleWeight";
 import { isNumberTaken, newNumbersGuard, newPlantBundleNumbers, numberTaken } from "../lib/bundleNumbers";
 import { now as clockNow } from "../lib/clock";
@@ -302,6 +303,13 @@ function assertTransitionAllowed(from: BundleStatus, to: BundleStatus) {
   }
 }
 
+/** The die row as a screen may show it: a guessed range reads 0/0, never the guess (lib/weightTiers). */
+async function shownDie(db: OrrnDb, row: typeof die.$inferSelect) {
+  if (row.rangeDeclared) return row;
+  const bands = await activeBands(db, row.companyId, [row.id]);
+  return { ...row, ...shownRange(row, sectionTiers(row, bands.get(row.id) ?? [])) };
+}
+
 /** Shared by getBundle / getBySerial: die, group, active dispatch and recent events for a bundle row. */
 async function loadBundleDetail(
   db: OrrnDb,
@@ -400,11 +408,12 @@ async function loadBundleDetail(
     dieId: row.dieId,
     dieInstanceId: row.dieInstanceId,
     kgPer12ftMilli: row.kgPer12ftMilli ?? kgPer12ftMilli(row),
+    at: row.createdAt,
   });
 
   return {
     bundle: row,
-    die: dieRow ?? null,
+    die: dieRow ? await shownDie(db, dieRow) : null,
     group: groupRow ?? null,
     activeDispatch,
     events,
@@ -454,6 +463,10 @@ async function previewLines(
     /** Display only (the billed range text). Never colour from it: use `position` / `driftTone`. */
     range12ft: millis[i] == null ? null : weightRange12ftFromMilli(millis[i]!),
     band: v.source ? { bandId: v.bandId, minG: v.minG!, maxG: v.maxG!, source: v.source } : null,
+    /** The tier the weighed bundle falls in. Information only: nothing here stops a bundle. */
+    fit: v.fit,
+    /** The lighter tier this die was in before. Information only. */
+    wasTier: v.wasTier,
     position: v.position,
     driftTone: v.tone,
     driftPercentTenths: v.percentTenths,
@@ -1146,11 +1159,11 @@ export const bundleRouter = router({
       const bands = await bundleBandTones(
         ctx.db,
         ctx.companyId,
-        bundles.map((b) => ({ dieId: b.dieId, dieInstanceId: b.dieInstanceId, kgPer12ftMilli: b.kgPer12ftMilli ?? kgPer12ftMilli(b) })),
+        bundles.map((b) => ({ dieId: b.dieId, dieInstanceId: b.dieInstanceId, kgPer12ftMilli: b.kgPer12ftMilli ?? kgPer12ftMilli(b), at: b.createdAt })),
       );
       return {
         group,
-        die: dieRow ?? null,
+        die: dieRow ? await shownDie(ctx.db, dieRow) : null,
         bundles: bundles.map((b, i) => ({ ...b, band: bands[i]! })),
         totals,
         packedByName: packer?.name ?? null,
@@ -1244,7 +1257,7 @@ export const bundleRouter = router({
       const bands = await bundleBandTones(
         ctx.db,
         ctx.companyId,
-        items.map((b) => ({ dieId: b.dieId, dieInstanceId: b.dieInstanceId, kgPer12ftMilli: b.kgPer12ftMilli ?? kgPer12ftMilli(b) })),
+        items.map((b) => ({ dieId: b.dieId, dieInstanceId: b.dieInstanceId, kgPer12ftMilli: b.kgPer12ftMilli ?? kgPer12ftMilli(b), at: b.createdAt })),
       );
       // The listed bundles per status (Bundles "All" shows the breakdown) and the one in-stock figure.
       const statusRows = await ctx.db
@@ -1544,8 +1557,8 @@ export const bundleRouter = router({
           dieSectionCode: die.sectionCode,
           dieName: die.name,
           // The die's weight band (grams per 12 ft): the Stock section block shows it (Task 21).
-          dieWeightMinG: die.weightMinG,
-          dieWeightMaxG: die.weightMaxG,
+          dieWeightMinG: shownRangeSql().min,
+          dieWeightMaxG: shownRangeSql().max,
           bundleCount: sql<number>`count(*)`.as("bundle_count"),
           totalQuantity: sql<number>`coalesce(sum(${bundle.quantity}), 0)`.as("total_quantity"),
           totalWeightG: sql<number>`coalesce(sum(${bundle.weightG}), 0)`.as("total_weight_g"),
@@ -1554,7 +1567,7 @@ export const bundleRouter = router({
         .from(bundle)
         .innerJoin(die, and(eq(die.id, bundle.dieId), eq(die.companyId, bundle.companyId)))
         .where(and(eq(bundle.companyId, ctx.companyId), eq(bundle.status, input.status), ...filters))
-        .groupBy(bundle.dieId, die.series, die.sectionCode, die.name, die.weightMinG, die.weightMaxG)
+        .groupBy(bundle.dieId, die.series, die.sectionCode, die.name, die.weightMinG, die.weightMaxG, die.rangeDeclared)
         .orderBy(asc(die.series), asc(die.sectionCode));
 
       const totals = rows.reduce(
@@ -1737,6 +1750,8 @@ export const bundleRouter = router({
             dimensions: {},
             weightMinG: range.min,
             weightMaxG: range.max,
+            // Read off the packed bundles, so it is a guess and not a tier (screens say none is known).
+            rangeDeclared: false,
             status: "active",
             notes:
               "Auto-created from a bulk bundle import. Review the weight range and add dimensions before producing new receipts against this die.",

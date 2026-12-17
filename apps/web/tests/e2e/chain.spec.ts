@@ -456,7 +456,7 @@ for (const width of WIDTHS) {
       await page.getByRole("textbox", { name: "PO number" }).fill(po);
       await page.getByRole("combobox", { name: "Die", exact: true }).fill(fx.sectionCode);
       await page.getByRole("option", { name: new RegExp(escape(fx.sectionCode)) }).first().click();
-      await page.getByLabel("Die copy").selectOption({ label: "Tier 1 or better" });
+      await page.getByLabel("Die copy").selectOption({ label: "Die rank 1" });
       await page.getByRole("button", { name: "12 ft" }).click();
       await page.getByRole("textbox", { name: "kg", exact: true }).fill("8000");
       // The server's quote on the band start (no reading yet): 8,000 kg at 11.500 kg/12 ft = 696 pcs, 8,004 kg.

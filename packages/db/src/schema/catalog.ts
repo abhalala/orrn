@@ -43,6 +43,15 @@ export const die = sqliteTable(
     cavityCount: integer("cavity_count"),
     drawingKey: text("drawing_key"),
     wallTenthMm: integer("wall_tenth_mm"),
+    /** The exact wall in hundredths of a mm (0.65 mm = 65). Null: the wall is `wall_tenth_mm` x 10. */
+    wallHundredthMm: integer("wall_hundredth_mm"),
+    /**
+     * True (the default) = somebody stated `weight_min_g/max_g`, so it is one of this section's tiers
+     * (a tier is a weight range, lightest first). False = the two figures are only a guess (read off
+     * packed bundles, or a placeholder) and are never shown: the tiers are the active `die_band` rows,
+     * and with none the screens say "No known weight range".
+     */
+    rangeDeclared: integer("range_declared", { mode: "boolean" }).notNull().default(true),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).default(nowMs).notNull(),
     updatedAt: integer("updated_at", { mode: "timestamp_ms" }).default(nowMs).$onUpdate(() => new Date()).notNull(),
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),

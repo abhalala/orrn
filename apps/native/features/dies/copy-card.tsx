@@ -1,4 +1,4 @@
-import { bpPercent1, dieLabel } from "@orrn/domain";
+import { bpPercent1, dieLabel, wallHundredthsOf, wallMmText } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
@@ -20,7 +20,8 @@ import { can, useMe } from "@/utils/me";
 import { queryClient, trpc } from "@/utils/trpc";
 
 import type { CopyStatus } from "./attention";
-import { bandRangeText, copyAbilities, kgGroupedText, milliKgText, pctTenthText, statusTone, toneToChip, wallMmText } from "./copy-model";
+import { bandRangeText, copyAbilities, kgGroupedText, milliKgText, pctTenthText, statusTone, toneToChip } from "./copy-model";
+import { fitText, TierFitText } from "./tier-fit";
 import { statusKey } from "./copy-row";
 import { IssuePanel } from "./issue-panel";
 import { MakerPanel } from "./maker-panel";
@@ -91,7 +92,10 @@ export function CopyCard({ id }: { id: string }) {
   const section = data.section;
   const abilities = copyAbilities(status, (action) => can(me, action));
   const unit = t("units.kgPer12ft");
-  const bandLine = data.band ? `${data.band.text} ${unit}` : null;
+  // No figures = nobody has picked a range for this copy, or none is known for the section.
+  const bandKnown = data.band != null && data.band.weightMaxG > 0;
+  const bandLine = bandKnown ? `${data.band!.text} ${unit}` : t(data.fit.count > 0 ? "dieRoom.copies.notPicked" : "status.range.noRange");
+  const wall = wallMmText(section ? wallHundredthsOf(section) : 0);
 
   const engineering: { key: string; label: string; value: string }[] = [];
   const push = (key: string, label: string, value: string | number | null | undefined) => {
@@ -102,8 +106,8 @@ export function CopyCard({ id }: { id: string }) {
     push("alloy", t("dieRoom.card.alloy"), section.alloy);
     push("temper", t("dieRoom.card.temper"), section.temper);
     push("profile", t("dieRoom.card.profileKind"), section.profileKind ? t(`dieRoom.card.${section.profileKind}`) : null);
-    if (section.wallTenthMm) push("wall", t("dieRoom.card.wall"), `${wallMmText(section.wallTenthMm)} ${t("units.mm")}`);
-    push("band", t("dieRoom.copies.band"), data.band ? bandRangeText(data.band.weightMinG, data.band.weightMaxG) : null);
+    if (wall) push("wall", t("dieRoom.card.wall"), `${wall} ${t("units.mm")}`);
+    push("band", t("dieRoom.copies.band"), bandKnown ? bandRangeText(data.band!.weightMinG, data.band!.weightMaxG) : null);
   }
   push("cavities", t("dieRoom.card.cavities"), data.cavityCount);
   push("dieSize", t("dieRoom.card.dieSize"), data.dieSizeName);
@@ -145,14 +149,17 @@ export function CopyCard({ id }: { id: string }) {
         meta={
           data.currentMilli != null && data.pctTenth != null
             ? `${data.position ? t(`dieRoom.position.${data.position}`) : ""} ${pctTenthText(data.pctTenth)}`.trim()
-            : t("dieRoom.card.noReading")
+            : data.currentMilli != null
+              ? fitText(t, data.fit)
+              : t("dieRoom.card.noReading")
         }
         value={data.currentMilli != null ? milliKgText(data.currentMilli) : "–"}
         unit={unit}
       />
 
       <View className="gap-1.5">
-        {bandLine ? <Text className="font-sans text-[15px] text-ink">{`${t("dieRoom.copies.band")}: ${bandLine}`}</Text> : null}
+        <TierFitText fit={data.fit} was={data.wasTier} detail />
+        <Text className="font-sans text-[15px] text-ink">{`${t("dieRoom.copies.band")}: ${bandLine}`}</Text>
         {copy.tierRank != null ? <Text className="font-sans text-[15px] text-ink">{t("dieRoom.copies.tier", { rank: copy.tierRank })}</Text> : null}
         <DieOwnerTag die={data} />
         {copy.lifeG != null ? <Text className="font-sans text-[15px] text-ink">{t("dieRoom.card.lifeLine", { produced: kgGroupedText(data.producedG), life: kgGroupedText(copy.lifeG) })}</Text> : null}
@@ -160,7 +167,7 @@ export function CopyCard({ id }: { id: string }) {
         {pending ? <Chip tone="amber" label={t("dieRoom.tier.pending")} /> : null}
       </View>
 
-      {abilities.reading ? <ReadingPanel copyId={copy.id} code={copy.code} lastMilli={data.currentMilli} bandText={data.band?.text ?? null} /> : null}
+      {abilities.reading ? <ReadingPanel copyId={copy.id} code={copy.code} lastMilli={data.currentMilli} bandText={data.band?.text || null} /> : null}
 
       <IssuePanel
         copyId={copy.id}

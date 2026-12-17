@@ -412,8 +412,9 @@ async function loadPageLive(ctx: IngestCtx, target: IngestTarget, rows: readonly
             widthMm: dims.widthMm ?? d.widthMm,
             thicknessMm: dims.thicknessMm ?? d.thicknessMm,
             legMm: dims.legMm ?? d.legMm,
-            weightMinG: d.weightMinG,
-            weightMaxG: d.weightMaxG,
+            // A guessed range reads as none: the sheet's figures are then a change, and become stated.
+            weightMinG: d.rangeDeclared ? d.weightMinG : null,
+            weightMaxG: d.rangeDeclared ? d.weightMaxG : null,
             status: d.status,
             notes: d.notes,
           },

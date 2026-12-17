@@ -36,12 +36,14 @@ import { TierPanel } from "./card-tier";
 import { ToolRoomBlock } from "./card-toolroom";
 import { BandPositionChip, PercentChip, StatusChip } from "./drift-chips";
 import {
-  bandTitle,
   CARD_TABS,
   kgPerMetreText,
+  rangeTitle,
   wallMmText,
+  wallTenth,
   shortDate,
   type CardTab } from "./die-room-model";
+import { TierFitText } from "./tier-fit";
 import { PrintCard, printCard } from "./print-card";
 import { ShareSheet } from "./share-sheet";
 import { TrialPanel } from "./trial-panel";
@@ -218,10 +220,11 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
             <span data-testid="current-chips" className="flex flex-wrap items-center gap-2">
               <PercentChip tone={card.tone} pctTenth={card.pctTenth} position={card.position} />
               <BandPositionChip position={card.position} />
+              <TierFitText fit={card.fit} was={card.wasTier} />
             </span>
             {band ? (
               <Badge tone="neutral" className="font-mono tabular-nums">
-                {bandTitle(band, t("units.mm"), sectionUnit(fmt), fmt)}
+                {rangeTitle(t, fmt, band)}
               </Badge>
             ) : null}
             {card.pendingTierChange ? (
@@ -262,7 +265,7 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
             <Fact label={t("dieRoom.card.dieSize")} value={card.dieSizeName} mono />
             <Fact label={t("dieRoom.card.diePlate")} value={instance.diePlate == null ? null : t(instance.diePlate ? "dieRoom.card.diePlateYes" : "dieRoom.card.diePlateNo")} />
             <BolsterFact typed={instance.bolster} item={card.bolsterItem} onOpen={setBolster} />
-            <Fact label={t("dieRoom.card.wall")} value={band && band.wallTenthMm > 0 ? `${wallMmText(band.wallTenthMm)} ${t("units.mm")}` : null} />
+            <Fact label={t("dieRoom.card.wall")} value={band && wallTenth(band) > 0 ? `${wallMmText(wallTenth(band))} ${t("units.mm")}` : null} />
             <Fact label={t("dieRoom.card.trial")} value={instance.trialKgPer12ftMilli == null ? null : `${sectionText(fmt, instance.trialKgPer12ftMilli)} ${sectionUnit(fmt)}`} mono />
             <Fact label={t("dieRoom.card.hardness")} value={instance.hardness == null ? null : String(instance.hardness)} />
             <Fact label={t("dieRoom.copies.rack")} value={instance.rackNo} mono />

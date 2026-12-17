@@ -18,10 +18,11 @@ import {
   positionTone,
   type LineVerdict } from "./line-preview";
 import { useLengthCheck } from "./length-check";
+import { TierFitText, fitText } from "@/features/die-room/tier-fit";
 import { LengthThreeBoxes } from "./length-three-boxes";
 import { EMPTY_LENGTH, feetInchesText, lengthMmOf, lengthTyped, lengthTypedFromMm, type LengthTyped } from "./length-three";
 import { parsePieces, parseWeightG } from "./pack-math";
-import { Measure, PackBar, formatRangeKg, type RangeState } from "./pack-ui";
+import { Measure, PackBar, dieRangeText, type RangeState } from "./pack-ui";
 import { RejectsPanel } from "./rejects-panel";
 import {
   gramsToFieldText,
@@ -246,7 +247,9 @@ export function BundlesStep({
       const n = draft.bundles.length + 1;
       update((d) => addBundle(d, b));
       // The saved sentence names the server's verdict for this bundle when it is on screen.
-      const word = live.verdict && positionKey(live.verdict.position) ? t(positionKey(live.verdict.position)!) : t("status.range.noRange");
+      const key = live.verdict ? positionKey(live.verdict.position) : null;
+      const tier = live.verdict && live.verdict.fit.count > 0 ? fitText(t, live.verdict.fit) : "";
+      const word = [key ? t(key) : null, tier].filter(Boolean).join(", ") || t("status.range.noRange");
       announce(t("pack.new.bundleSaved", { massUnit: massUnit(fmt), n, kg: kgGrouped2(fmt, (b.weightG)), pieces: b.pieces, status: word }));
       setPopped(n - 1);
     }
@@ -702,9 +705,11 @@ function LiveReadout({
   const drift = verdict ? driftText(verdict.driftPercentTenths) : null;
   // The copy's band when the bundle names a copy, else the section's; the die range text until the server answers.
   const range = verdict?.band
-    ? t(verdict.band.source === "copy" ? "pack.new.liveBandCopy" : "pack.new.liveBand", { band: bandText(verdict.band, fmt) })
+    ? verdict.band.source === "tier"
+      ? null // the tier line under the figure already names its range
+      : t(verdict.band.source === "copy" ? "pack.new.liveBandCopy" : "pack.new.liveBand", { band: bandText(verdict.band, fmt) })
     : die
-      ? t("pack.new.liveRange", { min: formatRangeKg(die.weightMinG, fmt), max: formatRangeKg(die.weightMaxG, fmt) })
+      ? dieRangeText(t, fmt, die)
       : null;
   void copyCode;
   return (
@@ -736,11 +741,12 @@ function LiveReadout({
             </span>
             <span className="inline-flex items-center gap-1.5 text-[14px] font-bold">
               {key ? <Icon aria-hidden="true" strokeWidth={2} className="size-[18px]" /> : null}
-              {key ? t(key) : t("status.range.noRange")}
+              {key ? t(key) : fitText(t, verdict.fit) || t("status.range.noRange")}
             </span>
           </>
         )}
       </div>
+      {verdict && verdict.fit.count > 0 ? <TierFitText fit={verdict.fit} was={verdict.wasTier} detail /> : null}
       {verdict && chip && drift ? (
         <p className="m-0 flex flex-wrap items-center gap-2 text-[13px] leading-5 text-muted-foreground" data-slot="drift">
           <Chip tone={chip} data-testid="drift-chip" data-drift-tone={verdict.driftTone}>
@@ -957,15 +963,22 @@ function SavedRow({
   );
 }
 
-/** The server's band position as a chip ("In range" / "Below range" / "Above range" / "No range set"). */
-export function VerdictChip({ verdict, className }: { verdict: { position: LineVerdict["position"] } | null; className?: string }) {
+/**
+ * The server's position as a chip ("In range" / "Below range" / "Above range" / "No known weight range"), and the tier
+ * the weight falls in beside it. Between two tiers there is no position: the chip says which two.
+ */
+export function VerdictChip({ verdict, className }: { verdict: { position: LineVerdict["position"]; fit?: LineVerdict["fit"] } | null; className?: string }) {
   const { t } = useT();
   if (!verdict) return <Skeleton aria-hidden="true" className={cn("inline-block h-6 w-20 rounded-full", className)} />;
   const key = positionKey(verdict.position);
+  const tier = verdict.fit && verdict.fit.count > 0 ? verdict.fit : null;
   return (
-    <Chip tone={positionTone(verdict.position)} className={className} data-verdict={verdict.position ?? "none"}>
-      {key ? t(key) : t("status.range.noRange")}
-    </Chip>
+    <span className={cn("inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5", className)}>
+      <Chip tone={positionTone(verdict.position)} data-verdict={verdict.position ?? "none"}>
+        {key ? t(key) : fitText(t, tier) || t("status.range.noRange")}
+      </Chip>
+      {key ? <TierFitText fit={tier} /> : null}
+    </span>
   );
 }
 

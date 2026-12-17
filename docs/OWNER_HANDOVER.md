@@ -107,7 +107,7 @@ Q20, Q23, Q25, Q37 (Dad has the final word on what a packing list may carry), Q4
 
 | Q | Subject | Default built |
 |---|---|---|
-| 49 | What the public die share page shows | section band(s) in g/12 ft and the best tier of live copies |
+| 49 | What the public die share page shows | section weight range(s), its tiers, in g/12 ft (the best hand-set rank of its copies is no longer sent) |
 | 50 | Phone share link lifetime | always 7 days |
 | 51 | Audit each view of a share link | count only ("Opened n times") |
 | 52 | Who may share a die | anyone who can edit die files: owner, admin, manager, die room |
