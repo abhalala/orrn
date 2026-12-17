@@ -280,6 +280,48 @@ describe("returned to its party", () => {
     await expect(q.dieRoom.dieInstance.party.giveBack({ dieInstanceId: owned.id, customerId: stranger })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "This die belongs to another party; it goes back to its owner" });
   });
 
+  test("takes no reading, no nitriding and no tier while it is away, also when it leaves in between", async () => {
+    const p = await plant({ owned: true });
+    const copy = await p.dieRoom.dieInstance.create({ sectionId: p.sectionId, tierRank: 1 });
+    const away = { code: "BAD_REQUEST", message: `${copy.code} was returned to its party` };
+    const reading = () => p.dieRoom.dieInstance.addReading({ dieInstanceId: copy.id, kgPer12ftMilli: 6_000 });
+    const nitriding = () => p.dieRoom.dieInstance.addNitriding({ dieInstanceId: copy.id });
+    // It leaves between the read and the write: the write itself refuses.
+    for (const write of [reading, nitriding]) {
+      env.beforeNextBatch(() => setStatus(copy.id, "returned_to_party"));
+      await expect(write()).rejects.toMatchObject(away);
+      await setStatus(copy.id, "available");
+    }
+    await p.dieRoom.dieInstance.party.giveBack({ dieInstanceId: copy.id });
+    await expect(reading()).rejects.toMatchObject(away);
+    await expect(nitriding()).rejects.toMatchObject(away);
+    await expect(p.dieRoom.dieInstance.proposeTier({ dieInstanceId: copy.id, rank: 2, reason: "Worn" })).rejects.toMatchObject(away);
+    expect((await actions(copy.id)).filter((a) => /reading|nitriding|tier\./.test(a))).toEqual([]);
+    await p.dieRoom.dieInstance.party.cameBack({ dieInstanceId: copy.id });
+    expect((await reading()).replayed).toBe(false);
+  });
+
+  test("packing still asks which die made the pieces; a section that never had a customer's die does not", async () => {
+    const p = await plant();
+    const packer = p.as("packer");
+    const pack = (sectionId: string, dieInstanceId?: string) =>
+      packer.bundle.createReceipt({ dieId: sectionId, unit: "mm", rows: [{ lengthMm: 3_658, quantity: 10, weightG: 60_000 }], ...(dieInstanceId ? { dieInstanceId } : {}) });
+    const theirs = await p.manager.dieInstance.create({ sectionId: p.sectionId, ownerCustomerId: p.partyId });
+    await expect(pack(p.sectionId)).rejects.toMatchObject({ message: "Pick the die copy" });
+    await p.dieRoom.dieInstance.party.giveBack({ dieInstanceId: theirs.id });
+    await expect(pack(p.sectionId)).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Pick the die copy" });
+    // Naming the returned die is allowed (it made the pieces), and then it is its owner's only.
+    await expect(pack(p.sectionId, theirs.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    // The other checks do not change: a bundle with no die still passes dispatch and planning as before.
+    const { checkDieAllowed } = await import("../src/lib/dieOwner");
+    for (const purpose of ["plan", "press", "dispatch"] as const) {
+      expect((await checkDieAllowed(env.db, p.companyId, { dieId: p.sectionId, customerId: null, purpose })).ok).toBe(true);
+    }
+    const own = await plant();
+    await own.dieRoom.dieInstance.create({ sectionId: own.sectionId });
+    expect((await own.as("packer").bundle.createReceipt({ dieId: own.sectionId, unit: "mm", rows: [{ lengthMm: 3_658, quantity: 10, weightG: 60_000 }] })).bundles).toHaveLength(1);
+  });
+
   test("only the die room and managers; another plant's copy is not found", async () => {
     const p = await plant({ owned: true });
     const x = await plant({ owned: true });

@@ -8,6 +8,7 @@ import { die } from "@orrn/db/schema/catalog";
 import { bundle } from "@orrn/db/schema/inventory";
 
 import { companyProcedure, publicProcedure, router } from "../index";
+import { pinSessionRefused } from "../lib/tenantContext";
 import { resolveCode } from "../lib/codeResolver";
 import { findDiesByCode } from "../lib/dieLookup";
 
@@ -55,7 +56,7 @@ export const resolveRouter = router({
         .limit(1);
       if (!co) throw notFound();
 
-      const isMember = Boolean(ctx.session && ctx.membership && ctx.companyId === co.id);
+      const isMember = Boolean(ctx.session && ctx.membership && ctx.companyId === co.id && !pinSessionRefused(ctx));
       // Old month-only numbers (`J540`) are a plant-floor convenience; signed-out callers don't get them.
       if (!isMember && classifyCode(input.code).kind === "monthOnly") throw notFound();
 

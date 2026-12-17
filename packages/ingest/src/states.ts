@@ -130,6 +130,7 @@ export const REFUSAL_CODES = [
   "die_no_invalid",
   "die_no_taken",
   "die_no_by_orrn",
+  "die_no_not_next",
   "die_no_differs",
 ] as const;
 export type RefusalCode = (typeof REFUSAL_CODES)[number];

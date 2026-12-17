@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "10d1ff3c-38b7-4524-b639-85bde22c2243",
-  "prevId": "236e4932-beb0-4e44-8f26-5addbd7f5a0e",
+  "id": "e73cdc8e-70d8-4c3c-a29d-0d8b794fd705",
+  "prevId": "5fb5da31-9a6a-46ba-82fc-c8ae282b30e3",
   "tables": {
     "die_copy_extra": {
       "name": "die_copy_extra",
@@ -3510,6 +3510,89 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "user_pin": {
+      "name": "user_pin",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "username": {
+          "name": "username",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pin_hash": {
+          "name": "pin_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "failures": {
+          "name": "failures",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "wrong_total": {
+          "name": "wrong_total",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "set_at": {
+          "name": "set_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "user_pin_username_unique": {
+          "name": "user_pin_username_unique",
+          "columns": [
+            "username"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "user_pin_user_id_user_id_fk": {
+          "name": "user_pin_user_id_user_id_fk",
+          "tableFrom": "user_pin",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "verification": {
       "name": "verification",
       "columns": {
@@ -5991,21 +6074,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "wall_hundredth_mm": {
-          "name": "wall_hundredth_mm",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "range_declared": {
-          "name": "range_declared",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": true
-        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -6035,14 +6103,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "owner_unknown": {
-          "name": "owner_unknown",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         }
       },
       "indexes": {
@@ -9004,13 +9064,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "wall_hundredth_mm": {
-          "name": "wall_hundredth_mm",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "weight_min_g": {
           "name": "weight_min_g",
           "type": "integer",
@@ -9502,28 +9555,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "die_size_id": {
-          "name": "die_size_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "die_plate": {
-          "name": "die_plate",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "owner_unknown": {
-          "name": "owner_unknown",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -9566,14 +9597,6 @@
           ],
           "isUnique": false
         },
-        "die_instance_company_code_norm_idx": {
-          "name": "die_instance_company_code_norm_idx",
-          "columns": [
-            "company_id",
-            "upper(trim(\"code\"))"
-          ],
-          "isUnique": false
-        },
         "die_instance_company_status_idx": {
           "name": "die_instance_company_status_idx",
           "columns": [
@@ -9606,15 +9629,6 @@
             "owner_customer_id"
           ],
           "isUnique": false
-        },
-        "die_instance_company_bolster_idx": {
-          "name": "die_instance_company_bolster_idx",
-          "columns": [
-            "company_id",
-            "lower(trim(\"bolster\"))"
-          ],
-          "isUnique": false,
-          "where": "\"die_instance\".\"bolster\" is not null"
         }
       },
       "foreignKeys": {
@@ -10066,201 +10080,6 @@
           "tableTo": "user",
           "columnsFrom": [
             "received_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "die_party_return": {
-      "name": "die_party_return",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "company_id": {
-          "name": "company_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "server_seq": {
-          "name": "server_seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "die_instance_id": {
-          "name": "die_instance_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "customer_id": {
-          "name": "customer_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "returned_at": {
-          "name": "returned_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "from_status": {
-          "name": "from_status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "back_at": {
-          "name": "back_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "back_note": {
-          "name": "back_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "back_by": {
-          "name": "back_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        }
-      },
-      "indexes": {
-        "die_party_return_open_unique": {
-          "name": "die_party_return_open_unique",
-          "columns": [
-            "die_instance_id"
-          ],
-          "isUnique": true,
-          "where": "\"die_party_return\".\"back_at\" is null"
-        },
-        "die_party_return_company_instance_idx": {
-          "name": "die_party_return_company_instance_idx",
-          "columns": [
-            "company_id",
-            "die_instance_id",
-            "returned_at"
-          ],
-          "isUnique": false
-        },
-        "die_party_return_company_server_seq_idx": {
-          "name": "die_party_return_company_server_seq_idx",
-          "columns": [
-            "company_id",
-            "server_seq"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "die_party_return_company_id_company_id_fk": {
-          "name": "die_party_return_company_id_company_id_fk",
-          "tableFrom": "die_party_return",
-          "tableTo": "company",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "die_party_return_die_instance_id_die_instance_id_fk": {
-          "name": "die_party_return_die_instance_id_die_instance_id_fk",
-          "tableFrom": "die_party_return",
-          "tableTo": "die_instance",
-          "columnsFrom": [
-            "die_instance_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "die_party_return_customer_id_customer_id_fk": {
-          "name": "die_party_return_customer_id_customer_id_fk",
-          "tableFrom": "die_party_return",
-          "tableTo": "customer",
-          "columnsFrom": [
-            "customer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "die_party_return_created_by_user_id_fk": {
-          "name": "die_party_return_created_by_user_id_fk",
-          "tableFrom": "die_party_return",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "die_party_return_back_by_user_id_fk": {
-          "name": "die_party_return_back_by_user_id_fk",
-          "tableFrom": "die_party_return",
-          "tableTo": "user",
-          "columnsFrom": [
-            "back_by"
           ],
           "columnsTo": [
             "id"
@@ -33039,6 +32858,27 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "claim_email": {
+          "name": "claim_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claim_at": {
+          "name": "claim_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claim_confirmed_at": {
+          "name": "claim_confirmed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -33444,20 +33284,6 @@
             "isExpression": true
           },
           "(case when \"die_id\" is null then '' else \"die_id\" end)": {
-            "isExpression": true
-          }
-        }
-      },
-      "die_instance_company_code_norm_idx": {
-        "columns": {
-          "upper(trim(\"code\"))": {
-            "isExpression": true
-          }
-        }
-      },
-      "die_instance_company_bolster_idx": {
-        "columns": {
-          "lower(trim(\"bolster\"))": {
             "isExpression": true
           }
         }

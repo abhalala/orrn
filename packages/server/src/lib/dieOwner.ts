@@ -13,7 +13,7 @@ import { decideDieOwner, dieOwnership, type DieOwnershipFacts, type DieOwnerDeci
 import { approval } from "@orrn/db/schema/approval";
 import { die } from "@orrn/db/schema/catalog";
 import { customer } from "@orrn/db/schema/customers";
-import { dieInstance } from "@orrn/db/schema/dies";
+import { dieInstance, type DieInstanceStatus } from "@orrn/db/schema/dies";
 import { TRPCError } from "@trpc/server";
 import { and, eq, notInArray, sql, type SQL } from "drizzle-orm";
 
@@ -126,13 +126,16 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
   let sectionCopyCount = 0;
   let anyCopyOwned = false;
   if (!copy) {
+    // A die that is not here makes nothing new. Packing looks back instead: a die handed back to its party
+    // since may have made these pieces, so it still counts there and the packer says which die it was.
+    const notCounted: DieInstanceStatus[] = input.purpose === "pack" ? ["retired", "pending"] : ["retired", "pending", "returned_to_party"];
     const [counts] = await db
       .select({
         copies: sql<number>`count(*)`,
         owned: sql<number>`coalesce(sum(case when ${dieInstance.ownerCustomerId} is not null or ${dieInstance.ownerUnknown} = 1 then 1 else 0 end), 0)`,
       })
       .from(dieInstance)
-      .where(and(eq(dieInstance.companyId, companyId), eq(dieInstance.sectionId, sectionId), notInArray(dieInstance.status, ["retired", "pending", "returned_to_party"])));
+      .where(and(eq(dieInstance.companyId, companyId), eq(dieInstance.sectionId, sectionId), notInArray(dieInstance.status, notCounted)));
     sectionCopyCount = Number(counts?.copies ?? 0);
     anyCopyOwned = Number(counts?.owned ?? 0) > 0;
   }

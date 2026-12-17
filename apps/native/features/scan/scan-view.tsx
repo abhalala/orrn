@@ -41,10 +41,12 @@ import { createDeduper } from "./dedupe";
 import { addOutcome, addWarningText, renderScanMessage, scanErrorKey, type AddBundlesReport, type CapacityReport } from "./outcome";
 import {
   bundleHref,
+  bundlesOf,
   choiceCode,
   dedupeKey,
   lookupTarget,
   needsResolve,
+  numberQuestion,
   pushScanLog,
   readSerial,
   scanLogEntry,
@@ -56,6 +58,7 @@ import {
 } from "./scan-flow";
 
 type DieMatch = { kind: "die" | "section"; id: string; code: string };
+type DieChoice = DieMatch & { of: string | null };
 type LineTone = "progress" | "success" | "neutral" | "error";
 type Line = { id: number; tone: LineTone; message: string; serial?: string };
 
@@ -89,7 +92,7 @@ export function ScanView() {
   const [line, setLine] = useState<Line | null>(null);
   const [candidates, setCandidates] = useState<{ typed: string; list: Candidate[] } | null>(null);
   // A number that is both a section and a die, or two dies: the person picks (`resolve.dieCode`).
-  const [dieChoices, setDieChoices] = useState<(DieMatch & { of: string | null })[] | null>(null);
+  const [dieChoices, setDieChoices] = useState<readonly DieChoice[] | null>(null);
   const [log, setLog] = useState<ScanLogEntry[]>([]);
   const [count, setCount] = useState(0);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
@@ -171,6 +174,29 @@ export function ScanView() {
     void queryClient.invalidateQueries(trpc.bundle.pathFilter());
   }, []);
 
+  /** Every section and die with this number. A failed read is no match: the bundle lookup reports the network. */
+  const findDies = useCallback(async (raw: string): Promise<DieChoice[]> => {
+    try {
+      const matches = await queryClient.fetchQuery({ ...trpc.resolve.dieCode.queryOptions({ code: copyCodeQuery(raw).toUpperCase() }), staleTime: 0 });
+      return matches.map((m) => ({ kind: m.kind, id: m.id, code: m.code, of: m.kind === "die" ? m.sectionLabel : m.name }));
+    } catch {
+      return [];
+    }
+  }, []);
+
+  /** Asks which one a number means: the bundles and the dies that carry it, all of them. */
+  const ask = useCallback(
+    (id: number, serial: string, bundles: readonly Candidate[], dies: readonly DieChoice[]) => {
+      const q = numberQuestion(bundles, dies);
+      const message = q.dies ? `${t(q.key, { code: serial })}. ${t("dieRoom.lookup.body")}` : t(q.key);
+      setLine({ id, tone: "neutral", message, ...(q.dies ? {} : { serial }) });
+      announce(message, { shownInLiveRegion: true });
+      setCandidates(q.bundles ? { typed: serial, list: q.bundles } : null);
+      setDieChoices(q.dies);
+    },
+    [t],
+  );
+
   const lookup = useCallback(
     async (id: number, serial: string, orDie?: () => Promise<boolean>) => {
       setLine({ id, tone: "progress", message: t("ui.searching") });
@@ -183,9 +209,7 @@ export function ScanView() {
           setLine(null);
           router.push(target.href);
         } else if (target.kind === "choose") {
-          setLine({ id, tone: "neutral", message: t("scan.ambiguous"), serial });
-          announce(t("scan.ambiguous"), { shownInLiveRegion: true });
-          setCandidates({ typed: serial, list: target.candidates });
+          ask(id, serial, target.candidates, orDie && mayBeDieNumber(serial) ? await findDies(serial) : []);
         } else if (!(await orDie?.())) {
           remember(serial, "notFound");
           fail(id, t(target.key), serial);
@@ -195,7 +219,7 @@ export function ScanView() {
         fail(id, t(scanErrorKey(error, "lookup")), serial);
       }
     },
-    [fail, remember, resolveCode, router, t],
+    [ask, fail, findDies, remember, resolveCode, router, t],
   );
 
   const addToDispatch = useCallback(
@@ -346,25 +370,19 @@ export function ScanView() {
       const code = copyCodeQuery(raw).toUpperCase();
       // A typed die number or a plain section number could be a bundle: those are tried after the bundle lookup.
       if (afterBundle ? looksLikeCopyCode(code) || !mayBeDieNumber(code) : !looksLikeCopyCode(code)) return false;
-      try {
-        const matches = await queryClient.fetchQuery({ ...trpc.resolve.dieCode.queryOptions({ code }), staleTime: 0 });
-        if (matches.length === 0) return false;
-        if (matches.length === 1) {
-          setLine({ id, tone: "progress", message: t("ui.searching") });
-          await openMatch(id, matches[0]!);
-          return true;
-        }
-        const message = `${t("dieRoom.lookup.title", { code })}. ${t("dieRoom.lookup.body")}`;
-        setLine({ id, tone: "neutral", message });
-        announce(message, { shownInLiveRegion: true });
-        setDieChoices(matches.map((m) => ({ kind: m.kind, id: m.id, code: m.code, of: m.kind === "die" ? m.sectionLabel : m.name })));
+      const matches = await findDies(code);
+      if (matches.length === 0) return false;
+      if (matches.length === 1) {
+        setLine({ id, tone: "progress", message: t("ui.searching") });
+        await openMatch(id, matches[0]!);
         return true;
-      } catch {
-        // The copy lookup failed: the bundle lookup below reports the network problem if there is one.
-        return false;
       }
+      const read = readSerial(raw);
+      const hit: ResolveHit = read.kind === "serial" ? await resolveCode(read.serial).catch(() => ({ kind: "not_found" as const })) : { kind: "not_found" };
+      ask(id, code, bundlesOf(hit), matches);
+      return true;
     },
-    [openMatch, t],
+    [ask, findDies, openMatch, resolveCode, t],
   );
 
   const handle = useCallback(
@@ -424,6 +442,7 @@ export function ScanView() {
   const pick = (c: Candidate) => {
     const code = choiceCode(c, candidates?.typed ?? "");
     setCandidates(null);
+    setDieChoices(null);
     if (mode.kind === "dispatch") onScan(code);
     else router.push(bundleHref({ id: c.bundleId, serial: c.serial ?? c.number }));
   };
@@ -505,6 +524,7 @@ export function ScanView() {
                     .filter(Boolean)
                     .join(", ")}
                   onPress={() => {
+                    setCandidates(null);
                     setDieChoices(null);
                     void openMatch(++seq.current, m);
                   }}

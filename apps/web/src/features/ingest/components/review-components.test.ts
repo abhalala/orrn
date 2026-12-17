@@ -497,6 +497,7 @@ describe("mapping editor (3.4, M9)", () => {
     // "Not used" is the first choice of the select, the target's fields follow it.
     expect(html.indexOf(">Not used</option>")).toBeGreaterThan(0);
     expect(html.indexOf(">Not used</option>")).toBeLessThan(html.indexOf(">Series</option>"));
+    expect(html).not.toContain("Series (required)");
     expect(html).toContain("Section code (required)");
     expect(html).toContain("Will not import");
     expect(html).not.toContain("Add field");

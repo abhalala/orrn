@@ -153,6 +153,7 @@ export const guNative = {
       checkAccount: "મારું અકાઉન્ટ તપાસો",
       tryAgain: "ફરી પ્રયત્ન કરો",
       signOutOther: "સાઇન આઉટ કરીને બીજું અકાઉન્ટ વાપરો",
+      googleOnly: "આ ઇનવાઇટ ફક્ત Google થી ચાલે છે. \"સાઇન આઉટ કરીને બીજું અકાઉન્ટ વાપરો\" દબાવો, પછી લિંક તમારા બ્રાઉઝરમાં ખોલો અને \"Google થી આગળ વધો\" દબાવો.",
     },
     dies: {
       searchLabel: "Copy શોધો",

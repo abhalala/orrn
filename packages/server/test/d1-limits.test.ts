@@ -144,6 +144,16 @@ describe("D1 100-bound-parameter limit", () => {
     expect(await countRows(customer, eq(customer.companyId, companyId))).toBe(250);
   });
 
+  test("legacy.importDieCopies with 120 copies of 60 sections", async () => {
+    const { companyId } = await env.seedCompany();
+    const api = env.caller({ role: "owner", companyId });
+    for (let i = 0; i < 60; i++) await env.seedDie(companyId, { series: "C", sectionCode: `C${i}` });
+    const rows = Array.from({ length: 60 }, (_, i) => ({ dieSeries: "C", dieSectionCode: `C${i}`, reviewReason: "brochure" as const }));
+    for (const n of [1, 2]) await api.legacy.importDieCopies({ clientRequestId: `copies-${n}-${companyId}`, rows });
+    expect(await countRows(dieInstance, eq(dieInstance.companyId, companyId))).toBe(120);
+    expect(await countRows(dieInstance, and(eq(dieInstance.companyId, companyId), eq(dieInstance.ownerUnknown, true)))).toBe(0);
+  });
+
   test("die.processImport 250 rows", async () => {
     const { companyId } = await env.seedCompany();
     const api = env.caller({ role: "owner", companyId });
@@ -151,6 +161,9 @@ describe("D1 100-bound-parameter limit", () => {
       newRows: Array.from({ length: 250 }, (_, i) => ({
         series: "P",
         sectionCode: `S${i}`,
+        // Every field filled: a field left out is not bound, and would hide a statement that is too long.
+        name: `Section ${i}`,
+        notes: "From a sheet",
         dimensions: {},
         weightMinG: 1_000,
         weightMaxG: 2_000,
@@ -160,18 +173,5 @@ describe("D1 100-bound-parameter limit", () => {
     });
     expect(res.success).toBe(true);
     expect(await countRows(die, eq(die.companyId, companyId))).toBe(250);
-  });
-
-  test("a seed of 120 old die copies succeeds, over 60 sections", async () => {
-    const { companyId } = await env.seedCompany();
-    const api = env.caller({ role: "owner", companyId });
-    const codes = Array.from({ length: 60 }, (_, i) => `C${i}`);
-    await api.die.processImport({ newRows: codes.map((sectionCode) => ({ series: "P", sectionCode, dimensions: {}, weightMinG: 1_000, weightMaxG: 2_000, status: "active" as const })), updatedRows: [] });
-    const rows = codes.map((dieSectionCode) => ({ dieSeries: "P", dieSectionCode, reviewReason: "brochure" as const }));
-    for (const part of ["one", "two"]) {
-      const res = await api.legacy.importDieCopies({ clientRequestId: `d1-limit-copies-${part}-${companyId}`, rows });
-      expect(res.copyCount).toBe(60);
-    }
-    expect(await countRows(dieInstance, eq(dieInstance.companyId, companyId))).toBe(120);
   });
 });

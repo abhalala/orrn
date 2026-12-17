@@ -185,7 +185,7 @@ async function importDieCopies(ctx: ImportContext, input: DieCopyInput) {
         tierRank: null,
         trialKgPer12ftMilli: null,
         cavityCount: null,
-        ownerUnknown: false, // named, or Drizzle binds its default uncounted and the chunk passes 100 parameters
+        ownerUnknown: false,
         notes: `${LEGACY_COPY_NOTES}; ${row.reviewReason} section band. Review actual copy weight, tier, cavities, supplier and rack before production.`,
         createdBy: userId,
         createdAt: now,

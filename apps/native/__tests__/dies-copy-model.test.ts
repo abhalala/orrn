@@ -228,7 +228,7 @@ describe("scanning a copy label (scan a copy code opens its card)", () => {
     const scan = await Bun.file(new URL("../features/scan/scan-view.tsx", import.meta.url)).text();
     expect(scan).toMatch(/trpc\.resolve\.dieCode\.queryOptions/);
     expect(scan).toMatch(/if \(matches\.length === 1\)/);
-    expect(scan).toMatch(/setDieChoices\(matches\.map/);
+    expect(scan).toMatch(/ask\(id, code, bundlesOf\(hit\), matches\)/);
     expect(scan).not.toMatch(/dieInstance\.list/);
   });
 

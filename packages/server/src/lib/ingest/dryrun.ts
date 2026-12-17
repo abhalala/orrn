@@ -61,6 +61,7 @@ import {
   nameIndexFor,
   loadOrderLineSchema,
   newCopyCheck,
+  dieNumbersNotNext,
   newDieNoCheck,
   orderLineCheck,
   type DieNumbers,
@@ -334,6 +335,9 @@ type PageLive = {
 };
 
 const str = (v: unknown) => (typeof v === "string" ? v : v === null || v === undefined ? "" : String(v));
+
+/** The reason of a row whose die number would not be the next of its section (`dieNoPassStatements`). */
+const DIE_NO_NOT_NEXT = checkReason({ code: "die_no_not_next", field: "dieNo" });
 
 /** A die copies row's die number as two numbers are compared, or null when it has none orrn can use. */
 const dieNoKey = (v: Values) => normalizeDieCode(str(v.dieNo))?.toUpperCase() ?? null;
@@ -2072,7 +2076,12 @@ export async function dryRunStep(ctx: IngestCtx, input: { candidateId: string; e
   if (done) {
     // Whole old orders (rule 1), checked as the merge planner checks them (X-new-3). They land
     // first, so the questions and choices counted below see them.
-    const groups = c.target === "orders" ? await orderPassStatements(ctx, c, { fileName: artifact.fileName, sheetName: block.sheetName }, answers, at) : [];
+    const groups =
+      c.target === "orders"
+        ? await orderPassStatements(ctx, c, { fileName: artifact.fileName, sheetName: block.sheetName }, answers, at)
+        : c.target === "die_copies" && recipe.fields.some((f) => f.field === "dieNo")
+          ? await dieNoPassStatements(ctx, c, at)
+          : [];
     // At most ORDER_PASS_BATCH statements a batch (rule 4.4), each batch behind the same guard. A
     // person who changes the candidate in between stops the rest; the pass runs again from its rows.
     const parts = chunk(groups, ORDER_PASS_BATCH);
@@ -2109,8 +2118,8 @@ export async function dryRunStep(ctx: IngestCtx, input: { candidateId: string; e
             ),
           ),
         ingestAbortUnlessChanged(ctx.db),
-        // An order book's counts, once, after its last page and its whole-order pass.
-        ...(c.target === "orders" ? [recountStatement(ctx, c.id)] : []),
+        // The counts, once, after a pass over the whole sheet; an order book's are counted only here.
+        ...(c.target === "orders" || groups.length > 0 ? [recountStatement(ctx, c.id)] : []),
       ]);
     } catch (e) {
       const now2 = await loadCandidate(ctx, c.id);
@@ -2764,6 +2773,42 @@ async function orderPassStatements(
     );
   }
   return out;
+}
+
+/**
+ * Where orrn gives the die numbers, the numbers a die copies sheet names must be the next ones of their
+ * section, in row order (`dieNumbersNotNext`). Only the whole sheet shows that, so it is checked once, after
+ * the last page: a row that would stop the merge is refused here, before anything is written. A row marked
+ * by an earlier run is checked afresh, because a person may have skipped a row before it.
+ */
+async function dieNoPassStatements(ctx: IngestCtx, c: CandidateRow, at: Date): Promise<SqliteBatchItem[]> {
+  if ((await loadFloorSettings(ctx.db, ctx.companyId)).dieRoom.naming !== "oblique") return [];
+  const R = ingestStagedRow;
+  const marked = sql`${R.reasons} like ${`%"${DIE_NO_NOT_NEXT}"%`}`;
+  const value = (path: string) => sql<string | null>`json_extract(${R.values}, ${path})`;
+  const rows = await ctx.db
+    .select({ id: R.id, state: R.state, section: value("$._ids.sectionCode"), sectionCode: value("$.sectionCode"), dieNo: value("$.dieNo") })
+    .from(R)
+    .where(and(eq(R.candidateId, c.id), inArray(R.state, ["ready_create", "refused"]), eq(R.mergeState, "open"), or(eq(R.state, "ready_create"), marked)))
+    .orderBy(asc(R.rowIndex));
+  if (!rows.some((r) => str(r.dieNo).trim())) return [];
+  const news = rows.map((r) => ({ id: r.id, section: str(r.section) || str(r.sectionCode), sectionCode: str(r.sectionCode), dieNo: r.dieNo === null ? null : str(r.dieNo) }));
+  const last = await mapInChunks([...new Set(news.map((r) => r.section))], (part) =>
+    ctx.db
+      .select({ section: dieInstance.sectionId, no: sql<number>`max(${dieInstance.seqNo})` })
+      .from(dieInstance)
+      .where(and(eq(dieInstance.companyId, ctx.companyId), inArray(dieInstance.sectionId, part)))
+      .groupBy(dieInstance.sectionId),
+  );
+  const bad = await dieNumbersNotNext(news, new Map(last.map((x) => [x.section, Number(x.no)])), (codes) => dieCodeClashes(ctx.db, ctx.companyId, codes));
+  const refuse = rows.filter((r) => r.state === "ready_create" && bad.has(r.id)).map((r) => r.id);
+  const reopen = rows.filter((r) => r.state === "refused" && !bad.has(r.id)).map((r) => r.id);
+  const set = (ids: string[], state: "refused" | "ready_create", reasons: SQL) =>
+    chunk(ids, 90).map((part) => ctx.db.update(R).set({ state, reasons, updatedAt: at }).where(and(inArray(R.id, part), sql`+${R.candidateId} = ${c.id}`, sql`+${R.mergeState} = 'open'`)));
+  return [
+    ...set(refuse, "refused", sql`json_insert(coalesce(${R.reasons}, '[]'), '$[#]', ${DIE_NO_NOT_NEXT})`),
+    ...set(reopen, "ready_create", sql`(select nullif(json_group_array(j.value), '[]') from json_each(${R.reasons}) j where j.value <> ${DIE_NO_NOT_NEXT})`),
+  ];
 }
 
 /**

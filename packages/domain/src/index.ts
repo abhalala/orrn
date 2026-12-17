@@ -22,6 +22,7 @@ export * from "./dispatchLate";
 export * from "./ageing";
 export * from "./foundryDepth";
 export * from "./invites";
+export * from "./pin";
 export * from "./units/index";
 export * from "./reg";
 export * from "./admin";
