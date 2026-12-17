@@ -367,6 +367,7 @@ ingest.vision.start	mutation	deny	reversible
 ingest.vision.typePage	mutation	deny	reversible
 ingest.vision.waiting	query	allow	reversible
 invite.acceptByToken	mutation	deny	reversible
+invite.confirmEmail	mutation	deny	reversible
 invite.create	mutation	deny	reversible
 invite.list	query	deny	reversible
 invite.resend	mutation	deny	reversible

@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "fbf3f380-4a78-4831-853a-04c5a2a68a5c",
-  "prevId": "cf5eca51-9ef7-428a-8229-eddce8b58a65",
+  "prevId": "5fb5da31-9a6a-46ba-82fc-c8ae282b30e3",
   "tables": {
     "die_copy_extra": {
       "name": "die_copy_extra",
@@ -32960,6 +32960,27 @@
         "customer_id": {
           "name": "customer_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claim_email": {
+          "name": "claim_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claim_at": {
+          "name": "claim_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "claim_confirmed_at": {
+          "name": "claim_confirmed_at",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

@@ -59,7 +59,7 @@ export function GroupCard<T extends DispatchItemLike>({
           <PressableScale
             accessibilityRole="link"
             accessibilityLabel={`${b.serial}, ${t("native.dispatch.bundleMeta", { pcs: b.quantity, length: length.formatLength(b.lengthMm), kg: kgBundle(b.weightG) })}`}
-            onPress={() => router.push({ pathname: "/b/[serial]", params: { serial: b.serial } })}
+            onPress={() => router.push({ pathname: "/b/[serial]", params: { serial: b.serial, id: b.bundleId } })}
             className="min-h-14 min-w-0 flex-1 justify-center px-4 py-2"
           >
             <Text className="font-mono-semibold text-base text-ink">{b.serial}</Text>
