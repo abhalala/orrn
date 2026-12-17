@@ -28,12 +28,15 @@ import {
   readMorningSummarySettings,
 } from "@orrn/domain";
 import { buddyRevokePlantStatements, buddyRevokeStatements } from "@orrn/auth/buddy-revoke";
+import { toE164 } from "@orrn/auth/phone-number";
 import { atomicBatch, atomicBatchLast, type OrrnDb } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { now } from "../lib/clock";
 import { companyTimezone, DEFAULT_TIMEZONE, isValidTimezone, monthStartMs, productionDayWindow, zonedYmd } from "../lib/dayWindow";
 import { ageingSettingsInput } from "../lib/ageingContracts";
 import { companyStandards, settingsPatchSql, shiftErrorMessage, shiftGapMinutes } from "../lib/companySettings";
+import { errorText } from "../lib/pack";
+import { can } from "../lib/permissions";
 import { listActiveMemberships } from "../lib/tenantContext";
 import { actionProcedure, authedProcedure, companyProcedure, router } from "../index";
 
@@ -114,8 +117,9 @@ export const companyRouter = router({
       return { companyId: target.companyId, name: target.name, role: target.role };
     }),
 
+  /** Every member, read by every role. A member's phone goes only to `users.manage` holders and the member. */
   membersList: companyProcedure.query(async ({ ctx }) => {
-    return ctx.db.query.membership.findMany({
+    const rows = await ctx.db.query.membership.findMany({
       where: eq(membership.companyId, ctx.companyId),
       with: {
         user: {
@@ -127,7 +131,42 @@ export const companyRouter = router({
         }
       }
     });
+    // Phone numbers are for owners and admins, and never go to the buddy's model.
+    const all = ctx.via === undefined && can({ company: { role: ctx.role }, isPlatformAdmin: false }, "users.manage");
+    return rows.map((m) => (all || (ctx.via === undefined && m.userId === ctx.session.user.id) ? m : { ...m, phone: null }));
   }),
+
+  /**
+   * The member's WhatsApp number in this plant, typed by an owner or admin (null clears it). A contact detail: it
+   * never signs anybody in. The person proves a number themself in Settings > Sign-in (`auth.phone.*`).
+   */
+  membersSetPhone: actionProcedure("users.manage")
+    .input(z.strictObject({ membershipId: z.string().min(1).max(64), phone: z.string().trim().max(24).nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      const phone = input.phone ? toE164(input.phone) : null;
+      if (input.phone && !phone) throw new TRPCError({ code: "BAD_REQUEST", message: "That is not a phone number" });
+      const target = await ctx.db.query.membership.findFirst({
+        where: and(eq(membership.id, input.membershipId), eq(membership.companyId, ctx.companyId)),
+      });
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Membership not found" });
+      if (target.role === "owner" && ctx.role !== "owner") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only an owner can change an owner's number" });
+      }
+      if (target.phone === phone) return { phone };
+      try {
+        await atomicBatch(ctx.db, [
+          ctx.db.update(membership).set({ phone }).where(and(eq(membership.id, target.id), eq(membership.companyId, ctx.companyId))),
+          // The audit says a number changed, never which: the log is read by more people than the Team tab.
+          auditInsert(ctx, { action: "member.phone", subjectType: "membership", subjectId: target.id, meta: { userId: target.userId, set: phone !== null } }),
+        ]);
+      } catch (error) {
+        if (/UNIQUE constraint failed: membership/i.test(errorText(error))) {
+          throw new TRPCError({ code: "CONFLICT", message: "Another member of this plant has that number" });
+        }
+        throw error;
+      }
+      return { phone };
+    }),
 
   updateSettings: actionProcedure("settings.update")
     .input(

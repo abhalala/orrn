@@ -15,13 +15,14 @@ import { startPasskeyAutofill } from "./passkey-autofill";
 import { passkeySupport } from "./passkey-support";
 import { PasswordField } from "./password-field";
 import { resetRedirectUrl } from "./password-reset";
+import { PhoneSignIn } from "./phone-sign-in";
 import { useFinishSignIn } from "./use-finish-sign-in";
 import { usePageTitle } from "./use-page-title";
 
 /** Loose shape check only; the server is the judge. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-type Mode = "password" | "totp" | "backup";
+type Mode = "password" | "totp" | "backup" | "phone";
 
 /** Server answers to a passkey the person picked from the email field's autofill (`@better-auth/passkey`). */
 const AUTOFILL_PICK_FAILURES = new Set(["PASSKEY_NOT_FOUND", "AUTHENTICATION_FAILED", "CHALLENGE_NOT_FOUND", "UNABLE_TO_CREATE_SESSION"]);
@@ -251,7 +252,9 @@ export function SignInForm({
   // The alert names neither field, so both point at it (WCAG 3.3.1, 1.3.1).
   const alertId = `${bodyId}-alert`;
   const stepTitle = mode === "password" ? t("auth.login.title") : mode === "totp" ? t("auth.totp.title") : t("auth.totp.backupTitle");
-  usePageTitle(heading ? stepTitle : null);
+  usePageTitle(heading && mode !== "phone" ? stepTitle : null);
+
+  if (mode === "phone") return <PhoneSignIn finish={finish} heading={heading} onBack={() => switchMode("password")} />;
 
   return (
     <div data-slot="sign-in-form" className="flex w-full min-w-0 flex-col gap-6">
@@ -421,6 +424,10 @@ export function SignInForm({
             setAltError(key);
             setAltErrorOnTop(false);
             if (key === null) setFormError(null);
+          }}
+          onPhone={() => {
+            setAltError(null);
+            switchMode("phone");
           }}
           onPasskeyEnded={() => setAutofillRound((n) => n + 1)}
           disabled={pending}

@@ -13,11 +13,13 @@ import {
 } from "@orrn/db/schema/tenant";
 import { normalizeModules } from "@orrn/domain";
 import { buddyRevokePlantStatements } from "@orrn/auth/buddy-revoke";
+import { otpSenderFor } from "@orrn/auth/otp-sender";
+import { env } from "@orrn/env/server";
 import { atomicBatch } from "../../lib/atomic";
 import { now } from "../../lib/clock";
 import { guardedBatch, ingestAbortUnlessChanged } from "../../lib/ingest/core";
 import { auditInsert } from "../../lib/audit";
-import { limitsPatchSql } from "../../lib/companySettings";
+import { limitsPatchSql, settingsPatchSql } from "../../lib/companySettings";
 import { COMPANY_MODULES } from "../../lib/modules";
 import { isPlantLimitKey, limitMin, limitProblems, PLANT_LIMIT_KEYS, PLANT_LIMITS, setLimits, type PlantLimitKey } from "../../lib/plantLimits";
 import { platformGuard } from "../../index";
@@ -175,7 +177,30 @@ export const companiesProcedures = {
         .orderBy(desc(impersonationGrant.createdAt))
         .limit(20);
 
-      return { company: { ...rest, limits: setLimits(settings) }, recentGrants: grants };
+      const whatsappLogin = { on: settings?.whatsappOtpLogin === true, ready: otpSenderFor(env) !== null };
+      return { company: { ...rest, limits: setLimits(settings), whatsappLogin }, recentGrants: grants };
+    }),
+
+  /**
+   * Sign-in with a WhatsApp code for one plant (docs/WHATSAPP_OTP.md). Off for every plant until staff turn it on
+   * here; refused while the stage has no sender. Off also ends the access of sessions a code made.
+   */
+  companiesSetWhatsappLogin: platformGuard("platform.company.manage")
+    .input(z.strictObject({ companyId: z.string().min(1).max(64), on: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      if (input.on && !otpSenderFor(env)) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "WhatsApp codes are not set up on this stage" });
+      }
+      const target = await ctx.db.select({ id: company.id }).from(company).where(eq(company.id, input.companyId)).get();
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Company not found" });
+      await atomicBatch(ctx.db, [
+        ctx.db.update(company).set({ settings: settingsPatchSql({ whatsappOtpLogin: input.on }) }).where(eq(company.id, input.companyId)),
+        auditInsert(
+          { ...ctx, companyId: input.companyId },
+          { action: "platform.company.whatsapp_login", subjectType: "company", subjectId: input.companyId, meta: { on: input.on } },
+        ),
+      ]);
+      return { on: input.on };
     }),
 
   companiesSuspend: platformGuard("platform.company.manage")

@@ -219,6 +219,19 @@ if (Boolean(googleClientId) !== Boolean(googleClientSecret)) {
 }
 
 /**
+ * Sign-in codes over WhatsApp (docs/WHATSAPP_OTP.md). Optional, all or nothing: unless the provider, the token, the
+ * number's id and the template are set, nothing is bound and no code can be sent. Only the token is a secret.
+ */
+const whatsappOtp = {
+  WHATSAPP_OTP_PROVIDER: process.env.WHATSAPP_OTP_PROVIDER?.trim() ?? "",
+  WHATSAPP_CLOUD_PHONE_NUMBER_ID: process.env.WHATSAPP_CLOUD_PHONE_NUMBER_ID?.trim() ?? "",
+  WHATSAPP_OTP_TEMPLATE: process.env.WHATSAPP_OTP_TEMPLATE?.trim() ?? "",
+};
+const whatsappCloudToken = process.env.WHATSAPP_CLOUD_TOKEN?.trim() ?? "";
+const whatsappOtpReady = Boolean(whatsappCloudToken) && Object.values(whatsappOtp).every(Boolean);
+console.log(`WhatsApp  -> sign-in codes ${whatsappOtpReady ? "configured" : "not configured"}`);
+
+/**
  * orrn buddy (design 2026-11-18, §6). Optional: all four `HERMES_*` set = the buddy is on for the plants in
  * `BUDDY_COMPANIES` (comma list of slugs); any missing = `auth.me.buddy` is false and `/buddy/chat` is 404.
  * Each is bound on its own, so the Worker sees a half-set group and logs the missing names (never values).
@@ -337,6 +350,10 @@ export const server = await Worker("server", {
     ...(modelAccessClientSecret ? { MODEL_ACCESS_CLIENT_SECRET: alchemy.secret(modelAccessClientSecret) } : {}),
     // Google sign-in: both or neither (see above). The secret is an encrypted binding.
     ...(googleConfigured ? { GOOGLE_CLIENT_ID: googleClientId, GOOGLE_CLIENT_SECRET: alchemy.secret(googleClientSecret) } : {}),
+    // WhatsApp sign-in codes (see above): all or nothing. The token is an encrypted binding.
+    ...(whatsappOtpReady
+      ? { ...whatsappOtp, WHATSAPP_OTP_TEMPLATE_LANG: process.env.WHATSAPP_OTP_TEMPLATE_LANG?.trim() || "en", WHATSAPP_CLOUD_TOKEN: alchemy.secret(whatsappCloudToken) }
+      : {}),
     // orrn buddy (see above): absent value = no binding. The Access secret and the API key are encrypted.
     ...(hermesBaseUrl ? { HERMES_BASE_URL: hermesBaseUrl } : {}),
     ...(gstRelayUrl && gstRelaySecret ? { GST_RELAY_URL: gstRelayUrl, GST_RELAY_SECRET: alchemy.secret(gstRelaySecret) } : {}),

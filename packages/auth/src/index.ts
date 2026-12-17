@@ -8,6 +8,7 @@ import { trustedOriginsFor } from "./origins";
 import { passkeyConfigForEnv } from "./passkey-config";
 import { expoProxyGuard } from "./expo-proxy-guard";
 import { limitPasskeyOptions } from "./passkey-throttle";
+import { phoneSignIn } from "./phone-sign-in";
 import { forgetGoogleLinkToken, googleDatabaseHooks, googleProviderFor, noteGoogleLinkToken, webLoginUrl } from "./google-guard";
 import { createAuthMiddleware } from "better-auth/api";
 import { magicLinkGuardBody } from "./magic-link-guard";
@@ -277,6 +278,9 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
     plugins: [
       expo(),
       twoFactor(),
+      // A phone number and a WhatsApp code: refused unless the stage has a sender and the plant is switched on
+      // (phone-otp.ts). Tested in packages/server/test/auth-phone-otp.test.ts.
+      phoneSignIn(db, environment),
       // Passkeys (plan 2026-11-18). The relying party is the web app's host, not the API's, and only
       // the web origin (plus the Android app's key hash when set) may answer; see passkey-config.ts.
       // A passkey must live on the device (resident key) so sign-in needs no email first.

@@ -79,8 +79,15 @@ export const membership = sqliteTable(
     /** XE ADM #75: department and designation (`plant_master`), read by HR in wave 3. */
     departmentId: text("department_id"),
     designationId: text("designation_id"),
+    /**
+     * The member's WhatsApp number in E.164, typed by an owner or admin (`company.membersSetPhone`). A contact
+     * detail of this plant: never verified, never a way to sign in (that is `user_phone`).
+     */
+    phone: text("phone"),
   },
   (table) => [
+    // One member per number in a plant (NULLs are distinct in SQLite).
+    uniqueIndex("membership_company_phone_unique").on(table.companyId, table.phone),
     // Many plants per person (spec P10, ruling RP1): one membership per (user, company).
     // Its leading user_id column also serves the per-user membership lookup.
     uniqueIndex("membership_user_company_unique").on(table.userId, table.companyId),

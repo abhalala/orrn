@@ -49,6 +49,11 @@ auth.changeInitialPassword	mutation	deny	reversible
 auth.completeOnboarding	mutation	deny	reversible
 auth.me	query	deny	reversible
 auth.methods	query	deny	reversible
+auth.phone.confirmVerify	mutation	deny	reversible
+auth.phone.mine	query	deny	reversible
+auth.phone.remove	mutation	deny	irreversible
+auth.phone.requestCode	mutation	deny	reversible
+auth.phone.startVerify	mutation	deny	reversible
 auth.setNavOrder	mutation	deny	reversible
 auth.setPassword	mutation	deny	reversible
 auth.signInMethods	query	deny	reversible
@@ -105,6 +110,7 @@ bundle.transitionStatus	mutation	allow	reversible
 company.getSettings	query	allow	reversible
 company.membersList	query	allow	reversible
 company.membersRemove	mutation	deny	reversible
+company.membersSetPhone	mutation	deny	reversible
 company.membersUpdateRole	mutation	deny	reversible
 company.standards	query	allow	reversible
 company.switch	mutation	deny	reversible
@@ -478,6 +484,7 @@ platform.companiesGet	query	deny	reversible
 platform.companiesList	query	deny	reversible
 platform.companiesReactivate	mutation	deny	reversible
 platform.companiesSetLimits	mutation	deny	reversible
+platform.companiesSetWhatsappLogin	mutation	deny	reversible
 platform.companiesSuspend	mutation	deny	reversible
 platform.edgeNodeCreate	mutation	deny	reversible
 platform.edgeNodeIssueEnrollmentToken	mutation	deny	reversible

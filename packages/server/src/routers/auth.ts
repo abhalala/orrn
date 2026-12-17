@@ -7,6 +7,7 @@ import { hashPassword } from "@orrn/auth/password";
 import { account, passkey, session as sessionTable, user } from "@orrn/db/schema/auth";
 import { company, membership } from "@orrn/db/schema/tenant";
 import { createAuth } from "@orrn/auth";
+import { phoneSignInOffered } from "@orrn/auth/phone-otp";
 import { passkeyConfigForEnv } from "@orrn/auth/passkey-config";
 import { isStrongSession } from "@orrn/auth/session-method";
 import { hasStrongMethod, plantRequiresStrongSignIn, signInMethodsFor } from "@orrn/auth/sign-in-methods";
@@ -22,6 +23,7 @@ import { listActiveMemberships } from "../lib/tenantContext";
 import { buddyAccess, buddyOn } from "../lib/buddy/access";
 import { now } from "../lib/clock";
 import { authedProcedure, companyProcedure, publicProcedure, router } from "../index";
+import { phoneSignInRouter } from "./phoneSignIn";
 
 const navOrderInput = z
   .strictObject({
@@ -94,13 +96,17 @@ export const authRouter = router({
    * of its secrets are set; the passkey relying party is the web host (`passkey-config.ts`, the same
    * value the auth plugin uses). `native`: whether each phone app's passkey association is set up
    * on this stage (the iOS Team ID is bound; the Android key hash is an allowed origin); the phone
-   * hides its passkey button otherwise. Never add a secret or a per-user fact here: anyone can call it.
+   * hides its passkey button otherwise. `whatsapp`: the stage can send codes and some plant takes them (which
+   * plant is never said). Never add a secret or a per-user fact here: anyone can call it.
    */
-  methods: publicProcedure.query(() => ({
+  methods: publicProcedure.query(async ({ ctx }) => ({
     google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
     passkey: { rpID: passkeyConfigForEnv(env).rpID },
     native: { ios: Boolean(env.ORRN_APPLE_TEAM_ID?.trim()), android: Boolean(env.ANDROID_APK_KEY_HASH?.trim()) },
+    whatsapp: await phoneSignInOffered(ctx.db as never, env),
   })),
+
+  phone: phoneSignInRouter,
 
   me: authedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;

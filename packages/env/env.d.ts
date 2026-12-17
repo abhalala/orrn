@@ -63,6 +63,16 @@ export interface CloudflareEnv {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   /**
+   * Sign-in codes over WhatsApp (docs/WHATSAPP_OTP.md). `cloud` = Meta's WhatsApp Cloud API, the only provider.
+   * Optional: anything missing = no codes are sent and the sign-in page shows no WhatsApp button. The token is a secret.
+   */
+  WHATSAPP_OTP_PROVIDER?: string;
+  WHATSAPP_CLOUD_TOKEN?: string;
+  WHATSAPP_CLOUD_PHONE_NUMBER_ID?: string;
+  WHATSAPP_OTP_TEMPLATE?: string;
+  /** Language code the template was approved in. Unset = `en`. */
+  WHATSAPP_OTP_TEMPLATE_LANG?: string;
+  /**
    * The Android app's signing key hash, allowed as a passkey origin (`android:apk-key-hash:<hash>`).
    * Optional: unset = only the web origin answers a passkey challenge, and the Android app hides its
    * passkey button (`auth.methods.native.android`). The deploy derives it from `ORRN_ANDROID_CERT_SHA256`

@@ -1,5 +1,7 @@
 import type { MessageKey } from "@orrn/i18n";
 
+import { freshSignInNeeded } from "@/shared/lib/strong-sign-in";
+
 /**
  * A Better Auth client error (`{ code, status }`), a thrown fetch failure, or
  * nothing. The client returns `{ data, error }` instead of throwing for HTTP
@@ -31,6 +33,8 @@ const METHOD_ERRORS: Record<string, MessageKey> = {
   GOOGLE_EMAIL_NOT_VERIFIED: "auth.errors.googleEmailNotVerified",
   // Council r1 A6: the account has a passkey or the authenticator app; link Google from Settings.
   GOOGLE_LINK_FROM_SETTINGS: "auth.errors.googleLinkFromSettings",
+  // The plant does not take sign-in with a WhatsApp code (`shared/lib/strong-sign-in.ts` signed the person out).
+  PHONE_SIGN_IN_OFF: "auth.errors.phoneSignInOff",
   AUTH_CANCELLED: "auth.errors.passkeyCancelled",
   PASSKEY_NOT_FOUND: "auth.errors.passkeyNotFound",
   AUTHENTICATION_FAILED: "auth.errors.passkeyNotFound",
@@ -40,7 +44,7 @@ const METHOD_ERRORS: Record<string, MessageKey> = {
 };
 
 /** Google refusals that can reach the sign-in page as `?error=CODE`. */
-const LOGIN_PAGE_ERRORS = new Set(["GOOGLE_NOT_INVITED", "GOOGLE_NOT_FOR_STAFF", "GOOGLE_EMAIL_NOT_VERIFIED", "GOOGLE_LINK_FROM_SETTINGS"]);
+const LOGIN_PAGE_ERRORS = new Set(["GOOGLE_NOT_INVITED", "GOOGLE_NOT_FOR_STAFF", "GOOGLE_EMAIL_NOT_VERIFIED", "GOOGLE_LINK_FROM_SETTINGS", "PHONE_SIGN_IN_OFF"]);
 
 /**
  * The sign-in page's `?error=`: Google refusals (the callback lands on `/login?error=CODE`) and
@@ -70,6 +74,26 @@ export function signInErrorKey(error: AuthClientError): MessageKey {
   if (code === "INVALID_EMAIL_OR_PASSWORD" || code === "INVALID_PASSWORD" || status === 401) {
     return "auth.login.wrongCredentials";
   }
+  return "errors.generic";
+}
+
+/** A refused WhatsApp code at `/sign-in/phone-number`. Every 401 is one answer: wrong, expired, used, locked, unknown. */
+export function phoneCodeErrorKey(error: AuthClientError): MessageKey {
+  const { code, status, network } = parts(error);
+  if (network) return "errors.network";
+  if (isRateLimited(code, status)) return "auth.errors.tooMany";
+  return status === 401 ? "auth.errors.phoneCodeWrong" : "errors.generic";
+}
+
+/** A failed `auth.phone.*` call (asking for a code, or proving a number in Settings), as words. */
+export function phoneRequestErrorKey(error: unknown): MessageKey {
+  if (freshSignInNeeded(error)) return "auth.errors.signInAgain";
+  const code = (error as { data?: { code?: unknown } | null } | null)?.data?.code;
+  if (code === undefined) return "errors.network";
+  if (code === "BAD_REQUEST") return "auth.errors.phoneInvalid";
+  if (code === "TOO_MANY_REQUESTS") return "auth.errors.tooMany";
+  if (code === "BAD_GATEWAY") return "settings.signIn.phoneSendFailed";
+  if (code === "FORBIDDEN" || code === "PRECONDITION_FAILED") return "settings.signIn.phoneOff";
   return "errors.generic";
 }
 

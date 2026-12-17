@@ -42,6 +42,8 @@ export type ActiveMembership = {
    * Absent on an impersonation membership (support is never held by it).
    */
   requireStrongSignIn?: boolean;
+  /** The plant takes sessions made with a WhatsApp code (`company.settings.whatsappOtpLogin`, off by default). */
+  whatsappOtpLogin?: boolean;
 };
 
 /**
@@ -60,6 +62,8 @@ export async function listActiveMemberships(db: Db, userId: string) {
       onboardedAt: membership.onboardedAt,
       /** 1 when the plant requires secure sign-in (council round 1, A4). */
       strict: sql<number | null>`json_extract(${company.settings}, '$.requireStrongSignIn')`,
+      /** 1 when the plant takes WhatsApp codes. */
+      whatsappOtp: sql<number | null>`json_extract(${company.settings}, '$.whatsappOtpLogin')`,
     })
     .from(membership)
     .innerJoin(company, eq(company.id, membership.companyId))
@@ -89,6 +93,7 @@ export async function resolveTenantContext(
         role: chosen.role,
         companyStatus: chosen.companyStatus,
         requireStrongSignIn: Number(chosen.strict) === 1,
+        whatsappOtpLogin: Number(chosen.whatsappOtp) === 1,
       }
     : null;
 

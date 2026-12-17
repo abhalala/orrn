@@ -120,6 +120,19 @@ describe("identity on the tool leg (§4.3)", () => {
     expect(r.ctx).toMatchObject({ via: "buddy", isPlatformAdmin: false, platformRole: null, impersonation: null, role: "owner", companyId: p.companyId });
   });
 
+  test("members' phone numbers never reach the buddy, not even an owner's", async () => {
+    const p = await buddyPlant(env);
+    const { token } = await connect(p);
+    const { id } = (await p.owner.company.membersList())[0]!;
+    await p.owner.company.membersSetPhone({ membershipId: id, phone: "+919800000001" });
+    expect((await p.owner.company.membersList()).find((m) => m.id === id)!.phone).toBe("+919800000001");
+    const { contextFromGrant } = await import("../src/lib/buddy/grantContext");
+    const r = await contextFromGrant(env.db, token);
+    if (!r.ok) throw new Error("expected a context");
+    const { appRouter } = await import("../src/routers/index");
+    expect((await appRouter.createCaller(r.ctx).company.membersList()).map((m) => m.phone).filter(Boolean)).toEqual([]);
+  });
+
   test("revoked, expired, unlisted plant, removed member, suspended plant: refused", async () => {
     const p = await buddyPlant(env);
     const call = (t: string) => mcpRequest(env, t, { jsonrpc: "2.0", id: 1, method: "tools/list" });

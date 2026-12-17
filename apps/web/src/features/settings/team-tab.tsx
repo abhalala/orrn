@@ -26,6 +26,7 @@ import { useOnceMutation } from "@/shared/lib/once-mutation";
 import { trpc } from "@/shared/utils/trpc";
 
 import { MemberAssign } from "./member-assign";
+import { MemberPhone } from "./member-phone";
 import { invitableRoles, isExpired, validEmail } from "./model";
 
 type Outputs = inferRouterOutputs<AppRouter>;
@@ -70,6 +71,11 @@ export function TeamTab() {
       key: "assign",
       header: `${t("adm.kindOne.department")} / ${t("adm.kindOne.designation")}`,
       cell: (m) => <MemberAssign member={m} name={m.user.name || m.user.email} />,
+    },
+    {
+      key: "phone",
+      header: t("settings.team.phone"),
+      cell: (m) => <MemberPhone member={m} name={m.user.name || m.user.email} locked={m.role === "owner" && me?.company?.role !== "owner"} />,
     },
     { key: "joined", header: t("settings.team.joined"), hideOnPhone: true, cell: (m) => <span className="whitespace-nowrap">{when(m.createdAt)}</span> },
     {

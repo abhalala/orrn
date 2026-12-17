@@ -1,7 +1,7 @@
 import { useT, type MessageKey } from "@orrn/i18n";
 import { Button } from "@orrn/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
+import { KeyRound, MessageCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { authClient } from "@/shared/lib/auth-client";
@@ -23,6 +23,8 @@ export type AltSignInProps = {
   onError: (key: MessageKey | null) => void;
   /** A passkey attempt ended without signing in: the form starts the email field's autofill again. */
   onPasskeyEnded?: () => void;
+  /** Open the WhatsApp code steps; the button shows only where a plant has them switched on. Left out: no button. */
+  onPhone?: () => void;
   /** The password step is working: these wait. */
   disabled?: boolean;
   /** Offer a passkey. Off where no account exists yet (the invite page's create view). Default on. */
@@ -57,10 +59,10 @@ export function GoogleMark() {
  * wanted), Google where the stage has it (`auth.methods`). A failed read only hides Google (the other
  * ways in still work): no global error toast on sign-in.
  */
-export function useAltSignInButtons(passkey = true): { passkey: boolean; google: boolean } {
+export function useAltSignInButtons(passkey = true): { passkey: boolean; google: boolean; whatsapp: boolean } {
   const [passkeyAvailable] = useState(() => passkey && passkeySupport().available);
   const methods = useQuery({ ...trpc.auth.methods.queryOptions(), staleTime: Infinity, retry: false, meta: INLINE_ERROR_META });
-  return { passkey: passkeyAvailable, google: methods.data?.google === true };
+  return { passkey: passkeyAvailable, google: methods.data?.google === true, whatsapp: methods.data?.whatsapp === true };
 }
 
 /** The "or" line between ways in. */
@@ -75,9 +77,9 @@ export function OrLine() {
   );
 }
 
-export function AltSignIn({ next, finish, error, onError, onPasskeyEnded, disabled = false, passkey = true, divider = true }: AltSignInProps) {
+export function AltSignIn({ next, finish, error, onError, onPasskeyEnded, onPhone, disabled = false, passkey = true, divider = true }: AltSignInProps) {
   const { t } = useT();
-  const { passkey: passkeyAvailable, google } = useAltSignInButtons(passkey);
+  const { passkey: passkeyAvailable, google, whatsapp } = useAltSignInButtons(passkey);
   const [busy, setBusy] = useState<"passkey" | "google" | null>(null);
 
   // Back from Google's page, the browser may show this page from its cache with the button still busy.
@@ -122,7 +124,8 @@ export function AltSignIn({ next, finish, error, onError, onPasskeyEnded, disabl
     }
   }
 
-  const anyButton = passkeyAvailable || google;
+  const phone = whatsapp && onPhone !== undefined;
+  const anyButton = passkeyAvailable || google || phone;
   if (!anyButton && !error) return null;
 
   return (
@@ -154,6 +157,12 @@ export function AltSignIn({ next, finish, error, onError, onPasskeyEnded, disabl
         >
           {busy === "google" ? null : <GoogleMark />}
           {t("auth.login.google")}
+        </Button>
+      ) : null}
+      {phone ? (
+        <Button type="button" size="lg" variant="secondary" className="w-full" data-testid="sign-in-whatsapp" disabled={disabled || busy !== null} onClick={onPhone}>
+          <MessageCircle aria-hidden="true" />
+          {t("auth.login.whatsapp")}
         </Button>
       ) : null}
       {error ? (

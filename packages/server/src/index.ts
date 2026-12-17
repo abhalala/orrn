@@ -65,6 +65,22 @@ export const protectedProcedure = authedProcedure;
  */
 export const STRONG_SIGN_IN_NEEDED = "STRONG_SIGN_IN_NEEDED";
 export const STRONG_METHOD_NEEDED = "STRONG_METHOD_NEEDED";
+/** The session was made with a WhatsApp code and this plant does not take them. Clients sign out and say so. */
+export const PHONE_SIGN_IN_OFF = "PHONE_SIGN_IN_OFF";
+
+/**
+ * The flag is per plant and a session is per person, so it is checked on every tenant call: a code accepted for one
+ * plant never opens another, and switching the flag off ends the access of sessions already made.
+ */
+function assertPhoneSignInTaken(ctx: Pick<Context, "session" | "impersonation"> & { membership: NonNullable<Context["membership"]> }) {
+  const method = (ctx.session?.session as { signInMethod?: unknown } | undefined)?.signInMethod;
+  if (method !== "whatsapp" || (!ctx.impersonation && ctx.membership.whatsappOtpLogin === true)) return;
+  throw new TRPCMetaError({
+    code: "FORBIDDEN",
+    message: "This plant doesn't take sign-in with a WhatsApp code. Sign in another way.",
+    meta: { reason: PHONE_SIGN_IN_OFF },
+  });
+}
 
 /**
  * "Require secure sign-in" is enforced here, for every tenant procedure. Only `auth.*` (authed, not
@@ -101,6 +117,7 @@ export const companyProcedure = authedProcedure.use(async ({ ctx, next, path, ty
   }
 
   await assertStrongSignIn({ ...ctx, companyId: ctx.companyId, membership: ctx.membership });
+  assertPhoneSignInTaken({ session: ctx.session, impersonation: ctx.impersonation, membership: ctx.membership });
 
   // FP-PF-07: a mutation of a module that is off for this plant is refused at the router level
   // (lib/moduleGate ROUTER_MODULE), whatever the role allows. Reads are not gated.

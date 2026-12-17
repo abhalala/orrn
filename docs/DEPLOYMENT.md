@@ -53,6 +53,7 @@ Triggered on push to `main` via `.github/workflows/deploy-dev.yml`.
 | `PURELYMAIL_SMTP_PASSWORD` | Purelymail SMTP password for `system@orrn.in` (the only email sender; required in production) |
 | `WEBHOOK_BASE_URL`     | Optional var                     |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional **secrets** (the workflow reads them from secrets only). Google OAuth Web client; dev redirect URI `https://api.dev.orrn.app/api/auth/callback/google`. Set both or neither; unset hides Google |
+| `WHATSAPP_OTP_PROVIDER`, `WHATSAPP_CLOUD_PHONE_NUMBER_ID`, `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_OTP_TEMPLATE_LANG`, `WHATSAPP_CLOUD_TOKEN` | Optional. Sign-in codes over WhatsApp; the token is a **secret**, the rest are vars. Unset = no codes are sent. `docs/WHATSAPP_OTP.md` |
 | `ORRN_APPLE_TEAM_ID`   | Optional var (or secret). Apple Team ID; unset hides the iPhone app's passkey button |
 | `ORRN_ANDROID_CERT_SHA256` | Optional var (or secret). SHA-256 of the certificate that signs the installed Android app; unset hides the Android passkey button |
 | `ANDROID_APK_KEY_HASH` | Leave unset: derived from `ORRN_ANDROID_CERT_SHA256`; a value that disagrees turns Android passkeys off |
@@ -71,6 +72,7 @@ Triggered via **Actions → Deploy Production → Run workflow**.
 | Same auth/alchemy secrets as dev, **different values** for prod |                                                          |
 | `WEBHOOK_BASE_URL`                                              | Public API base for webhooks, e.g. `https://api.orrn.in` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ORRN_APPLE_TEAM_ID`, `ORRN_ANDROID_CERT_SHA256` | As dev, optional. Google redirect URI `https://api.orrn.in/api/auth/callback/google` |
+| `WHATSAPP_OTP_PROVIDER`, `WHATSAPP_CLOUD_PHONE_NUMBER_ID`, `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_OTP_TEMPLATE_LANG`, `WHATSAPP_CLOUD_TOKEN` | Optional. Sign-in codes over WhatsApp; the token is a **secret**, the rest are vars. Unset = no codes are sent. `docs/WHATSAPP_OTP.md` |
 
 
 How to make the Google client and find the Apple and Android values, in plain steps: `docs/OWNER_HANDOVER.md` section 11.
