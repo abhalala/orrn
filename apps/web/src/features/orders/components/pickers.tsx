@@ -79,12 +79,12 @@ export function DieField({
 }
 
 export type CopyChoice = {
-  /** "any" = the die room picks; "copy:<id>" pins a copy; "tier:<n>" asks for that tier or better. */
+  /** "any" = the die room picks; "copy:<id>" pins a copy; "tier:<n>" asks for that die rank (the old hand-set rank, not a weight range). */
   value: string;
   label: string;
 };
 
-/** The copies of a die as choices: the die room picks, a pinned copy, or "tier N or better". */
+/** The copies of a die as choices: the die room picks, a pinned copy, or a die rank. */
 export function useCopyChoices(sectionId: string | null): { choices: CopyChoice[]; loading: boolean } {
   const { t } = useT();
   const fmt = useFmt();
@@ -109,7 +109,8 @@ export function useCopyChoices(sectionId: string | null): { choices: CopyChoice[
           .join(" · "),
       });
     }
-    // "Tier 1 or better" is always offered: a die with no copies yet still needs a tier to be confirmed.
+    // "Die rank 1" is always offered: a die with no copies yet still needs a copy or a rank to be confirmed.
+    // It is the hand-set rank between dies of a section, not a tier (a tier is a weight range).
     const ranks = [...new Set([1, ...live.map((c) => c.tierRank).filter((r): r is number => r != null)])].sort((a, b) => a - b);
     for (const rank of ranks) out.push({ value: `tier:${rank}`, label: t("orders.line.tierOrBetter", { rank }) });
     return out;

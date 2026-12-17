@@ -16,10 +16,10 @@ import { INLINE_ERROR_META, showsQueryError } from "@/shared/lib/query-errors";
 import { trpc } from "@/shared/utils/trpc";
 
 import {
-  bandTitle,
   conflictExisting,
   parseKgToMilli,
-  parseWallTenths,
+  parseWallHundredths,
+  rangeTitle,
   refusalText,
   wallMmText } from "./die-room-model";
 import { PlantInput } from "@/shared/components/plant-input";
@@ -27,7 +27,7 @@ import { LENGTH_MM, MASS_KG, SECTION_KG12, WALL_MM } from "@/shared/lib/plant-in
 import { useFmt } from "@/shared/lib/fmt";
 import { diameterVars, sectionUnit } from "@/shared/lib/fmt-text";
 
-/** `/dies/$id/bands/new`: another commercial band under a section. The duplicate guard answers in the server's words. */
+/** `/dies/$id/bands/new`: another weight range (tier) of a section. The duplicate guard answers in the server's words. */
 export function NewBandPage({ id }: { id: string }) {
   const fmt = useFmt();
   const { t } = useT();
@@ -90,26 +90,26 @@ export function NewBandPage({ id }: { id: string }) {
   }
 
   const code = dieCode(section.data);
-  const hasWall = section.data.wallTenthMmEffective > 0;
+  const hasWall = section.data.wallHundredthMmEffective > 0;
   // The box takes mm on a plant that keeps its mm box (feet and inches plants too), so the placeholder says mm there.
-  const defaultWall = !hasWall ? "" : wallMmText(section.data.wallTenthMmEffective);
+  const defaultWall = !hasWall ? "" : wallMmText(section.data.wallHundredthMmEffective / 10);
 
   const submit = () => {
-    const wallTenth = wall.trim() === "" ? (hasWall ? section.data!.wallTenthMmEffective : null) : parseWallTenths(wall);
+    const wallHundredth = wall.trim() === "" ? (hasWall ? section.data!.wallHundredthMmEffective : null) : parseWallHundredths(wall);
     const minG = parseKgToMilli(minKg);
     const maxG = parseKgToMilli(maxKg);
     const found: typeof errors = {};
-    if (wallTenth === null) found.wall = t("dieRoom.band.wallInvalid");
+    if (wallHundredth === null) found.wall = t("dieRoom.band.wallInvalid");
     if (minG === null) found.min = t("dieRoom.band.kgInvalid");
     if (maxG === null) found.max = t("dieRoom.band.kgInvalid");
     if (minG !== null && maxG !== null && minG > maxG) found.max = t("dies.form.rangeOrder");
     setErrors(found);
     setRefusal(null);
     setExisting(null);
-    if (Object.keys(found).length > 0 || wallTenth === null || minG === null || maxG === null) return;
+    if (Object.keys(found).length > 0 || wallHundredth === null || minG === null || maxG === null) return;
     create.mutate({
       sectionId: id,
-      wallTenthMm: wallTenth,
+      wallHundredthMm: wallHundredth,
       weightMinG: minG,
       weightMaxG: maxG,
       ...(label.trim() ? { label: label.trim() } : {}),
@@ -165,7 +165,7 @@ export function NewBandPage({ id }: { id: string }) {
           <p role="alert" className="m-0 rounded-card border border-border bg-tone-red-tint px-4 py-3 text-[15px] leading-6 text-tone-red-ink">
             <Link to="/dies/$id" params={{ id }} className="font-semibold text-tone-red-ink">
               {t("dieRoom.errors.exists", {
-                code: `${existing.sectionCode} · ${bandTitle(existing, t("units.mm"), sectionUnit(fmt), fmt)}`,
+                code: `${existing.sectionCode} · ${rangeTitle(t, fmt, existing)}`,
               })}
             </Link>
             <br />

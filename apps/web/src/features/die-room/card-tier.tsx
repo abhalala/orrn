@@ -15,13 +15,12 @@ import { Can } from "@/shared/components/can";
 import { INLINE_ERROR_META } from "@/shared/lib/query-errors";
 import { trpc } from "@/shared/utils/trpc";
 
-import { formatBand, parseRank, shortDate } from "./die-room-model";
+import { rangeOrNone, parseRank, shortDate } from "./die-room-model";
 import type { CardData } from "./types";
 import { useRefreshDieRoom, useRefusal } from "./use-die-room";
 import { useFmt } from "@/shared/lib/fmt";
-import { sectionUnit } from "@/shared/lib/fmt-text";
 
-/** Tier and band lift. Nothing here changes a tier: a proposal waits for a manager's decision. */
+/** The hand-set rank of a copy and its weight range. Nothing here changes either: a proposal waits for a manager's decision. */
 export function TierPanel({ card }: { card: CardData }) {
   const fmt = useFmt();
   const { t } = useT();
@@ -35,10 +34,10 @@ export function TierPanel({ card }: { card: CardData }) {
   const bandName = (id: string | null) => {
     if (id == null) {
       const p = bands.data?.primary;
-      return p ? formatBand(p.weightMinG, p.weightMaxG, sectionUnit(fmt), fmt) : t("dieRoom.bands.primary");
+      return p ? rangeOrNone(t, fmt, p.weightMinG, p.weightMaxG) : t("dieRoom.bands.primary");
     }
     const b = bands.data?.bands.find((x) => x.id === id);
-    return b ? formatBand(b.weightMinG, b.weightMaxG, sectionUnit(fmt), fmt) : "";
+    return b ? rangeOrNone(t, fmt, b.weightMinG, b.weightMaxG) : "";
   };
 
   return (

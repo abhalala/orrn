@@ -64,6 +64,7 @@ import {
 } from "../lib/costing";
 import { batchAbortUnlessOn, isBatchAbortOn, lineBalancePage, type LineBalance } from "../lib/orders";
 import { ymd } from "../lib/pricingKit";
+import { activeBands, copyDefaultRangeSql, ownRangeApplies, sectionTiers } from "../lib/weightTiers";
 
 const viewProcedure = actionProcedure("cost.view");
 const manageProcedure = actionProcedure("cost.manage");
@@ -648,11 +649,14 @@ export const costingRouter = router({
       const RUN_AT = sql`coalesce(r.stopped_at, r.logged_at)`;
       const cumAt = (copyCol: string, atCol: string) =>
         sql`(select coalesce(sum(r.good_g), 0) from press_run r where r.company_id = ${cid} and r.die_instance_id = ${sql.raw(copyCol)} and r.status = 'logged' and ${RUN_AT} <= ${sql.raw(atCol)})`;
+      const range = copyDefaultRangeSql("d"); // 0/0 = no known weight range: no limit to project against
       const [copies, totals, nitrides, corrections, readings] = await Promise.all([
-        ctx.db.all<{ id: string; code: string; section_id: string; section_code: string; status: string; weight_min_g: number; weight_max_g: number; tier_rank: number | null; customer_owned: number; owner_id: string | null }>(sql`
-          select di.id, di.code, di.section_id, d.section_code, di.status, d.weight_min_g, d.weight_max_g, di.tier_rank,
+        ctx.db.all<{ id: string; code: string; section_id: string; section_code: string; status: string; weight_min_g: number; weight_max_g: number; own_min_g: number; own_max_g: number; declared: number; picked: number; ranges: number; tier_rank: number | null; customer_owned: number; owner_id: string | null }>(sql`
+          select di.id, di.code, di.section_id, d.section_code, di.status, coalesce(b.weight_min_g, ${range.min}) as weight_min_g, coalesce(b.weight_max_g, ${range.max}) as weight_max_g,
+            d.weight_min_g as own_min_g, d.weight_max_g as own_max_g, d.range_declared as declared, b.id is not null as picked, (select count(*) from die_band o where o.company_id = d.company_id and o.section_id = d.id and o.active = 1) as ranges, di.tier_rank,
             ${customerOwnedSql("di", "d")} as customer_owned, coalesce(di.owner_customer_id, d.owner_customer_id) as owner_id
           from die_instance di join die d on d.id = di.section_id and d.company_id = di.company_id
+          left join die_band b on b.id = di.band_id and b.company_id = di.company_id and b.active = 1
           where di.company_id = ${cid} and di.status not in ('retired', 'returned_to_party') and d.deleted_at is null
           order by d.section_code, di.seq_no`),
         ctx.db.all<{ copy_id: string; total_g: number; recent_g: number }>(sql`
@@ -707,6 +711,7 @@ export const costingRouter = router({
         readBy.set(r.copy_id, list);
       }
       const s = co.costing;
+      const bandsOf = await activeBands(ctx.db, cid, copies.filter((c) => !c.picked && Number(c.declared) && Number(c.ranges) > 0).map((c) => c.section_id));
       const ownerNames = await customerNames(ctx.db, ctx.companyId, copies.map((c) => c.owner_id));
       const rows = copies.map((c) => {
         const t = tot.get(c.id) ?? { totalG: 0, recentG: 0 };
@@ -733,7 +738,20 @@ export const costingRouter = router({
         const correct = est(cor, s.correctEveryKg);
         const lastCorrection = correct.lastAt ?? 0;
         const pts = (readBy.get(c.id) ?? []).filter((r) => r.at > lastCorrection).map((r) => ({ cumG: r.cumG, milli: r.milli }));
-        const drift = driftProjection(pts, { minMilli: Number(c.weight_min_g), maxMilli: Number(c.weight_max_g) }, t.totalG);
+        // The copy's own range, else the section's. With other tiers about and none picked, a weight that has
+        // reached another tier has no limit to project against; one short of the next tier is still past its own
+        // (lib/weightTiers ownRangeApplies, as on the die card).
+        const [minG, maxG] = [Number(c.weight_min_g), Number(c.weight_max_g)];
+        const last = pts.at(-1)?.milli;
+        const own = { weightMinG: Number(c.own_min_g), weightMaxG: Number(c.own_max_g) };
+        const otherTier =
+          !c.picked &&
+          Number(c.ranges) > 0 &&
+          last != null &&
+          (Number(c.declared)
+            ? !ownRangeApplies(last, own, sectionTiers({ ...own, rangeDeclared: true, wallTenthMm: null, thicknessMm: null }, bandsOf.get(c.section_id) ?? []))
+            : last < minG || last > maxG);
+        const drift = driftProjection(pts, otherTier ? { minMilli: null, maxMilli: null } : { minMilli: minG || null, maxMilli: maxG || null }, t.totalG);
         const rank = (x: { state: string }) => (x.state === "due" ? 0 : x.state === "soon" ? 1 : x.state === "ok" ? 2 : 3);
         return {
           copyId: c.id,

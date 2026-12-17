@@ -286,7 +286,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 
 ## Sections, copies and tiers
 
-- The `die` table is the SECTION catalogue (12170 Domal and its weight band per 12 ft); do not rename
+- The `die` table is the SECTION catalogue (12170 Domal and its weight range per 12 ft); do not rename
   it. A physical copy ("oblique") is a `die_instance` row (`packages/db/src/schema/dies.ts`,
   `routers/dieInstance.ts`). Bundles and press runs reference the copy (`bundle.die_instance_id` is
   nullable for legacy stock and not a foreign key; validate it in code).
@@ -304,13 +304,39 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   (`die_no_differs`).
 - The oblique code `{sectionCode}-{n}` and `n` are allocated inside the insert (`INSERT … SELECT`),
   unique per section, permanent, never reused; `update` cannot change them.
-- A tier (`tier_rank`, 1 = best, several copies may share one) changes only through `die_tier_change`:
+- **A tier IS a weight range of one section (owner, 2026-12-17)**: a wall thickness plus kg per 12 ft. Tier 1 is the
+  lightest range, the next heavier one tier 2. The number is only the position in that order (`tiersOf` in
+  `@orrn/domain` `weightTier.ts`), worked out on read and never stored, so adding a die never renumbers another. The
+  ranges are the section's own (`die.weight_min_g` / `weight_max_g`, only while `die.range_declared`) and its active
+  `die_band` rows (`lib/weightTiers.ts` `sectionTiers`). Only a range a brochure or a person stated counts:
+  `range_declared = 0` marks a guess, which is never a tier, never sent to a client (0/0 instead) and never blocks a real
+  range. Never derive a range from packed bundles. `die.create` takes no weights at all when nobody knows them (stored
+  0/0, not declared); never ask for a stand-in such as 1 to 500000. An import row that brings a range states it, unless it
+  says `rangeStated: false` (the FCMS cutover import does, for a range guessed from bundles). The 1 to 500000 stand-in
+  (`isStandInRange`) is never stated, whoever sends it. Emptying both weights on the die form sets a stated range back to not known.
+- `tierOfWeight` says where a measured kg/12ft falls: in one tier, in several (overlapping ranges: all are named), lighter
+  than tier 1, heavier than the last, or between two. It never picks the nearest, and a missing range ("No known weight
+  range") never blocks a bundle. Words come from `tierFitWords` + `dieRoom.fit.*`, the same on web and phone.
+- Walls are hundredths of a mm (`wall_hundredth_mm`; 0.65 mm = 65); `wall_tenth_mm` stays beside it,
+  rounded, for older apps and the duplicate guard. Read them with `wallHundredthsOf`. 0 = the wall is not known.
+- On screen: "weight range" and "tier" for a range, never "band"; the hand-set `tier_rank` is "rank" / "die rank",
+  never "tier". The table, column and procedure names (`die_band`, `tier_rank`, `proposeTier`) stay.
+- Brochure ranges are loaded by `packages/server/scripts/weight-tiers-backfill.ts` (dry run by default; inputs and
+  reports are files outside this public repo; `--undo`). The migration that added `range_declared` (`*_weight_classes`)
+  marks as guesses only what orrn made up itself: a die a bundle import created and nobody has saved since, and the
+  1 to 500000 stand-in. Any other guessed range counts as stated until a person or the backfill says otherwise, so
+  deploy both together on a plant whose section ranges were guessed by an import.
+- **A die that has grown heavier (`wasTier`, `lighterTierBefore`).** A die with no picked range that has moved past its own
+  range shows no drift, so the screens add one plain line: an earlier reading was in tier N (`seen: "reading"`), or, with
+  no such reading, the die's own stated range is tier N (`seen: "range"`; never worded as "was in"). It is never coloured,
+  never a warning and blocks nothing. It is null when a range was picked (the drift shows instead).
+- A rank (`tier_rank`, 1 = best, set by hand, several copies may share one) changes only through `die_tier_change`:
   `dieInstance.proposeTier` (die.rerank) opens an approval of kind `die_rerank` (subject = the tier
   change id), and `approval.decide` applies it in the decision's own batch through the per-kind hook
   table `APPROVAL_APPLIERS` in `lib/approvalApply.ts`. A later approval kind that needs an effect adds
   its hook there; hook statements must be scoped by company and guarded with `decisionLanded`.
 - `kg_per_12ft_milli` is thousandths of a kg, which equals grams per 12 ft, the unit of the section
-  band (`die.weight_min_g` / `weight_max_g`). `drift` compares them directly.
+  range (`die.weight_min_g` / `weight_max_g`). `drift` compares them directly.
 
 ## Issue, return, files and drift (W1-DR-S, D13)
 
@@ -345,7 +371,9 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   empty secret.
 - Drift is never stored. Percent, tone, band position and kg/m come from `copyFigures` in
   `lib/dieRoom.ts` on every read (`die.list`, `die.get`, `dieInstance.list`, `dieInstance.get`);
-  clients show `latestMilli`, `percentTenths`, `tone`, `position`, `kgPerMetre` as given.
+  clients show `latestMilli`, `percentTenths`, `tone`, `position`, `kgPerMetre`, `fit` as given. A copy whose range was
+  picked (`band_id`) is judged against that range. With none picked, the section's own stated range is the yardstick only
+  until the weight reaches another tier (`ownRangeApplies`; an edge two ranges share belongs to the heavier one): a good die of a heavier tier names its tier and shows no drift.
 - Owner gate: `assertDieAllowed` (purpose `press`) on issue for every customer of the run; FORBIDDEN
   carries `meta`, read as `error.data.meta` (`TRPCMetaError`). An approved owner override lasts until
   its `meta.closedAt`.
@@ -358,7 +386,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 
 - `die.share.create | list | revoke` (`routers/dieShare.ts`, mounted in `die`; `die.card` OR `masters.publish`, like the file editors) make a read-only link for ONE section's press drawing (`die.drawing_key`; a section with none is refused). Table `die_share` (migration `0037_die_share`, after `0036_foundry`): only the SHA-256 of the token is stored, the 43-character token comes back once at create (`{ token, path, url }`), `expires_at` (default 7 days, 1 to 30), `revoked_at`, `view_count`, `last_viewed_at`, optional `customer_id` (the party) and a private `note`. Audit `die_share.create` (party, file, days, expiry; never the token or its hash) and `die_share.revoke` (a second revoke writes nothing).
 - A section owned by a customer is shared with that owner only (`This die belongs to {name}`); a plant-owned one with any party or none. The page names the owner only when the link's party IS the section's owner. `view` re-checks this on every read: a section handed to another customer after the link was made, or a party deleted since, answers the neutral "no longer available". Only the section's owner counts, not a customer-owned copy (the drawing is the section's). The uploaded file name is never sent out (it is free text and can name a party); the page shows the section number only. `die.card` is the widest grant that lets a drawing leave the plant (the spec's die-room actor, every send audited); add a `die.share` action if floor staff must be left out.
-- `die.share.view` is the ONE public procedure (`/share/die/$token`, route `share.die.$token.tsx`, its own chunk, no session, `noindex`, `no-referrer`). It returns the section number and name, alloy and temper, the section band(s) in grams per 12 ft, the best tier of the live copies, the owner (above), the company name, and the drawing as a signed R2 URL minted per view (10 minutes; the page asks again when the tab is refocused after 8). A revoke is not instant for a tab already open: a URL minted before it works for its 10 minutes (`/files/dies` sends `private, max-age=600`), and none is minted after it. "Best tier" counts every copy that is not retired, `on_trial` too (as the customer portal does). Nothing else: no stock, cost, customer, copy or company id field. Unknown, malformed, revoked and expired links, a deleted section and a suspended plant all answer one NOT_FOUND "This link is no longer available". Never add a field to `view` without a test that names it.
+- `die.share.view` is the ONE public procedure (`/share/die/$token`, route `share.die.$token.tsx`, its own chunk, no session, `noindex`, `no-referrer`). It returns the section number and name, alloy and temper, the section's weight ranges as tiers in grams per 12 ft (`tiers`; none when nobody stated one), the owner (above), the company name, and the drawing as a signed R2 URL minted per view (10 minutes; the page asks again when the tab is refocused after 8). A revoke is not instant for a tab already open: a URL minted before it works for its 10 minutes (`/files/dies` sends `private, max-age=600`), and none is minted after it. The old best `tier_rank` is no longer sent. Nothing else: no stock, cost, customer, copy or company id field. Unknown, malformed, revoked and expired links, a deleted section and a suspended plant all answer one NOT_FOUND "This link is no longer available". Never add a field to `view` without a test that names it.
 - Rate limit like the auth throttle (`auth_throttle`, `lib/dieShare.ts`): 60 reads per 10 minutes per client IP (guesses count; skipped when the platform reports no IP) and 30 per link (only a link that is still open is counted, so a dead link stays "gone"; the old-window sweep runs after a successful read only); the answer is a neutral 429 and the page says to try again later. The counters key on the IP and a hash of the link, never the token.
 - Web: a "Share" item on the die card menu and a Share button on the section page open `share-sheet.tsx` (party, days, note, then the link with Copy and the browser's share sheet where it has one; the list of links with Revoke). Phone: `features/dies/share-panel.tsx` makes the 7-day link and opens the system share sheet (`Share.share`); the list and revoke are on the web. Copy lives in `dieRoom.share.*` (en, hi, gu).
 
@@ -440,7 +468,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   is a CONFLICT. `orders.update` REQUIRES `serverSeq` (from `orders.get`): a save over a newer
   version answers CONFLICT, read and write time (review round 3).
 - **Order status.** booking → confirmed (`orders.confirm`) → dispatching (set by the first completed dispatch) → closed (`orders.close`); booking / confirmed → cancelled (`orders.cancel`). There is no reopen. These moves are the ONLY status moves (D11): `orders.create` makes a booking (a `status` other than booking is refused) and `orders.update` refuses any `status` other than the current one; an edit of a confirmed / dispatching order must still pass the confirm blockers and the owner check (purpose `plan`) on a changed pin.
-  - `orders.confirm` is the checked move (`confirmBlockers`): PO number present, at least one line, each line complete (pieces or kg, cut length, alloy, temper, a copy or a tier when `dieRequired` is on), owner check on a pinned copy. PO is unique per company + customer among non-cancelled orders (`assertPoFree` at read time, `poRepeatGuard` in the write).
+  - `orders.confirm` is the checked move (`confirmBlockers`): PO number present, at least one line, each line complete (pieces and kg, or kg alone while the die has no known weight, cut length, alloy, temper, a copy or a tier when `dieRequired` is on), owner check on a pinned copy. PO is unique per company + customer among non-cancelled orders (`assertPoFree` at read time, `poRepeatGuard` in the write).
   - `close` needs a reason while baki is left and is guarded by the order's `server_seq` (a kg raise meanwhile fails it); `cancel` needs a reason and nothing packed, planned or dispatched (also in the UPDATE's WHERE).
   - A line that has bundles or dispatch items cannot be removed or change section, and the order's customer cannot change once any line has links; these checks also sit in the UPDATE / DELETE WHERE with a `batchAbortUnless`, so an edit that loses a race fails whole (CONFLICT), never half-applies.
 - `dispatch_item.sales_order_line_id` and `bundle.sales_order_line_id` have no foreign key (SQLite
@@ -459,7 +487,11 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   basis = the pinned copy's latest reading, else the copy `suggestFirstCopy` picks, else band start
   (`die.weight_min_g`) with `basis_note`; `pcs` -> kg via `orderGrams`, kg -> pcs via `orderPieces`
   (`implied_g`), on the company's `lengthUnit` (inch companies use quarter-inch lengths, so 18 ft
-  is exactly 18 ft). Without `qtyBasis` PL-8 figures are stored as typed. Alloy / temper default
+  is exactly 18 ft). A die with no known weight range and no reading has NO basis (a guess, a stand-in or 0 is never
+  worked with): pieces are refused ("No known weight for X; enter the kg"), a kg line stores null pieces and basis
+  and still confirms and plans by kg (`piecesUnknown`), and every later quote, edit, plan and weight refresh reads the
+  basis again (`storedBasis` treats the 0 and 1 of older lines as none). A party's own order (`rangeOnly`, every save of a
+  `source: portal` order, the office's too) never falls back to a reading, which would show what a hidden copy weighs. Without `qtyBasis` PL-8 figures are stored as typed. Alloy / temper default
   from the die, else `defaultAlloy` / `defaultTemper`.
 - Line edits (`orders.update`, `lib/orderLines.ts resolveLineEdits`): a W1 line keeps the basis it was locked with and recomputes the uncommitted side from it (typed kg on a pieces line is ignored); a section, pin or basis-choice change re-bases it like `repriceWeight` and writes `order.weight.refresh` (`via: "order.update"`). kg / pcs / length / section of a line on a released plan are refused (read time and in the line UPDATE's WHERE); a W1 line can't go below its dispatched kg. A line on any press plan can't be removed.
 - Price: `ratePaise` exists only on lines whose caller holds `order.price` and only while `priceOnSalesOrder` is on. Rates reach no other surface: not the portal, not the order book unless `withRates`, not the packing list. Accounts stay outside ORRN (O1): a rate is operational data, never a tax invoice. `price_breakup` (XE-PRICE) follows exactly the same gate (`orders.get` `lineDetails[].priceBreakup`). Lead decision (fix round 1 of PR #15, the safe reading; the review leaves the other reading to the owner): every pricing procedure that returns or writes an order-line rate also needs `order.price`, whatever `price.view` / `price.manage` say: `pricing.rates.get` and `rates.history` on a `line` row, `pricing.lines.overrides`, `pricing.lines.requestOverride`, `pricing.proforma.create|list|get` for an order, and the money in the audit rows `price.override.request`, `proforma.create` and `order.rate.correct` (`audit.list` / `forSubject` drop `ratePaise`, `computedPaisePerKg`, `totalPaise`, `fromPaise`, `toPaise` for others; `lib/pricingKit.ts` `assertOrderPrice` / `holdsOrderPrice`). Admin keeps the master screens (`price.view` / `price.manage`) but not order-line rates; see "Pricing" below.
@@ -1067,9 +1099,11 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 
 ## Pack (FP-PK-01..05, 07, 10, 14)
 
-- **One band rule (D15).** `lib/bundleBand.ts`: a bundle's band is its die copy's band when it names a
-  copy (a copy without `band_id` takes the section's primary band), else the section's
-  (`die.weight_min_g/max_g`). `bandVerdict` gives `position` (below/in/above) and the drift `tone`
+- **One band rule (D15).** `lib/bundleBand.ts`: a bundle is judged against its die copy's range when the copy has one
+  picked (`band_id`), else against the section's own stated range until the weight reaches another tier, else it only
+  names the tier it matches, with no drift (`source: "tier"`; see Die room, tiers). `fit` says the tier(s) or the gap;
+  no known range means no verdict and never stops the bundle. The billed Range /12' on packing lists is separate and
+  does not read any of this. `bandVerdict` gives `position` (below/in/above) and the drift `tone`
   from `driftTone` with the plant's `drift` settings. `bundle.previewLine`, `bundle.getBySerial`
   (`/b/$serial`), the pack session and the stock views all call it; never compute a tone elsewhere.
   Drift limits are the plant's (Settings > Standards > Thresholds), default green 800 bp, amber 1000.
