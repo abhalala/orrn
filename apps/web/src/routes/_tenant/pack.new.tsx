@@ -18,6 +18,7 @@ import { DieStep, type DieOption } from "@/features/pack/die-step";
 import { lengthUnitOf, type RangeState } from "@/features/pack/pack-ui";
 import { ReviewStep } from "@/features/pack/review-step";
 import { dropUnpackableCopy } from "@/features/pack/source-gate";
+import { WholeSave } from "@/features/pack/whole-save";
 import { reachableStep, sessionOpen, usePackDraft, type PackStep } from "@/features/pack/use-pack-draft";
 import { usePackEach, type SaveProblem } from "@/features/pack/use-pack-each";
 import { useCanPrintLabels } from "@/features/pack/use-print-labels";
@@ -62,7 +63,7 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
   const navigate = useNavigate();
   const reduced = usePrefersReducedMotion();
   const unit = lengthUnitOf(settings);
-  const { draft, update, current, discard, finish, restored } = usePackDraft(companyId, userId);
+  const { draft, update, current, discard, finish, restored } = usePackDraft(companyId, userId, unit);
   const { canPrint, checking } = useCanPrintLabels();
   const yards = useYards();
   const each = usePackEach({ draft, update, current, unit, yards, canPrint, checking });
@@ -216,6 +217,8 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
             <Skeleton className="h-12 rounded-card" />
             <Skeleton className="h-[220px] rounded-card" />
           </div>
+        ) : draft.pending?.whole ? (
+          <WholeSave count={draft.bundles.length} busy={each.busy || !each.wholeProblem} problem={each.wholeProblem} onRetry={() => void each.sendWhole()} />
         ) : step === 1 ? (
           <BundlesStep
             draft={draft}

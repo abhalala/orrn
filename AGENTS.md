@@ -1133,6 +1133,11 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   `bundle.correct` (`bundle.pack`) changes weight, pieces or length of a bundle still free in stock, with its ledger rows,
   and marks the sticker stale; the next print of it is a new label. It takes no request key: the same figures sent twice
   change nothing the second time. Only the person who packed it or a `bundle.restore` holder may change it. Removing one is the ordinary void (`bundle.void`).
+- **What a failed pack save means (`sendSave`, `mayBeSaved` in `save-error.ts`).** No answer and a 5xx both leave the save
+  open ("may be saved", only the same save may follow); only a refusal of the pack itself settles it, never a refusal at
+  the door (signed out, no access). A draft from before saves were one by one whose Save was tapped (`sessionKey`, no
+  session yet) is sent first as the one request it was, under its old key (`resumeWholeSave`); nothing else can be done
+  in that draft until orrn answers.
 - **Plant stock (D20).** `createReceipt` with source Plant stock writes a `bundle_transfer` to plant
   and no ledger row, so the floor can scan it onto any load under D12's office rule. Imported legacy
   bundles stay unassigned until the office acts.

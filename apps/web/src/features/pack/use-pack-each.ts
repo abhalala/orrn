@@ -7,7 +7,7 @@ import { serverRefusal } from "@/features/shared/server-refusal";
 import { trpc, trpcClient } from "@/shared/utils/trpc";
 
 import { compareSerials } from "./print-labels";
-import { knownReason, ownerNameOf, pendingCopyOf, saveErrorKind, type SaveErrorKind } from "./save-error";
+import { knownReason, ownerNameOf, pendingCopyOf, saveErrorKind, sendSave, type SaveErrorKind } from "./save-error";
 import {
   correctedBundle,
   newSessionKey,
@@ -116,40 +116,32 @@ export function usePackEach({ draft, update, current, unit, yards, canPrint, che
     [update],
   );
 
-  /** Sends the pending bundle; the same save once more when the first try got no answer or a server error. */
-  const send = async (p: PendingBundle): Promise<Outcome> => {
+  /** Sends the pending save. `might` = an earlier try of it got no answer, so it may be in orrn already. */
+  const send = async (p: PendingBundle, might: boolean): Promise<Outcome> => {
     const request = { ...p.input, clientRequestId: p.key };
-    const call = () => {
+    const sent = await sendSave(() => {
       const opts = { signal: AbortSignal.timeout(ANSWER_MS) };
       return p.groupId ? trpcClient.bundle.addToReceipt.mutate({ ...request, groupId: p.groupId }, opts) : trpcClient.bundle.createReceipt.mutate(request, opts);
-    };
-    try {
-      const res = await call().catch((error: unknown) => {
-        if (saveErrorKind(error) !== "unsure") throw error;
-        return call();
-      });
-      const b = res.bundles[0]!;
-      update((d) => saveLanded(d, res, canPrint));
-      listsChanged();
-      if (canPrint) sendLabel(res.groupId, b);
-      return { ok: true, serial: b.serial };
-    } catch (error) {
-      const problem = problemOf(error);
-      // orrn answered twice with an error of its own: nothing was saved (a saved one would have answered).
-      const answered = Boolean((error as { data?: { code?: string } | null } | null)?.data?.code);
-      const unsure = problem.kind === "unsure" && !answered;
-      update((d) => saveNotLanded(d, unsure));
-      return { ok: false, unsure, problem: problem.kind === "unsure" && answered ? { kind: "failed" } : problem };
+    }, might);
+    if (!sent.ok) {
+      update((d) => saveNotLanded(d, sent.unsure));
+      return { ok: false, unsure: sent.unsure, problem: sent.unsure ? { kind: "unsure" } : problemOf(sent.error) };
     }
+    const b = sent.res.bundles[0]!;
+    update((d) => saveLanded(d, sent.res, canPrint));
+    listsChanged();
+    if (canPrint && !p.whole) sendLabel(sent.res.groupId, b);
+    return { ok: true, serial: b.serial };
   };
 
   /** Saves one bundle and prints its label. `at` = the row of a bundle typed earlier but not saved. */
   const save = (bundle: DraftBundle, at: number | null) =>
     locked(async (): Promise<Outcome> => {
+      const might = current().pending?.unsure === true;
       const pending = startSave(current(), bundle, at, unit, yards, newSessionKey());
       if (!pending) return { ok: false, unsure: false, problem: { kind: "failed" } };
       update((d) => ({ ...d, pending }));
-      return send(pending);
+      return send(pending, might);
     });
 
   /** The session's saved rows as orrn has them now (a bundle voided or changed elsewhere). */
@@ -159,6 +151,34 @@ export function usePackEach({ draft, update, current, unit, yards, canPrint, che
     const group = await trpcClient.bundle.getGroup.query({ id: groupId });
     update((d) => (d.groupId === groupId ? syncSaved(d, group.bundles) : d));
   }, [current, update]);
+
+  /**
+   * The save an older version of this screen sent whole and never got an answer to. Its labels were never
+   * asked for; bundles made void since then are left out, so orrn is read before anything prints.
+   */
+  const [wholeProblem, setWholeProblem] = useState<SaveProblem | null>(null);
+  const sendWhole = () =>
+    locked(async () => {
+      const p = current().pending;
+      if (!p?.whole) return;
+      setWholeProblem(null);
+      const res = await send(p, true);
+      if (!res.ok) {
+        if (res.unsure) setWholeProblem(res.problem);
+        return;
+      }
+      const read = await refresh().then(
+        () => true,
+        () => false,
+      );
+      const d = current();
+      if (!canPrint || !d.groupId) return;
+      for (const b of d.bundles) {
+        if (!b.saved || b.label) continue;
+        if (read) sendLabel(d.groupId, b.saved);
+        else update((x) => setLabel(x, b.saved!.id, { state: "failed" }));
+      }
+    });
 
   /** New figures for a saved bundle, and a new label with them. */
   const correct = (bundle: DraftBundle, saved: { id: string; serial: string }) =>
@@ -213,19 +233,13 @@ export function usePackEach({ draft, update, current, unit, yards, canPrint, che
       const request = { ...input, groupId, clientRequestId: receiptRequestKey(sessionKey, input) };
       // Locked before it is sent: the rejects may be saved from here on.
       update((x) => ({ ...x, rejectsSent: true }));
-      const call = () => trpcClient.bundle.addToReceipt.mutate(request, { signal: AbortSignal.timeout(ANSWER_MS) });
-      try {
-        await call().catch((error: unknown) => {
-          if (saveErrorKind(error) !== "unsure") throw error;
-          return call();
-        });
+      const sent = await sendSave(() => trpcClient.bundle.addToReceipt.mutate(request, { signal: AbortSignal.timeout(ANSWER_MS) }), d.rejectsSent === true);
+      if (sent.ok) {
         listsChanged();
         return { ok: true, serial: "" };
-      } catch (error) {
-        const problem = problemOf(error);
-        if (problem.kind !== "unsure") update((x) => ({ ...x, rejectsSent: false }));
-        return { ok: false, unsure: problem.kind === "unsure", problem };
       }
+      if (!sent.unsure) update((x) => ({ ...x, rejectsSent: false }));
+      return { ok: false, unsure: sent.unsure, problem: sent.unsure ? { kind: "unsure" } : problemOf(sent.error) };
     });
 
   /** Prints a label that did not come out or was never asked for; `another` = one more of a label that did. */
@@ -250,7 +264,8 @@ export function usePackEach({ draft, update, current, unit, yards, canPrint, che
       if (!d.pending?.unsure) void refresh().catch(() => undefined);
     }
     // `StrictMode` mounts twice; `started` survives it, so the save is sent once.
-    if (d.pending?.unsure) void locked(() => send(d.pending!)).then((res) => setResent(res));
+    if (d.pending?.whole) void sendWhole();
+    else if (d.pending?.unsure) void locked(() => send(d.pending!, true)).then((res) => setResent(res));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when ready
   }, [ready]);
   /** How the save left over from before a reload ended. */
@@ -278,7 +293,7 @@ export function usePackEach({ draft, update, current, unit, yards, canPrint, che
     }
   }, [settledKey, update]);
 
-  return { busy, sending, save, correct, remove, finishRejects, printAgain, resent, clearResent: () => setResent(null) };
+  return { busy, sending, save, correct, remove, finishRejects, printAgain, sendWhole, wholeProblem, resent, clearResent: () => setResent(null) };
 }
 
 export type PackEach = ReturnType<typeof usePackEach>;

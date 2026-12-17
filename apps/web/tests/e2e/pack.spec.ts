@@ -541,6 +541,48 @@ test.describe("pack", () => {
     expect(group.bundles).toHaveLength(1);
   });
 
+  test("a session an older version saved whole, with no reply: it is sent whole again and nothing is packed twice", async ({ page }) => {
+    const printer = await mockLabelPrinting(page, API);
+    await open(page, "/pack/new");
+    await chooseDieAndLength(page);
+    await page.evaluate(() => {
+      const d = JSON.parse(sessionStorage.getItem("orrn.packDraft")!);
+      sessionStorage.setItem(
+        "orrn.packDraft",
+        JSON.stringify({ ...d, step: 2, sessionKey: crypto.randomUUID(), bundles: [{ weightG: 47_900, pieces: 20 }, { weightG: 48_100, pieces: 20 }], rejects: [{ pcs: 2, reasonCode: "bend" }] }),
+      );
+    });
+    // It lands, its answer is lost, and the next try meets a server error.
+    let tries = 0;
+    await page.route("**/trpc/bundle.createReceipt*", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      tries += 1;
+      if (tries === 1) {
+        await route.fetch();
+        return route.abort("failed");
+      }
+      return route.fulfill({ status: 500, json: [{ error: { message: "Internal error", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }] });
+    });
+    await page.reload();
+    const panel = page.locator("[data-slot='whole-save']");
+    await expect(panel.getByRole("alert")).toContainText("orrn didn't answer");
+    await expect(weightField(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Discard unsaved bundles" })).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+    expect(printer.attempts()).toBe(0);
+
+    await page.unroute("**/trpc/bundle.createReceipt*");
+    await panel.getByRole("button", { name: "Try again" }).click();
+    await expect(savedRows(page).locator("[data-slot='bundle-serial']")).toHaveCount(2);
+    await expect(page.locator("[data-slot='label-state'][data-label='sent']")).toHaveCount(2);
+    expect(printer.printed).toHaveLength(2);
+    await page.getByRole("button", { name: "Review", exact: true }).click();
+    await page.getByRole("button", { name: "Finish session" }).click();
+    await page.waitForURL(SESSION_URL);
+    const group = await trpcQuery<{ bundles: unknown[] }>(page, "bundle.getGroup", { id: new URL(page.url()).pathname.split("/").pop()! });
+    expect(group.bundles).toHaveLength(2);
+  });
+
   test("a failed background refresh keeps the list and the session on screen", async ({ page }) => {
     test.setTimeout(120_000);
     /** React Query refetches stale queries when the tab becomes visible again (it listens on window). */
