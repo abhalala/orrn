@@ -176,6 +176,19 @@ describe("FCMS cutover pacing: what is resent", () => {
     }
   });
 
+  test("a JSON answer that is not a whole tRPC error keeps its status", async () => {
+    let body: unknown;
+    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => Response.json(body, { status: 502 }) });
+    const good = { error: { message: "busy", code: -32603, data: {} } };
+    try {
+      for (body of [[], {}, [{ error: {} }], [{ error: { message: "busy" } }], [good, {}], [good, { error: {} }]]) {
+        expect(classifyFailure(await realFailure(`http://127.0.0.1:${server.port}/trpc`))).toMatchObject({ transient: true, status: 502 });
+      }
+    } finally {
+      server.stop(true);
+    }
+  });
+
   test("a real tRPC error answer passes through intact", async () => {
     const body = [{ error: { message: "D1 DB is overloaded [7429]", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }];
     let status = 500;

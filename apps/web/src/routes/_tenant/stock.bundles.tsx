@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { BundleList } from "@/features/stock/bundle-list";
 import { sectionLabel } from "@/features/stock/sections";
-import { PAGE_SIZE, offsetOf, pageWithinTotal, validateBundlesSearch } from "@/features/stock/bundle-search";
+import { PAGE_SIZE, bundlesDefaultStatus, offsetOf, pageWithinTotal, validateBundlesSearch } from "@/features/stock/bundle-search";
 import { failedWithoutData } from "@/features/stock/section-page";
 import { StatusFilter, type StatusFilterValue } from "@/features/stock/status-filter";
 import { StockFilterBar } from "@/features/stock/stock-filter-bar";
@@ -28,8 +28,8 @@ export const Route = createFileRoute("/_tenant/stock/bundles")({
 });
 
 /**
- * `/stock/bundles` (was `/bundles`): every bundle, newest first, 50 a page
- * from the server. Status chips and a serial/PO search live in the URL, so
+ * `/stock/bundles` (was `/bundles`): bundles, newest first, 50 a page from
+ * the server, opening on what is in stock (`bundlesDefaultStatus`). Status chips and a serial/PO search live in the URL, so
  * Back and shared links keep the view. Typing waits a moment before it
  * searches and keeps the last page on screen meanwhile (W15).
  */
@@ -37,7 +37,7 @@ function AllBundles() {
   const { t } = useT();
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const status: StatusFilterValue = search.status ?? "all";
+  const status: StatusFilterValue = search.status ?? bundlesDefaultStatus(search);
   const [text, setText] = useState(search.q ?? "");
 
   // Debounce typing into the URL. Back/forward or a cleared filter set `q` from outside: follow it.
@@ -81,7 +81,7 @@ function AllBundles() {
   }, [total, search.page, navigate]);
 
   const setStatus = (next: StatusFilterValue) =>
-    navigate({ search: (prev) => ({ ...prev, status: next === "all" ? undefined : next, page: undefined }) });
+    navigate({ search: (prev) => ({ ...prev, status: next, page: undefined }) });
   const setOffset = (offset: number) => {
     const page = offset / PAGE_SIZE + 1;
     navigate({ search: (prev) => ({ ...prev, page: page > 1 ? page : undefined }) });
