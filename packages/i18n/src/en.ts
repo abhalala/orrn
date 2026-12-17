@@ -544,9 +544,20 @@ export const en = {
   welcome: {
     steps: {
       password: "Password",
+      pin: "PIN",
       secureSignIn: "Secure sign-in",
       company: "Company details",
       done: "Done",
+    },
+    /** After signing in with a temporary PIN. */
+    pin: {
+      title: "Choose your own PIN",
+      body: "The PIN you signed in with was temporary. Choose a new one, and don't tell anyone.",
+      again: "Type the new PIN again",
+      mismatch: "The two PINs don't match. Type it again.",
+      same: "That's the temporary PIN. Choose a different one.",
+      replaced: "Your manager has set a new PIN. Sign out, then sign in with that one.",
+      submit: "Save PIN",
     },
     password: {
       title: "Set your password",
@@ -2813,6 +2824,8 @@ export const en = {
         setTitle: "Set PIN for {name}",
         new: "New 6-digit PIN",
         newHint: "Tell the person this PIN. It won't be shown again.",
+        temporary: "Ask for a new PIN at the next sign-in",
+        temporaryHint: "They choose a PIN only they know before they can do anything else.",
         only: "This person signs in with a PIN only. Invite them by email for this role.",
         usernameRule: "3 to 32 letters, numbers, dots or dashes. Start with a letter.",
         nameNeeded: "Type a name.",
@@ -4428,7 +4441,7 @@ export const en = {
     finishOnWebBody: "{company} needs a few setup steps first. Open orrn.in in your phone's browser or on a computer, sign in and finish them, then come back here.",
     secureOnWebBody: "{company} requires secure sign-in. Open orrn.in in your phone's browser or on a computer, sign in and set it up, then come back here.",
     checkAgain: "Check again",
-    tooManyTries: "Too many tries. Wait a minute, then try again.",
+    tooManyTries: "Too many tries. Wait 15 minutes, then try again.",
     codeTimedOut: "That took too long. Sign in again.",
     verifying: "Checking code",
     signingOut: "Signing out",
@@ -7235,6 +7248,7 @@ export const en = {
       auth__passkey__remove: "Passkey removed",
       auth__password_force_change: "Password change asked for",
       auth__password_set: "Password set",
+      auth__pin__change: "Own PIN chosen",
       auth__pin__locked: "PIN stopped after wrong tries",
       auth__pin__plantLimited: "PINs paused after many wrong tries",
       member__addOperator: "Operator added",

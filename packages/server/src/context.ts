@@ -3,6 +3,8 @@
 import { configureAuthHooks } from "@orrn/auth/auth-hooks";
 import { pinSessionOver } from "@orrn/auth/pin-roles";
 import { createDb } from "@orrn/db";
+import { session as sessionTable } from "@orrn/db/schema/auth";
+import { eq } from "drizzle-orm";
 import type { Context as HonoContext } from "hono";
 
 import { acceptLiveInvitesFor } from "./lib/acceptInvite";
@@ -39,7 +41,7 @@ export async function createContext({ context }: CreateContextOptions) {
     headers: context.req.raw.headers,
   });
 
-  const session = found && pinSessionOver(found.session, now().getTime()) ? null : found;
+  let session = found && pinSessionOver(found.session, now().getTime()) ? null : found;
 
   const tenant = await resolveTenantContext(db, {
     userId: session?.user.id,
@@ -47,6 +49,13 @@ export async function createContext({ context }: CreateContextOptions) {
     companyHeader: context.req.header(COMPANY_HEADER),
     impersonateHeader: context.req.header(IMPERSONATE_HEADER),
   });
+
+  // A new PIN ends the sessions of the one before. Asked after the PIN's own row was read (`pinTemporary`), so a session
+  // ended in between never passes for one whose PIN is no longer temporary.
+  if (session && isPinSession({ session })) {
+    const live = await db.select({ id: sessionTable.id }).from(sessionTable).where(eq(sessionTable.id, session.session.id)).get();
+    if (!live) session = null;
+  }
 
   return {
     auth: null,

@@ -19,9 +19,9 @@ export const RESET_LIMITED_MESSAGE = "Too many requests. Try again in a few minu
 
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 
-async function emailKey(email: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email.trim().toLowerCase()));
-  return `pwreset:e:${hex(digest)}`;
+/** What an email is counted under, so `auth_throttle` never holds the email itself. */
+export async function emailHash(email: string): Promise<string> {
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(email.trim().toLowerCase())));
 }
 
 /** The client IP the platform reports (Cloudflare first), or null. */
@@ -63,7 +63,7 @@ export async function limitPasswordReset(
   await db.delete(authThrottle).where(lt(authThrottle.windowStart, nowMs - 2 * RESET_LIMIT.windowMs));
   const ip = clientIp(input.headers);
   const keys = [
-    ...(typeof input.email === "string" && input.email.trim() ? [await emailKey(input.email)] : []),
+    ...(typeof input.email === "string" && input.email.trim() ? [`pwreset:e:${await emailHash(input.email)}`] : []),
     ...(ip ? [`pwreset:i:${ip}`] : []),
   ];
   // Count every key (no short circuit), so one noisy address does not hide the IP's own count.

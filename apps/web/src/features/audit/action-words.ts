@@ -98,6 +98,7 @@ export const AUDIT_ACTION_WORDS: ReadonlySet<string> = new Set([
   "auth.passkey.remove",
   "auth.password_force_change",
   "auth.password_set",
+  "auth.pin.change",
   "auth.pin.locked",
   "auth.pin.plantLimited",
   "backup.drill",

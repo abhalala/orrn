@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "cbcad39d-5662-43af-99d0-805e522cf9b9",
+  "id": "e55bde6c-34ce-450f-b336-6ba27e26b995",
   "prevId": "7146ced0-8c4a-487c-9aa0-7390390fedaf",
   "tables": {
     "die_copy_extra": {
@@ -3563,6 +3563,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "temporary": {
+          "name": "temporary",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         }
       },
       "indexes": {
@@ -8848,13 +8856,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "pl_hide": {
-          "name": "pl_hide",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -11397,13 +11398,6 @@
         },
         "pl_number": {
           "name": "pl_number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "pl_hide": {
-          "name": "pl_hide",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -20467,13 +20461,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
-        },
-        "pl_hide": {
-          "name": "pl_hide",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         },
         "created_by": {
           "name": "created_by",

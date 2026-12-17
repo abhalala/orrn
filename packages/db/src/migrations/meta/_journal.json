@@ -481,8 +481,15 @@
     {
       "idx": 69,
       "version": "6",
-      "when": 1797500235271,
-      "tag": "0069_packing_list_parts",
+      "when": 1797499902856,
+      "tag": "0069_pin_temporary",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1797504332680,
+      "tag": "0074_packing_list_parts",
       "breakpoints": true
     }
   ]
