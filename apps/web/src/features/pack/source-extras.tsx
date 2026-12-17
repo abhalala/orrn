@@ -11,6 +11,7 @@ import {
   castRequired,
   copyLocked,
   dropUnpackableCopy,
+  isSettingUp,
   packableCopy,
   sourceBlockers,
   trolleyRequired,
@@ -42,7 +43,10 @@ export function useSourceGate(dieId: string | null, choice: SourceChoice, settin
   const required = castRequired(settings, liveCasts.length);
   const blockers = sourceBlockers({ choice, castRequired: required, owner: owner.data, trolleyRequired: trolleyRequired(settings, trolleys.data?.items.length ?? 0) });
   const loading = copies.isPending || lines.isPending || casts.isPending || owner.isPending;
-  return { copies, lines, liveCasts, line, owner, trolleys, castRequired: required, blockers, loading };
+  const settingUp = isSettingUp(settings);
+  // "Setting up": the chosen copy waits for review; the pack goes on and the step says so.
+  const copyPending = settingUp && copies.data?.items.find((c) => c.id === choice.dieInstanceId)?.status === "pending";
+  return { settingUp, copyPending, copies, lines, liveCasts, line, owner, trolleys, castRequired: required, blockers, loading };
 }
 
 type Gate = ReturnType<typeof useSourceGate>;
@@ -83,9 +87,9 @@ export function SourceExtras({
   const copyItems = gate.copies.data?.items;
   useEffect(() => {
     if (pinnedCopyId && !choice.overridePin) return;
-    const next = dropUnpackableCopy(choice, copyItems);
+    const next = dropUnpackableCopy(choice, copyItems, gate.settingUp);
     if (next !== choice) onChange(next);
-  }, [pinnedCopyId, choice, copyItems, onChange]);
+  }, [pinnedCopyId, choice, copyItems, onChange, gate.settingUp]);
 
   const lineChoices: Choice[] = [
     // D20: a deliberate choice; the server writes these bundles as plant stock.
@@ -110,7 +114,7 @@ export function SourceExtras({
   const copyChoices: Choice[] = [
     ...(has("copy") || has("owned") || pinnedCopyId ? [] : [{ value: NONE, label: t("pack.source.noCopy"), detail: t("pack.source.noCopyHint") }]),
     ...(gate.copies.data?.items ?? [])
-      .filter((c) => packableCopy(c.status))
+      .filter((c) => packableCopy(c.status, gate.settingUp))
       .map((c) => ({
         value: c.id,
         disabled: locked && c.id !== pinnedCopyId,
@@ -118,6 +122,7 @@ export function SourceExtras({
           <span className="inline-flex flex-wrap items-center gap-2">
             <span className="font-mono">{c.code}</span>
             {c.status === "at_nitriding" ? <Chip tone="amber">{t("dieRoom.status.at_nitriding")}</Chip> : null}
+            {c.status === "pending" ? <Chip tone="amber">{t("dieRoom.status.pending")}</Chip> : null}
             {c.status === "returned_to_party" ? <Chip tone="neutral">{t("dieRoom.status.returned_to_party")}</Chip> : null}
             <DieOwnerTag die={ownerOf({ copyId: c.id })} />
           </span>
@@ -192,7 +197,7 @@ export function SourceExtras({
             let next = withAgeingRow(choice, v || undefined);
             const cast = picked?.castCode ? gate.liveCasts.find((c) => c.number === picked.castCode) : undefined;
             if (cast) next = withCast(next, cast.id);
-            const copy = picked?.dieInstanceCode && !pinnedCopyId ? (gate.copies.data?.items ?? []).find((c) => c.code === picked.dieInstanceCode && packableCopy(c.status)) : undefined;
+            const copy = picked?.dieInstanceCode && !pinnedCopyId ? (gate.copies.data?.items ?? []).find((c) => c.code === picked.dieInstanceCode && packableCopy(c.status, gate.settingUp)) : undefined;
             if (copy) next = withCopy(next, copy.id);
             onChange(next);
             onPickTrolley?.(picked ? { cutLengthMm: picked.cutLengthMm } : null);
@@ -251,6 +256,8 @@ export function SourceExtras({
         />
       ) : null}
 
+      {gate.copyPending ? <SetupNote>{t("pack.source.setup.pendingCopy")}</SetupNote> : null}
+
       {owned ? (
         <p
           role="alert"
@@ -271,6 +278,15 @@ export function SourceExtras({
         <p className="m-0 text-[13px] leading-5 text-muted-foreground">{t("pack.source.logoHint")}</p>
       </div>
     </div>
+  );
+}
+
+/** "Setting up": what the pack goes ahead without. A note, never a stop. */
+function SetupNote({ children }: { children: string }) {
+  return (
+    <p role="status" data-slot="setup-note" className="m-0 rounded-card bg-tone-blue-tint px-4 py-3 text-[14px] leading-6 font-medium text-tone-blue-ink">
+      {children}
+    </p>
   );
 }
 

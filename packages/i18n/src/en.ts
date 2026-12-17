@@ -1033,6 +1033,9 @@ export const en = {
       castRequired: "Pick the cast.",
       noCast: "No cast",
       noCopies: "This die belongs to a customer and has no copies yet. Ask the die room.",
+      setup: {
+        pendingCopy: "This die copy is not reviewed yet. You can pack on it while the plant is being set up.",
+      },
       ownedHint: "It can only be packed for that customer's order.",
       logoHint: "Off hides the logo on the label. The company name still prints.",
       cannotContinue: "Fix the points above before you go on.",
@@ -2959,6 +2962,8 @@ export const en = {
       priceOnSalesOrder: "Price on the sales order",
       priceOnSalesOrderHint: "On shows the rate per kg to staff who hold the price action. The party portal never shows a rate.",
       dieRequired: "Die required on order lines",
+      settingUp: "Setting up",
+      settingUpHint: "On while the plant's records are still being filled in: die details that are missing or not reviewed show a note and do not stop the work. Turn it off once the records are checked.",
       dieRequiredHint: "On: confirming an order needs a die copy or a tier. Off: it may go ahead on the section alone.",
       portalEnabled: "Party portal",
       portalEnabledHint: "Parties with a login see their orders, dispatches and certificates at /portal.",

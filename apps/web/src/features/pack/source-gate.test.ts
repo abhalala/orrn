@@ -5,6 +5,7 @@ import {
   castRequired,
   copyLocked,
   dropUnpackableCopy,
+  isSettingUp,
   packableCopy,
   preselectSource,
   sourceBlockers,
@@ -61,10 +62,18 @@ describe("source step gates", () => {
   test("a copy waiting for review (an imported one) is neither offered nor pre-picked, and leaves a kept draft", () => {
     const copies = [{ id: "c1", status: "pending" }];
     expect(packableCopy("pending")).toBe(false);
+    // "Setting up" offers it (the packer still picks it); the other two stay out.
+    expect(packableCopy("pending", true)).toBe(true);
+    expect(packableCopy("retired", true)).toBe(false);
+    expect(packableCopy("at_maker", true)).toBe(false);
+    expect(isSettingUp({ settingUp: true })).toBe(true);
+    expect(isSettingUp({})).toBe(false);
+    expect(isSettingUp(null)).toBe(false);
     expect(preselectSource(DEFAULT_SOURCE, [], copies)).toEqual(DEFAULT_SOURCE);
     const kept = { ...DEFAULT_SOURCE, dieInstanceId: "c1", castId: "k1" };
     expect(dropUnpackableCopy(kept, copies)).toEqual({ ...DEFAULT_SOURCE, castId: "k1" });
     // Not loaded yet, not in the list, or packable: the choice is untouched (the same object).
+    expect(dropUnpackableCopy(kept, copies, true)).toBe(kept);
     expect(dropUnpackableCopy(kept, undefined)).toBe(kept);
     expect(dropUnpackableCopy(kept, [])).toBe(kept);
     expect(dropUnpackableCopy(kept, [{ id: "c1", status: "available" }])).toBe(kept);

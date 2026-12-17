@@ -1499,6 +1499,11 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   (`lib/productionDay.ts`): before shift 1 starts, the time belongs to the previous day. It reads
   the settings fresh and never rewrites past rows (`press_run.shift_id` keeps its old id; you
   cannot delete a shift that a press run cites).
+- **Setting up (`company.settings.settingUp`, owner and admin, Settings > Modules, default off).** For a plant whose
+  old data is still being brought in: a block caused ONLY by missing, imported or unreviewed master data becomes a
+  note and the work goes through; off, every check is exactly as before. What was skipped is kept in the audit row
+  (`setupSkipped` on `bundle.receipt.create`). Let through: packing on a die copy that is `pending` (named or pinned;
+  the Pack page offers it with a chip and never picks it by itself).
 - **Releases and devices (FP-PF-11, D8).** `release.check` is public and returns no company data,
   only the gate, the latest version and the APK url. Lookups by install use `device_install_idx`.
   A build is Blocked below the effective `minBuild` (mandatory floors raise it) or when every plant

@@ -188,6 +188,11 @@ export type FloorSettings = {
   /** Confirm needs a copy or a tier on every line (C22). */
   dieRequiredOnSalesOrder: boolean;
   portalEnabled: boolean;
+  /**
+   * "Setting up": the plant's master data is still being brought in. Blocks caused only by missing or unreviewed
+   * master data become notes (AGENTS.md, "Setting up"). Off by default; off = every check as usual.
+   */
+  settingUp: boolean;
   standards: Standards;
   locale: SettingsLocale;
   drift: DriftBands;
@@ -251,6 +256,7 @@ export const FLOOR_SETTINGS_DEFAULTS: FloorSettings = {
   priceOnSalesOrder: false,
   dieRequiredOnSalesOrder: true,
   portalEnabled: false,
+  settingUp: false,
   standards: {},
   locale: "en",
   drift: { greenMaxBp: DRIFT_GREEN_MAX_BP, amberMaxBp: DRIFT_AMBER_MAX_BP },
@@ -368,6 +374,7 @@ export function readFloorSettings(raw: Record<string, unknown> | null | undefine
     priceOnSalesOrder: bool(s.priceOnSalesOrder, d.priceOnSalesOrder),
     dieRequiredOnSalesOrder: bool(s.dieRequiredOnSalesOrder, d.dieRequiredOnSalesOrder),
     portalEnabled: bool(s.portalEnabled, d.portalEnabled),
+    settingUp: bool(s.settingUp, d.settingUp),
     standards,
     locale: plantDefaultLocale(s),
     // Amber below green is malformed: keep both defaults.

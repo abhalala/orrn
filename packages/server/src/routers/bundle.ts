@@ -623,6 +623,15 @@ export const bundleRouter = router({
       }
       const chosenCopyId = pinOverridden ? input.dieInstanceId! : (pinnedCopyId ?? input.dieInstanceId ?? null);
 
+      const [co] = await ctx.db
+        .select({ settings: company.settings })
+        .from(company)
+        .where(eq(company.id, ctx.companyId))
+        .limit(1);
+      const floor = readFloorSettings(co?.settings);
+      // "Setting up": what this pack went ahead without, kept in the audit row for the office to finish.
+      const setupSkipped: string[] = [];
+
       // m-13: a retired copy or one away at the die maker cannot have pressed these.
       if (chosenCopyId) {
         const [copy] = await ctx.db
@@ -630,7 +639,8 @@ export const bundleRouter = router({
           .from(dieInstance)
           .where(and(eq(dieInstance.id, chosenCopyId), eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.sectionId, input.dieId)))
           .limit(1);
-        if (copy?.status === "pending") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is pending catalogue review; pack from the section without it or review it first` });
+        if (copy?.status === "pending" && floor.settingUp) setupSkipped.push("copy_pending");
+        else if (copy?.status === "pending") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is pending catalogue review; pack from the section without it or review it first` });
         if (copy?.status === "retired") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is retired` });
         if (copy?.status === "at_maker") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is at the die maker` });
       }
@@ -648,12 +658,6 @@ export const bundleRouter = router({
         approvalId: input.approvalId ?? null,
       });
 
-      const [co] = await ctx.db
-        .select({ settings: company.settings })
-        .from(company)
-        .where(eq(company.id, ctx.companyId))
-        .limit(1);
-      const floor = readFloorSettings(co?.settings);
       // Setting ageing.requireForPack (spec §6): a section with released pieces still on a trolley packs
       // from that trolley row; a section with nothing released packs as before.
       if (floor.ageing.requireForPack && !ageingRow) {
@@ -924,6 +928,7 @@ export const bundleRouter = router({
               rejectPcs: rejects.reduce((s, r) => s + r.pcs, 0),
               typedWeights: weights.filter((w) => w.weightSource === "manual").length,
               ...(owner.grantId ? { dieOwnerOverride: owner.grantId } : {}),
+              ...(setupSkipped.length > 0 ? { setupSkipped } : {}),
             },
           },
         ),

@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { bundle, cast, customer, die, dieBand, dieInstance, melt, packReject, returnStream, stockLedger } from "@orrn/db/schema";
+import { auditLog, bundle, cast, customer, die, dieBand, dieInstance, melt, packReject, returnStream, salesOrderLine, stockLedger } from "@orrn/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
@@ -115,6 +115,30 @@ describe("createReceipt: hand path batch", () => {
     expect(dieInstanceId).toBeUndefined();
     const res = await p.owner.bundle.createReceipt({ ...input, dieInstanceId });
     expect(res.bundleCount).toBe(2);
+  }, SLOW);
+
+  test("Setting up: a copy waiting for review packs, named or pinned by the order, and the audit says so; off again refuses", async () => {
+    setClock(NOON);
+    const p = await plant();
+    const copyId = crypto.randomUUID();
+    await env.db.insert(dieInstance).values({ id: copyId, companyId: p.companyId, sectionId: p.dieA, code: "9001-1", seqNo: 1, status: "pending" });
+    const o = await p.order([{ dieId: p.dieA, kg: 500 }]);
+    const pack = { dieId: p.dieA, unit: "pcs" as const, locationId: p.yard, rows: [row(30)] };
+    await p.owner.company.updateSettings({ settingUp: true });
+    const named = await p.owner.bundle.createReceipt({ ...pack, source: "plant_stock", dieInstanceId: copyId });
+    const [b] = await env.db.select().from(bundle).where(eq(bundle.groupId, named.groupId));
+    expect(b!.dieInstanceId).toBe(copyId);
+    const [log] = await env.db.select({ meta: auditLog.meta }).from(auditLog).where(and(eq(auditLog.subjectId, named.groupId), eq(auditLog.action, "bundle.receipt.create")));
+    expect(log!.meta).toMatchObject({ setupSkipped: ["copy_pending"] });
+    await env.db.update(salesOrderLine).set({ dieInstanceId: copyId }).where(eq(salesOrderLine.id, o.lineIds[0]!));
+    const pinned = await p.owner.bundle.createReceipt({ ...pack, salesOrderLineId: o.lineIds[0] });
+    expect(pinned.bundleCount).toBe(1);
+    // The other status checks stay.
+    await env.db.update(dieInstance).set({ status: "retired" }).where(eq(dieInstance.id, copyId));
+    await expect(p.owner.bundle.createReceipt({ ...pack, dieInstanceId: copyId })).rejects.toThrow(/is retired/);
+    await env.db.update(dieInstance).set({ status: "pending" }).where(eq(dieInstance.id, copyId));
+    await p.owner.company.updateSettings({ settingUp: false });
+    await expect(p.owner.bundle.createReceipt({ ...pack, dieInstanceId: copyId })).rejects.toThrow(/pending catalogue review/);
   }, SLOW);
 
   test("more than 200 rows is refused before any write", async () => {

@@ -21,7 +21,7 @@ import { labelRun } from "@/features/pack/print-labels";
 import { ReviewStep } from "@/features/pack/review-step";
 import { serverRefusal } from "@/features/shared/server-refusal";
 import { knownReason, ownerNameOf, pendingCopyOf, saveErrorKind, type SaveErrorKind } from "@/features/pack/save-error";
-import { dropUnpackableCopy } from "@/features/pack/source-gate";
+import { dropUnpackableCopy, isSettingUp } from "@/features/pack/source-gate";
 import { newSessionKey, reachableStep, receiptRequestKey, toReceiptInput, usePackDraft, type PackStep } from "@/features/pack/use-pack-draft";
 import { sessionPrintQueue, useCanPrintLabels } from "@/features/pack/use-print-labels";
 import { useDieCopies } from "@/features/pack/use-pack-server";
@@ -66,6 +66,7 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
   const queryClient = useQueryClient();
   const reduced = usePrefersReducedMotion();
   const unit = lengthUnitOf(settings);
+  const settingUp = isSettingUp(settings);
   const { draft, update, discard, finish, restored } = usePackDraft(companyId, userId);
   const { canPrint } = useCanPrintLabels();
   const yards = useYards();
@@ -100,9 +101,9 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
   // leaves the draft here too, so the save does not send it.
   const copies = useDieCopies(draft.dieId).data?.items;
   useEffect(() => {
-    const defaults = dropUnpackableCopy(draft.defaults, copies);
-    if (defaults !== draft.defaults) update((d) => ({ ...d, defaults: dropUnpackableCopy(d.defaults, copies) }));
-  }, [copies, draft.defaults, update]);
+    const defaults = dropUnpackableCopy(draft.defaults, copies, settingUp);
+    if (defaults !== draft.defaults) update((d) => ({ ...d, defaults: dropUnpackableCopy(d.defaults, copies, settingUp) }));
+  }, [copies, draft.defaults, settingUp, update]);
 
   const goTo = (next: PackStep) => {
     stepChanged.current = true;

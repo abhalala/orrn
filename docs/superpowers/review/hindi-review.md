@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12565 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12568 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -690,7 +690,7 @@ Counts: 12565 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (228)
+### pack (229)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -919,6 +919,7 @@ Counts: 12565 screen strings in 60 groups, 45 guides with 866 strings.
 | `source.castRequired` | Pick the cast. | कास्ट चुनें। |
 | `source.noCast` | No cast | कास्ट नहीं |
 | `source.noCopies` | This die belongs to a customer and has no copies yet. Ask the die room. | यह die किसी ग्राहक की है और इसकी अभी कोई कॉपी नहीं है। Die रूम से कहें। |
+| `source.setup.pendingCopy` | This die copy is not reviewed yet. You can pack on it while the plant is being set up. | इस die कॉपी की जांच अभी नहीं हुई है। प्लांट का सेटअप चलने तक आप इस पर पैक कर सकते हैं। |
 | `source.ownedHint` | It can only be packed for that customer's order. | इसे सिर्फ उसी ग्राहक के ऑर्डर के लिए पैक किया जा सकता है। |
 | `source.logoHint` | Off hides the logo on the label. The company name still prints. | बंद करने पर लेबल से लोगो हट जाता है। कंपनी का नाम फिर भी छपता है। |
 | `source.cannotContinue` | Fix the points above before you go on. | आगे जाने से पहले ऊपर की बातें ठीक करें। |
@@ -2319,7 +2320,7 @@ Counts: 12565 screen strings in 60 groups, 45 guides with 866 strings.
 | `collectors.backlog` | {count} waiting to send | {count} भेजने बाकी |
 | `collectors.error` | Last problem: {message} | आखिरी दिक्कत: {message} |
 
-### settings (376)
+### settings (378)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2627,6 +2628,8 @@ Counts: 12565 screen strings in 60 groups, 45 guides with 866 strings.
 | `modules.priceOnSalesOrder` | Price on the sales order | सेल्स ऑर्डर पर कीमत |
 | `modules.priceOnSalesOrderHint` | On shows the rate per kg to staff who hold the price action. The party portal never shows a rate. | चालू हो तो कीमत वाली कार्रवाई वाले स्टाफ़ को प्रति kg रेट दिखता है। पार्टी पोर्टल पर रेट कभी नहीं दिखता। |
 | `modules.dieRequired` | Die required on order lines | ऑर्डर लाइन पर die ज़रूरी |
+| `modules.settingUp` | Setting up | सेटअप चल रहा है |
+| `modules.settingUpHint` | On while the plant's records are still being filled in: die details that are missing or not reviewed show a note and do not stop the work. Turn it off once the records are checked. | प्लांट के रिकॉर्ड भरे जाने तक चालू रखें: die की जो जानकारी अधूरी है या जांची नहीं गई, उस पर सिर्फ़ नोट दिखता है और काम नहीं रुकता। रिकॉर्ड जांच लेने के बाद बंद करें। |
 | `modules.dieRequiredHint` | On: confirming an order needs a die copy or a tier. Off: it may go ahead on the section alone. | चालू: ऑर्डर पक्का करने के लिए die कॉपी या टियर चाहिए। बंद: सिर्फ़ सेक्शन पर भी आगे बढ़ सकता है। |
 | `modules.portalEnabled` | Party portal | पार्टी पोर्टल |
 | `modules.portalEnabledHint` | Parties with a login see their orders, dispatches and certificates at /portal. | लॉगिन वाली पार्टियां अपने ऑर्डर, डिस्पैच और सर्टिफ़िकेट /portal पर देखती हैं। |
