@@ -387,6 +387,7 @@ export const hi = {
       googleNotInvited: "इस Google अकाउंट के लिए orrn का कोई इनवाइट नहीं है। अपने एडमिन से इस ईमेल को इनवाइट करने को कहें, या दूसरे तरीके से साइन इन करें।",
       googleInviteWaiting: "यह इनवाइट किसी दूसरे ईमेल पर भेजा गया था। अब आपके एडमिन को सेटिंग्स > टीम में इस ईमेल की पुष्टि करनी होगी। उसके बाद Google वाला बटन फिर दबाएं।",
       inviteGoogleOnly: "यह इनवाइट सिर्फ़ Google से चलता है। लिंक अपने ब्राउज़र में खोलें और \"Google से जारी रखें\" दबाएं।",
+      inviteGoogleOnlySignedIn: "यह इनवाइट सिर्फ़ Google से चलता है। नीचे के बटन से साइन आउट करें, फिर लिंक अपने ब्राउज़र में खोलें और \"Google से जारी रखें\" दबाएं।",
       googleNotForStaff: "Godseye स्टाफ अकाउंट Google से साइन इन नहीं कर सकते। पासकी से, या अपने पासवर्ड और कोड से साइन इन करें।",
       googleEmailNotVerified: "Google ने इस ईमेल की पुष्टि नहीं की है। दूसरे तरीके से साइन इन करें।",
       // Council r1 Lane A (2026-11-18): Google never links itself at sign-in to an account with a passkey or code.

@@ -395,6 +395,7 @@ export const en = {
       googleNotInvited: "This Google account has no orrn invite. Ask your admin to invite this email, or sign in another way.",
       googleInviteWaiting: "This invite was sent to a different email. Your admin now has to confirm this one in Settings > Team. After that, tap Continue with Google again.",
       inviteGoogleOnly: "This invite works with Google only. Open the link in your browser and tap \"Continue with Google\".",
+      inviteGoogleOnlySignedIn: "This invite works with Google only. Sign out with the button below, then open the link in your browser and tap \"Continue with Google\".",
       googleNotForStaff: "Godseye staff accounts can't use Google. Sign in with a passkey, or with your password and code.",
       googleEmailNotVerified: "Google hasn't verified this email address. Sign in another way.",
       // Council r1 Lane A (2026-11-18): Google never links itself at sign-in to an account with a passkey or code.

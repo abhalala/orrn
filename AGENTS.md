@@ -1485,7 +1485,8 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   invite (`GOOGLE_NOT_INVITED`), accepts every live invite when it does, is refused for Godseye staff
   (`GOOGLE_NOT_FOR_STAFF`), and proves the mailbox; each link writes `auth.google.link` (`auth-google.test.ts`).
   A different Google account that started from a live member invite link is refused as well (`GOOGLE_INVITE_WAITING`,
-  no account made), but its verified email is noted on the invite (`invite.claim_email`, browser flow only). An admin
+  no account made), but its verified email is noted on the invite (`invite.claim_email`, browser flow only). Nothing is noted when that
+  email already has an orrn account (it is signed in to it, and Join says the invite is for a different email). An admin
   confirms it in Settings > Team (`invite.confirmEmail`, audit `member.invite.confirmEmail`), which moves the invite to
   that email; only `invite.email` ever lets anyone in. The first mailbox still holds the link, so a confirmed invite
   (`claim_confirmed_at`) makes no password account and needs a proven email to accept, until a resend replaces the link
