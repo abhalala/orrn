@@ -1,5 +1,6 @@
 import { MM_PER_INCH, kgPer12ft, weightRange12ft } from "@orrn/domain";
 
+import { plCopy, plHidden, type PlPart } from "./parts";
 import { kgPerPieceG } from "./snapshot";
 import type { PackingListSnapshot, PackingListSnapshotItem } from "./types";
 
@@ -58,7 +59,8 @@ export type PackingListHeader = {
   customerName: string;
   customerTaxId: string | null;
   customerPhone: string | null;
-  dispatchCode: string;
+  /** null on a copy that leaves the plant's own numbers out. */
+  dispatchCode: string | null;
   /** Dispatch day (completed, else generated), ISO `YYYY-MM-DD` in the company's time zone. */
   date: string | null;
   shipDate: string | null;
@@ -79,6 +81,8 @@ export type PackingListModelOptions = {
    * `packingList.kgPerPiece`, off by default). Range/12' stays the plant column (Q3).
    */
   kgPerPiece?: boolean;
+  /** The parts left off this copy (`PL_PARTS`). A choice made for each print, never stored. Default none. */
+  hide?: readonly PlPart[];
 };
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -132,7 +136,8 @@ export function isoDay(iso: string | null | undefined, timeZone: string): string
 /** Natural order for labels: "A" < "B" < "A2" < "A10". */
 const byLabel = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true, sensitivity: "base" });
 
-export function packingListModel(pl: PackingListSnapshot, opts: PackingListModelOptions = {}): PackingListModel {
+export function packingListModel(stored: PackingListSnapshot, opts: PackingListModelOptions = {}): PackingListModel {
+  const pl = plCopy(stored, opts.hide);
   const timeZone = opts.timeZone ?? "Asia/Kolkata";
   type Draft = { key: string; label: string; labelled: boolean; dies: string[]; items: PackingListSnapshotItem[]; order: number };
   const drafts = new Map<string, Draft>();
@@ -204,7 +209,7 @@ export function packingListModel(pl: PackingListSnapshot, opts: PackingListModel
       customerName: pl.dispatch.customer.name,
       customerTaxId: pl.dispatch.customer.taxId?.trim() || null,
       customerPhone: pl.dispatch.customer.phone?.trim() || null,
-      dispatchCode: pl.dispatch.code,
+      dispatchCode: plHidden(opts.hide).has("ourNumbers") ? null : pl.dispatch.code,
       date: isoDay(completed, timeZone),
       // The ship date is a picked calendar day stored as UTC midnight (ruling T22): read it in UTC,
       // so a company west of UTC never prints the day before. `date` is a real instant.
