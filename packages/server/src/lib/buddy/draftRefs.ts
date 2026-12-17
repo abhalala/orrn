@@ -121,6 +121,7 @@ const BY_KEY: Record<string, RefEntity> = {
 
 /** Keys whose entity depends on the path (`path:key`). */
 const BY_PATH_KEY: Record<string, RefEntity> = {
+  "packingList.setPrintParts:listId": "packingList",
   "dispatch.linkItem:itemId": "dispatchItem",
   "store.receive:itemId": "storeItem",
   "store.issue:itemId": "storeItem",

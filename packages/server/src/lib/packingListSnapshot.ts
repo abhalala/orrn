@@ -261,8 +261,7 @@ export function addressText(raw: unknown): string | null {
   return any.length ? any.join(", ") : null;
 }
 
-/** Natural compare: "12170" < "12171", "26I99" < "26I100". */
-/** The order a packing list prints names and numbers in: "PO-91" before "PO-778". */
+/** Natural compare, the order a packing list prints in: "12170" < "12171", "26I99" < "26I100", "PO-91" < "PO-778". */
 export const natural = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 export type PlItemInput = {

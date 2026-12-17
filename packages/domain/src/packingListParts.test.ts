@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { PL_PARTS, plHideFor, plSameParts, plSaveHide, plWithPart, readPlHide } from "./packingListParts";
+import { PL_PARTS, plHideFor, plSameParts, plSaveHide, plWithPart, readPlHide, type PlPart } from "./packingListParts";
 
 describe("the saved choice of what a packing list prints", () => {
   test("reads only known parts, in the list's order, once each; anything else is no choice", () => {

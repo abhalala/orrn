@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12498 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12500 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -8713,7 +8713,7 @@ Please check, Lalubhai:
 | `floor.makers.noMaker` | No maker | मेकर नहीं |
 | `floor.makers.empty` | No copy has a cost yet | अभी किसी कॉपी की लागत दर्ज नहीं |
 
-### buddy (402)
+### buddy (404)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -8848,6 +8848,7 @@ Please check, Lalubhai:
 | `field.hardnessMaxX10` | Highest hardness (tenths) | सबसे ज़्यादा हार्डनेस (दसवें भाग में) (check) |
 | `field.hardnessMethod` | Hardness method | हार्डनेस का तरीका |
 | `field.hardnessMinX10` | Lowest hardness (tenths) | सबसे कम हार्डनेस (दसवें भाग में) (check) |
+| `field.hide` | Not printed | प्रिंट नहीं होगा |
 | `field.id` | Record | रिकॉर्ड |
 | `field.ids` | Records | रिकॉर्ड |
 | `field.inAt` | Time in | अंदर जाने का समय |
@@ -8875,6 +8876,7 @@ Please check, Lalubhai:
 | `field.lift` | Lift to another band | दूसरे बैंड में लिफ्ट (check) |
 | `field.limits` | Limits | सीमाएं |
 | `field.lines` | Lines | लाइनें |
+| `field.listId` | Packing list | पैकिंग लिस्ट |
 | `field.locationId` | Place | जगह |
 | `field.locationIds` | Places | जगहें |
 | `field.logs` | Log entries | लॉग की एंट्री |
