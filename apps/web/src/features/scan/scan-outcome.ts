@@ -1,5 +1,6 @@
 import { tolerancePercentText, type Fmt } from "@orrn/domain";
 import type { MessageKey, Translate, TranslateVars } from "@orrn/i18n";
+import type { BundleChoice } from "@orrn/server/lib/codeResolver";
 import type { ScanOutcome, ScanRefusalCode } from "@orrn/server/lib/scan";
 
 import { sectionText, shipDayText } from "@/shared/lib/fmt-text";
@@ -25,8 +26,10 @@ export type BundleBlock = {
   heldBy?: string | null;
   /** `wrong_customer`: who it was packed for; `owned_die`: the owner. */
   customerName?: string | null;
-  /** `ambiguous`: the bundle numbers the code could be. */
+  /** `ambiguous`: a code for each bundle it could be. */
   candidates?: string[];
+  /** `ambiguous`: those bundles with what tells them apart (a record from before has none). */
+  choices?: BundleChoice[];
   /** `held_for_order` (FP-OP-17): the sales order it is held for (`customerName` is its customer). */
   orderNumber?: string | null;
   /** `dispatched`: when it left and who took it. */
@@ -41,6 +44,9 @@ export type RefusedRow = {
   heldBy: string | null;
   customerName: string | null;
   candidates: string[];
+  choices?: BundleChoice[];
+  /** Set on this device when the bundle was picked from `choices`: what adds it again (its number would ask again). */
+  sendCode?: string;
   /** `held_for_order`: the sales order it is held for. */
   orderNumber?: string | null;
   sale?: ScanSale | null;
@@ -122,6 +128,7 @@ export function blockOf(report: AddBundlesReport, serial: string): ({ serial: st
           heldBy: refused.heldBy,
           customerName: refused.customerName,
           candidates: refused.candidates,
+          choices: refused.choices,
           orderNumber: refused.orderNumber ?? null,
           sale: refused.sale ?? null,
         }
@@ -159,7 +166,7 @@ export function renderScanMessage(t: Translate, message: ScanMessage, fmt?: Fmt)
 export type AddOutcome =
   | { kind: "added"; serial: string }
   | { kind: "already"; serial: string }
-  | { kind: "rejected"; serial: string; message: ScanMessage; code?: BundleBlockCode; candidates?: string[] }
+  | { kind: "rejected"; serial: string; message: ScanMessage; code?: BundleBlockCode; candidates?: string[]; choices?: BundleChoice[] }
   | { kind: "notFound"; serial: string };
 
 /** The outcome for one scanned serial in an add report. */
@@ -173,7 +180,7 @@ export function addOutcome(report: AddBundlesReport, serial: string): AddOutcome
       serial,
       message: blockMessage(blocked),
       ...(blocked.code ? { code: blocked.code } : {}),
-      ...(blocked.code === "ambiguous" && blocked.candidates ? { candidates: blocked.candidates } : {}),
+      ...(blocked.code === "ambiguous" && blocked.candidates ? { candidates: blocked.candidates, choices: blocked.choices } : {}),
     };
   }
   return { kind: "notFound", serial };
@@ -196,6 +203,7 @@ export type ScanResultRow = {
   orderNumber?: string | null;
   sale?: ScanSale | null;
   candidates: string[];
+  choices?: BundleChoice[];
   /** The office let a bundle with no order line through (`allowUnassigned`). */
   note: "unassigned" | null;
 };
@@ -220,11 +228,12 @@ export function resultOutcome(r: ScanResultRow): AddOutcome {
           heldBy: r.heldBy,
           customerName: r.customerName,
           candidates: r.candidates,
+          choices: r.choices,
           orderNumber: r.orderNumber ?? null,
           sale: r.sale ?? null,
         }),
         code: r.outcome,
-        ...(r.outcome === "ambiguous" ? { candidates: r.candidates } : {}),
+        ...(r.outcome === "ambiguous" ? { candidates: r.candidates, choices: r.choices } : {}),
       };
   }
 }
@@ -263,10 +272,13 @@ export function blockMessage(block: BundleBlock): ScanMessage {
       return block.customerName
         ? { key: "scan.continuous.dieOwned", vars: { name: block.customerName } }
         : { key: "scan.continuous.dieOwnedOther" };
-    case "ambiguous":
-      return block.candidates && block.candidates.length > 0
-        ? { key: "scan.continuous.ambiguous", vars: { numbers: block.candidates.join(", ") } }
+    case "ambiguous": {
+      // The printed numbers: two bundles with one number say it once, never an address.
+      const numbers = block.choices?.length ? [...new Set(block.choices.map((c) => c.serial))] : (block.candidates ?? []);
+      return numbers.length > 0
+        ? { key: "scan.continuous.ambiguous", vars: { numbers: numbers.join(", ") } }
         : { key: "scan.continuous.ambiguousPlain" };
+    }
     case "held_for_order":
       if (block.orderNumber) {
         return { key: "scan.continuous.heldForOrder", vars: { order: block.orderNumber, customer: block.customerName ?? "" } };

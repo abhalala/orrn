@@ -154,6 +154,7 @@ function outcomeFailure(t: ReturnType<typeof useT>["t"], error: unknown): { outc
   const outcome = inviteAcceptOutcome(error);
   if (outcome === "expired") return { outcome, failure: { text: t("auth.invite.expired") } };
   if (outcome === "wrongEmail") return { outcome, failure: { text: t("native.invite.wrongEmail"), wrongEmail: true } };
+  if (outcome === "googleOnly") return { outcome, failure: { text: t("native.invite.googleOnly"), wrongEmail: true } };
   if (outcome === "signedOut") return { outcome, failure: { text: t("native.invite.signedOut") } };
   const save = saveErrorText(t, error);
   return { outcome, failure: { text: save.kind === "unsure" ? save.body : t("native.invite.failed"), unsure: save.kind === "unsure" } };
@@ -310,6 +311,7 @@ function CreateInvite({ token, google, onExpired, onCarry }: { token: string; go
         const refused = inviteSignUpRefusal(created.error);
         if (refused === "expired") return onExpired();
         if (refused === "wrongEmail") return fail(t("native.invite.wrongEmail"));
+        if (refused === "googleOnly") return fail(t("auth.errors.inviteGoogleOnly"));
         // The account turned up since the link was read: sign in instead.
         if (isExistingAccount(created.error)) return setExistingEmail(cleanEmail);
         const status = created.error.status;

@@ -37,9 +37,12 @@ import { queuedRunFor } from "@/features/press/press-model";
 import { CapacityBanner } from "@/features/dispatch/capacity-banner";
 import { overCapacityLine } from "@/features/dispatch/capacity";
 
+import { CandidateList } from "./bundle-choice";
 import { createDeduper } from "./dedupe";
 import { addOutcome, addWarningText, renderScanMessage, scanErrorKey, type AddBundlesReport, type CapacityReport } from "./outcome";
 import {
+  bundleHref,
+  choiceCode,
   dedupeKey,
   lookupTarget,
   needsResolve,
@@ -47,12 +50,12 @@ import {
   readSerial,
   scanLogEntry,
   scanMode,
+  type Candidate,
   type ResolveHit,
   type ScanLogEntry,
   type ScanLogKind,
 } from "./scan-flow";
 
-type Candidate = { bundleId: string; number: string; year: number };
 type LineTone = "progress" | "success" | "neutral" | "error";
 type Line = { id: number; tone: LineTone; message: string; serial?: string };
 
@@ -85,7 +88,7 @@ export function ScanView() {
   const [torch, setTorch] = useState(false);
   const [cameraOn, setCameraOn] = useState(true);
   const [line, setLine] = useState<Line | null>(null);
-  const [candidates, setCandidates] = useState<Candidate[] | null>(null);
+  const [candidates, setCandidates] = useState<{ typed: string; list: Candidate[] } | null>(null);
   const [log, setLog] = useState<ScanLogEntry[]>([]);
   const [count, setCount] = useState(0);
   const [lastAdded, setLastAdded] = useState<string | null>(null);
@@ -180,7 +183,7 @@ export function ScanView() {
         } else if (target.kind === "choose") {
           setLine({ id, tone: "neutral", message: t("scan.ambiguous"), serial });
           announce(t("scan.ambiguous"), { shownInLiveRegion: true });
-          setCandidates(target.candidates);
+          setCandidates({ typed: serial, list: target.candidates });
         } else {
           remember(serial, "notFound");
           fail(id, t(target.key), serial);
@@ -205,7 +208,7 @@ export function ScanView() {
           if (hit.kind === "ambiguous") {
             setLine({ id, tone: "neutral", message: t("scan.ambiguous"), serial });
             announce(t("scan.ambiguous"), { shownInLiveRegion: true });
-            setCandidates(hit.candidates);
+            setCandidates({ typed: serial, list: hit.candidates });
             return;
           }
           if (hit.kind === "not_found") {
@@ -257,7 +260,8 @@ export function ScanView() {
             remember(outcome.serial, "rejected");
             fail(id, renderScanMessage(t, outcome.message, day), outcome.serial, "rejected");
             if (outcome.code === "ambiguous" && outcome.candidates?.length) {
-              setCandidates(outcome.candidates.map((number) => ({ bundleId: number, number, year: 0 })));
+              const list = outcome.choices?.length ? outcome.choices : outcome.candidates.map((number) => ({ bundleId: number, number, year: 0 }));
+              setCandidates({ typed: serial, list });
             }
             if (outcome.code === "unassigned") setUnassigned(outcome.serial);
             break;
@@ -389,9 +393,10 @@ export function ScanView() {
   };
 
   const pick = (c: Candidate) => {
+    const code = choiceCode(c, candidates?.typed ?? "");
     setCandidates(null);
-    if (mode.kind === "dispatch") onScan(c.number);
-    else router.push(`/b/${encodeURIComponent(c.number)}`);
+    if (mode.kind === "dispatch") onScan(code);
+    else router.push(bundleHref({ id: c.bundleId, serial: c.serial ?? c.number }));
   };
 
   const done = () => {
@@ -455,16 +460,7 @@ export function ScanView() {
           ) : null}
 
           {candidates ? (
-            <View accessibilityLabel={t("scan.ambiguous")} className="gap-2">
-              {candidates.map((c) => (
-                <Button
-                  key={c.bundleId}
-                  variant="secondary"
-                  label={c.year > 0 ? `${c.number}, ${t("scan.madeIn", { year: c.year })}` : c.number}
-                  onPress={() => pick(c)}
-                />
-              ))}
-            </View>
+            <CandidateList label={t("scan.ambiguous")} candidates={candidates.list} onPick={pick} />
           ) : null}
 
           <Button

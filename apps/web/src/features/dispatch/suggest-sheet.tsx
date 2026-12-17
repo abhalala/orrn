@@ -8,7 +8,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { addOutcome, renderScanMessage, scanErrorKey, type AddBundlesReport } from "@/features/scan/scan-outcome";
+import { addOutcome, blockMessage, blocksOf, renderScanMessage, scanErrorKey, type AddBundlesReport } from "@/features/scan/scan-outcome";
 import { trpc, trpcClient } from "@/shared/utils/trpc";
 
 import { addAllSerials, addInChunks, suggestGroups } from "./order-view";
@@ -50,14 +50,14 @@ export function SuggestSheet({
    * Add the chosen bundles, each to the line the sheet showed (`preferLineIds`, review r1 I-2), in
    * calls of at most 100 one after the other (review r1 I-4), saying how far it got.
    */
-  async function add(rows: { serial: string; lineId: string }[], key: string | "all") {
+  async function add(rows: { serial: string; code?: string; lineId: string }[], key: string | "all") {
     if (rows.length === 0) return;
     setBusy(key);
     let added = 0;
     try {
       const run = await addInChunks(
         rows,
-        (serials, preferLineIds) => trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials, preferLineIds }),
+        (codes, preferLineIds) => trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: codes, preferLineIds }),
         (done, total, report) => {
           added += report.added.length;
           onAdded(report);
@@ -69,7 +69,13 @@ export function SuggestSheet({
         if (run.sent > 0) setMessage(t("dispatch.suggest.partial", { added, total: rows.length, reason }));
         toast.error(reason);
       } else if (added > 0) {
-        setMessage(t("dispatch.suggest.added", { count: added }));
+        // Some refused: never only "Added 2" when three were asked for.
+        const refused = run.reports.flatMap((r) => blocksOf(r))[0];
+        setMessage(
+          refused
+            ? t("dispatch.suggest.partial", { added, total: rows.length, reason: `${refused.serial}: ${renderScanMessage(t, blockMessage(refused), fmt)}` })
+            : t("dispatch.suggest.added", { count: added }),
+        );
       } else {
         const first = rows[0]!.serial;
         const outcome = addOutcome(run.reports[0]!, first);

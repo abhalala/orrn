@@ -273,8 +273,10 @@ const PLANT_ACTION_ROLES: Record<PlantAction | "dispatch.complete", readonly Com
   "bundle.restore": ["supervisor", "manager", "admin"],
   // Takes stock off the ledger for good, with no dispatch behind it: the owner and the plant admin only.
   "bundle.soldBefore": ["admin"],
-  "stock.move": ["operator", "packer", "supervisor", "office"],
-  "stock.count": ["operator", "packer", "supervisor", "office"],
+  // Owner decision 2026-12-17: a manager runs the floor too, so counting and moving stock join their packing
+  // and dispatch rights. The two keys keep the same holders (count.resolve's move_found needs both).
+  "stock.move": ["operator", "packer", "supervisor", "office", "manager"],
+  "stock.count": ["operator", "packer", "supervisor", "office", "manager"],
   // RP4: manager/admin hold dispatch.addBundle → also dispatch.scan.
   "dispatch.scan": ["operator", "packer", "supervisor", "office", "manager", "admin"],
   "dispatch.complete": ["supervisor", "office", "manager"],

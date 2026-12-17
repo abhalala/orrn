@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12440 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12457 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -293,7 +293,7 @@ Counts: 12440 screen strings in 60 groups, 45 guides with 866 strings.
 | `keepOrder` | Keep my order | मेरा क्रम रखें |
 | `arrangeHint` | Items above More stay at the top of the menu. Drag an item across the line to move it. | "और" वाली रेखा के ऊपर के आइटम मेन्यू में सबसे ऊपर रहते हैं। किसी आइटम को रेखा के पार खींचकर ले जाएं। |
 
-### auth (157)
+### auth (160)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -344,6 +344,9 @@ Counts: 12440 screen strings in 60 groups, 45 guides with 866 strings.
 | `errors.tooMany` | Too many tries. Wait a minute, then try again. | बहुत बार कोशिश हो गई। एक मिनट रुकें, फिर कोशिश करें। |
 | `errors.twoFactorExpired` | That took too long. Sign in again with your password. | बहुत देर हो गई। अपने पासवर्ड से फिर से साइन इन करें। |
 | `errors.googleNotInvited` | This Google account has no orrn invite. Ask your admin to invite this email, or sign in another way. | इस Google अकाउंट के लिए orrn का कोई इनवाइट नहीं है। अपने एडमिन से इस ईमेल को इनवाइट करने को कहें, या दूसरे तरीके से साइन इन करें। |
+| `errors.googleInviteWaiting` | This invite was sent to a different email. Your admin now has to confirm this one in Settings > Team. After that, tap Continue with Google again. | यह इनवाइट किसी दूसरे ईमेल पर भेजा गया था। अब आपके एडमिन को सेटिंग्स > टीम में इस ईमेल की पुष्टि करनी होगी। उसके बाद Google वाला बटन फिर दबाएं। |
+| `errors.inviteGoogleOnly` | This invite works with Google only. Open the link in your browser and tap "Continue with Google". | यह इनवाइट सिर्फ़ Google से चलता है। लिंक अपने ब्राउज़र में खोलें और "Google से जारी रखें" दबाएं। |
+| `errors.inviteGoogleOnlySignedIn` | This invite works with Google only. Tap "Use another account", then open the link in your browser and tap "Continue with Google". | यह इनवाइट सिर्फ़ Google से चलता है। "दूसरा अकाउंट इस्तेमाल करें" दबाएं, फिर लिंक अपने ब्राउज़र में खोलें और "Google से जारी रखें" दबाएं। |
 | `errors.googleNotForStaff` | Godseye staff accounts can't use Google. Sign in with a passkey, or with your password and code. | Godseye स्टाफ अकाउंट Google से साइन इन नहीं कर सकते। पासकी से, या अपने पासवर्ड और कोड से साइन इन करें। |
 | `errors.googleEmailNotVerified` | Google hasn't verified this email address. Sign in another way. | Google ने इस ईमेल की पुष्टि नहीं की है। दूसरे तरीके से साइन इन करें। |
 | `errors.googleLinkFromSettings` | This account already has a passkey or authenticator app. Sign in with it, then link Google in Settings > Sign-in. | इस अकाउंट में पहले से पासकी या ऑथेंटिकेटर ऐप है। उससे साइन इन करें, फिर सेटिंग्स > साइन इन में Google जोड़ें। |
@@ -908,7 +911,7 @@ Counts: 12440 screen strings in 60 groups, 45 guides with 866 strings.
 | `source.logoHint` | Off hides the logo on the label. The company name still prints. | बंद करने पर लेबल से लोगो हट जाता है। कंपनी का नाम फिर भी छपता है। |
 | `source.cannotContinue` | Fix the points above before you go on. | आगे जाने से पहले ऊपर की बातें ठीक करें। |
 
-### scan (66)
+### scan (70)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -927,6 +930,10 @@ Counts: 12440 screen strings in 60 groups, 45 guides with 866 strings.
 | `cameraOff` | Turn off camera | कैमरा बंद करें |
 | `ambiguous` | More than one bundle has this number. Pick the right one. | इस नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें। |
 | `madeIn` | Made in {year} | {year} में बना |
+| `choice.inStock` | In stock | स्टॉक में |
+| `choice.sold` | Sold | बिक गया |
+| `choice.pieces` | {count} pcs | {count} पीस |
+| `choice.packed` | packed {date} | {date} को पैक हुआ |
 | `recent` | Recent scans | हाल के स्कैन |
 | `torchOn` | Turn torch on | टॉर्च चालू करें |
 | `torchOff` | Turn torch off | टॉर्च बंद करें |
@@ -1220,7 +1227,7 @@ Counts: 12440 screen strings in 60 groups, 45 guides with 866 strings.
 | `restored` | Bundle restored | Bundle वापस आ गया |
 | `publicSignIn` | Sign in to see stock details | स्टॉक की जानकारी देखने के लिए साइन इन करें |
 | `ambiguousTitle` | Which bundle? | कौन सा bundle? |
-| `ambiguousBody` | More than one bundle has the number {code}. Pick the year it was packed. | {code} नंबर के एक से ज़्यादा bundle हैं। जिस साल पैक हुआ वह साल चुनें। |
+| `ambiguousBody` | More than one bundle has the number {code}. Pick the right one. | {code} नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें। |
 | `byActor` | by {name} | {name} ने |
 | `sale.before` | Sold before orrn | orrn से पहले बिका |
 | `sale.soldOn` | Sold on | बिक्री की तारीख |
@@ -2315,7 +2322,7 @@ Counts: 12440 screen strings in 60 groups, 45 guides with 866 strings.
 | `collectors.backlog` | {count} waiting to send | {count} भेजने बाकी |
 | `collectors.error` | Last problem: {message} | आखिरी दिक्कत: {message} |
 
-### settings (349)
+### settings (357)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2500,6 +2507,14 @@ Counts: 12440 screen strings in 60 groups, 45 guides with 866 strings.
 | `team.revoked` | Invite cancelled | इनवाइट कैंसल हो गया |
 | `team.resend` | Resend | फिर से भेजें |
 | `team.resendFailed` | Couldn't make a new link. Try again. | नया लिंक नहीं बन सका। फिर से कोशिश करें। |
+| `team.claim.waiting` | Opened with {email}. Waiting for you to confirm. | {email} से खोला गया। आपकी पुष्टि बाकी है। |
+| `team.claim.button` | Confirm email | ईमेल की पुष्टि करें |
+| `team.claim.title` | Let {email} use this invite? | {email} को यह इनवाइट इस्तेमाल करने दें? |
+| `team.claim.body` | The invite was sent to {invited}, but someone opened it with this Google account. Check with the person that it is theirs. | इनवाइट {invited} पर भेजा गया था, लेकिन किसी ने इसे इस Google अकाउंट से खोला। उस व्यक्ति से पूछ लें कि यह अकाउंट उन्हीं का है। |
+| `team.claim.effect` | They will join as {role}, and {invited} can no longer use the invite. | वे {role} के रूप में जुड़ेंगे, और {invited} से यह इनवाइट अब नहीं चलेगा। |
+| `team.claim.confirm` | Yes, it's theirs | हां, उन्हीं का है |
+| `team.claim.done` | Email confirmed. They can now tap Continue with Google again. | ईमेल की पुष्टि हो गई। अब वे Google वाला बटन फिर दबा सकते हैं। |
+| `team.claim.failed` | Couldn't confirm this email. It may have changed, or it is already in the team. | इस ईमेल की पुष्टि नहीं हो सकी। हो सकता है यह बदल गया हो या पहले से टीम में हो। |
 | `team.changeRole` | Change role | रोल बदलें |
 | `team.roleChanged` | Role changed | रोल बदल गया |
 | `team.remove` | Remove from team | टीम से हटाएं |
@@ -3975,7 +3990,7 @@ Counts: 12440 screen strings in 60 groups, 45 guides with 866 strings.
 | `buddyConfirmBlocked` | This change cannot be undone and the card cannot show it plainly, so it cannot be confirmed here. Reject it, or make it on its own screen. | यह बदलाव वापस नहीं होता और कार्ड इसे साफ़ नहीं दिखा सकता, इसलिए यह यहां पक्का नहीं हो सकता। इसे नामंज़ूर करें, या इसकी अपनी स्क्रीन पर करें। |
 | `unknown` | orrn refused this. Check the details and try again. | orrn ने इसे मना किया। ब्योरा जांचकर फिर कोशिश करें। |
 
-### native (270)
+### native (271)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4098,7 +4113,7 @@ Counts: 12440 screen strings in 60 groups, 45 guides with 866 strings.
 | `dispatch.pasteReady` | {count} {count:serial\|serials} ready to add | {count} serial जोड़ने के लिए तैयार |
 | `dispatch.pasteChecking` | Checking | जांच हो रही है |
 | `dispatch.pastePartial` | {count} {count:serial\|serials} not sent. Check the dispatch, then paste them again. | {count} serial भेजे नहीं {count:गया\|गए}। Dispatch देखें, फिर इन्हें दोबारा पेस्ट करें। |
-| `dispatch.pasteAmbiguous` | {serials} match more than one bundle. Type the full number. | {serials} एक से ज़्यादा bundle से मिलते हैं। पूरा नंबर लिखें। |
+| `dispatch.pasteAmbiguous` | {serials} match more than one bundle. Scan each label, or type the full number. | {serials} एक से ज़्यादा bundle से मिलते हैं। हर लेबल स्कैन करें, या पूरा नंबर लिखें। |
 | `dispatch.pasteAgain` | Paste more | और पेस्ट करें |
 | `dispatch.doneMeta` | {customer} | {customer} |
 | `dispatch.noPackingList` | No packing list yet. | अभी पैकिंग लिस्ट नहीं है। |
@@ -4137,6 +4152,7 @@ Counts: 12440 screen strings in 60 groups, 45 guides with 866 strings.
 | `invite.checkAccount` | Check my account | मेरा अकाउंट जांचें |
 | `invite.tryAgain` | Try again | फिर कोशिश करें |
 | `invite.signOutOther` | Sign out and use another account | साइन आउट करें और दूसरा अकाउंट इस्तेमाल करें |
+| `invite.googleOnly` | This invite works with Google only. Tap "Sign out and use another account", then open the link in your browser and tap "Continue with Google". | यह इनवाइट सिर्फ़ Google से चलता है। "साइन आउट करें और दूसरा अकाउंट इस्तेमाल करें" दबाएं, फिर लिंक अपने ब्राउज़र में खोलें और "Google से जारी रखें" दबाएं। |
 | `dies.searchLabel` | Find a copy | कॉपी खोजें |
 | `dies.found` | {count} {count:copy\|copies} found | {count} कॉपी मिली |
 | `dies.noMatch` | No copy matches | कोई कॉपी नहीं मिली |
@@ -11589,7 +11605,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (486)
+### audit (487)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -11934,6 +11950,7 @@ Please check, Lalubhai:
 | `actions.member__invite__accept` | Invite accepted | इनवाइट स्वीकार किया |
 | `actions.member__invite__revoke` | Invite cancelled | इनवाइट रद्द किया |
 | `actions.member__invite__resend` | Invite sent again | इनवाइट फिर से भेजा |
+| `actions.member__invite__confirmEmail` | Invite email confirmed | इनवाइट के ईमेल की पुष्टि की |
 | `actions.member__remove` | Team member removed | टीम मेंबर हटाया |
 | `actions.member__updateRole` | Team member's role changed | टीम मेंबर का रोल बदला |
 | `actions.nitriding__add` | Nitriding logged | नाइट्राइडिंग दर्ज की |
@@ -13549,7 +13566,7 @@ Please check, Lalubhai:
 | Step 3 | Move what was found | जो मिला उसे मूव करें |
 | Step 3 text | For bundles found in another yard, use the move button. They go to the yard where they were seen, and the move is on the ledger. | दूसरे यार्ड में मिले bundle के लिए मूव बटन इस्तेमाल करें। वो उस यार्ड में चले जाते हैं जहां दिखे थे, और मूव लेजर में दर्ज होता है। |
 | Step 4 | Ask to void what is really gone | जो सच में गया उसे रद्द करवाएं |
-| Step 4 text | Look again in the nearby yards. For bundles that are truly missing, ask to void them. A manager is asked to approve. Until then they stay in stock. | आस-पास के यार्ड फिर देखें। जो bundle सच में गुम हैं उन्हें रद्द करने के लिए कहें। मैनेजर से मंज़ूरी मांगी जाती है। तब तक वो स्टॉक में रहते हैं। |
+| Step 4 text | Look again in the nearby yards. For bundles that are truly missing, ask to void them. A manager is asked to approve. A manager who asks cannot approve their own request: another manager, an admin or the owner does. Until then the bundles stay in stock. | आस-पास के यार्ड फिर देखें। जो bundle सच में गुम हैं उन्हें रद्द करने के लिए कहें। मैनेजर से मंज़ूरी मांगी जाती है। जो मैनेजर खुद कहे वो अपनी ही मांग मंज़ूर नहीं कर सकता: दूसरा मैनेजर, एडमिन या मालिक करता है। तब तक bundle स्टॉक में रहते हैं। |
 | Step 5 | Check the number | आंकड़ा जांचें |
 | Step 5 text | The missing figure on Today and on "Stock count" falls as bundles are voided, found or cleared. | Today पर और "स्टॉक की गिनती" में गुम का आंकड़ा तब घटता है जब bundle रद्द होते हैं, मिलते हैं या साफ किए जाते हैं। |
 | Problem 1 | The bundle was seen in another count | Bundle किसी दूसरी गिनती में दिखा था |

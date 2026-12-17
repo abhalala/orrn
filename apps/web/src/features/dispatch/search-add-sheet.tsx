@@ -46,10 +46,11 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
     placeholderData: keepPreviousData,
   });
 
-  const add = async (serial: string) => {
-    setBusy(serial);
+  // The row's `code` goes to the server: a sold bundle may have the same number. The number is only shown.
+  const add = async ({ id, serial, code = serial }: { id: string; serial: string; code?: string }) => {
+    setBusy(id);
     try {
-      const report = (await sendOnce((clientRequestId) => trpcClient.dispatch.scan.mutate({ id: dispatchId, serials: [serial], clientRequestId }))) as AddBundlesReport;
+      const report = (await sendOnce((clientRequestId) => trpcClient.dispatch.scan.mutate({ id: dispatchId, serials: [code], clientRequestId }))) as AddBundlesReport;
       const outcome = report.results?.[0] ? resultOutcome(report.results[0]) : addOutcome(report, normalizeSerial(serial));
       if (outcome.kind === "added") {
         setMessage(t("dispatch.build.added", { serial }));
@@ -63,7 +64,7 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
           description: serial,
           // The office may put a bundle that is not on any order on the load anyway (D12).
           ...(outcome.code === "unassigned" && canAddAnyway
-            ? { action: { label: t("scan.continuous.addAnyway"), onClick: () => void addAnyway(outcome.serial) } }
+            ? { action: { label: t("scan.continuous.addAnyway"), onClick: () => void addAnyway({ serial, code }) } }
             : {}),
         });
       } else {
@@ -78,13 +79,13 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
 
   const { data: me } = useMe();
   const canAddAnyway = can(me, "order.manage");
-  const addAnyway = async (bundleSerial: string) => {
+  const addAnyway = async ({ serial, code }: { serial: string; code: string }) => {
     try {
       const r = (await sendOnce((clientRequestId) =>
-        trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: [bundleSerial], allowUnassigned: true, clientRequestId }),
+        trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: [code], allowUnassigned: true, clientRequestId }),
       )) as AddBundlesReport;
       if (r.added.length > 0) {
-        setMessage(t("scan.continuous.addedNoOrder", { serial: bundleSerial }));
+        setMessage(t("scan.continuous.addedNoOrder", { serial }));
         onAdded(r);
       }
     } catch (error) {
@@ -167,8 +168,8 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
                     <Button
                       variant="secondary"
                       className="shrink-0 px-4"
-                      loading={busy === b.serial}
-                      onClick={() => void add(b.serial)}
+                      loading={busy === b.id}
+                      onClick={() => void add(b)}
                     >
                       <Plus aria-hidden="true" strokeWidth={2} />
                       {t("dispatch.build.add")}

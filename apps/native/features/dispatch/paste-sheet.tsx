@@ -16,7 +16,7 @@ import { useFormat } from "@/lib/use-format";
 import { renderScanMessage, tolerancePct, unavailableMessage, type AddBundlesReport } from "../scan/outcome";
 import type { ResolveHit } from "../scan/scan-flow";
 import { kgTotal } from "./format";
-import { addPastedSerials, emptyReport, resolvePasted } from "./paste";
+import { addPastedSerials, emptyReport, resolvePasted, splitAsked } from "./paste";
 
 type Result = { report: AddBundlesReport; ambiguous: string[]; unsent: string[]; error: string | null };
 
@@ -66,15 +66,17 @@ export function PasteSheet({ visible, onClose, send, resolve, onAdded }: PasteSh
         return;
       }
       const outcome = resolved.serials.length > 0 ? await addPastedSerials(resolved.serials, send) : { report: emptyReport(), failedAt: null as number | null, error: undefined };
-      const report = { ...outcome.report, notFound: [...outcome.report.notFound, ...resolved.notFound] };
+      const asked = splitAsked(outcome.report);
+      const ambiguous = [...resolved.ambiguous, ...asked.ambiguous];
+      const report = { ...asked.report, notFound: [...asked.report.notFound, ...resolved.notFound] };
       const unsent = outcome.failedAt === null ? [] : resolved.serials.slice(outcome.failedAt);
       const error = outcome.failedAt === null ? null : saveErrorText(t, outcome.error).body;
       if (report.added.length > 0) onAdded();
-      const clean = !error && resolved.ambiguous.length === 0 && report.notFound.length === 0 && report.unavailable.length === 0;
+      const clean = !error && ambiguous.length === 0 && report.notFound.length === 0 && report.unavailable.length === 0;
       if (clean) feedback.success();
       else feedback.error();
       announce([t("dispatch.paste.added", { count: report.added.length }), error].filter(Boolean).join(". "), { shownInLiveRegion: false });
-      setResult({ report, ambiguous: resolved.ambiguous, unsent, error });
+      setResult({ report, ambiguous, unsent, error });
     } finally {
       setBusy(false);
     }

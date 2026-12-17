@@ -412,6 +412,40 @@ describe("a scanned old label", () => {
     expect((await p.owner.bundle.getBySerial({ serial: "19C704" })).sale).toBeNull();
   });
 
+  test("one number on a live and a sold bundle: a scan asks which, and the live one marked sold opens at its own address", async () => {
+    const p = await plant();
+    // Both labels read 19C701; the sold one came first.
+    const history = await p.owner.legacy.importHistory({ clientRequestId: rid("twin"), rows: [sourceRow(1, { legacyId: oldId(90), weightG: 31_000, locationCode: null })] });
+    const soldId = history.ids[0]!;
+    const [liveId] = await p.live(1);
+    await p.owner.legacy.importSales({ dryRun: false, rows: [{ legacyId: oldId(90), serial: "19C701", soldOn: "2026-10-05", customer: "Example Windows", invoice: "101" }] });
+    const { id } = await p.owner.dispatch.create({ customerId: p.customerId, vehicleNo: "GJ05AB1234" });
+    const scan = (code: string) => env.caller({ role: "packer", companyId: p.companyId }).dispatch.scan({ id, serials: [code] });
+
+    const asked = await scan("19C701");
+    expect(asked.added).toEqual([]);
+    expect(asked.results[0]).toMatchObject({ outcome: "ambiguous", candidates: [oldId(1), oldId(90)], sale: null });
+    expect(asked.refused![0]!.choices!.map((c) => [c.bundleId, c.serial, c.status])).toEqual([
+      [liveId!, "19C701", "available"],
+      [soldId, "19C701", "dispatched"],
+    ]);
+    // Picking the sold one says when and to whom.
+    expect((await scan(oldId(90))).refused![0]).toMatchObject({ code: "dispatched", sale: { beforeOrrn: true, soldOn: "2026-10-05", customerName: "Example Windows" } });
+
+    await mark(p, [liveId!], { rows: [{ bundleId: liveId!, soldOn: "2026-12-14", customer: "Second Example" }] });
+    const page = async (code: string) => {
+      const d = await p.owner.bundle.getBySerial({ serial: code });
+      return [d.bundle.id, d.bundle.serial, d.sale?.soldOn, d.sale?.customerName];
+    };
+    expect(await page(oldId(1))).toEqual([liveId!, "19C701", "2026-12-14", "Second Example"]);
+    expect(await page(oldId(90))).toEqual([soldId, "19C701", "2026-10-05", "Example Windows"]);
+    // The bare number still asks, and neither loads.
+    await expect(p.owner.bundle.getBySerial({ serial: "19C701" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect((await scan("19C701")).results[0]!.choices.map((c) => c.status)).toEqual(["dispatched", "dispatched"]);
+    expect((await scan(oldId(1))).refused![0]).toMatchObject({ code: "dispatched", sale: { soldOn: "2026-12-14", customerName: "Second Example" } });
+    expect(await p.balance(liveId!)).toBe(0);
+  });
+
   test("the signed-out label page still gives the number and the section, nothing about the sale", async () => {
     const p = await plant();
     await p.sold(1);

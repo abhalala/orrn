@@ -32,11 +32,13 @@ import type { BundleNotice } from "./notice";
 export function AddToDispatchSheet({
   visible,
   onClose,
+  bundleId,
   serial,
   onDone,
 }: {
   visible: boolean;
   onClose: () => void;
+  bundleId: string;
   serial: string;
   onDone: (notice: BundleNotice) => void;
 }) {
@@ -54,17 +56,19 @@ export function AddToDispatchSheet({
     void queryClient.invalidateQueries(trpc.bundle.pathFilter());
   };
 
-  const choose = (d: { id: string; code: string }) => {
+  const choose = (d: { id: string; code: string }, code: string = serial) => {
     if (add.isPending) return;
     setFailure(null);
-    const key = replayKey(attempt.current, { dispatchId: d.id, serial }, randomId);
+    const key = replayKey(attempt.current, { dispatchId: d.id, serial: code }, randomId);
     attempt.current = key.attempt;
     add.mutate(
-      { id: d.id, serials: [serial], clientRequestId: key.id },
+      { id: d.id, serials: [code], clientRequestId: key.id },
       {
         onSuccess: (report) => {
           attempt.current = null;
-          const outcome = addOutcome(report, serial);
+          const outcome = addOutcome(report, code);
+          // A sold bundle has the same number: nothing was added, so send this bundle's own id instead.
+          if (outcome.kind === "rejected" && outcome.code === "ambiguous" && code !== bundleId) return choose(d, bundleId);
           refresh();
           if (outcome.kind === "added") {
             const text = t("bundle.addedToDispatch", { code: d.code });

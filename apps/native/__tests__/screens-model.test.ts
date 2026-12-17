@@ -90,6 +90,7 @@ describe("Invite (audit N4)", () => {
     // Security review 2026-11-04: the server makes an account only from a live invite for that email.
     expect(inviteSignUpRefusal({ code: "SIGN_UP_INVITE_EMAIL_MISMATCH" })).toBe("wrongEmail");
     expect(inviteSignUpRefusal({ code: "SIGN_UP_INVITE_NOT_VALID" })).toBe("expired");
+    expect(inviteSignUpRefusal({ code: "SIGN_UP_INVITE_GOOGLE_ONLY" })).toBe("googleOnly");
     expect(inviteSignUpRefusal({ code: "SIGN_UP_NEEDS_INVITE" })).toBe("expired");
     expect(inviteSignUpRefusal({ code: "USER_ALREADY_EXISTS" })).toBeNull();
     expect(inviteSignUpRefusal(null)).toBeNull();
@@ -99,6 +100,7 @@ describe("Invite (audit N4)", () => {
     expect(inviteAcceptOutcome({ data: { code: "NOT_FOUND" } })).toBe("expired");
     expect(inviteAcceptOutcome({ data: { code: "BAD_REQUEST" } })).toBe("expired");
     expect(inviteAcceptOutcome({ data: { code: "FORBIDDEN" } })).toBe("wrongEmail");
+    expect(inviteAcceptOutcome({ data: { code: "PRECONDITION_FAILED" } })).toBe("googleOnly");
     expect(inviteAcceptOutcome({ data: { code: "UNAUTHORIZED" } })).toBe("signedOut");
     expect(inviteAcceptOutcome(new Error("Network request failed"))).toBe("failed");
   });
