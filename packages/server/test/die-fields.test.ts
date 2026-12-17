@@ -1,10 +1,11 @@
 /**
- * Die fields the plant asked for (migration 0070): die size from the plant's own list, die plate,
+ * Die fields the plant asked for: die size from the plant's own list, die plate,
  * dies with no series, a party's die handed back with its date, and the dies that use a bolster.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import { auditLog, die, dieInstance, diePartyReturn, pressLine, pressRun } from "@orrn/db/schema";
+import { SERIES_NEEDED_MESSAGE } from "@orrn/domain";
 import { and, eq } from "drizzle-orm";
 
 import { createTestEnv, type CompanyRole, type TestEnv } from "./harness";
@@ -112,6 +113,37 @@ describe("a die with no series", () => {
   });
 });
 
+describe("an import row with no series whose number is already here under one", () => {
+  const base = { weightMinG: 5_900, weightMaxG: 6_200 };
+  const count = async (companyId: string) => (await env.db.select({ id: die.id }).from(die).where(eq(die.companyId, companyId))).length;
+  const bundleRow = (dieSectionCode: string) => ({ dieSeries: "", dieSectionCode, quantity: 10, weightG: 25_000, lengthMm: 3_658 });
+
+  test("a die sheet says the series is needed, and saves nothing instead of a second die", async () => {
+    const p = await plant();
+    await p.manager.die.create({ series: "ALPHA", sectionCode: "90021", ...base });
+    const before = await count(p.companyId);
+    const check = await p.manager.die.validateImport([{ sectionCode: "90021", ...base }, { sectionCode: "90022", ...base }]);
+    expect(check.errors.map((e) => [e.sectionCode, e.error])).toEqual([["90021", SERIES_NEEDED_MESSAGE]]);
+    expect(check.validRows.map((r) => r.sectionCode)).toEqual(["90022"]);
+    await expect(p.manager.die.processImport({ newRows: [{ sectionCode: "90021", ...base }], updatedRows: [] })).rejects.toMatchObject({ code: "BAD_REQUEST", message: SERIES_NEEDED_MESSAGE });
+    expect(await count(p.companyId)).toBe(before);
+  });
+
+  test("a bundle sheet says the same before and at the save; a number that is new here, or another plant's, is fine", async () => {
+    const p = await plant();
+    const other = await plant();
+    await p.manager.die.create({ series: "ALPHA", sectionCode: "90031", ...base });
+    await other.manager.die.create({ series: "ALPHA", sectionCode: "90032", ...base });
+    const owner = p.as("owner");
+    const check = await owner.bundle.importCheck({ dies: [{ series: "", sectionCode: "90031" }, { series: "ALPHA", sectionCode: "90031" }, { series: "", sectionCode: "90032" }] });
+    expect(check).toEqual({ deleted: [], seriesNeeded: [{ series: "", sectionCode: "90031" }] });
+    const before = await count(p.companyId);
+    await expect(owner.bundle.bulkImport({ rows: [bundleRow("90031")] })).rejects.toMatchObject({ code: "BAD_REQUEST", message: SERIES_NEEDED_MESSAGE });
+    expect(await count(p.companyId)).toBe(before);
+    expect(await owner.bundle.bulkImport({ rows: [bundleRow("90032")] })).toMatchObject({ bundleCount: 1, newDies: 1 });
+  });
+});
+
 describe("returned to its party", () => {
   async function queuedRun(p: Plant) {
     const lineId = crypto.randomUUID();
@@ -174,6 +206,29 @@ describe("returned to its party", () => {
     expect(board.customerOwned.copies.returned_to_party).toBe(1);
     expect(board.copies.returned_to_party).toBe(0);
     expect((await p.viewer.die.list({ copyStatus: "returned_to_party" })).items.map((d) => d.copyCount)).toEqual([0]);
+  });
+
+  test("an app made before this status never receives it; a screen that knows it asks", async () => {
+    const p = await plant({ owned: true });
+    const here = await p.dieRoom.dieInstance.create({ sectionId: p.sectionId });
+    const gone = await p.dieRoom.dieInstance.create({ sectionId: p.sectionId });
+    await p.dieRoom.dieInstance.party.giveBack({ dieInstanceId: gone.id });
+    // What the phones in use send: no status, a search, a section.
+    for (const input of [{}, { search: gone.code.slice(0, -2) }, { sectionId: p.sectionId, limit: 50 }]) {
+      const old = await p.viewer.dieInstance.list(input);
+      expect(old.items.map((c) => c.id)).toEqual([here.id]);
+      expect([old.total, old.companyCount, old.customerOwnedCount]).toEqual([1, 0, 1]);
+    }
+    expect((await p.viewer.die.get({ id: p.sectionId })).copies.map((c) => c.id)).toEqual([here.id]);
+    const oldCard = await p.viewer.dieInstance.get({ id: gone.id });
+    expect(oldCard.instance.status).toBe("retired");
+    expect(JSON.stringify(oldCard)).not.toContain("returned_to_party");
+
+    expect((await p.viewer.dieInstance.list({ includeReturned: true })).items.map((c) => c.status).sort()).toEqual(["available", "returned_to_party"]);
+    expect((await p.viewer.dieInstance.list({ status: "returned_to_party" })).items.map((c) => c.id)).toEqual([gone.id]);
+    expect((await p.viewer.dieInstance.list({ statuses: ["available", "returned_to_party"] })).total).toBe(2);
+    expect((await p.viewer.die.get({ id: p.sectionId, includeReturned: true })).copies.map((c) => c.status)).toEqual(["available", "returned_to_party"]);
+    expect((await p.viewer.dieInstance.get({ id: gone.id, includeReturned: true })).instance.status).toBe("returned_to_party");
   });
 
   test("an imported copy waiting for review and a retired one go back and come in as they went", async () => {

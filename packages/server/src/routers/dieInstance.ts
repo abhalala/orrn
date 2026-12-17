@@ -72,6 +72,7 @@ import {
   dieRoomAbortUnless,
   effectiveBand,
   errorText,
+  includeReturnedInput,
   isDieRoomAbort,
   loadDriftBands,
   loadFloorSettings,
@@ -79,7 +80,7 @@ import {
   requireLiveCustomer,
 } from "../lib/dieRoom";
 import { signDieFileUrl } from "../lib/dieFiles";
-import { dieCodeClash, dieCodeClashMessage, dieCodeFreeSql, nextDieNo, nextDieNoSql } from "../lib/dieNaming";
+import { dieCodeClash, dieCodeClashMessage, dieCodeFreeSql, nextDieNoSql } from "../lib/dieNaming";
 import { checkDieAllowed, customerOwnedSql, nextOwnerUnknown, ownershipFields } from "../lib/dieOwner";
 import { loadTrialRun, trialMoveStatements, trialRunCheck } from "../lib/dieTrial";
 import { can, type CompanyRole } from "../lib/permissions";
@@ -188,16 +189,15 @@ async function checkCopyOwner(
 /** The section's next oblique number as it stands now (the insert works it out again itself). */
 async function nextObliqueCode(ctx: { db: OrrnDb; companyId: string }, section: { id: string; sectionCode: string }): Promise<string> {
   const [row] = await ctx.db
-    .select({ max: sql<number | null>`max(${dieInstance.seqNo})` })
-    .from(dieInstance)
-    .where(and(eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.sectionId, section.id)));
-  return dieCopyCode(section.sectionCode, nextDieNo(row?.max));
+    .select({ no: nextDieNoSql(dieCol("company_id"), dieCol("id"), dieCol("section_code")) })
+    .from(die)
+    .where(and(eq(die.companyId, ctx.companyId), eq(die.id, section.id)));
+  return dieCopyCode(section.sectionCode, row!.no);
 }
 
 /**
- * The typed number of a new die, or null when the insert takes the section's next one. Refuses a number that
- * is taken. Under oblique numbering a typed number is taken only where the next number clashes, so a
- * clash never leaves a section without a way to add its die.
+ * The typed number of a new die, or null when the insert takes the section's next free one. Refuses a number
+ * that is taken. Under oblique numbering orrn gives the number: a sheet may name it, and any other is refused.
  */
 async function newDieCode(
   ctx: { db: OrrnDb; companyId: string },
@@ -206,13 +206,10 @@ async function newDieCode(
   const bad = (message: string) => new TRPCError({ code: "BAD_REQUEST", message });
   const typed = input.typed?.trim() ? input.typed : null;
   if (input.naming === "oblique") {
+    if (!typed) return null;
     const next = await nextObliqueCode(ctx, input.section);
-    const clash = await dieCodeClash(ctx.db, ctx.companyId, next);
-    if (!typed) {
-      if (clash) throw new TRPCError({ code: "CONFLICT", message: dieCodeClashMessage(next, clash) });
-      return null;
-    }
-    if (!clash) throw bad(`orrn numbers the dies of this plant; the next one is ${next}`);
+    if (normalizeDieCode(typed)?.toUpperCase() === next.trim().toUpperCase()) return null;
+    throw bad(`orrn numbers the dies of this plant; the next one is ${next}`);
   }
   if (!typed) throw bad("Type a number for this die");
   const code = normalizeDieCode(typed);
@@ -231,6 +228,9 @@ async function requireActiveMaker(db: OrrnDb, companyId: string, id: string) {
   if (!row) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick an active die maker" });
 }
 
+
+/** `die` the same way: the section a new copy is inserted from. */
+const dieCol = (column: string) => sql`${sql.identifier("die")}.${sql.identifier(column)}`;
 
 /** `die_instance` as the statement sees it, table-qualified for use inside correlated subqueries. */
 const outer = (column: string) => sql`${sql.identifier("die_instance")}.${sql.identifier(column)}`;
@@ -319,6 +319,8 @@ export const dieInstanceRouter = router({
           search: z.string().trim().max(40).optional(),
           /** `plant`: the plant's own dies; `customer`: a customer's, named or still to name. Left out: all. */
           owner: z.enum(["plant", "customer"]).optional(),
+          /** Dies handed back to their party too. Left out unless asked: see `includeReturnedInput`. */
+          includeReturned: includeReturnedInput,
           limit: z.number().int().min(1).max(200).default(50),
           offset: z.number().int().min(0).default(0),
         })
@@ -326,6 +328,7 @@ export const dieInstanceRouter = router({
     )
     .query(async ({ ctx, input }) => {
       const where = and(
+        input.includeReturned || input.status || input.statuses ? undefined : ne(dieInstance.status, "returned_to_party"),
         eq(dieInstance.companyId, ctx.companyId),
         input.sectionId ? eq(dieInstance.sectionId, input.sectionId) : undefined,
         input.status ? eq(dieInstance.status, input.status) : undefined,
@@ -431,8 +434,11 @@ export const dieInstanceRouter = router({
    * percent / tone / band position / kg/m (server-computed), produced grams and life, files, open
    * issue, open maker job, pending tier change, recent readings, nitriding and tier history.
    */
-  get: companyProcedure.input(z.object({ id: z.string().min(1) })).query(async ({ ctx, input }) => {
+  get: companyProcedure.input(z.object({ id: z.string().min(1), includeReturned: includeReturnedInput })).query(async ({ ctx, input }) => {
     const instance = await loadInstance(ctx, input.id);
+    // An older phone app stops on a status it does not know: it reads a returned die as retired, the
+    // nearest it has (no press, maker or nitriding action). `partyReturns` still says where it went.
+    if (instance.status === "returned_to_party" && !input.includeReturned) instance.status = "retired";
     const bolster = bolsterKey(instance.bolster);
     const [sectionRows, readings, nitriding, tierChanges, files, bandRows, openIssue, openMakerJob, produced, driftBands, work, partyReturns, sizeRows, bolsterRows] = await Promise.all([
       ctx.db
@@ -630,9 +636,7 @@ export const dieInstanceRouter = router({
       .limit(1);
     if (!section) throw new TRPCError({ code: "NOT_FOUND", message: "Section not found" });
     const naming = (await loadFloorSettings(ctx.db, ctx.companyId)).dieRoom.naming;
-    if (naming === "typed") return { naming, code: null, clash: null };
-    const code = await nextObliqueCode(ctx, section);
-    return { naming, code, clash: await dieCodeClash(ctx.db, ctx.companyId, code) };
+    return { naming, code: naming === "typed" ? null : await nextObliqueCode(ctx, section) };
   }),
 
   /**
@@ -647,8 +651,8 @@ export const dieInstanceRouter = router({
         tierRank: rank.optional(),
         bandId: z.string().min(1).nullable().optional(),
         /**
-         * The die's number, typed: needed when the plant types its own numbers, and when the section's next
-         * number is already taken. Left out everywhere else.
+         * The die's number, typed: needed when the plant types its own numbers. Where orrn gives the number it
+         * may be left out, or name the next one (a sheet that lists them); any other is refused.
          */
         code: z.string().max(60).optional(),
         ...dieCardFields,
@@ -704,8 +708,7 @@ export const dieInstanceRouter = router({
       const seq = await nextCompanySeq({ db: ctx.db }, ctx.companyId);
       const at = clockNow();
       const userId = ctx.session.user.id;
-      const dieCol = (c: string) => sql`${sql.identifier("die")}.${sql.identifier(c)}`;
-      const nextNo = nextDieNoSql(dieCol("company_id"), dieCol("id"));
+      const nextNo = nextDieNoSql(dieCol("company_id"), dieCol("id"), dieCol("section_code"));
       const newCode = typedCode === null ? sql<string>`${dieCol("section_code")} || '-' || ${nextNo}` : sql<string>`${typedCode}`;
       const ranked = input.tierRank ?? null;
 
@@ -1617,7 +1620,7 @@ export const dieInstanceRouter = router({
         customerId: input.customerId,
         purpose: input.purpose,
       });
-      if (!check.ownerCustomerId) {
+      if (!check.ownerCustomerId && !check.ownerUnknown) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `${copy.code} is plant-owned; no exception is needed` });
       }
       if (check.ownerCustomerId === input.customerId) {

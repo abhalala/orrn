@@ -42,7 +42,7 @@ describe("naming a new die", () => {
   test("oblique is the default: the next number, and no other die changes its number, tier or tier date", async () => {
     const p = await plant();
     const s = await p.section("80001");
-    expect(await p.viewer.dieInstance.nextCode({ sectionId: s })).toEqual({ naming: "oblique", code: dieCopyCode("80001", DIE_FIRST_NO), clash: null });
+    expect(await p.viewer.dieInstance.nextCode({ sectionId: s })).toEqual({ naming: "oblique", code: dieCopyCode("80001", DIE_FIRST_NO) });
     const first = await p.manager.dieInstance.create({ sectionId: s });
     const since = new Date("2026-01-05T00:00:00Z");
     await env.db.update(dieInstance).set({ tierRank: 1, tierSince: since }).where(eq(dieInstance.id, first.id));
@@ -69,7 +69,7 @@ describe("naming a new die", () => {
     expect(c!.settings!.dieRoom).toEqual({ newCopyOnTrial: false, naming: "typed" });
     expect(await row(old.id)).toEqual(before);
 
-    expect(await p.viewer.dieInstance.nextCode({ sectionId: s })).toEqual({ naming: "typed", code: null, clash: null });
+    expect(await p.viewer.dieInstance.nextCode({ sectionId: s })).toEqual({ naming: "typed", code: null });
     await expect(p.dieRoom.dieInstance.create({ sectionId: s })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Type a number for this die" });
     await expect(p.dieRoom.dieInstance.create({ sectionId: s, code: "a*b" })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "A die number has letters, numbers, dots and hyphens, no spaces, up to 40" });
     const typed = await p.dieRoom.dieInstance.create({ sectionId: s, code: "  K7/2 " });
@@ -95,30 +95,33 @@ describe("naming a new die", () => {
 });
 
 describe("a die number that equals a section number", () => {
-  test("a new die is refused it in plain words, and takes a typed number instead", async () => {
+  test("orrn's own numbering passes over a taken number, in the form, the write and the next die", async () => {
     const p = await plant();
     const s = await p.section("81001");
     await p.section("81001-1");
-    expect(await p.viewer.dieInstance.nextCode({ sectionId: s })).toEqual({ naming: "oblique", code: "81001-1", clash: "section" });
-    await expect(p.dieRoom.dieInstance.create({ sectionId: s })).rejects.toMatchObject({
-      code: "CONFLICT",
-      message: "81001-1 is already a section number; type another number for this die",
-    });
-    await expect(p.dieRoom.dieInstance.create({ sectionId: s, code: "81001-1" })).rejects.toMatchObject({ code: "CONFLICT" });
-    const made = await p.dieRoom.dieInstance.create({ sectionId: s, code: "81001-A" });
-    expect(made.code).toBe("81001-A");
-    // The next one is free again, so orrn numbers it.
-    expect((await p.dieRoom.dieInstance.create({ sectionId: s })).code).toBe("81001-2");
+    // Another die has the second one (two series may share a section number), in any case.
+    await rawCopy(p.companyId, await p.section("81001", { series: "BETA" }), "81001-2");
+    expect(await p.viewer.dieInstance.nextCode({ sectionId: s })).toEqual({ naming: "oblique", code: "81001-3" });
+    const made = await p.dieRoom.dieInstance.create({ sectionId: s });
+    expect([made.code, (await row(made.id)).seqNo]).toEqual(["81001-3", 3]);
+    expect((await p.dieRoom.dieInstance.create({ sectionId: s })).code).toBe("81001-4");
+    // A sheet or a form may name the number it expects; any other one is orrn's to give.
+    expect((await p.dieRoom.dieInstance.create({ sectionId: s, code: " 81001/5 " })).code).toBe("81001-5");
+    await expect(p.dieRoom.dieInstance.create({ sectionId: s, code: "81001-9" })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "orrn numbers the dies of this plant; the next one is 81001-6" });
   });
 
-  test("the number is checked again in the write: a section added meanwhile wins, a deleted one does not count", async () => {
+  test("the number is checked again in the write: a section added meanwhile is passed over, a deleted one does not count", async () => {
     const p = await plant();
     const s = await p.section("81011");
     env.beforeNextBatch(() => p.section("81011-1"));
-    await expect(p.dieRoom.dieInstance.create({ sectionId: s })).rejects.toMatchObject({ code: "CONFLICT", message: "81011-1 is already a section number; type another number for this die" });
-    expect(await env.db.select().from(dieInstance).where(eq(dieInstance.sectionId, s))).toEqual([]);
-    await env.db.update(die).set({ deletedAt: new Date() }).where(and(eq(die.companyId, p.companyId), eq(die.sectionCode, "81011-1")));
-    expect((await p.dieRoom.dieInstance.create({ sectionId: s })).code).toBe("81011-1");
+    expect((await p.dieRoom.dieInstance.create({ sectionId: s })).code).toBe("81011-2");
+    const t = await p.section("81012");
+    await p.section("81012-1", { deletedAt: new Date() });
+    expect((await p.dieRoom.dieInstance.create({ sectionId: t })).code).toBe("81012-1");
+    // A typed number that was taken meanwhile is refused, never changed.
+    await p.owner.company.updateSettings({ dieRoom: { naming: "typed" } });
+    env.beforeNextBatch(() => p.section("K-1"));
+    await expect(p.dieRoom.dieInstance.create({ sectionId: s, code: "K-1" })).rejects.toMatchObject({ code: "CONFLICT", message: "K-1 is already a section number; type another number for this die" });
   });
 
   test("a scan, a search and a file name show both; none picks one", async () => {
@@ -144,24 +147,16 @@ describe("a die number that equals a section number", () => {
     expect(file).toMatchObject({ status: "ambiguous", sectionId: null, dieInstanceId: null, pressDrawing: false });
   });
 
-  test("the FCMS die import refuses a clashing sheet whole, and numbers the rest as before", async () => {
+  test("the FCMS die import passes over taken numbers too, inside the sheet as well", async () => {
     const p = await plant();
     await p.section("81031");
     await p.section("81031-1");
     await p.section("81032");
-    const rows = (codes: string[]) => codes.map((dieSectionCode) => ({ dieSeries: "ALPHA", dieSectionCode, reviewReason: "brochure" as const }));
-    await expect(p.owner.legacy.importDieCopies({ clientRequestId: `clash-import-${p.companyId}`, rows: rows(["81032", "81031"]) })).rejects.toMatchObject({
-      code: "CONFLICT",
-      message: "These die numbers are already a section number or another die: 81031-1. Add those dies by hand.",
-    });
-    expect(await env.db.select().from(dieInstance).where(eq(dieInstance.companyId, p.companyId))).toEqual([]);
-    // Two sections with one number in two series would give two dies one number.
     await p.section("81032", { series: "BETA" });
-    await expect(
-      p.owner.legacy.importDieCopies({ clientRequestId: `twice-import-${p.companyId}`, rows: [...rows(["81032"]), { dieSeries: "BETA", dieSectionCode: "81032", reviewReason: "brochure" as const }] }),
-    ).rejects.toMatchObject({ code: "CONFLICT" });
-    const ok = await p.owner.legacy.importDieCopies({ clientRequestId: `good-import-${p.companyId}`, rows: rows(["81032"]) });
-    expect((await row(ok.ids[0]!)).code).toBe("81032-1");
+    const rows = [["ALPHA", "81031"], ["ALPHA", "81032"], ["BETA", "81032"]].map(([dieSeries, dieSectionCode]) => ({ dieSeries: dieSeries!, dieSectionCode: dieSectionCode!, reviewReason: "brochure" as const }));
+    const ok = await p.owner.legacy.importDieCopies({ clientRequestId: `skip-import-${p.companyId}`, rows });
+    const made = await Promise.all(ok.ids.map(row));
+    expect(made.map((r) => [r.code, r.seqNo])).toEqual([["81031-2", 2], ["81032-1", 1], ["81032-2", 2]]);
   });
 });
 
@@ -294,6 +289,52 @@ describe("a customer's die", () => {
     expect(await p.viewer.die.get({ id: s })).toMatchObject({ customerOwned: true, ownerUnknown: true, ownerName: null });
     await p.manager.die.update({ id: s, series: "ALPHA", sectionCode: "84001", ...base, ownerCustomerId: party });
     expect(await p.viewer.die.get({ id: s })).toMatchObject({ customerOwned: true, ownerUnknown: false });
+  });
+
+  test("taking the owner's name off opens the die to nobody: press, pack and dispatch wait for a name or an approval", async () => {
+    const p = await plant();
+    const a = await env.seedCustomer(p.companyId);
+    const b = await env.seedCustomer(p.companyId);
+    const s = await p.section("84101");
+    const copy = await p.manager.dieInstance.create({ sectionId: s, ownerCustomerId: a });
+    const check = (customerId: string | null, purpose: "plan" | "press" | "pack" | "dispatch" = "press") => p.viewer.dieInstance.ownerCheck({ dieInstanceId: copy.id, customerId, purpose });
+    expect(await check(b)).toMatchObject({ ok: false, block: "owned" });
+    await p.manager.dieInstance.update({ id: copy.id, ownerUnknown: true });
+    for (const purpose of ["plan", "press", "pack", "dispatch"] as const) {
+      for (const customerId of [a, b, null]) expect(await check(customerId, purpose)).toMatchObject({ ok: false, block: "owned", ownerCustomerId: null, ownerName: null });
+    }
+    const { assertDieAllowed } = await import("../src/lib/dieOwner");
+    const { ownedDieBlocks } = await import("../src/lib/scan");
+    const message = "This die belongs to a customer whose name is not filled in";
+    await expect(assertDieAllowed(env.db, p.companyId, { dieInstanceId: copy.id, customerId: b, purpose: "pack" })).rejects.toMatchObject({ code: "FORBIDDEN", message });
+    const load = [{ id: "bundle", dieId: s, dieInstanceId: copy.id }];
+    expect([...(await ownedDieBlocks(env.db, p.companyId, b, load))]).toEqual([["bundle", null]]);
+
+    // An approval opens it for that customer only.
+    const asked = await p.manager.dieInstance.requestOwnerOverride({ dieInstanceId: copy.id, customerId: b, purpose: "press", note: "Owner agreed" });
+    expect(await check(b)).toMatchObject({ ok: false });
+    await p.owner.approval.decide({ id: asked.approvalId, decision: "approved" });
+    expect(await check(b)).toMatchObject({ ok: true, viaGrant: true });
+    expect((await ownedDieBlocks(env.db, p.companyId, b, load)).size).toBe(0);
+    expect(await check(a)).toMatchObject({ ok: false });
+    // So does the name.
+    await p.manager.dieInstance.update({ id: copy.id, ownerCustomerId: a });
+    expect(await check(a)).toMatchObject({ ok: true, viaGrant: false });
+  });
+
+  test("a section whose owner is still to name asks for a copy, and blocks all of them", async () => {
+    const p = await plant();
+    const b = await env.seedCustomer(p.companyId);
+    const s = await p.section("84111", { ownerUnknown: true });
+    const ask = (over: object) => p.viewer.dieInstance.ownerCheck({ dieId: s, customerId: b, purpose: "pack", ...over });
+    expect(await ask({})).toMatchObject({ ok: false, block: "no_copies" });
+    const copy = await p.manager.dieInstance.create({ sectionId: s });
+    expect(await ask({})).toMatchObject({ ok: false, block: "pick_copy" });
+    expect(await ask({ dieInstanceId: copy.id })).toMatchObject({ ok: false, block: "owned" });
+    // One copy of the plant's own section is a customer's: the copy has to be named.
+    const own = await p.section("84112");
+    await p.manager.dieInstance.create({ sectionId: own, ownerUnknown: true });
+    expect(await ask({ dieId: own })).toMatchObject({ ok: false, block: "pick_copy" });
   });
 
   test("a party never sees another party's die, or one whose owner is still to name, and is told no name", async () => {

@@ -264,26 +264,35 @@ export type DieOwnerDecision =
 /**
  * The ownership gate shared by plan, press, pack and dispatch (`lib/dieOwner.ts` reads the rows,
  * this decides). `customerId` null = plant stock, which an owned die never passes without a grant.
+ * A die whose owner is still to name (`dieOwnership`) passes for no customer until it is named or granted.
  * A grant is an approved `die_owner_override` on this copy for this customer that is not closed.
  */
 export function decideDieOwner(input: {
   sectionOwnerId: string | null;
+  /** The section is a customer's and the name is still to fill in. */
+  sectionOwnerUnknown?: boolean;
   sectionCopyCount: number;
-  /** Some copy of the section has its own owner (a copy-level owner under an unowned section). */
+  /** Some copy of the section is a customer's by its own owner or mark, under a section that is the plant's. */
   anyCopyOwned?: boolean;
-  copy: { ownerCustomerId: string | null } | null;
+  copy: { ownerCustomerId: string | null; ownerUnknown?: boolean } | null;
   customerId: string | null;
   hasLiveGrant: boolean;
 }): DieOwnerDecision {
-  const sectionOwned = input.sectionOwnerId !== null;
+  const sectionOwned = input.sectionOwnerId !== null || Boolean(input.sectionOwnerUnknown);
   if (!input.copy) {
     // Spec PK §4 step 3: an owned die needs a named copy, whoever the customer is.
     if (!sectionOwned && !input.anyCopyOwned) return { ok: true, ownerCustomerId: null, viaGrant: false };
     if (input.sectionCopyCount === 0) return { ok: false, block: "no_copies", ownerCustomerId: input.sectionOwnerId };
     return { ok: false, block: "pick_copy", ownerCustomerId: input.sectionOwnerId };
   }
-  const owner = effectiveDieOwner(input.copy.ownerCustomerId, input.sectionOwnerId);
-  if (owner === null || owner === input.customerId) return { ok: true, ownerCustomerId: owner, viaGrant: false };
+  const { customerOwned, ownerId: owner } = dieOwnership({
+    copyOwnerId: input.copy.ownerCustomerId,
+    copyOwnerUnknown: input.copy.ownerUnknown,
+    sectionOwnerId: input.sectionOwnerId,
+    sectionOwnerUnknown: input.sectionOwnerUnknown,
+  });
+  // An owner still to name is nobody's customer: it needs the name, or a grant, like any other party.
+  if (!customerOwned || (owner !== null && owner === input.customerId)) return { ok: true, ownerCustomerId: owner, viaGrant: false };
   if (input.hasLiveGrant && input.customerId !== null) return { ok: true, ownerCustomerId: owner, viaGrant: true };
   return { ok: false, block: "owned", ownerCustomerId: owner };
 }

@@ -112,7 +112,7 @@ export const dieInstance = sqliteTable(
 );
 
 /**
- * A party's die handed back to it, and the day it came in again (migration 0070). One open row
+ * A party's die handed back to it, and the day it came in again (`die_party_return`). One open row
  * (`back_at` null) per copy; the copy is `returned_to_party` while it is open. `from_status` is where
  * the copy was, so it comes back as it went. Rows are never deleted: they are the in and out history.
  */

@@ -24,6 +24,7 @@ import {
   copyFigures,
   customerNames,
   effectiveBand,
+  includeReturnedInput,
   latestReadingSql,
   loadDriftBands,
   loadFloorSettings,
@@ -403,7 +404,7 @@ export const dieRouter = router({
    * {date}") from the applied lift rows, so the empty slot shows.
    */
   get: companyProcedure
-    .input(z.object({ id: z.string() }))
+    .input(z.object({ id: z.string(), includeReturned: includeReturnedInput }))
     .query(async ({ ctx, input }) => {
       const item = await ctx.db.query.die.findFirst({
         where: and(
@@ -438,7 +439,13 @@ export const dieRouter = router({
             latest: latestReadingSql(),
           })
           .from(dieInstance)
-          .where(and(eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.sectionId, item.id)))
+          .where(
+            and(
+              eq(dieInstance.companyId, ctx.companyId),
+              eq(dieInstance.sectionId, item.id),
+              input.includeReturned ? undefined : ne(dieInstance.status, "returned_to_party"),
+            ),
+          )
           .orderBy(asc(dieInstance.seqNo)),
         ctx.db
           .select()
