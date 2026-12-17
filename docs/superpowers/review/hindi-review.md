@@ -13519,7 +13519,7 @@ Please check, Lalubhai:
 | Step 3 | Move what was found | जो मिला उसे मूव करें |
 | Step 3 text | For bundles found in another yard, use the move button. They go to the yard where they were seen, and the move is on the ledger. | दूसरे यार्ड में मिले bundle के लिए मूव बटन इस्तेमाल करें। वो उस यार्ड में चले जाते हैं जहां दिखे थे, और मूव लेजर में दर्ज होता है। |
 | Step 4 | Ask to void what is really gone | जो सच में गया उसे रद्द करवाएं |
-| Step 4 text | Look again in the nearby yards. For bundles that are truly missing, ask to void them. A manager is asked to approve. Until then they stay in stock. | आस-पास के यार्ड फिर देखें। जो bundle सच में गुम हैं उन्हें रद्द करने के लिए कहें। मैनेजर से मंज़ूरी मांगी जाती है। तब तक वो स्टॉक में रहते हैं। |
+| Step 4 text | Look again in the nearby yards. For bundles that are truly missing, ask to void them. A manager is asked to approve. A manager who asks cannot approve their own request: another manager, an admin or the owner does. Until then the bundles stay in stock. | आस-पास के यार्ड फिर देखें। जो bundle सच में गुम हैं उन्हें रद्द करने के लिए कहें। मैनेजर से मंज़ूरी मांगी जाती है। जो मैनेजर खुद कहे वो अपनी ही मांग मंज़ूर नहीं कर सकता: दूसरा मैनेजर, एडमिन या मालिक करता है। तब तक bundle स्टॉक में रहते हैं। |
 | Step 5 | Check the number | आंकड़ा जांचें |
 | Step 5 text | The missing figure on Today and on "Stock count" falls as bundles are voided, found or cleared. | Today पर और "स्टॉक की गिनती" में गुम का आंकड़ा तब घटता है जब bundle रद्द होते हैं, मिलते हैं या साफ किए जाते हैं। |
 | Problem 1 | The bundle was seen in another count | Bundle किसी दूसरी गिनती में दिखा था |

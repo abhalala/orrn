@@ -725,7 +725,7 @@ export const guidesEnFp: GuideBookFp = {
       },
       {
         title: "Ask to void what is really gone",
-        body: "Look again in the nearby yards. For bundles that are truly missing, ask to void them. A manager is asked to approve. Until then they stay in stock.",
+        body: "Look again in the nearby yards. For bundles that are truly missing, ask to void them. A manager is asked to approve. A manager who asks cannot approve their own request: another manager, an admin or the owner does. Until then the bundles stay in stock.",
       },
       {
         title: "Check the number",
