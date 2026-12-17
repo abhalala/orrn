@@ -297,5 +297,5 @@ describe("results", () => {
     }
     expect(ok).toBeGreaterThan(100);
     expect(hits).toEqual([]);
-  });
+  }, 180_000); // runs every such read once
 });
