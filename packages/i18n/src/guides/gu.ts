@@ -3,7 +3,7 @@ import type { GuideBookGu } from "./types";
 
 /**
  * Floor SOP guides, Gujarati (FINAL-DOCS). Only the flows the floor does: pack, reprint, scan, build a
- * dispatch, dispatch from an order, the press station, a press stoppage, a die reading, and die issue and
+ * dispatch, void, dispatch from an order, the press station, a press stoppage, a die reading, and die issue and
  * return. Same steps as the English guide, one for one (gu.guides.test.ts). Button and tab names are quoted
  * exactly as the screen shows them in Gujarati; where a screen still shows English in gu, the English is quoted.
  * Plant words stay Latin: bundle, die, dispatch, PO, kg, serial. Every other guide reads the English book in gu.
@@ -51,7 +51,7 @@ export const guidesGu: GuideBookGu = {
       },
       {
         title: "ખોટું વજન નાખી દીધું",
-        fix: "સેવ કરતા પહેલાં bundle ની લાઇન દબાવીને બદલો કે હટાવો. સેવ કર્યા પછી તે bundle રદ કરો અને ફરી પૅક કરો.",
+        fix: "સેવ કરતા પહેલાં bundle ની લાઇન દબાવીને બદલો કે હટાવો. સેવ કર્યા પછી bundle ખોલો, \"Bundle રદ કરો\" દબાવો, કારણ લખો અને ફરી પૅક કરો.",
       },
       {
         title: "કેટલાક લેબલ પ્રિન્ટ ન થયા",
@@ -185,6 +185,45 @@ export const guidesGu: GuideBookGu = {
       {
         title: "\"Bundle સ્કૅન કરો\" બટન નથી",
         fix: "Dispatch હવે \"બની રહ્યો છે\" માં નથી, અથવા તમારો રોલ bundle ઉમેરી શકતો નથી. Dispatch ની ઉપર સ્થિતિ જુઓ.",
+      },
+    ],
+  },
+
+  "void-bundle": {
+    slug: "void-bundle",
+    roles: roles("void-bundle"),
+    title: "Bundle રદ કરો કે પાછો લાવો",
+    when: "જ્યારે bundle જેવો નાખ્યો છે તેવો વેચાવો ન જોઈએ, જેમ કે બે વાર પૅક થઈ ગયો કે વજન ખોટું લખાયું.",
+    steps: [
+      {
+        title: "Bundle ખોલો",
+        body: "તેનું લેબલ સ્કૅન કરો, અથવા \"સ્ટોક\" ખોલો, પછી \"Bundle\", અને serial શોધો.",
+      },
+      {
+        title: "સ્થિતિ જુઓ",
+        body: "ફક્ત \"સ્ટોકમાં\" હોય તે bundle રદ થઈ શકે. તે \"હોલ્ડ\" હોય તો તેનો dispatch ખોલો, \"છોડો\" દબાવો, bundle કાઢો અને બાકીના માટે ફરી \"સ્ટોક હોલ્ડ કરો\" દબાવો.",
+      },
+      {
+        title: "રદ કરો",
+        body: "\"Bundle રદ કરો\" દબાવો, કારણ લખો અને પાકું કરો. પૅકર આ કોઈને પૂછ્યા વગર કરી શકે, પણ કારણ વગર orrn રદ કરતું નથી. Bundle લાલ થઈ જાય છે અને કોઈ dispatch માં જઈ શકતો નથી.",
+      },
+      {
+        title: "જરૂર હોય તો પાછો લાવો",
+        body: "ભૂલથી રદ થયો હોય તો સુપરવાઇઝર, મેનેજર, એડમિન કે માલિક bundle ખોલીને \"Bundle પાછો લાવો\" દબાવે. તે ફરી \"સ્ટોકમાં\" આવી જાય છે. પૅકર bundle પાછો લાવી શકતો નથી.",
+      },
+      {
+        title: "ઇતિહાસ જુઓ",
+        body: "Bundle પર \"ઇતિહાસ\" માં દરેક ફેરફાર દેખાય છે, કોણે કર્યો અને શું કારણ હતું.",
+      },
+    ],
+    problems: [
+      {
+        title: "\"Bundle રદ કરો\" બટન નથી",
+        fix: "કાં bundle \"સ્ટોકમાં\" નથી, કાં તમારો રોલ રદ કરી શકતો નથી. પૅકર, સુપરવાઇઝર, મેનેજર, એડમિન કે માલિક કરી શકે. તેમાંથી કોઈને કહો.",
+      },
+      {
+        title: "ખોટો bundle રદ કરી દીધો",
+        fix: "સુપરવાઇઝર, મેનેજર, એડમિન કે માલિકને \"Bundle પાછો લાવો\" દબાવવા કહો. પૅકર પાસે આ બટન હોતું નથી. ઇતિહાસમાં બંને ફેરફાર રહે છે.",
       },
     ],
   },

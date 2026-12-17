@@ -9,6 +9,8 @@ import { guidesHiFp } from "./hi-fp";
 
 const FLOOR: CompanyRole[] = ["owner", "admin", "manager", "supervisor", "packer", "operator"];
 const OFFICE: CompanyRole[] = ["owner", "admin", "manager", "office"];
+/** bundle.void, as in en.ts: the floor operator does not void. */
+const VOIDERS: CompanyRole[] = ["owner", "admin", "manager", "supervisor", "packer"];
 const EVERYONE: CompanyRole[] = [...COMPANY_ROLES];
 
 const guidesHiBase: GuideBookBase = {
@@ -50,7 +52,7 @@ const guidesHiBase: GuideBookBase = {
       },
       {
         title: "गलत वज़न डाल दिया",
-        fix: "सेव करने से पहले bundle की लाइन दबाकर उसे बदलें या हटाएं। सेव करने के बाद उस bundle को रद्द करें और फिर से पैक करें।",
+        fix: "सेव करने से पहले bundle की लाइन दबाकर उसे बदलें या हटाएं। सेव करने के बाद bundle खोलें, \"Bundle रद्द करें\" दबाएं, कारण लिखें और फिर से पैक करें।",
       },
       {
         title: "कुछ लेबल प्रिंट नहीं हुए",
@@ -233,7 +235,7 @@ const guidesHiBase: GuideBookBase = {
 
   "void-bundle": {
     slug: "void-bundle",
-    roles: FLOOR,
+    roles: VOIDERS,
     title: "Bundle रद्द करें या वापस लाएं",
     when: "जब कोई bundle जैसा डाला गया है वैसा बेचा नहीं जाना चाहिए, जैसे दो बार पैक हो गया या वज़न गलत डला।",
     steps: [
@@ -243,15 +245,15 @@ const guidesHiBase: GuideBookBase = {
       },
       {
         title: "स्टेटस देखें",
-        body: "सिर्फ़ \"स्टॉक में\" वाला bundle रद्द हो सकता है। अगर वो \"होल्ड पर\" है, तो पहले उसे उसके dispatch से निकालना होगा। मैनेजर से कहें।",
+        body: "सिर्फ़ \"स्टॉक में\" वाला bundle रद्द हो सकता है। अगर वो \"होल्ड पर\" है, तो उसका dispatch खोलें, \"होल्ड हटाएं\" दबाएं, bundle निकालें और बाकी के लिए फिर \"स्टॉक होल्ड करें\" दबाएं।",
       },
       {
         title: "रद्द करें",
-        body: "\"Bundle रद्द करें\" दबाएं, कारण लिखें और पक्का करें। Bundle लाल हो जाता है और किसी dispatch में नहीं जा सकता।",
+        body: "\"Bundle रद्द करें\" दबाएं, कारण लिखें और पक्का करें। पैकर यह बिना किसी से पूछे कर सकता है, पर कारण के बिना orrn रद्द नहीं करता। Bundle लाल हो जाता है और किसी dispatch में नहीं जा सकता।",
       },
       {
         title: "ज़रूरत हो तो वापस लाएं",
-        body: "अगर गलती से रद्द हुआ, तो bundle खोलें, \"Bundle वापस लाएं\" दबाएं और कारण लिखें। वो फिर से \"स्टॉक में\" आ जाता है।",
+        body: "अगर गलती से रद्द हुआ, तो सुपरवाइज़र, मैनेजर, एडमिन या मालिक bundle खोलकर \"Bundle वापस लाएं\" दबाएं। वो फिर से \"स्टॉक में\" आ जाता है। पैकर bundle वापस नहीं ला सकता।",
       },
       {
         title: "इतिहास देखें",
@@ -261,11 +263,11 @@ const guidesHiBase: GuideBookBase = {
     problems: [
       {
         title: "\"Bundle रद्द करें\" का बटन नहीं है",
-        fix: "या तो bundle \"स्टॉक में\" नहीं है, या आपका रोल bundle का स्टेटस नहीं बदल सकता। मैनेजर से पूछें।",
+        fix: "या तो bundle \"स्टॉक में\" नहीं है, या आपका रोल रद्द नहीं कर सकता। पैकर, सुपरवाइज़र, मैनेजर, एडमिन या मालिक कर सकते हैं। उनमें से किसी से कहें।",
       },
       {
         title: "गलत bundle रद्द कर दिया",
-        fix: "तुरंत कारण लिखकर उसे वापस लाएं। इतिहास में दोनों बदलाव दर्ज रहते हैं।",
+        fix: "सुपरवाइज़र, मैनेजर, एडमिन या मालिक से \"Bundle वापस लाएं\" दबाने को कहें। पैकर के पास यह बटन नहीं होता। इतिहास में दोनों बदलाव दर्ज रहते हैं।",
       },
     ],
   },
