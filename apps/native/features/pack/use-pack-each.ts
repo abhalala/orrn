@@ -13,7 +13,7 @@ import { queryClient, trpc } from "@/utils/trpc";
 
 import { answerWithin, corrected, createLine, labelOutcome, saveLanded, saveNotLanded, setLabel, startSave, syncSaved, type PendingBundle, type Session } from "./each-session";
 import type { DraftBundle, DraftReject, receiptPayload } from "./pack-math";
-import { eachSaveText, newSessionKey, withRequestKey } from "./pack-submit";
+import { eachSaveText, newSessionKey, sendSave, withRequestKey } from "./pack-submit";
 import type { SaveProblem } from "./review-step";
 
 type Payload = ReturnType<typeof receiptPayload>;
@@ -79,16 +79,7 @@ export function usePackEach(a: {
     }
   };
 
-  /** Once more with the same request when no answer, or orrn's own error, came back. */
-  const twice = async <T,>(call: () => Promise<T>): Promise<T> => {
-    const once = () => answerWithin(call(), ANSWER_MS, () => new RequestTimeoutError(ANSWER_MS));
-    try {
-      return await once();
-    } catch (error) {
-      if (writeFailureKind(error) !== "unsure") throw error;
-      return once();
-    }
-  };
+  const inTime = <T,>(work: Promise<T>) => answerWithin(work, ANSWER_MS, () => new RequestTimeoutError(ANSWER_MS));
 
   const listsChanged = () => {
     void queryClient.invalidateQueries(trpc.bundle.pathFilter());
@@ -122,23 +113,20 @@ export function usePackEach(a: {
     [print, update],
   );
 
-  const send = async (p: PendingBundle): Promise<Outcome> => {
+  /** Sends the pending save. `might` = an earlier try of it got no answer, so it may be in orrn already. */
+  const send = async (p: PendingBundle, might: boolean): Promise<Outcome> => {
     const request = { ...p.input, clientRequestId: p.key };
-    try {
-      const res = await twice(() => (p.groupId ? add({ ...request, groupId: p.groupId }) : create(request)));
-      const b = res.bundles[0]!;
-      update((s) => saveLanded(s, res, canPrint));
-      listsChanged();
-      if (canPrint) sendLabel(b.id);
-      return { ok: true, serial: b.serial };
-    } catch (error) {
-      // orrn answered twice with an error of its own: nothing was saved (a saved one would have answered).
-      const answered = Boolean((error as { data?: { code?: string } | null } | null)?.data?.code);
-      const unsure = writeFailureKind(error) === "unsure" && !answered;
-      update((s) => saveNotLanded(s, unsure));
+    const sent = await sendSave(() => inTime(p.groupId ? add({ ...request, groupId: p.groupId }) : create(request)), might);
+    if (!sent.ok) {
+      update((s) => saveNotLanded(s, sent.unsure));
       await a.persist();
-      return { ok: false, unsure, problem: eachSaveText(t, error, { unsure }) };
+      return { ok: false, unsure: sent.unsure, problem: eachSaveText(t, sent.error, { unsure: sent.unsure }) };
     }
+    const b = sent.res.bundles[0]!;
+    update((s) => saveLanded(s, sent.res, canPrint));
+    listsChanged();
+    if (canPrint && !p.whole) sendLabel(b.id);
+    return { ok: true, serial: b.serial };
   };
 
   /** Saves one bundle and prints its label. */
@@ -146,10 +134,11 @@ export function usePackEach(a: {
     locked(async () => {
       const input = a.payload([bundle], []);
       if (!input) return { ok: false, unsure: false, problem: eachSaveText(t, null, { unsure: false }) };
+      const might = latest.current.pending?.unsure === true;
       const pending = startSave(latest.current, bundle, input, newSessionKey(randomId));
       update((s) => ({ ...s, pending }));
       await a.persist();
-      return send(pending);
+      return send(pending, might);
     });
 
   const refresh = async () => {
@@ -159,13 +148,43 @@ export function usePackEach(a: {
     update((s) => (s.groupId === groupId ? syncSaved(s, group.bundles, a.defaults) : s));
   };
 
+  /**
+   * The save an older app made of the whole session, sent as it was. Its labels were never asked for;
+   * bundles made void since then are left out, so orrn is read before anything prints.
+   */
+  const [wholeProblem, setWholeProblem] = useState<SaveProblem | null>(null);
+  const sendWhole = () =>
+    locked(async () => {
+      const p = latest.current.pending;
+      if (!p?.whole) return { ok: true, serial: "" };
+      setWholeProblem(null);
+      update((s) => ({ ...s, pending: { ...p, unsure: true } }));
+      await a.persist();
+      const res = await send(p, p.unsure);
+      if (!res.ok) {
+        if (res.unsure) setWholeProblem(res.problem);
+        return res;
+      }
+      const read = await refresh().then(
+        () => true,
+        () => false,
+      );
+      for (const b of latest.current.bundles) {
+        if (!canPrint || !b.saved || b.label) continue;
+        if (read) sendLabel(b.saved.id);
+        else update((s) => setLabel(s, b.saved!.id, { state: "failed" }));
+      }
+      return res;
+    });
+
   /** New figures for a saved bundle, and a new label with them. The same figures sent twice change nothing. */
   const correct = (bundle: DraftBundle, saved: { id: string; serial: string }) =>
     locked(async () => {
       const row = a.payload([bundle], [])?.rows[0];
       if (!row) return { ok: false, unsure: false, problem: eachSaveText(t, null, { unsure: false }) };
       try {
-        await twice(() => change({ ...row, id: saved.id }));
+        const sent = await sendSave(() => inTime(change({ ...row, id: saved.id })), false);
+        if (!sent.ok) throw sent.error;
         update((s) => corrected(s, saved.id, bundle, canPrint));
         listsChanged();
         if (canPrint) sendLabel(saved.id);
@@ -180,7 +199,7 @@ export function usePackEach(a: {
   const remove = (saved: { id: string; serial: string }, reason: string) =>
     locked(async () => {
       try {
-        await answerWithin(transition({ id: saved.id, toStatus: "void", reason }), ANSWER_MS, () => new RequestTimeoutError(ANSWER_MS));
+        await inTime(transition({ id: saved.id, toStatus: "void", reason }));
         update((s) => ({ ...s, bundles: s.bundles.filter((b) => b.saved?.id !== saved.id), removed: (s.removed ?? 0) + 1 }));
         listsChanged();
         return { ok: true, serial: saved.serial };
@@ -196,21 +215,19 @@ export function usePackEach(a: {
   /** The rejects go last, with the bundles already saved. Nothing to send = done. */
   const finishRejects = () =>
     locked(async () => {
-      const { groupId, rejects } = latest.current;
+      const { groupId, rejects, rejectsSent } = latest.current;
       const input = rejects.length > 0 ? a.payload([], rejects) : null;
       if (!input || !groupId) return { ok: true, serial: "" };
       const request = { ...withRequestKey(a.sessionKey, input), groupId };
       update((s) => ({ ...s, rejectsSent: true }));
       await a.persist();
-      try {
-        await twice(() => add(request));
+      const sent = await sendSave(() => inTime(add(request)), rejectsSent === true);
+      if (sent.ok) {
         listsChanged();
         return { ok: true, serial: "" };
-      } catch (error) {
-        const unsure = writeFailureKind(error) === "unsure";
-        if (!unsure) update((s) => ({ ...s, rejectsSent: false }));
-        return { ok: false, unsure, problem: eachSaveText(t, error, { unsure, rejects: true }) };
       }
+      if (!sent.unsure) update((s) => ({ ...s, rejectsSent: false }));
+      return { ok: false, unsure: sent.unsure, problem: eachSaveText(t, sent.error, { unsure: sent.unsure, rejects: true }) };
     });
 
   /** Prints a label that did not come out; `another` = one more of a label that did. */
@@ -232,7 +249,7 @@ export function usePackEach(a: {
       if (canPrint) sendLabel(b.saved.id);
       else update((x) => setLabel(x, b.saved!.id, { state: "none" }));
     }
-    if (s.pending?.unsure) void locked(() => send(s.pending!)).then(setResent);
+    if (s.pending?.unsure) void (s.pending.whole ? sendWhole() : locked(() => send(s.pending!, true)).then(setResent));
     else void refresh().catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per session, when ready
   }, [go]);
@@ -259,9 +276,10 @@ export function usePackEach(a: {
   const restart = () => {
     started.current = false;
     setResent(null);
+    setWholeProblem(null);
   };
 
-  return { busy, canPrint, checking, sending, save, correct, remove, finishRejects, printAgain, resent, clearResent: () => setResent(null), restart };
+  return { busy, canPrint, checking, sending, save, correct, remove, finishRejects, printAgain, sendWhole, wholeProblem, resent, clearResent: () => setResent(null), restart };
 }
 
 export type PackEach = ReturnType<typeof usePackEach>;

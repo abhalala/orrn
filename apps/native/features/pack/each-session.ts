@@ -21,6 +21,8 @@ export type PendingBundle = {
   input: Payload;
   /** Sent, and orrn has not said yes or no. */
   unsure: boolean;
+  /** The save of a draft from an older app: every bundle and the rejects in one request (`wholeSave`). */
+  whole?: true;
 };
 
 export type Session = {
@@ -62,17 +64,28 @@ export function saveLanded(
   const { pending, ...rest } = s;
   const b = res.bundles[0];
   if (!pending || !b) return s;
-  const row: DraftBundle = {
-    ...pending.bundle,
-    saved: { id: b.id, serial: b.serial, partyNo: b.partyNo ?? null },
+  const savedRow = (bundle: DraftBundle, as: typeof b): DraftBundle => ({
+    ...bundle,
+    saved: { id: as.id, serial: as.serial, partyNo: as.partyNo ?? null },
     ...(canPrint ? {} : { label: { state: "none" as const } }),
-  };
+  });
+  if (pending.whole) {
+    // The numbers come in packing order, and the rejects went with the bundles.
+    const bundles = rest.bundles.map((x, i) => (res.bundles[i] ? savedRow(x, res.bundles[i]) : x));
+    return { ...rest, groupId: res.groupId, code: res.code, bundles, rejects: [] };
+  }
+  const row = savedRow(pending.bundle, b);
   const here = rest.bundles.some((x) => x.key === row.key);
   return { ...rest, groupId: res.groupId, code: res.code, bundles: here ? rest.bundles.map((x) => (x.key === row.key ? row : x)) : [...rest.bundles, row] };
 }
 
 /** orrn said no (`unsure` false) or did not answer (`unsure` true). */
 export function saveNotLanded(s: Session, unsure: boolean): Session {
+  if (s.pending?.whole && !unsure) {
+    // Nothing of it is in orrn: its bundles are looked at and saved one by one like any other.
+    const { pending: _done, ...rest } = s;
+    return rest;
+  }
   return s.pending ? { ...s, pending: { ...s.pending, unsure } } : s;
 }
 

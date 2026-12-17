@@ -1,12 +1,13 @@
 import type { LengthUnit } from "@orrn/domain";
 
 import { MAX_BUNDLES, type PendingBundle } from "./each-session";
-import type { DraftBundle, DraftReject, LengthFields, PackSource } from "./pack-math";
+import { DEFAULT_SOURCE, lengthFieldsToMm, receiptPayload, type DraftBundle, type DraftReject, type LengthFields, type PackSource } from "./pack-math";
+import { receiptRequestKey } from "./pack-submit";
 
 /**
  * The open packing session, kept on the phone so an OS kill mid-session (a call, the camera) does not lose
  * it (ruling T29): which bundles are saved, which labels are still to come, and the request key of a
- * bundle orrn has not answered for. Version 1 held typed bundles only, none saved; it is still read. Pure
+ * bundle orrn has not answered for. Version 1 held typed bundles only; it is still read (`wholeSave`). Pure
  * (de)serialisation here; lib/pack-draft-file.ts reads and writes the file.
  */
 export const DRAFT_VERSION = 2;
@@ -38,6 +39,28 @@ export type PackDraft = {
   rejectsSent?: boolean;
   savedAt: number;
 };
+
+/**
+ * The one request the older app made for a version 1 draft: every bundle and the rejects, under the
+ * session's key. That app could save it, lose the answer and keep the draft, and nothing in the file says
+ * so. Sent as it was, orrn answers what it saved then, or saves it once. Built from the draft alone, in the
+ * draft's own unit, or the key would differ. Null for a draft the older app could not have sent this way.
+ */
+export function wholeSave(d: PackDraft): PendingBundle | null {
+  if (d.version !== 1 || !d.sessionKey || d.groupId || d.pending || d.bundles.length === 0) return null;
+  const lengthMm = lengthFieldsToMm(d.unit, d.lengthFields);
+  if (lengthMm === null) return null;
+  const input = receiptPayload({
+    dieId: d.die.id,
+    unit: d.unit,
+    defaults: { lengthMm, po: d.po },
+    locationId: d.locationId ?? undefined,
+    bundles: d.bundles,
+    source: d.source ?? DEFAULT_SOURCE,
+    rejects: d.rejects ?? [],
+  });
+  return { key: receiptRequestKey(d.sessionKey, input), bundle: d.bundles[0]!, groupId: null, input, unsure: false, whole: true };
+}
 
 export function serializeDraft(draft: PackDraft): string {
   return JSON.stringify(draft);
@@ -85,7 +108,8 @@ function isPending(v: unknown): v is PendingBundle {
     (p.groupId === null || isString(p.groupId)) &&
     !!p.input &&
     Array.isArray((p.input as { rows?: unknown }).rows) &&
-    typeof p.unsure === "boolean"
+    typeof p.unsure === "boolean" &&
+    (p.whole === undefined || p.whole === true)
   );
 }
 

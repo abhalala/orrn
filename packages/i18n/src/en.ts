@@ -986,6 +986,8 @@ export const en = {
       yardClosed: "This yard is closed now. Finish this session and start a new one.",
       full: "This session has had {max} bundles, the most one session can hold. Finish it, then start another.",
       unsavedHint: "{count} {count:bundle is|bundles are} not saved yet. Tap {count:it|each one} to check and save it.",
+      oldBody: "These {count} {count:bundle was|bundles were} packed in the older app and may be saved already. Save them now. Nothing is saved twice.",
+      saveOld: "Save {count} {count:bundle|bundles}",
       checkingOld: "Your last save got no answer. orrn is checking if its {count} {count:bundle is|bundles are} saved. Nothing is saved twice.",
       sessionOpen: "Session {code} is still open. Its bundles are saved. Carry on, or finish it.",
       openChip: "Open",

@@ -12,7 +12,7 @@ import { Screen } from "@/components/ui/screen";
 import { PackReviewActionBar } from "@/features/pack/review-action-bar";
 import { BundlesStep } from "@/features/pack/bundles-step";
 import { DieStep } from "@/features/pack/die-step";
-import { DRAFT_VERSION, type PackDraft } from "@/features/pack/draft-store";
+import { DRAFT_VERSION, wholeSave, type PackDraft } from "@/features/pack/draft-store";
 import { EMPTY_SESSION, sessionOpen, unsavedCount, type Session } from "@/features/pack/each-session";
 import { canLeaveDefaults, draftOwner, type PickedDie } from "@/features/pack/pack-form";
 import {
@@ -29,6 +29,7 @@ import { partyRange } from "@/features/pack/party";
 import { ReviewStep, type SaveProblem } from "@/features/pack/review-step";
 import { useSourceGate } from "@/features/pack/source-panel";
 import { usePackEach } from "@/features/pack/use-pack-each";
+import { WholeSave } from "@/features/pack/whole-save";
 import { announce } from "@/lib/a11y";
 import { feedback } from "@/lib/feedback";
 import { clearPackDraft, readPackDraft, writePackDraft } from "@/lib/pack-draft-file";
@@ -103,12 +104,28 @@ export default function NewPackSessionScreen() {
   const screen = { owner, die, unit, lengthFields, po, locationId, source, sessionKey };
   const screenRef = useRef(screen);
   screenRef.current = screen;
+  // An answer that comes after the screen closed writes nothing: the file may be the next screen's by then,
+  // which sends the same save again and gets the same answer.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  // An empty screen removes only a draft it kept itself, never one it could not read.
+  const kept = useRef(false);
   /** Writes the session as it is now; resolves once it is in the file, so a key is kept before it is used. */
   const persist = useCallback(async () => {
     const { owner: who, die: d, ...rest } = screenRef.current;
     const now = latest.current;
-    if (!who) return;
-    if (!d || (now.bundles.length === 0 && !now.groupId && !now.pending)) return clearPackDraft();
+    if (!who || !open.current) return;
+    if (!d || (now.bundles.length === 0 && !now.groupId && !now.pending)) {
+      if (!kept.current) return;
+      kept.current = false;
+      return clearPackDraft();
+    }
+    kept.current = true;
     return writePackDraft({ version: DRAFT_VERSION, owner: who, die: d, ...rest, ...now, savedAt: Date.now() });
   }, []);
   useEffect(() => {
@@ -137,7 +154,10 @@ export default function NewPackSessionScreen() {
       setLengthFields(mm !== null ? lengthToFields(mm, unit) : BLANK_LENGTH);
       setPo(d.po);
       setLocationId(d.locationId);
-      const { groupId, code, removed, pending, rejectsSent } = d;
+      const { groupId, code, removed, rejectsSent } = d;
+      // A draft of the older app may be saved already: its own request goes before anything else.
+      const pending = d.pending ?? wholeSave(d);
+      kept.current = true;
       update(() => ({
         bundles: d.bundles,
         rejects: d.rejects ?? [],
@@ -195,7 +215,7 @@ export default function NewPackSessionScreen() {
       return;
     }
     const { groupId, code, bundles } = latest.current;
-    if (!groupId) return;
+    if (!groupId || !open.current) return;
     setDone({ groupId, code: code ?? "", bundles: bundles.flatMap((b) => (b.saved ? [{ serial: b.saved.serial, partyNo: b.saved.partyNo }] : [])) });
     await clearPackDraft();
     feedback.success();
@@ -298,7 +318,10 @@ export default function NewPackSessionScreen() {
                 />
               ) : null}
 
-              {step === 1 && die && defaultLengthMm !== null ? (
+              {step === 1 && session.pending?.whole ? (
+                <WholeSave bundles={session.bundles} sent={session.pending.unsure} busy={each.busy || each.checking || (session.pending.unsure && !each.wholeProblem)} problem={each.wholeProblem} onSave={() => void each.sendWhole()} />
+              ) : null}
+              {step === 1 && die && defaultLengthMm !== null && !session.pending?.whole ? (
                 <BundlesStep
                   die={die}
                   dieInstanceId={source.dieInstanceId}

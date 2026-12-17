@@ -12,7 +12,10 @@ import { parseDraft, serializeDraft, type PackDraft } from "@/features/pack/draf
  */
 const FILE = "pack-draft.json";
 
-/** One write at a time, in the order asked: an older one never lands on top of a newer one. */
+/**
+ * Reads, writes and deletes go one at a time, in the order asked: an older write never lands on top of a
+ * newer one, and a screen opened again reads what the last one wrote, not a file half way.
+ */
 const inLine = createLine();
 
 function uri(): string | null {
@@ -20,14 +23,22 @@ function uri(): string | null {
   return dir ? `${dir}${FILE}` : null;
 }
 
+/** Written first and then renamed over the draft, so the draft is always a whole one, also if the app is killed. */
+const newer = (target: string) => `${target}.new`;
+
+async function textOf(target: string): Promise<string | null> {
+  const info = await FileSystem.getInfoAsync(target);
+  return info.exists ? FileSystem.readAsStringAsync(target) : null;
+}
+
 /** The stored draft if it belongs to `owner` and is valid; else null. */
 export async function readPackDraft(owner: string): Promise<PackDraft | null> {
   const target = uri();
   if (!target) return null;
   try {
-    const info = await FileSystem.getInfoAsync(target);
-    if (!info.exists) return null;
-    return parseDraft(await FileSystem.readAsStringAsync(target), owner);
+    // iOS removes the old file before it renames: killed between the two, only the new one is left.
+    const text = await inLine(async () => (await textOf(target)) ?? (await textOf(newer(target))));
+    return parseDraft(text, owner);
   } catch {
     return null;
   }
@@ -37,7 +48,10 @@ export async function writePackDraft(draft: PackDraft): Promise<void> {
   const target = uri();
   if (!target) return;
   try {
-    await inLine(() => FileSystem.writeAsStringAsync(target, serializeDraft(draft)));
+    await inLine(async () => {
+      await FileSystem.writeAsStringAsync(newer(target), serializeDraft(draft));
+      await FileSystem.moveAsync({ from: newer(target), to: target });
+    });
   } catch {
     // Keep packing; the next change writes again.
   }
@@ -47,7 +61,11 @@ export async function clearPackDraft(): Promise<void> {
   const target = uri();
   if (!target) return;
   try {
-    await inLine(() => FileSystem.deleteAsync(target, { idempotent: true }));
+    await inLine(async () => {
+      // The new one first: left alone it would come back as the draft.
+      await FileSystem.deleteAsync(newer(target), { idempotent: true });
+      await FileSystem.deleteAsync(target, { idempotent: true });
+    });
   } catch {
     // Nothing to remove.
   }

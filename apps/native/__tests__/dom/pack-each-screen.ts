@@ -17,12 +17,28 @@ type Call = { proc: string; input: Record<string, any> };
 const server = {
   calls: [] as Call[],
   /** What the next call of a procedure does instead of answering; "lost" = it lands, the reply does not come. */
-  next: {} as Record<string, ("lost" | "refuse" | "fail")[]>,
+  next: {} as Record<string, ("lost" | "refuse" | "fail" | "hold")[]>,
+  /** Lets go of the calls that were told to "hold", each with a server error. */
+  held: [] as (() => void)[],
   byKey: new Map<string, unknown>(),
   bundles: [] as { id: string; serial: string; status: string; weightG: number; quantity: number; lengthMm: number; poNumber: string | null; stickerStale: boolean }[],
   printer: "active" as string,
 };
-let file: string | null = null;
+/**
+ * The phone's storage, as slow as a real one: a write empties the file first and fills it later. The real
+ * `lib/pack-draft-file.ts` runs on it.
+ */
+const DRAFT = "file:///doc/pack-draft.json";
+const disk = { files: new Map<string, string>(), ms: 2, writeMs: 2, locked: false, writes: 0 };
+const slow = (ms = disk.ms) => new Promise((r) => setTimeout(r, ms));
+const storage = {
+  documentDirectory: "file:///doc/",
+  getInfoAsync: async (f: string) => { await slow(); if (disk.locked) throw new Error("locked"); return { exists: disk.files.has(f) }; },
+  readAsStringAsync: async (f: string) => { await slow(); if (!disk.files.has(f)) throw new Error("no file"); return disk.files.get(f)!; },
+  writeAsStringAsync: async (f: string, s: string) => { disk.writes += 1; disk.files.set(f, ""); await slow(disk.writeMs); disk.files.set(f, s); },
+  moveAsync: async ({ from, to }: { from: string; to: string }) => { disk.files.delete(to); await slow(); disk.files.set(to, disk.files.get(from)!); disk.files.delete(from); },
+  deleteAsync: async (f: string) => { await slow(); disk.files.delete(f); },
+};
 
 const trouble = {
   lost: () => new TypeError("Network request failed"),
@@ -70,7 +86,8 @@ const trpc: any = (path: string[] = []): any =>
             server.calls.push({ proc, input });
             const now = server.next[proc]?.shift();
             if (now === "lost") answer(proc, input);
-            if (now) throw trouble[now]();
+            if (now === "hold") await new Promise<void>((r) => server.held.push(r));
+            if (now) throw trouble[now === "hold" ? "fail" : now]();
             return answer(proc, input);
           },
         });
@@ -111,11 +128,7 @@ beforeAll(async () => {
   mock.module("@/utils/length", () => ({ useLengthUnit: () => ({ unit: "mm", formatLength: (mm: number) => `${mm} mm` }) }));
   mock.module("@/utils/me", () => ({ useMe: () => ({ data: { user: { id: "u1" }, company: { id: "c1", settings: {} } } }), can: () => true }));
   mock.module("@/utils/trpc", () => ({ trpc: trpc(), queryClient: client }));
-  mock.module("@/lib/pack-draft-file", () => ({
-    readPackDraft: async (owner: string) => parseDraft(file, owner),
-    writePackDraft: async (d: never) => void (file = serializeDraft(d)),
-    clearPackDraft: async () => void (file = null),
-  }));
+  mock.module("expo-file-system/legacy", () => storage);
   mock.module("@/features/pack/source-panel", () => ({ useSourceGate: () => ({ blockers: [], loading: false, line: null, copies: {}, liveCasts: [] }) }));
   mock.module("@/features/pack/die-step", () => ({
     DieStep: (p: any) =>
@@ -123,7 +136,6 @@ beforeAll(async () => {
         h("button", { "data-testid": "pick", onClick: () => { p.onPickDie({ id: "d1", label: "PATTI 14701", weightMinG: 0, weightMaxG: 0 }); p.onLengthFields({ mm: "3658", feet: "", inches: "" }); } }),
         h("button", { "data-testid": "next", onClick: p.onNext })),
   }));
-  const { parseDraft, serializeDraft } = await import("../../features/pack/draft-store");
   ({ I18nProvider } = (await import("@orrn/i18n")) as any);
   ({ createRoot } = (require("react-dom/client")) as any);
   Screen = (await import("../../app/(tabs)/pack/new")).default;
@@ -137,8 +149,10 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   await closeApp();
-  Object.assign(server, { calls: [], next: {}, byKey: new Map(), bundles: [], printer: "active" });
-  file = null;
+  Object.assign(server, { calls: [], next: {}, byKey: new Map(), bundles: [], printer: "active", held: [] });
+  await new Promise((r) => setTimeout(r, disk.writeMs * 4 + 20));
+  Object.assign(disk, { ms: 2, writeMs: 2, locked: false, writes: 0 });
+  disk.files.clear();
 });
 
 const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
@@ -210,7 +224,7 @@ test("three bundles: each is looked at, saved and labelled in order; Go back sav
   await tap(button("Review"));
   await tap(byId("pack-review-save"));
   expect(text()).toContain("Session finished");
-  expect(file).toBeNull();
+  expect([...disk.files.keys()]).toEqual([]);
   expect(server.bundles.length).toBe(3);
 }, 20_000);
 
@@ -317,4 +331,113 @@ test("with no printer the button saves, and nothing is printed", async () => {
   await tap(byId("confirm-bundle"), 450);
   expect(server.bundles.length).toBe(1);
   expect(prints()).toEqual([]);
+}, 20_000);
+
+/** What the app before this one left: two bundles and a reject, and the key its Save used. */
+const oldDraft = () => ({
+  version: 1, owner: "u1:c1", die: { id: "d1", label: "PATTI 14701", weightMinG: 0, weightMaxG: 0 }, unit: "mm", lengthFields: { mm: "3658", feet: "", inches: "" }, po: "", locationId: "y1",
+  bundles: [{ key: "k1", weightG: 52_000, pieces: 20, lengthMm: null, po: null }, { key: "k2", weightG: 53_000, pieces: 20, lengthMm: null, po: null }],
+  source: { showLogo: true }, rejects: [{ pcs: 2, reasonCode: "bend" }], sessionKey: "0123456789abcdef", savedAt: 1,
+});
+async function oldSave() {
+  const { wholeSave } = await import("../../features/pack/draft-store");
+  const p = wholeSave(oldDraft() as never)!;
+  return { ...p.input, clientRequestId: p.key };
+}
+
+test("a draft of the older app whose save landed: the same two bundles, not four, and their labels", async () => {
+  answer("bundle.createReceipt", await oldSave());
+  disk.files.set(DRAFT, JSON.stringify(oldDraft()));
+  await openApp();
+  await tap(button("Continue with them"), 60);
+  // Nothing goes out, and nothing can be typed, until the packer says so.
+  expect(server.calls).toEqual([]);
+  expect(box("Weight")).toBeNull();
+  await tap(byId("whole-save-go"), 200);
+  expect(server.bundles).toHaveLength(2);
+  expect(sent("bundle.createReceipt")).toEqual([await oldSave()]);
+  expect(prints()).toEqual(["b1", "b2"]);
+  await tap(button("Review"));
+  await tap(byId("pack-review-save"), 60);
+  expect(text()).toContain("Session finished");
+  // The rejects went with the old save.
+  expect(sent("bundle.addToReceipt")).toEqual([]);
+}, 20_000);
+
+test("the older app's save with no reply, then a closed app: still saved once; one made void gets no label", async () => {
+  disk.files.set(DRAFT, JSON.stringify(oldDraft()));
+  server.next["bundle.createReceipt"] = ["lost", "fail"];
+  await openApp();
+  await tap(button("Continue with them"), 60);
+  await tap(byId("whole-save-go"), 100);
+  expect(text()).toContain("Not sure it saved");
+  server.bundles[0]!.status = "void";
+  await closeApp();
+  await openApp();
+  expect(button("Discard draft")).toBeUndefined();
+  await tap(button("Continue with them"), 200);
+  expect(server.bundles).toHaveLength(2);
+  expect(prints()).toEqual(["b2"]);
+}, 20_000);
+
+test("no answer, then a server error: it may be saved, so the figures can't change", async () => {
+  await start();
+  server.next["bundle.createReceipt"] = ["lost", "fail"];
+  await look("52");
+  await tap(byId("confirm-bundle"), 60);
+  expect(text()).toContain("Not sure it saved");
+  expect(byId("confirm-back")).toBeNull();
+  await tap(byId("confirm-bundle"), 450);
+  expect(server.bundles).toHaveLength(1);
+}, 20_000);
+
+test("slow storage: Pack closed and opened again at once still finds the bundle and its key", async () => {
+  await start();
+  disk.writeMs = 150;
+  server.next["bundle.createReceipt"] = ["hold"];
+  await look("52");
+  await tap(byId("confirm-bundle"), 0);
+  // The draft is still being written.
+  await closeApp();
+  await openApp();
+  await wait(700);
+  await tap(button("Continue with them"), 900);
+  expect(new Set(sent("bundle.createReceipt").map((i) => i.clientRequestId)).size).toBe(1);
+  expect(server.bundles).toHaveLength(1);
+  server.held.forEach((go) => go());
+  await wait(300);
+}, 20_000);
+
+test("a closed screen's late answer does not write its old draft over the new one", async () => {
+  await start();
+  server.next["bundle.createReceipt"] = ["hold", "refuse"];
+  await look("52");
+  await tap(byId("confirm-bundle"), 60);
+  await closeApp();
+  await openApp();
+  await wait(60);
+  const before = disk.files.get(DRAFT);
+  const writes = disk.writes;
+  expect(JSON.parse(before!).pending.unsure).toBe(true);
+  // The old screen's first try ends in a server error, its second in a refusal.
+  server.held.forEach((go) => go());
+  await wait(200);
+  expect(sent("bundle.createReceipt")).toHaveLength(2);
+  expect(disk.writes).toBe(writes);
+  expect(disk.files.get(DRAFT)).toBe(before);
+}, 20_000);
+
+test("a draft that can't be read, or was left half renamed, is not thrown away", async () => {
+  const kept = JSON.stringify(oldDraft());
+  disk.files.set(DRAFT, kept);
+  disk.locked = true;
+  await openApp();
+  await wait(60);
+  expect(disk.files.get(DRAFT)).toBe(kept);
+  await closeApp();
+  disk.locked = false;
+  disk.files.clear();
+  disk.files.set(`${DRAFT}.new`, kept);
+  await openApp();
+  expect(button("Continue with them")).toBeDefined();
 }, 20_000);

@@ -6,7 +6,8 @@ import { createI18n } from "@orrn/i18n";
 
 import { answerWithin, corrected, createLine, EMPTY_SESSION, labelOutcome, MAX_BUNDLES, sameFigures, saveLanded, saveNotLanded, sessionFull, sessionOpen, setLabel, startSave, syncSaved, unsavedCount, type Session } from "../features/pack/each-session";
 import { receiptPayload, type DraftBundle } from "../features/pack/pack-math";
-import { eachSaveText } from "../features/pack/pack-submit";
+import { wholeSave, type PackDraft } from "../features/pack/draft-store";
+import { eachSaveText, sendSave } from "../features/pack/pack-submit";
 import { RequestTimeoutError } from "../lib/request-timeout";
 
 const bundle = (over: Partial<DraftBundle> = {}): DraftBundle => ({ key: "k1", weightG: 52_000, pieces: 20, lengthMm: null, po: null, ...over });
@@ -103,9 +104,73 @@ describe("one bundle at a time on the phone", () => {
     const src = readFileSync(join(import.meta.dir, "..", "features/pack/use-pack-each.ts"), "utf8");
     const save = src.slice(src.indexOf("const save = (bundle"), src.indexOf("const refresh ="));
     expect(save.indexOf("await a.persist()")).toBeGreaterThan(-1);
-    expect(save.indexOf("await a.persist()")).toBeLessThan(save.indexOf("return send(pending)"));
+    expect(save.indexOf("await a.persist()")).toBeLessThan(save.indexOf("return send(pending, might)"));
     const send = src.slice(src.indexOf("const send = async"), src.indexOf("/** Saves one bundle"));
     expect(send.indexOf("saveLanded")).toBeLessThan(send.indexOf("sendLabel(b.id)"));
-    expect(send.slice(send.indexOf("catch")).includes("sendLabel")).toBe(false);
+    expect(send.slice(send.indexOf("if (!sent.ok)"), send.indexOf("saveLanded")).includes("sendLabel")).toBe(false);
+  });
+});
+
+/** A draft as the app before 2026-12-17 (0439b658) left it on the phone. */
+const OLD: PackDraft = {
+  version: 1,
+  owner: "u1:c1",
+  die: { id: "d1", label: "PATTI 14701", weightMinG: 0, weightMaxG: 0 },
+  unit: "mm",
+  lengthFields: { mm: "3658", feet: "", inches: "" },
+  po: "PO 7",
+  locationId: "y1",
+  bundles: [bundle(), bundle({ key: "k2", weightG: 53_000, lengthMm: 3000 })],
+  source: { showLogo: true },
+  rejects: [{ pcs: 2, reasonCode: "bend" }],
+  sessionKey: "0123456789abcdef",
+  savedAt: 1,
+};
+
+describe("a draft the older app saved whole", () => {
+  test("is the request that app sent, under the same key", () => {
+    const p = wholeSave(OLD)!;
+    expect(p.key).toBe("0123456789abcdef-c7b1b685");
+    expect(p).toMatchObject({ groupId: null, unsure: false, whole: true });
+    expect(p.input.rows).toHaveLength(2);
+    expect(p.input.rejects).toHaveLength(1);
+  });
+
+  test("saved: every row has its number and the rejects are gone; refused: all of it stays", () => {
+    const s: Session = { bundles: OLD.bundles, rejects: OLD.rejects!, pending: wholeSave(OLD)! };
+    const done = saveLanded(s, { groupId: "g1", code: "BG-1", bundles: [{ id: "b1", serial: "26I1" }, { id: "b2", serial: "26I2" }] }, true);
+    expect(done.bundles.map((b) => [b.key, b.saved?.serial])).toEqual([["k1", "26I1"], ["k2", "26I2"]]);
+    expect(done.rejects).toEqual([]);
+    expect(done.pending).toBeUndefined();
+    expect(saveNotLanded(s, false)).toEqual({ bundles: OLD.bundles, rejects: OLD.rejects! });
+  });
+
+  test("a draft with no session key, or from this app, is not one", () => {
+    expect(wholeSave({ ...OLD, sessionKey: undefined })).toBeNull();
+    expect(wholeSave({ ...OLD, version: 2 })).toBeNull();
+  });
+});
+
+describe("what a failed save says about the bundle", () => {
+  const no = (code: string, httpStatus: number, message = "No") => Object.assign(new Error(message), { data: { code, httpStatus } });
+  const lost = new TypeError("Network request failed");
+  const run = async (answers: unknown[], might = false) => {
+    let n = 0;
+    return sendSave(async () => {
+      const a = answers[n++];
+      if (a instanceof Error) throw a;
+      return a;
+    }, might);
+  };
+
+  test("no answer or a server error leaves it open; a refusal at the door does not close it", async () => {
+    expect(await run([lost, no("INTERNAL_SERVER_ERROR", 500)])).toMatchObject({ ok: false, unsure: true });
+    expect(await run([no("INTERNAL_SERVER_ERROR", 500), no("INTERNAL_SERVER_ERROR", 500)])).toMatchObject({ unsure: true });
+    expect(await run([lost, no("UNAUTHORIZED", 401)])).toMatchObject({ unsure: true });
+    expect(await run([no("FORBIDDEN", 403)])).toMatchObject({ unsure: false });
+  });
+  test("a refusal of the pack closes it", async () => {
+    expect(await run([lost, no("BAD_REQUEST", 400)])).toMatchObject({ unsure: false });
+    expect(await run([no("FORBIDDEN", 403, "This die belongs to Asha")], true)).toMatchObject({ unsure: false });
   });
 });
