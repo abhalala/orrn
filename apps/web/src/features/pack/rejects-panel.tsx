@@ -26,7 +26,10 @@ export function RejectsPanel({
   rejects,
   onAdd,
   onRemove,
+  locked = false,
 }: {
+  /** They were sent and may be saved, so they can't change any more. */
+  locked?: boolean;
   rejects: readonly DraftReject[];
   onAdd(r: DraftReject): void;
   onRemove(index: number): void;
@@ -68,6 +71,7 @@ export function RejectsPanel({
           variant="secondary"
           aria-expanded={open}
           aria-controls={`${id}-form`}
+          disabled={locked}
           onClick={() => setOpen((o) => !o)}
         >
           <ChevronDown aria-hidden="true" strokeWidth={2} className={cn("transition-transform duration-[var(--dur-fast)]", open && "rotate-180")} />
@@ -88,7 +92,7 @@ export function RejectsPanel({
                   {r.note ? ` · ${r.note}` : ""}
                 </span>
               </span>
-              <Button variant="ghost" size="sm" className="size-11 shrink-0" onClick={() => onRemove(i)} aria-label={t("pack.reject.remove", { n: i + 1 })}>
+              <Button variant="ghost" size="sm" className="size-11 shrink-0" disabled={locked} onClick={() => onRemove(i)} aria-label={t("pack.reject.remove", { n: i + 1 })}>
                 <X aria-hidden="true" strokeWidth={2} />
               </Button>
             </li>
@@ -96,7 +100,7 @@ export function RejectsPanel({
         </ul>
       ) : null}
 
-      {open ? (
+      {open && !locked ? (
       <div id={`${id}-form`} className="flex flex-col gap-3 rounded-input bg-surface-sunken p-3 sm:p-4">
         <p className="m-0 text-[13px] leading-5 text-muted-foreground">{t("pack.reject.hint")}</p>
         <div className="grid gap-3 sm:grid-cols-3">

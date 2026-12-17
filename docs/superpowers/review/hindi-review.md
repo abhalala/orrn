@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12593 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12641 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -698,7 +698,7 @@ Counts: 12593 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (228)
+### pack (265)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -852,6 +852,43 @@ Counts: 12593 screen strings in 60 groups, 45 guides with 866 strings.
 | `print.noPrinterTitle` | No label printer is connected | कोई लेबल प्रिंटर जुड़ा नहीं है |
 | `print.noPrinterBody` | Print the labels on A4 stickers from this browser instead. Same QR, same figures. | इसी ब्राउज़र से A4 स्टिकर पर लेबल प्रिंट करें। वही QR, वही आंकड़े। |
 | `print.sheet` | Print label sheet | लेबल शीट प्रिंट करें |
+| `each.check` | Check bundle | Bundle जांचें |
+| `each.printTitle` | Print this label? | यह लेबल प्रिंट करें? |
+| `each.saveTitle` | Save this bundle? | यह bundle सेव करें? |
+| `each.changeTitle` | Change bundle {serial} | Bundle {serial} बदलें |
+| `each.print` | Print label | लेबल प्रिंट करें |
+| `each.printFor` | Print label for {serial} | {serial} का लेबल प्रिंट करें |
+| `each.printAgain` | Print label again | लेबल फिर से प्रिंट करें |
+| `each.goBack` | Go back | वापस जाएं |
+| `each.tryAgain` | Try again | फिर कोशिश करें |
+| `each.inside` | In range. The die's range is {band}. | रेंज में है। Die की रेंज {band} है। |
+| `each.below` | Below range. The die's range is {band}. Check the weight and pieces. | रेंज से कम है। Die की रेंज {band} है। वज़न और पीस जांचें। |
+| `each.above` | Above range. The die's range is {band}. Check the weight and pieces. | रेंज से ज़्यादा है। Die की रेंज {band} है। वज़न और पीस जांचें। |
+| `each.unchecked` | The die's range didn't load, so this bundle is not checked against it. | Die की रेंज लोड नहीं हुई, इसलिए यह bundle उससे जांचा नहीं गया। |
+| `each.saved` | Bundle {serial} saved | Bundle {serial} सेव हुआ |
+| `each.changed` | Bundle {serial} changed | Bundle {serial} बदला गया |
+| `each.removed` | Bundle {serial} removed | Bundle {serial} हटाया गया |
+| `each.failed` | The bundle didn't save and no label was printed. | Bundle सेव नहीं हुआ और लेबल प्रिंट नहीं हुआ। |
+| `each.unsure` | orrn didn't answer, so this may be saved already. Tap Try again. Nothing is saved twice. | orrn से जवाब नहीं आया, शायद यह सेव हो चुका है। फिर कोशिश करें दबाएं। कुछ भी दो बार सेव नहीं होता। |
+| `each.yardClosed` | This yard is closed now. Finish this session and start a new one. | यह यार्ड अब बंद है। यह सेशन पूरा करें और नया शुरू करें। |
+| `each.full` | This session has had {max} bundles, the most one session can hold. Finish it, then start another. | इस सेशन में {max} bundle हो चुके हैं, एक सेशन में इतने ही आते हैं। इसे पूरा करें, फिर दूसरा शुरू करें। |
+| `each.unsavedHint` | {count} {count:bundle is\|bundles are} not saved yet. Tap {count:it\|each one} to check and save it. | {count} bundle अभी सेव नहीं हुए। जांचने और सेव करने के लिए उन पर दबाएं। |
+| `each.sessionOpen` | Session {code} is still open. Its bundles are saved. Carry on, or finish it. | सेशन {code} अभी खुला है। इसके bundle सेव हैं। आगे पैक करें या सेशन पूरा करें। |
+| `each.openChip` | Open | खुला |
+| `each.openBody` | {count} {count:bundle\|bundles} saved in session {code}. | सेशन {code} में {count} bundle सेव हैं। |
+| `each.finish` | Finish session | सेशन पूरा करें |
+| `each.finished` | Session finished | सेशन पूरा हुआ |
+| `each.outOfRange` | {count} {count:bundle is\|bundles are} outside the die's range. To change one, go back and tap it. | {count} bundle die की रेंज से बाहर हैं। बदलने के लिए वापस जाकर उस पर दबाएं। |
+| `each.rejectsFailed` | The rejects didn't save. The bundles are saved. | रिजेक्ट सेव नहीं हुए। Bundle सेव हैं। |
+| `each.rejectsUnsure` | orrn didn't answer, so the rejects may be saved already. Tap Finish session again. Nothing is saved twice. | orrn से जवाब नहीं आया, शायद रिजेक्ट सेव हो चुके हैं। फिर से सेशन पूरा करें दबाएं। कुछ भी दो बार सेव नहीं होता। |
+| `each.removeTitle` | Remove bundle {serial}? | Bundle {serial} हटाएं? |
+| `each.removeBody` | The bundle is made void and leaves stock. Take its label off and throw it away. | Bundle रद्द हो जाएगा और स्टॉक से निकल जाएगा। उसका लेबल निकालकर फेंक दें। |
+| `each.label.sending` | Sending label | लेबल भेजा जा रहा है |
+| `each.label.sent` | Label sent | लेबल भेजा गया |
+| `each.label.printed` | Label printed | लेबल प्रिंट हुआ |
+| `each.label.failed` | Not printed | प्रिंट नहीं हुआ |
+| `each.label.unknown` | Check the printer | प्रिंटर देखें |
+| `each.label.none` | No label yet | अभी लेबल नहीं |
 | `partyNo` | Party no. | पार्टी नंबर |
 | `stickerStale` | Sticker needs reprint | स्टिकर फिर छापना है |
 | `stickerStaleHint` | The party number changed after this sticker was printed. Print the label again. | स्टिकर छपने के बाद पार्टी नंबर बदल गया। लेबल फिर छापें। |
@@ -3834,7 +3871,7 @@ Counts: 12593 screen strings in 60 groups, 45 guides with 866 strings.
 | `terms.sections.availability.title` | Availability and termination | उपलब्धता और समाप्ति |
 | `terms.sections.availability.body` | The service is provided without a promise of uninterrupted availability. Planned maintenance, provider faults, and network failures can affect access. You may stop using orrn, and we may suspend access for breach or risk. Provisions about records and payment survive termination. | बिना रुकावट उपलब्धता का वादा नहीं किया जाता। Maintenance, प्रदाता की खराबी और network समस्या से उपयोग प्रभावित हो सकता है। आप orrn उपयोग बंद कर सकते हैं। उल्लंघन या जोखिम पर हम एक्सेस स्थगित कर सकते हैं। रिकॉर्ड और भुगतान की शर्तें समाप्ति के बाद भी लागू रहेंगी। |
 
-### refusal (199)
+### refusal (208)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3944,6 +3981,15 @@ Counts: 12593 screen strings in 60 groups, 45 guides with 866 strings.
 | `alreadyPlantStock` | {serial} is already plant stock. | {serial} पहले से प्लांट स्टॉक है। |
 | `bundleDispatched` | {serial} is already dispatched. | {serial} पहले ही dispatch हो चुका है। |
 | `bundleVoid` | {serial} is void. | {serial} रद्द (void) है। |
+| `packSessionMissing` | That packing session was not found. Start a new one. | वह पैकिंग सेशन नहीं मिला। नया शुरू करें। |
+| `packOtherSection` | This packing session is for another section. Start a new session. | यह पैकिंग सेशन दूसरे सेक्शन का है। नया सेशन शुरू करें। |
+| `packSessionFull` | This packing session is full ({n} bundles). Finish it and start a new one. | यह पैकिंग सेशन भर गया है ({n} bundle)। इसे पूरा करें और नया शुरू करें। |
+| `packSessionMoved` | This packing session was saved from another screen meanwhile. Try again. | इस बीच यह पैकिंग सेशन दूसरी स्क्रीन से सेव हुआ। फिर कोशिश करें। |
+| `correctNotYours` | Only the person who packed this bundle or a supervisor can change it. | यह bundle सिर्फ़ इसे पैक करने वाला या सुपरवाइज़र बदल सकता है। |
+| `bundleOnLoad` | {serial} is on a dispatch. Take it off the dispatch first. | {serial} एक dispatch पर है। पहले उसे dispatch से हटाएं। |
+| `bundleHeldForOrder` | {serial} is held for an order. Release the hold first. | {serial} एक ऑर्डर के लिए रोका गया है। पहले रोक हटाएं। |
+| `bundleMoved` | {serial} changed meanwhile. Open it again. | {serial} इस बीच बदल गया। फिर से खोलें। |
+| `bundleHeldBy` | This bundle is held by {code}. | यह bundle {code} के लिए रोका गया है। |
 | `onDispatchHeld` | {serial} is held on a dispatch. | {serial} एक dispatch पर रुका है। |
 | `onDispatch` | {serial} is on dispatch {code}. Take it off the dispatch first. | {serial} dispatch {code} पर है। पहले उसे dispatch से हटाएं। |
 | `diffDie` | {serial} is a different die from that line. | {serial} उस लाइन से अलग die का है। |
@@ -11735,7 +11781,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (492)
+### audit (494)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -11920,6 +11966,8 @@ Please check, Lalubhai:
 | `actions.buddy__grant__renew` | Hermes connection renewed | Hermes कनेक्शन बढ़ाया |
 | `actions.buddy__draft__report` | Buddy row check reported | Buddy की लाइन जांच का नतीजा दर्ज हुआ |
 | `actions.bundle__import` | Bundles imported | बंडल इंपोर्ट किए |
+| `actions.bundle__correct` | Packed bundle changed | पैक किया bundle बदला |
+| `actions.bundle__receipt__add` | Bundle added to a packing session | पैकिंग सेशन में bundle जोड़ा |
 | `actions.bundle__receipt__create` | Bundles packed | बंडल पैक किए |
 | `actions.bundle__receipt__pin_override` | Packed on another copy than the order pins | ऑर्डर की तय कॉपी के बजाय दूसरी कॉपी पर पैक किया |
 | `actions.bundle__transition` | Bundle status changed | बंडल का स्टेटस बदला |
@@ -12971,17 +13019,17 @@ Please check, Lalubhai:
 | Step 3 | Set cut length and PO | कट लंबाई और PO डालें |
 | Step 3 text | Enter the cut length once for the whole session, and the PO if there is one. Every bundle uses these unless you change them on that bundle. | पूरे सेशन के लिए कट लंबाई एक बार डालें, और PO हो तो वो भी। हर bundle में यही लगेगा, जब तक आप उस bundle पर इसे न बदलें। |
 | Step 4 | Enter each bundle | हर bundle डालें |
-| Step 4 text | Type the weight in kg and press "Next". Type the pieces and press "Next" again. The bundle is added to the list and a new card opens. | kg में वज़न लिखें और "आगे" दबाएं। पीस लिखें और फिर "आगे" दबाएं। Bundle लिस्ट में जुड़ जाता है और नया कार्ड खुल जाता है। |
-| Step 5 | Check the kg/12ft chip | kg/12ft वाला निशान देखें |
-| Step 5 text | Green means the bundle is in the die's range. Amber means it is below or above. Check the weight and pieces before you carry on. | हरा मतलब bundle die की रेंज में है। पीला मतलब रेंज से कम या ज़्यादा है। आगे बढ़ने से पहले वज़न और पीस दोबारा जांचें। |
-| Step 6 | Review and save | जांचें और सेव करें |
-| Step 6 text | Tap "Review" and check the bundle count, pieces and kg. Then tap "Save and print labels". If label printing isn't set up, the button says "Save session". | "जांचें" दबाएं और bundle, पीस और kg का कुल देखें। फिर "सेव करें और लेबल प्रिंट करें" दबाएं। अगर लेबल प्रिंटिंग सेट नहीं है, तो बटन पर "सेशन सेव करें" लिखा होगा। |
+| Step 4 text | Type the weight in kg and press "Next". Type the pieces and press "Next" again. Nothing is saved yet: orrn shows the bundle large, so you can check it. | kg में वज़न लिखें और "आगे" दबाएं। पीस लिखें और फिर "आगे" दबाएं। अभी कुछ सेव नहीं हुआ: orrn bundle को बड़े अक्षरों में दिखाता है ताकि आप जांच सकें। |
+| Step 5 | Check it and print | जांचें और प्रिंट करें |
+| Step 5 text | Green means the bundle is in the die's range, amber means it is below or above. If it is right, tap "Print label": the bundle is saved with its number, its label prints and the card is empty for the next one. If not, tap "Go back". | हरा मतलब bundle die की रेंज में है, पीला मतलब रेंज से कम या ज़्यादा है। सही हो तो "लेबल प्रिंट करें" दबाएं: bundle अपने नंबर के साथ सेव होता है, लेबल प्रिंट होता है और कार्ड अगले के लिए खाली हो जाता है। गलत हो तो "वापस जाएं" दबाएं। |
+| Step 6 | Finish the session | सेशन पूरा करें |
+| Step 6 text | When the pile is done, tap "Review", check the bundle count, pieces and kg, then tap "Finish session". The bundles are saved already. If label printing isn't set up, print them from "Print label sheet". | ढेर पूरा होने पर "जांचें" दबाएं, bundle, पीस और kg का कुल देखें, फिर "सेशन पूरा करें" दबाएं। Bundle पहले ही सेव हैं। अगर लेबल प्रिंटिंग सेट नहीं है, तो उन्हें "लेबल शीट प्रिंट करें" से प्रिंट करें। |
 | Problem 1 | One bundle has a different length or PO | किसी एक bundle की लंबाई या PO अलग है |
 | Fix 1 | On that bundle's card, tap "Different length or PO" and enter it. The rest of the session keeps the defaults. | उस bundle के कार्ड पर "अलग लंबाई या PO" दबाएं और उसे डालें। बाकी सेशन में पहले वाली कट लंबाई और PO ही रहेंगे। |
 | Problem 2 | I typed a wrong weight | गलत वज़न डाल दिया |
-| Fix 2 | Before saving, tap the bundle's row to edit or remove it. After saving, open the bundle, tap "Void bundle", write the reason and pack it again. | सेव करने से पहले bundle की लाइन दबाकर उसे बदलें या हटाएं। सेव करने के बाद bundle खोलें, "Bundle रद्द करें" दबाएं, कारण लिखें और फिर से पैक करें। |
+| Fix 2 | Tap the bundle's row, change it and tap "Check bundle". A new label prints: throw the old one away. To take the bundle out, tap "Remove bundle" and write why. If you don't see that button, ask a supervisor. | Bundle की लाइन दबाएं, उसे बदलें और "Bundle जांचें" दबाएं। नया लेबल प्रिंट होगा: पुराना फेंक दें। Bundle हटाना हो तो "Bundle हटाएं" दबाएं और कारण लिखें। वह बटन न दिखे तो सुपरवाइज़र से कहें। |
 | Problem 3 | Some labels didn't print | कुछ लेबल प्रिंट नहीं हुए |
-| Fix 3 | The session is already saved. Tap "Retry failed labels", or open the session later and tap "Reprint" on each bundle. If it keeps failing, see "The printer isn't printing". | सेशन सेव हो चुका है। "फ़ेल हुए लेबल फिर से प्रिंट करें" दबाएं, या बाद में सेशन खोलकर हर bundle पर "फिर से प्रिंट करें" दबाएं। बार बार फ़ेल हो तो "प्रिंटर प्रिंट नहीं कर रहा" गाइड देखें। |
+| Fix 3 | The bundle is saved and its row says "Not printed". Tap "Print label" on that row, or open the session later and tap "Reprint". If it keeps failing, see "The printer isn't printing". | Bundle सेव है और उसकी लाइन पर "प्रिंट नहीं हुआ" लिखा है। उस लाइन पर "लेबल प्रिंट करें" दबाएं, या बाद में सेशन खोलकर "फिर से प्रिंट करें" दबाएं। बार बार फ़ेल हो तो "प्रिंटर प्रिंट नहीं कर रहा" गाइड देखें। |
 
 ### Reprint a label (`reprint-label`)
 
