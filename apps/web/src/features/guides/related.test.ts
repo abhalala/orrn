@@ -30,6 +30,13 @@ describe("guide related screens", () => {
     expect(relatedScreensFor("pack-session", meAs("packer")).map((s) => s.to)).toEqual(["/pack", "/stock/bundles"]);
   });
 
+  test("a screen of a module the plant switched off is not linked", () => {
+    const me = meAs("owner");
+    const off = { ...me, company: { ...me.company!, modules: ["customers", "dies"] } } as Me;
+    expect(relatedScreensFor("die-trial", me).map((s) => s.to)).toEqual(["/dies", "/press"]);
+    expect(relatedScreensFor("die-trial", off).map((s) => s.to)).toEqual(["/dies"]);
+  });
+
   test("the access-request guide links to Godseye only for platform staff", () => {
     expect(relatedScreensFor("approve-access-request", meAs("owner"))).toEqual([]);
   });

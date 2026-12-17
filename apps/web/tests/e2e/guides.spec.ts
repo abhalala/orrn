@@ -115,6 +115,35 @@ test.describe("content", () => {
     });
   }
 
+  for (const locale of ["en", "hi", "gu"] as const) {
+    test(`every link from a guide opens its screen in ${locale}`, async ({ page }) => {
+      test.setTimeout(240_000);
+      await open(page, "/guides", { width: 1280, locale });
+      const h1 = page.locator("main#main h1").first();
+      for (const { slug, title } of listGuides(locale, "owner")) {
+        // Moves inside the app, as a person does: no page is loaded from scratch between two links.
+        await page.locator(`[data-guide-link="${slug}"]`).click();
+        await expect(h1).toHaveText(title);
+        const links = page.locator("[aria-labelledby='guide-related'] a");
+        const count = await links.count();
+        expect(count, slug).toBeGreaterThan(0);
+        for (let i = 0; i < count; i++) {
+          const to = (await links.nth(i).getAttribute("href"))!;
+          // A key with no words would print as the key itself.
+          expect(await links.nth(i).innerText(), `${slug} -> ${to}`).not.toMatch(/^[a-z]+(\.\w+)+$/i);
+          await links.nth(i).click();
+          await expect(page, `${slug} -> ${to}`).toHaveURL((url) => url.pathname === to);
+          await expect(h1, `${slug} -> ${to}`).not.toHaveText(title, { timeout: 20_000 });
+          await expect(page.locator("html")).toHaveAttribute("lang", locale);
+          await page.goBack();
+          await expect(h1).toHaveText(title);
+        }
+        await page.goBack();
+        await expect(page.locator(`[data-guide-link="${slug}"]`)).toBeVisible();
+      }
+    });
+  }
+
   test("the language toggle switches an open guide at once", async ({ page }) => {
     await open(page, "/guides/stock-count", { width: 390 });
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(getGuide("stock-count", "en").title);
