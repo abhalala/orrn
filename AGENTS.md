@@ -1931,3 +1931,22 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - Never push, deploy or merge to `main`/`prod` from a task worktree. Promotion is `docs/DEPLOY_PROMOTION.md`: green `wt/FP` shas reach `main` (dev only) through the peer session the owner named (D33), and `prod` moves only on the owner's explicit go. What only the owner can do is listed in `docs/OWNER_HANDOVER.md`; what is still to build is `TODO.md`.
 - Migrations after the head are additive and strictly consecutive; a step that changes existing data is named in the PROMOTE message and in `docs/DEPLOY_PROMOTION.md` (today `0038` retires duplicate live reason codes, `0041` rebuilds `ageing_hardness` and `0046` ends every session once, for the host-only cookie of security review 2026-11-04).
 - Accounts stay outside ORRN (O1): no accounting, GST e-invoice / e-way bill, Tally export or invoicing inside the app. Prices on orders and dispatch value are optional operational data. The XE-PRICE proforma is a print with an estimated GST line, not a tax invoice or a ledger document.
+
+## WhatsApp bot (design 2026-12-17, branch feat/whatsapp-bot)
+
+Spec: `docs/superpowers/specs/2026-12-17-whatsapp-bot-design.md`. The bot itself is the repo `fc/orrn-whatsapp` on Vayu.
+
+- **It is a channel of the owner MCP**, not a second one: `POST /mcp/whatsapp` runs `handleOwnerMcpRequest` with
+  `channel: "whatsapp"`. Decisions, confirm ids and the call log are shared. A grant works on its own channel only.
+- **Two secrets per call.** `x-orrn-bot-key` (`WHATSAPP_BOT_KEY`) proves the bot; the bearer token proves the person.
+  403 = wrong bot key, 401 = the link ended. The bot key alone can only redeem a link code.
+- **Every role may link** (`MCP_CHANNEL_ROLES`), and gets exactly that role's rights, because each call goes through
+  `appRouter.createCaller` as that member. Never add a right here.
+- **Linking** (`lib/whatsapp/link.ts`): the person types their number in Settings > WhatsApp (sign-in at most 10 minutes
+  old) and sends the code from that number. One use, 10 minutes, burned after 5 tries from other numbers, hash only.
+- **Changes** answer `needs_confirm` with a summary made here (`summaryForChat`). `orrn_confirm` is not in the bot's
+  `tools/list`: the bot calls it itself after the person's own YES, so the model cannot confirm for anybody.
+- **Groups.** `_meta.openInGroup` (`lib/whatsapp/rules.ts`) says if a result may be shown in a staff group. A new read is
+  private until it is added there; the snapshot in `whatsapp.test.ts` shows the list.
+- **On** = the key is set (32+ characters) and the slug is in `WHATSAPP_COMPANIES`. Removing the slug or changing the key
+  stops every link at once.

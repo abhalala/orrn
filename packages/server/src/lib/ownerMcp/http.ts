@@ -7,7 +7,7 @@
  * server rule (role action, module gate, secure sign-in, tenant scope) applies as for the member in the browser.
  */
 import type { createDb } from "@orrn/db";
-import { auditLog } from "@orrn/db/schema";
+import { auditLog, company, type McpChannel } from "@orrn/db/schema";
 import type { CompanyRole } from "@orrn/db/schema/tenant";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
@@ -16,6 +16,7 @@ import { writeAudit } from "../audit";
 import { now } from "../clock";
 import { createId } from "../id";
 import { byteLength, errorEnvelope, okEnvelope, statusEnvelope, type Envelope } from "../buddy/envelope";
+import { describePath } from "../buddy/descriptions";
 import { unknownKeys, validateInput } from "../buddy/registry";
 import { cardTooBig, draftCard, REQUEST_KEYS, TOO_BIG_FOR_CARD } from "../buddy/draftView";
 import { resolveDraftNames } from "../buddy/draftNames";
@@ -27,6 +28,7 @@ import {
   logRateLimited,
   OWNER_MCP_LIMIT,
   reserveOwnerMcpCall,
+  WHATSAPP_LIMIT,
   type CallWho,
 } from "./callLog";
 import {
@@ -42,6 +44,7 @@ import {
 } from "./catalogue";
 import { contextFromOwnerMcpGrant, type OwnerMcpContext } from "./grant";
 import { stripOwnerSecrets } from "./secrets";
+import { openInGroup, summaryForChat } from "../whatsapp/rules";
 
 type Db = ReturnType<typeof createDb>;
 
@@ -50,7 +53,15 @@ export const DEFAULT_TOOL_MODE: ToolMode = "meta";
 const MAX_BODY_BYTES = 256 * 1024;
 
 /** `bytesPerDay`: tests only; production uses `OWNER_MCP_LIMIT.bytesPerDay`. */
-export type OwnerMcpDeps = { db: Db; mode?: ToolMode; bytesPerDay?: number };
+export type OwnerMcpDeps = {
+  db: Db;
+  mode?: ToolMode;
+  bytesPerDay?: number;
+  /** `whatsapp`: the bot's endpoint (`lib/whatsapp/http.ts`), which has checked the bot key already. Default `client`. */
+  channel?: McpChannel;
+  /** WhatsApp only: where the person wrote from, for the audit row. */
+  chat?: "dm" | "group";
+};
 
 type JsonRpcId = string | number | null;
 type JsonRpcResponse =
@@ -73,6 +84,7 @@ function bearer(request: Request): string | null {
 /** The tool mode: the deps (tests), else `?tools=` (spike only), else the default. */
 function modeOf(request: Request, deps: OwnerMcpDeps): ToolMode {
   if (deps.mode) return deps.mode;
+  if (deps.channel === "whatsapp") return "meta";
   const asked = new URL(request.url).searchParams.get("tools");
   return (TOOL_MODES as readonly string[]).includes(asked ?? "") ? (asked as ToolMode) : DEFAULT_TOOL_MODE;
 }
@@ -89,7 +101,7 @@ export async function handleOwnerMcpRequest(request: Request, deps: OwnerMcpDeps
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
   // DNS rebinding and stray browser pages: the MCP spec asks servers to check Origin. No browser client is served.
   if (request.headers.get("origin")) return new Response(null, { status: 403 });
-  const auth = await contextFromOwnerMcpGrant(deps.db, bearer(request));
+  const auth = await contextFromOwnerMcpGrant(deps.db, bearer(request), deps.channel);
   if (!auth.ok) return new Response(null, { status: 401, headers: { "www-authenticate": 'Bearer realm="orrn"' } });
 
   const text = await request.text();
@@ -145,7 +157,8 @@ async function handleMessage(
     ...origin,
   };
   const started = now().getTime();
-  const reserved = await reserveOwnerMcpCall(deps.db, who);
+  const whatsapp = deps.channel === "whatsapp";
+  const reserved = await reserveOwnerMcpCall(deps.db, who, whatsapp ? WHATSAPP_LIMIT.perMinute : undefined);
   if (!reserved.ok) {
     await logRateLimited(deps.db, who);
     if (method !== "tools/call") return rpcError(id, -32000, RATE_LIMITED);
@@ -174,9 +187,20 @@ async function handleMessage(
       await finish("ok");
       return { jsonrpc: "2.0", id, result: {} };
     case "tools/list": {
-      const tools = await listToolsWithHelpers(mode, role);
+      // The bot's model is never offered the confirm: the bot sends it itself after the person's own YES.
+      const tools = (await listToolsWithHelpers(mode, role)).filter((t) => !whatsapp || t.name !== CONFIRM_TOOL.name);
       await finish("ok");
       return { jsonrpc: "2.0", id, result: { tools } };
+    }
+    case "orrn/me":
+    case "orrn/catalogue": {
+      if (!whatsapp) {
+        await finish("invalid");
+        return rpcError(id, -32601, "Method not found");
+      }
+      const result = method === "orrn/me" ? await me(ctx, role) : await catalogueFor(role);
+      await finish("ok");
+      return { jsonrpc: "2.0", id, result };
     }
     case "tools/call": {
       const args = msg.params?.arguments && typeof msg.params.arguments === "object" ? (msg.params.arguments as Record<string, unknown>) : {};
@@ -204,7 +228,9 @@ async function handleMessage(
         envelope = statusEnvelope("error", "orrn could not answer that.");
       }
       await finish(envelope.status, { resultBytes: byteLength(JSON.stringify(envelope)), inputHash: hash, path, kind });
-      return toolResult(id, envelope);
+      const answer = toolResult(id, envelope);
+      // Whether a staff group may see an answer built on this result; the bot reads it, the model does not.
+      return whatsapp && "result" in answer ? { ...answer, result: { ...(answer.result as object), _meta: { openInGroup: path === null || openInGroup(path, role) } } } : answer;
     }
     default:
       await finish("invalid");
@@ -283,12 +309,24 @@ function callPath(caller: unknown, path: string, input: unknown): Promise<unknow
   return (target as (i: unknown) => Promise<unknown>)(input);
 }
 
+/** WhatsApp: who the link stands for. The bot greets with it and lets only an owner or admin register a group. */
+async function me(ctx: OwnerMcpContext, role: CompanyRole) {
+  const plant = await ctx.db.select({ name: company.name }).from(company).where(eq(company.id, ctx.companyId!)).get();
+  return { name: ctx.session!.user.name, role, plant: plant?.name ?? "" };
+}
+
+/** WhatsApp: every path the role may use in one short list, so the model starts from real names. */
+async function catalogueFor(role: CompanyRole) {
+  return { procedures: (await proceduresFor(role)).map((p) => ({ path: p.path, kind: p.kind === "query" ? "read" : "change", fields: p.entry.fields })) };
+}
+
 /** The change as the person should see it before saying yes: field labels and values, ids shown with their names. */
-async function summaryOf(ctx: OwnerMcpContext, path: string, input: unknown): Promise<{ label: string; value: string }[] | null> {
+async function summaryOf(ctx: OwnerMcpContext, path: string, input: unknown, whatsapp: boolean): Promise<{ label: string; value: string }[] | null> {
   try {
     const names = await resolveDraftNames({ db: ctx.db, companyId: ctx.companyId! }, [{ path, inputJson: input }]);
     const card = draftCard(path, "procedure", input, names);
     if (cardTooBig(card, input)) return null;
+    if (whatsapp) return summaryForChat(card);
     return [...card.fields.map((f) => ({ label: f.label, value: f.value })), ...(card.items ?? [])];
   } catch {
     return null;
@@ -323,7 +361,7 @@ async function runProcedure(
   if (proc.confirm && !confirmId) {
     // No confirm id without a summary the person can read (security review H4): a change too big for one is made on
     // its screen, like a buddy draft too big for its card.
-    const summary = await summaryOf(ctx, proc.path, rawInput);
+    const summary = await summaryOf(ctx, proc.path, rawInput, deps.channel === "whatsapp");
     if (!summary) return { hash, envelope: statusEnvelope("invalid", `${TOO_BIG_FOR_CARD} This change cannot be confirmed here.`) };
     return {
       hash,
@@ -334,6 +372,7 @@ async function runProcedure(
           data: {
             confirmId: callId,
             path: proc.path,
+            title: describePath(proc.path),
             reason: proc.confirm,
             expiresInSeconds: 300,
             summary: stripOwnerSecrets(summary),
@@ -344,7 +383,8 @@ async function runProcedure(
     };
   }
   // The daily result budget (M3), before a confirm is used up or the procedure runs.
-  const budget = deps.bytesPerDay ?? OWNER_MCP_LIMIT.bytesPerDay;
+  const whatsapp = deps.channel === "whatsapp";
+  const budget = deps.bytesPerDay ?? (whatsapp ? WHATSAPP_LIMIT : OWNER_MCP_LIMIT).bytesPerDay;
   if ((await bytesSentToday(deps.db, ctx.mcpGrantId)) >= budget) {
     // Its own status, outside the buddy's envelope type (the buddy has no budget).
     const over = { ...statusEnvelope("rate_limited", "This connection has read its daily share of orrn data. It works again within 24 hours; the owner can see the use in Settings."), status: "over_budget" };
@@ -358,11 +398,12 @@ async function runProcedure(
 
   // The guaranteed record of a change from an MCP client (M4): written before the change runs, its outcome after.
   let auditId: string | null = null;
-  const auditMeta = { path: proc.path, tool: ctx.tool, inputHash: hash, ...(confirmId ? { confirmId } : {}) };
+  const auditMeta = { path: proc.path, tool: ctx.tool, inputHash: hash, ...(confirmId ? { confirmId } : {}), ...(whatsapp ? { channel: "whatsapp", chat: deps.chat ?? "dm" } : {}) };
   const callCtx = { ...ctx, mcpCallId: callId } as OwnerMcpContext;
-  if (change) {
+  // Over WhatsApp the reads are in the plant's audit log too, not only in `mcp_call` (owner request 2026-12-16).
+  if (change || whatsapp) {
     auditId = createId();
-    await writeAudit(callCtx, { id: auditId, action: "mcp.call", subjectType: "mcp_call", subjectId: callId, meta: { ...auditMeta, outcome: "started" } });
+    await writeAudit(callCtx, { id: auditId, action: whatsapp ? (change ? "whatsapp.change" : "whatsapp.read") : "mcp.call", subjectType: "mcp_call", subjectId: callId, meta: { ...auditMeta, outcome: "started" } });
   }
 
   const { appRouter } = await import("../../routers/index");

@@ -21,6 +21,8 @@ import { createId } from "../id";
 type Db = ReturnType<typeof createDb>;
 
 export const OWNER_MCP_LIMIT = { perMinute: 120, windowMs: 60_000, bytesPerDay: 16 * 1024 * 1024, dayMs: 24 * 60 * 60_000 } as const;
+/** The WhatsApp bot asks for one person at a time, so it gets less of both. */
+export const WHATSAPP_LIMIT = { perMinute: 40, bytesPerDay: 4 * 1024 * 1024 } as const;
 export const CONFIRM_WINDOW_MS = 5 * 60_000;
 
 export type CallWho = {
@@ -34,7 +36,7 @@ export type CallWho = {
   userAgent: string | null;
 };
 
-export async function reserveOwnerMcpCall(db: Db, who: CallWho): Promise<{ ok: true; id: string } | { ok: false }> {
+export async function reserveOwnerMcpCall(db: Db, who: CallWho, perMinute: number = OWNER_MCP_LIMIT.perMinute): Promise<{ ok: true; id: string } | { ok: false }> {
   const id = createId();
   const atMs = now().getTime();
   const since = atMs - OWNER_MCP_LIMIT.windowMs;
@@ -45,7 +47,7 @@ export async function reserveOwnerMcpCall(db: Db, who: CallWho): Promise<{ ok: t
     where (
       select count(*) from mcp_call
       where company_id = ${who.companyId} and user_id = ${who.userId} and outcome <> 'rate_limited' and at > ${since}
-    ) < ${OWNER_MCP_LIMIT.perMinute}
+    ) < ${perMinute}
     returning id`);
   return rows.length > 0 ? { ok: true, id } : { ok: false };
 }

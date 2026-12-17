@@ -14,8 +14,8 @@
  * the secure sign-in gate in `companyProcedure` judges the token exactly like that session.
  */
 import type { createDb } from "@orrn/db";
-import { company, mcpGrant, membership, user, type McpGrantRevokeReason } from "@orrn/db/schema";
-import type { CompanyRole } from "@orrn/db/schema/tenant";
+import { company, mcpGrant, membership, user, type McpChannel, type McpGrantRevokeReason } from "@orrn/db/schema";
+import { companyRoles, type CompanyRole } from "@orrn/db/schema/tenant";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
 import type { Context } from "../../context";
@@ -23,6 +23,7 @@ import { writeAudit } from "../audit";
 import { hashBuddyToken } from "../buddy/token";
 import { now } from "../clock";
 import { createId } from "../id";
+import { whatsappOn } from "../whatsapp/config";
 
 type Db = ReturnType<typeof createDb>;
 
@@ -31,6 +32,11 @@ export const OWNER_MCP_TOKEN_PREFIX = "orrnm_";
 export const OWNER_MCP_ROLES: readonly CompanyRole[] = ["owner", "admin"];
 /** A grant lives 30 days (SPEC §5.4, owner question Q6). */
 export const OWNER_MCP_GRANT_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Who may hold a grant, by channel. WhatsApp serves every member, each with their own role's rights. */
+export const MCP_CHANNEL_ROLES: Record<McpChannel, readonly CompanyRole[]> = { client: OWNER_MCP_ROLES, whatsapp: companyRoles };
+/** A WhatsApp link nobody used for this long stops working: phone numbers get given to other people. */
+export const WHATSAPP_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type OwnerMcpContext = Context & { via: "mcp"; mcpGrantId: string; mcpCallId?: string };
 
@@ -181,7 +187,7 @@ export type OwnerMcpAuth =
   | { ok: true; ctx: OwnerMcpContext; grant: { id: string; userId: string; companyId: string; role: CompanyRole } }
   | { ok: false };
 
-export async function contextFromOwnerMcpGrant(db: Db, token: string | null | undefined): Promise<OwnerMcpAuth> {
+export async function contextFromOwnerMcpGrant(db: Db, token: string | null | undefined, channel: McpChannel = "client"): Promise<OwnerMcpAuth> {
   if (!token || !looksLikeOwnerMcpToken(token)) return { ok: false };
   const at = now();
   const row = await db
@@ -192,6 +198,8 @@ export async function contextFromOwnerMcpGrant(db: Db, token: string | null | un
       revokedAt: mcpGrant.revokedAt,
       expiresAt: mcpGrant.expiresAt,
       lastUsedAt: mcpGrant.lastUsedAt,
+      createdAt: mcpGrant.createdAt,
+      channel: mcpGrant.channel,
       signInMethod: mcpGrant.signInMethod,
       grantMembershipId: mcpGrant.membershipId,
       roleAtMint: mcpGrant.roleAtMint,
@@ -200,6 +208,7 @@ export async function contextFromOwnerMcpGrant(db: Db, token: string | null | un
       membershipId: membership.id,
       role: membership.role,
       companyStatus: company.status,
+      companySlug: company.slug,
       strict: sql<number | null>`json_extract(${company.settings}, '$.requireStrongSignIn')`,
     })
     .from(mcpGrant)
@@ -209,13 +218,17 @@ export async function contextFromOwnerMcpGrant(db: Db, token: string | null | un
     .where(eq(mcpGrant.tokenHash, await hashOwnerMcpToken(token)))
     .get();
   if (!row || row.revokedAt) return { ok: false };
+  // A grant works on its own channel only: a WhatsApp link is not an MCP client token, nor the other way round.
+  if (row.channel !== channel) return { ok: false };
+  if (channel === "whatsapp" && at.getTime() - (row.lastUsedAt ?? row.createdAt).getTime() > WHATSAPP_IDLE_MS) return { ok: false };
   if (row.expiresAt.getTime() <= at.getTime()) return { ok: false };
   // Revoke, not only refuse (H1): lifting a suspension, a re-invite or a promotion back never revives the token.
   if (row.companyStatus === "suspended") return revokeAndRefuse(db, row.id, "plant_suspended", at);
   if (!row.membershipId || row.membershipId !== row.grantMembershipId) return revokeAndRefuse(db, row.id, "membership_removed", at);
   if (row.role !== row.roleAtMint) return revokeAndRefuse(db, row.id, "role_changed", at);
   if (row.companyStatus !== "active") return { ok: false };
-  if (!row.role || !OWNER_MCP_ROLES.includes(row.role)) return { ok: false };
+  if (channel === "whatsapp" && !whatsappOn(row.companySlug)) return { ok: false };
+  if (!row.role || !MCP_CHANNEL_ROLES[channel].includes(row.role)) return { ok: false };
 
   if (!row.lastUsedAt || at.getTime() - row.lastUsedAt.getTime() >= LAST_USED_STEP_MS) {
     await db.update(mcpGrant).set({ lastUsedAt: at }).where(eq(mcpGrant.id, row.id));
@@ -245,7 +258,7 @@ export async function contextFromOwnerMcpGrant(db: Db, token: string | null | un
     companyHeaderRejected: false,
     via: "mcp",
     mcpGrantId: row.id,
-  } as OwnerMcpContext;
+  } as unknown as OwnerMcpContext;
   return { ok: true, ctx, grant: { id: row.id, userId: row.userId, companyId: row.companyId, role: row.role } };
 }
 

@@ -43,6 +43,7 @@ export const BUDDY_DECISIONS = {
     backup: deny("Whole-plant exports and restores (§4.2, §10 bulk export)."),
     support: deny("Support tickets go to platform staff (§4.2)."),
     buddy: deny("The buddy's own grants and drafts: browser session only, so Hermes cannot confirm its own drafts (§4.4)."),
+    whatsapp: deny("Linking a phone to a login is a browser session's act."),
     billing: deny("Tax invoices, GST, payments: money and statutory numbers stay with people (XE-BILL)."),
     einvoice: deny("IRN and e-way bills at the GST portal (XE-BILL)."),
     legacy: deny("FCMS cutover imports and their reconcile: run by an owner from the cutover runner, never through the buddy."),

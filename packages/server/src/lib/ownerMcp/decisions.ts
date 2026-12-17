@@ -34,6 +34,7 @@ export const OWNER_MCP_DECISIONS = {
     backup: deny("A whole-plant export in one call. Backups stay a person's act in Settings."),
     buddy: deny("The buddy's own grants and drafts. One AI client must not confirm another's drafts."),
     legacy: deny("FCMS cutover imports: run by an owner from the cutover runner."),
+    whatsapp: deny("Linking a phone to a login is a browser session's act. A token must never make another token."),
     portal: deny("The customer portal: party-side procedures act as a party, and the plant side (users.grant) makes party logins (owner question Q4)."),
     invite: deny("Inviting people makes new logins (owner question Q4)."),
 

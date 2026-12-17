@@ -315,6 +315,7 @@ on top of the new head; the SQL header of a renumbered file says what it was cal
 | 0063 | xe_foundry | XE parity lane FOUNDRY (number reserved by CONTRACTS-W2; renumbered at merge, D30): `homog_batch`, `homog_line`, `homog_reading`, `log_receipt`, `billet_cut`, `billet_issue`, `foundry_reject`, `cast_plan_line`, `charge_chemistry`; `cast.source`, `furnace.kind`, `location.press_line_id` |
 | 0064 | fcms_cutover_historical | `bundle.historical`: sold legacy bundles remain scannable without entering operational stock |
 | 0065 | owner_mcp | Owner MCP spike (branch feat/owner-mcp): `mcp_grant` (hashed bearer tokens for an owner or plant admin), `mcp_call` (call log, rate limit, confirm ids) |
+| 0076 | whatsapp | The WhatsApp bot (branch feat/whatsapp-bot): `mcp_grant.channel` and `.phone`, `whatsapp_link_code` (one-time codes, hash only). 0066 to 0075 belong to other branches |
 
 The two data steps and the 0028 refusal are what [DEPLOY_PROMOTION.md](DEPLOY_PROMOTION.md) checks before a real database
 gets them. If you need a number before a lane merges, take the next one after the highest merged and tell whoever is merging.

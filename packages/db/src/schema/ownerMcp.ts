@@ -27,8 +27,16 @@ export const MCP_GRANT_REVOKE_REASONS = [
   "plant_suspended",
   "secure_sign_in_off",
   "google_linked_unverified",
+  /** WhatsApp only: the person (or their phone) made a newer link. */
+  "replaced",
+  /** WhatsApp only: ended by the person, in WhatsApp or in Settings. */
+  "unlinked",
 ] as const;
 export type McpGrantRevokeReason = (typeof MCP_GRANT_REVOKE_REASONS)[number];
+
+/** `client`: an MCP client of an owner or admin. `whatsapp`: the WhatsApp bot, for one member of any role and one phone. */
+export const MCP_CHANNELS = ["client", "whatsapp"] as const;
+export type McpChannel = (typeof MCP_CHANNELS)[number];
 
 export const mcpGrant = sqliteTable(
   "mcp_grant",
@@ -62,10 +70,15 @@ export const mcpGrant = sqliteTable(
     revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
     revokedReason: text("revoked_reason", { enum: MCP_GRANT_REVOKE_REASONS }),
     lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+    /** A grant works on its own channel's endpoint only. */
+    channel: text("channel", { enum: MCP_CHANNELS }).notNull().default("client"),
+    /** WhatsApp only: the linked number, digits with the country code and no plus. */
+    phone: text("phone"),
   },
   (table) => [
     uniqueIndex("mcp_grant_token_hash_unique").on(table.tokenHash),
     index("mcp_grant_company_user_idx").on(table.companyId, table.userId),
+    index("mcp_grant_phone_idx").on(table.phone),
   ],
 );
 
@@ -117,5 +130,38 @@ export const mcpCall = sqliteTable(
     index("mcp_call_company_at_idx").on(table.companyId, table.at),
     index("mcp_call_company_user_at_idx").on(table.companyId, table.userId, table.at),
     index("mcp_call_grant_at_idx").on(table.grantId, table.at),
+  ],
+);
+
+/**
+ * A code that links one WhatsApp number to one membership (design 2026-12-17). Made in Settings by the signed-in
+ * person, sent to the bot from that same number, used once within 10 minutes. Only its SHA-256 is stored.
+ */
+export const whatsappLinkCode = sqliteTable(
+  "whatsapp_link_code",
+  {
+    id: text("id").primaryKey(),
+    companyId: text("company_id")
+      .notNull()
+      .references(() => company.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    membershipId: text("membership_id").notNull(),
+    roleAtMint: text("role_at_mint").$type<CompanyRole>().notNull(),
+    /** The number the person typed. The code works from this number only. */
+    phone: text("phone").notNull(),
+    codeHash: text("code_hash").notNull(),
+    signInMethod: text("sign_in_method"),
+    /** Tries of the right code from a wrong number; the code dies at 5. */
+    failures: integer("failures").notNull().default(0),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).default(nowMs).notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    /** Set when the code was used, or ended by a newer one. */
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    index("whatsapp_link_code_hash_idx").on(table.codeHash),
+    index("whatsapp_link_code_user_idx").on(table.companyId, table.userId, table.createdAt),
   ],
 );

@@ -213,6 +213,19 @@ app.on(["POST", "GET", "DELETE"], "/mcp/owner", async (c) => {
   const { handleOwnerMcpRequest } = await import("@orrn/server/lib/ownerMcp/http");
   return handleOwnerMcpRequest(c.req.raw, { db: createDb() });
 });
+// The WhatsApp bot (design 2026-12-17). Every request needs the bot key; a call needs the person's own link token too.
+app.post("/mcp/whatsapp", async (c) => {
+  const { handleWhatsappMcp } = await import("@orrn/server/lib/whatsapp/http");
+  return handleWhatsappMcp(c.req.raw, { db: createDb() });
+});
+app.post("/mcp/whatsapp/link", async (c) => {
+  const { handleWhatsappLink } = await import("@orrn/server/lib/whatsapp/http");
+  return handleWhatsappLink(c.req.raw, { db: createDb() });
+});
+app.post("/mcp/whatsapp/unlink", async (c) => {
+  const { handleWhatsappUnlink } = await import("@orrn/server/lib/whatsapp/http");
+  return handleWhatsappUnlink(c.req.raw, { db: createDb() });
+});
 // The chat leg: the bubble's turn, proxied to Hermes as SSE (lib/buddy/chat.ts). 403/404 with no body.
 app.post("/buddy/chat", async (c) => {
   const { handleBuddyChat } = await import("@orrn/server/lib/buddy/chat");
