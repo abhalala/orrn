@@ -481,8 +481,15 @@
     {
       "idx": 69,
       "version": "6",
-      "when": 1797500922984,
-      "tag": "0069_whatsapp_otp",
+      "when": 1797499902856,
+      "tag": "0069_pin_temporary",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "6",
+      "when": 1797504450715,
+      "tag": "0070_whatsapp_otp",
       "breakpoints": true
     }
   ]

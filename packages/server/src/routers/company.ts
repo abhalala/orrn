@@ -32,7 +32,7 @@ import {
   PIN_ROLES,
   USERNAME,
 } from "@orrn/domain";
-import { endPinSessions, hashPin, pinAllowed, pinLocked, pinProblem } from "@orrn/auth/pin";
+import { endPinSessions, hashPin, pinAllowed, pinLocked } from "@orrn/auth/pin";
 import { hasNoEmail, noEmailFor } from "@orrn/auth/pin-roles";
 import { session, user, userPin } from "@orrn/db/schema/auth";
 import { env } from "@orrn/env/server";
@@ -48,6 +48,7 @@ import { TRPCMetaError } from "../lib/errorMeta";
 import { ageingSettingsInput } from "../lib/ageingContracts";
 import { companyStandards, settingsPatchSql, shiftErrorMessage, shiftGapMinutes } from "../lib/companySettings";
 import { errorText } from "../lib/pack";
+import { assertPinChoice, pinInput } from "../lib/pinChoice";
 import { isPinSession, listActiveMemberships } from "../lib/tenantContext";
 import { actionProcedure, authedProcedure, companyProcedure, refusePhoneSession, router } from "../index";
 
@@ -60,13 +61,8 @@ const THRESHOLD_MESSAGES: Record<ThresholdError, string> = {
 };
 
 const usernameInput = z.string().max(64).transform(cleanUsername).pipe(z.string().regex(USERNAME, "3 to 32 letters, digits, dots, dashes or underscores, starting with a letter"));
-const pinInput = z.string().max(16);
-
-/** `meta.reason` tells the Team tab which field to correct. */
-function assertPinChoice(pin: string) {
-  const problem = pinProblem(pin);
-  if (problem) throw new TRPCMetaError({ code: "BAD_REQUEST", message: problem === "format" ? "A PIN is 6 digits" : "That PIN is too easy to guess", meta: { reason: "PIN_WEAK" } });
-}
+/** The person must choose their own PIN at the next sign-in (`auth.changeInitialPin`). */
+const temporaryInput = z.boolean().default(false);
 
 /** Support staff would know the PIN, and a sign-in with it would carry no mark of theirs. */
 function refuseWhileImpersonating(ctx: { impersonation?: unknown }) {
@@ -232,7 +228,7 @@ export const companyRouter = router({
 
   /** A floor operator with no email or Google account: a name, a username and a PIN. */
   membersAddOperator: actionProcedure("member.invite")
-    .input(z.strictObject({ name: z.string().trim().min(1).max(100), role: z.enum(PIN_ROLES), username: usernameInput, pin: pinInput }))
+    .input(z.strictObject({ name: z.string().trim().min(1).max(100), role: z.enum(PIN_ROLES), username: usernameInput, pin: pinInput, temporary: temporaryInput }))
     .mutation(async ({ ctx, input }) => {
       refuseWhileImpersonating(ctx);
       refusePhoneSession(ctx.session);
@@ -246,8 +242,8 @@ export const companyRouter = router({
         atomicBatch(ctx.db, [
           ctx.db.insert(user).values({ id: userId, name: input.name, email: noEmailFor(userId), onboardingCompleted: true }),
           ctx.db.insert(membership).values({ id: membershipId, userId, companyId: ctx.companyId, role: input.role, onboardedAt: at }),
-          ctx.db.insert(userPin).values({ userId, companyId: ctx.companyId, username: input.username, pinHash, setAt: at }),
-          auditInsert(ctx, { action: "member.addOperator", subjectType: "membership", subjectId: membershipId, meta: { userId, role: input.role, username: input.username } }),
+          ctx.db.insert(userPin).values({ userId, companyId: ctx.companyId, username: input.username, pinHash, setAt: at, temporary: input.temporary }),
+          auditInsert(ctx, { action: "member.addOperator", subjectType: "membership", subjectId: membershipId, meta: { userId, role: input.role, username: input.username, temporary: input.temporary } }),
         ]),
       );
       return { membershipId };
@@ -255,7 +251,7 @@ export const companyRouter = router({
 
   /** Sets a floor member's username and PIN, or a new PIN after ten wrong tries ended the old one. Signs out the old PIN. */
   membersSetPin: actionProcedure("member.pin")
-    .input(z.strictObject({ membershipId: z.string(), username: usernameInput, pin: pinInput }))
+    .input(z.strictObject({ membershipId: z.string(), username: usernameInput, pin: pinInput, temporary: temporaryInput }))
     .mutation(async ({ ctx, input }) => {
       refuseWhileImpersonating(ctx);
       refusePhoneSession(ctx.session);
@@ -276,6 +272,7 @@ export const companyRouter = router({
         failures: 0,
         wrongTotal: 0,
         setAt: now(),
+        temporary: input.temporary,
       };
       await usernameTaken(() =>
         atomicBatch(ctx.db, [
@@ -284,7 +281,7 @@ export const companyRouter = router({
             .values({ userId: target.userId, companyId: ctx.companyId, ...values })
             .onConflictDoUpdate({ target: userPin.userId, set: values, setWhere: eq(userPin.companyId, ctx.companyId) }),
           endPinSessions(ctx.db, target.userId),
-          auditInsert(ctx, { action: "member.setPin", subjectType: "membership", subjectId: target.id, meta: { userId: target.userId, username: input.username, reset: Boolean(held) } }),
+          auditInsert(ctx, { action: "member.setPin", subjectType: "membership", subjectId: target.id, meta: { userId: target.userId, username: input.username, reset: Boolean(held), temporary: input.temporary } }),
         ]),
       );
       // The person may have left, or another plant set their PIN, while this one was being made.

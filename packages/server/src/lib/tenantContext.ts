@@ -70,6 +70,12 @@ export function pinSessionRefused(ctx: {
 }
 
 /**
+ * Signed in with a temporary PIN: until the person chooses their own, `authedProcedure` opens only
+ * `PIN_CHANGE_PATHS` (index.ts). Anything that reads a session outside it must ask this too.
+ */
+export const pinChangeDue = (ctx: { session?: { session: unknown } | null; pinTemporary?: boolean }): boolean => isPinSession(ctx) && ctx.pinTemporary === true;
+
+/**
  * The user's memberships in active companies, most recent first: the company
  * last chosen with `company.switch`, else the newest membership.
  */
@@ -137,6 +143,10 @@ export async function resolveTenantContext(
   const isPlatformAdmin = Boolean(platform);
   const platformRole = platform?.role ?? null;
 
+  // Read apart from the membership, so a PIN session without one is held too.
+  const pinTemporary =
+    userId && input.pinSession ? (await db.select({ temporary: userPin.temporary }).from(userPin).where(eq(userPin.userId, userId)).get())?.temporary === true : false;
+
   let impersonation: ImpersonationInfo | null = null;
   let effectiveMember: ActiveMembership | null = ownMember;
   let effectiveCompanyId: string | null = ownMember?.companyId ?? null;
@@ -184,5 +194,7 @@ export async function resolveTenantContext(
     impersonation,
     impersonationHeaderRejected,
     companyHeaderRejected,
+    // Optional in the type so contexts built elsewhere (buddy grants, tests) need not name it.
+    ...({ pinTemporary } as { pinTemporary?: boolean }),
   };
 }

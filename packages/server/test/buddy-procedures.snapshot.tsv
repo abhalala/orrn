@@ -46,6 +46,7 @@ approval.list	query	allow	reversible
 audit.forSubject	query	allow	reversible
 audit.list	query	allow	reversible
 auth.changeInitialPassword	mutation	deny	reversible
+auth.changeInitialPin	mutation	deny	reversible
 auth.completeOnboarding	mutation	deny	reversible
 auth.me	query	deny	reversible
 auth.methods	query	deny	reversible

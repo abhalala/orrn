@@ -98,10 +98,16 @@ describe("C22: advancing over a long one-line insert stays linear", () => {
   test("50,000 rows on one line, 1 MB chunks, finish quickly with the right line count", () => {
     const rows = Array.from({ length: 50_000 }, (_, i) => `(${i},'name ${i}')`).join(",");
     const sql = `INSERT INTO t (id, name) VALUES ${rows};\nINSERT INTO t (id, name) VALUES (x y);\n`;
-    const started = performance.now();
-    const r = parseSql(sql, { chunkSize: 1 << 20 });
-    // The quadratic scan took about 440 ms here; the linear one about 15 ms.
-    expect(performance.now() - started).toBeLessThan(200);
+    const run = () => {
+      const started = performance.now();
+      const result = parseSql(sql, { chunkSize: 1 << 20 });
+      return { result, ms: performance.now() - started };
+    };
+    const runs = [run(), run(), run()];
+    const r = runs[0]!.result;
+    // The quadratic scan took about 440 ms here; the linear one about 15 ms. The best of three counts, so one stall on
+    // a busy machine does not fail this, while a scan that is always slow still does.
+    expect(Math.min(...runs.map((x) => x.ms))).toBeLessThan(200);
     expect(r.tables[0]!.rows.length).toBe(50_000);
     expect(r.unparsed[0]!.line).toBe(2);
   });

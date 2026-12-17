@@ -7,7 +7,7 @@ import type { Context } from "./context";
 import { errorMetaOf, TRPCMetaError } from "./lib/errorMeta";
 import { assertModule, moduleForPath } from "./lib/moduleGate";
 import { PORTAL_REFUSALS, resolvePortalAccess } from "./lib/portal";
-import { COMPANY_HEADER, IMPERSONATE_HEADER, isPinSession, pinSessionRefused } from "./lib/tenantContext";
+import { COMPANY_HEADER, IMPERSONATE_HEADER, isPinSession, pinChangeDue, pinSessionRefused } from "./lib/tenantContext";
 import { can, canAny, type Action } from "./lib/permissions";
 import { ScanRefusalError } from "./lib/scanRefusal";
 
@@ -25,7 +25,12 @@ export const router = t.router;
 
 export const publicProcedure = t.procedure;
 
-export const authedProcedure = t.procedure.use(({ ctx, next }) => {
+/** The session was made with a temporary PIN and the person has not chosen their own yet. Clients go to /welcome. */
+export const PIN_CHANGE_NEEDED = "PIN_CHANGE_NEEDED";
+/** All such a session may call here. Signing out is Better Auth's own endpoint. */
+const PIN_CHANGE_PATHS: ReadonlySet<string> = new Set(["auth.me", "auth.changeInitialPin"]);
+
+export const authedProcedure = t.procedure.use(({ ctx, next, path }) => {
   if (!ctx.session) {
     throw new TRPCError({
       code: "UNAUTHORIZED",
@@ -44,6 +49,9 @@ export const authedProcedure = t.procedure.use(({ ctx, next }) => {
       code: "FORBIDDEN",
       message: "You don't have access to that plant",
     });
+  }
+  if (pinChangeDue(ctx) && !PIN_CHANGE_PATHS.has(path)) {
+    throw new TRPCMetaError({ code: "FORBIDDEN", message: "Choose your own PIN first.", meta: { reason: PIN_CHANGE_NEEDED } });
   }
   return next({
     ctx: {

@@ -102,6 +102,7 @@ export const AUDIT_ACTION_WORDS: ReadonlySet<string> = new Set([
   "auth.phone.remove",
   "member.phone",
   "platform.company.whatsapp_login",
+  "auth.pin.change",
   "auth.pin.locked",
   "auth.pin.plantLimited",
   "backup.drill",

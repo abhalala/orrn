@@ -169,7 +169,18 @@ export const guAuth = {
   // Plan 2026-11-18, Tasks 9 and 5: "Secure your sign-in" and the closing screen's passkey offer (the rest of welcome falls back to English).
   welcome: {
     steps: {
+      pin: "PIN",
       secureSignIn: "સુરક્ષિત સાઇન-ઇન",
+    },
+    /** After signing in with a temporary PIN. */
+    pin: {
+      title: "તમારો પોતાનો PIN પસંદ કરો",
+      body: "તમે જે PIN થી સાઇન ઇન કર્યું તે થોડા સમય માટે હતો. નવો PIN પસંદ કરો અને કોઈને કહેશો નહીં.",
+      again: "નવો PIN ફરી ટાઇપ કરો",
+      mismatch: "બંને PIN સરખા નથી. ફરી ટાઇપ કરો.",
+      same: "આ એ જ જૂનો PIN છે. બીજો પસંદ કરો.",
+      replaced: "મેનેજરે નવો PIN રાખ્યો છે. સાઇન આઉટ કરો, પછી તેનાથી સાઇન ઇન કરો.",
+      submit: "PIN સેવ કરો",
     },
     secure: {
       title: "તમારું સાઇન-ઇન સુરક્ષિત કરો",
@@ -205,6 +216,7 @@ export const guAuth = {
       auth__phone__remove: "સાઇન ઇનમાંથી WhatsApp નંબર કાઢ્યો",
       member__phone: "ટીમ મેમ્બરનો WhatsApp નંબર બદલ્યો",
       platform__company__whatsapp_login: "orrn સપોર્ટે WhatsApp સાઇન ઇન બદલ્યું",
+      auth__pin__change: "પોતાનો PIN પસંદ કર્યો",
       auth__pin__locked: "વારંવાર ખોટો નાખવાથી PIN બંધ થયો",
       auth__pin__plantLimited: "ઘણા ખોટા PIN પછી PIN સાઇન ઇન અટક્યું",
       member__addOperator: "ઓપરેટર ઉમેર્યો",

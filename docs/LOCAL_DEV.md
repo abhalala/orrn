@@ -318,7 +318,7 @@ on top of the new head; the SQL header of a renumbered file says what it was cal
 | 0066 | google_invite_confirm | `invite.claim_email`, `claim_at`, `claim_confirmed_at`: a different Google account that opened an invite waits for an admin (additive) |
 | 0067 | pin_login | `user_pin`: a floor member's username, PIN hash and wrong-try counters ([PIN_LOGIN.md](PIN_LOGIN.md)) (additive) |
 | 0068 | die_fields | `die_party_return`; `die_instance.die_size_id`, `die_plate`; `owner_unknown` on `die` and `die_instance`; die number and bolster lookup indexes (additive) |
-| 0069 | whatsapp_otp | Sign-in with a WhatsApp code (off everywhere): `user_phone`, `phone_otp`; `membership.phone`, a contact number an owner or admin types |
+| 0070 | whatsapp_otp | Sign-in with a WhatsApp code (off everywhere): `user_phone`, `phone_otp`; `membership.phone`, a contact number an owner or admin types |
 
 The two data steps and the 0028 refusal are what [DEPLOY_PROMOTION.md](DEPLOY_PROMOTION.md) checks before a real database
 gets them. If you need a number before a lane merges, take the next one after the highest merged and tell whoever is merging.
