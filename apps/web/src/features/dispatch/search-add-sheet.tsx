@@ -7,7 +7,7 @@ import { Sheet } from "@orrn/ui/components/sheet";
 import { Skeleton } from "@orrn/ui/components/skeleton";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { sendOnce } from "./request-key";
@@ -34,6 +34,10 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  // A refusal the office can answer here. The button sits in the sheet: a toast's button lies under the open sheet.
+  const [ask, setAsk] = useState<{ serial: string; code: string } | null>(null);
+  // Counts the times the sheet closed: an answer that comes after that leaves no line or button for the next open.
+  const closed = useRef(0);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), 250);
@@ -48,27 +52,28 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
 
   // The row's `code` goes to the server: a sold bundle may have the same number. The number is only shown.
   const add = async ({ id, serial, code = serial }: { id: string; serial: string; code?: string }) => {
+    const opened = closed.current;
+    const say = (line: string) => {
+      if (closed.current === opened) setMessage(line);
+    };
     setBusy(id);
+    setAsk(null);
     try {
       const report = (await sendOnce((clientRequestId) => trpcClient.dispatch.scan.mutate({ id: dispatchId, serials: [code], clientRequestId }))) as AddBundlesReport;
       const outcome = report.results?.[0] ? resultOutcome(report.results[0]) : addOutcome(report, normalizeSerial(serial));
       if (outcome.kind === "added") {
-        setMessage(t("dispatch.build.added", { serial }));
+        say(t("dispatch.build.added", { serial }));
         onAdded(report);
       } else if (outcome.kind === "already") {
-        setMessage(`${t("scan.continuous.already")}: ${serial}`);
+        say(`${t("scan.continuous.already")}: ${serial}`);
       } else if (outcome.kind === "rejected") {
         const why = renderScanMessage(t, outcome.message);
-        setMessage(`${serial}: ${why}`);
-        toast.error(why, {
-          description: serial,
-          // The office may put a bundle that is not on any order on the load anyway (D12).
-          ...(outcome.code === "unassigned" && canAddAnyway
-            ? { action: { label: t("scan.continuous.addAnyway"), onClick: () => void addAnyway({ serial, code }) } }
-            : {}),
-        });
+        say(`${serial}: ${why}`);
+        // The office may put a bundle that is not on any order on the load anyway (D12).
+        if (outcome.code === "unassigned" && canAddAnyway && closed.current === opened) setAsk({ serial, code });
+        else toast.error(why, { description: serial });
       } else {
-        setMessage(`${serial}: ${t("scan.notFound")}`);
+        say(`${serial}: ${t("scan.notFound")}`);
       }
     } catch (error) {
       toast.error(scanErrorText(t, error, "dispatch"));
@@ -80,16 +85,30 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
   const { data: me } = useMe();
   const canAddAnyway = can(me, "order.manage");
   const addAnyway = async ({ serial, code }: { serial: string; code: string }) => {
+    const opened = closed.current;
+    setBusy("ask");
     try {
       const r = (await sendOnce((clientRequestId) =>
         trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: [code], allowUnassigned: true, clientRequestId }),
       )) as AddBundlesReport;
-      if (r.added.length > 0) {
-        setMessage(t("scan.continuous.addedNoOrder", { serial }));
-        onAdded(r);
-      }
+      if (r.added.length > 0) onAdded(r);
+      const outcome = r.results?.[0] ? resultOutcome(r.results[0]) : addOutcome(r, normalizeSerial(serial));
+      const line =
+        outcome.kind === "rejected"
+          ? `${serial}: ${renderScanMessage(t, outcome.message)}`
+          : outcome.kind === "already"
+            ? `${t("scan.continuous.already")}: ${serial}`
+            : outcome.kind === "added"
+              ? t("scan.continuous.addedNoOrder", { serial })
+              : `${serial}: ${t("scan.notFound")}`;
+      if (closed.current === opened) {
+        setAsk(null);
+        setMessage(line);
+      } else if (outcome.kind === "rejected") toast.error(renderScanMessage(t, outcome.message), { description: serial });
     } catch (error) {
       toast.error(scanErrorText(t, error, "dispatch"));
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -98,9 +117,11 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
   const changeOpen = (next: boolean) => {
     onOpenChange(next);
     if (!next) {
+      closed.current += 1;
       setText("");
       setQuery("");
       setMessage("");
+      setAsk(null);
     }
   };
 
@@ -127,6 +148,11 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
         <p role="status" aria-live="polite" className="m-0 min-h-5 text-[14px] font-medium">
           {message}
         </p>
+        {ask ? (
+          <Button variant="secondary" className="w-full" loading={busy === "ask"} disabled={busy !== null} onClick={() => void addAnyway(ask)} data-testid="add-anyway">
+            {t("scan.continuous.addAnyway")}
+          </Button>
+        ) : null}
         {query.length < 2 ? (
           <p className="m-0 text-[14px] text-muted-foreground">{t("dispatch.build.searchStart")}</p>
         ) : results.isPending ? (
@@ -169,6 +195,8 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
                       variant="secondary"
                       className="shrink-0 px-4"
                       loading={busy === b.id}
+                      // One at a time: the line and the button above always speak of the last bundle tapped.
+                      disabled={busy !== null}
                       onClick={() => void add(b)}
                     >
                       <Plus aria-hidden="true" strokeWidth={2} />

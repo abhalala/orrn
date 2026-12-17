@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12704 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12720 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -698,7 +698,7 @@ Counts: 12704 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (265)
+### pack (279)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -848,6 +848,7 @@ Counts: 12704 screen strings in 60 groups, 45 guides with 866 strings.
 | `print.errors.offline` | The printer didn't take the label. Check it is on and connected. | प्रिंटर ने लेबल नहीं लिया। जांचें कि प्रिंटर चालू है और जुड़ा है। |
 | `print.errors.forbidden` | Your role can't print labels. | आपका रोल लेबल प्रिंट नहीं कर सकता। |
 | `print.errors.network` | No internet connection. Check it and try again. | इंटरनेट नहीं है। कनेक्शन जांचें और फिर से कोशिश करें। |
+| `print.errors.void` | This bundle is void, so no label was printed. | यह bundle रद्द है, इसलिए लेबल प्रिंट नहीं हुआ। |
 | `print.errors.generic` | The label didn't print. Try again, or reprint it from the bundle's row. | लेबल प्रिंट नहीं हुआ। फिर से कोशिश करें, या bundle की लाइन से दोबारा प्रिंट करें। |
 | `print.noPrinterTitle` | No label printer is connected | कोई लेबल प्रिंटर जुड़ा नहीं है |
 | `print.noPrinterBody` | Print the labels on A4 stickers from this browser instead. Same QR, same figures. | इसी ब्राउज़र से A4 स्टिकर पर लेबल प्रिंट करें। वही QR, वही आंकड़े। |
@@ -873,7 +874,18 @@ Counts: 12704 screen strings in 60 groups, 45 guides with 866 strings.
 | `each.yardClosed` | This yard is closed now. Finish this session and start a new one. | यह यार्ड अब बंद है। यह सेशन पूरा करें और नया शुरू करें। |
 | `each.full` | This session has had {max} bundles, the most one session can hold. Finish it, then start another. | इस सेशन में {max} bundle हो चुके हैं, एक सेशन में इतने ही आते हैं। इसे पूरा करें, फिर दूसरा शुरू करें। |
 | `each.unsavedHint` | {count} {count:bundle is\|bundles are} not saved yet. Tap {count:it\|each one} to check and save it. | {count} bundle अभी सेव नहीं हुए। जांचने और सेव करने के लिए उन पर दबाएं। |
+| `each.checkList` | Check the bundle list | bundle सूची देखें |
+| `each.startNew` | Start a new session | नया सेशन शुरू करें |
+| `each.startNewTitle` | Start a new session? | नया सेशन शुरू करें? |
+| `each.startNewBody` | {count} {count:bundle\|bundles} may be saved already. Check the bundle list first, and don't pack {count:it\|them} twice. Saved bundles stay in stock. | शायद {count} bundle पहले से सेव {count:है\|हैं}। पहले bundle सूची देखें और दोबारा पैक न करें। सेव हुए bundle स्टॉक में रहते हैं। |
+| `each.startNewUnsent` | {count} more {count:bundle\|bundles} typed here {count:was\|were} never saved and will be cleared. | यहाँ भरे {count} और bundle कभी सेव नहीं हुए, वे हट जाएँगे। |
+| `each.startNewRejects` | The rejects of this session may not be recorded. | इस सेशन के रिजेक्ट शायद दर्ज न हुए हों। |
+| `each.skipRejects` | Finish without the rejects | रिजेक्ट के बिना सेशन पूरा करें |
+| `each.skipRejectsTitle` | Finish without the rejects? | रिजेक्ट के बिना पूरा करें? |
+| `each.skipRejectsBody` | orrn gave no clear answer, so the rejects may or may not be recorded. The bundles are saved. | orrn से साफ जवाब नहीं आया, इसलिए रिजेक्ट दर्ज हुए भी हो सकते हैं और नहीं भी। bundle सेव हैं। |
+| `each.checkingOld` | Your last save got no answer. orrn is checking if its {count} {count:bundle is\|bundles are} saved. Nothing is saved twice. | आपके पिछले सेव का जवाब नहीं आया। orrn देख रहा है कि उसके {count} bundle सेव हैं या नहीं। कुछ भी दो बार सेव नहीं होता। |
 | `each.sessionOpen` | Session {code} is still open. Its bundles are saved. Carry on, or finish it. | सेशन {code} अभी खुला है। इसके bundle सेव हैं। आगे पैक करें या सेशन पूरा करें। |
+| `each.voided` | Bundle {serial} was made void, so no label was printed. You can carry on packing. | Bundle {serial} रद्द कर दिया गया है, इसलिए उसका लेबल प्रिंट नहीं हुआ। आप आगे पैक कर सकते हैं। |
 | `each.openChip` | Open | खुला |
 | `each.openBody` | {count} {count:bundle\|bundles} saved in session {code}. | सेशन {code} में {count} bundle सेव हैं। |
 | `each.finish` | Finish session | सेशन पूरा करें |
@@ -957,6 +969,8 @@ Counts: 12704 screen strings in 60 groups, 45 guides with 866 strings.
 | `source.noCopy` | No copy named | कॉपी नहीं चुनी |
 | `source.noCopyHint` | The section's weight ranges judge the weight. | वज़न सेक्शन की वज़न रेंज से जांचा जाएगा। |
 | `source.copyRequired` | Pick the die copy. This die belongs to a customer. | Die की कॉपी चुनें। यह die किसी ग्राहक की है। |
+| `source.copyOwnerWaiting` | A copy of this die belongs to {name} and waits for review. You can pack, but a load for another customer will not take these bundles. | इस die की एक कॉपी {name} की है और उसकी जांच बाकी है। आप पैक कर सकते हैं, पर ये bundle किसी दूसरे ग्राहक के लोड पर नहीं जाएंगे। |
+| `source.copyOwnerWaitingNoName` | A copy of this die belongs to a customer whose name is not filled in, and waits for review. You can pack, but no load will take these bundles until the office sorts it out. | इस die की एक कॉपी एक ग्राहक की है जिसका नाम अभी भरा नहीं गया, और उसकी जांच बाकी है। आप पैक कर सकते हैं, पर ऑफिस के ठीक करने तक ये bundle किसी लोड पर नहीं जाएंगे। |
 | `source.latest` | Latest {kg} | ताज़ा {kg} |
 | `source.cast` | Cast | कास्ट |
 | `source.castHint` | The cast these billets came from. It prints on the label. | जिस कास्ट के billet से ये बने। यह लेबल पर छपता है। |
@@ -1283,7 +1297,7 @@ Counts: 12704 screen strings in 60 groups, 45 guides with 866 strings.
 | `ambiguousBody` | More than one bundle has the number {code}. Pick the right one. | {code} नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें। |
 | `byActor` | by {name} | {name} ने |
 
-### dispatch (308)
+### dispatch (309)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1563,6 +1577,7 @@ Counts: 12704 screen strings in 60 groups, 45 guides with 866 strings.
 | `errors.moved` | This dispatch has moved on. Reload to see where it is now. | यह dispatch आगे बढ़ चुका है। ताज़ा स्थिति के लिए पेज रीलोड करें। |
 | `errors.offBand` | Some bundles are off the order weight. A manager has to approve them before this dispatch can go. | कुछ bundle ऑर्डर के वज़न से हटकर हैं। यह dispatch जाने से पहले मैनेजर को मंज़ूर करना होगा। |
 | `errors.offBandRejected` | A bundle was rejected for the order weight. Take it off this dispatch, then try again. | एक bundle ऑर्डर के वज़न के लिए नामंज़ूर हुआ। उसे इस dispatch से हटाएं, फिर दोबारा करें। |
+| `errors.dieOwnedOther` | {serials}: the die belongs to another customer. Take them off this dispatch, then try again. | {serials}: यह die किसी दूसरे ग्राहक की है। इन्हें इस dispatch से हटाएं, फिर दोबारा करें। |
 | `errors.overdraw` | This load is more than the order allows. A manager has to approve it first. Your note went with the request. | यह लोड ऑर्डर की छूट से ज़्यादा है। पहले मैनेजर को मंज़ूर करना होगा। आपका नोट मांग के साथ गया। |
 | `errors.lateEntry` | A manager has to approve the time the truck left. Press Dispatch again with the same time once it is approved. | गाड़ी निकलने का समय मैनेजर को मंज़ूर करना है। मंज़ूरी के बाद उसी समय के साथ Dispatch फिर दबाएं। |
 | `errors.orderEdited` | The order was edited while you pressed Dispatch. Press Dispatch again. | Dispatch दबाते समय ऑर्डर बदला गया। Dispatch फिर दबाएं। |
@@ -2932,7 +2947,7 @@ Counts: 12704 screen strings in 60 groups, 45 guides with 866 strings.
 | `reason.weightRange` | {column} reads as {weight}, too heavy to be right. Check the unit in the column name. | {column} {weight} पढ़ा गया, जो सही होने के लिए बहुत ज़्यादा है। कॉलम के नाम में यूनिट जांचें। |
 | `reason.alreadyImported` | This row was already imported from an earlier copy of this file. Its row number and values match, so orrn won't add it again. | यह लाइन (वही लाइन नंबर, वही वैल्यू) इस फ़ाइल की पहले की कॉपी से इम्पोर्ट हो चुकी है, इसलिए दोबारा नहीं जोड़ी गई। |
 
-### masters (257)
+### masters (259)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3118,6 +3133,8 @@ Counts: 12704 screen strings in 60 groups, 45 guides with 866 strings.
 | `streams.seed` | Add the foundry's streams | भट्टी की स्ट्रीम जोड़ें |
 | `streams.empty` | No return streams yet | अभी कोई रिटर्न स्ट्रीम नहीं है |
 | `streams.emptyBody` | Add the streams from the foundry sheet in one go, or add your own. | भट्टी की शीट वाली स्ट्रीम एक बार में जोड़ें, या अपनी जोड़ें। |
+| `streams.stockNote` | Adding a stream puts no stock in it. On hand starts at 0 and moves with melts and the press. If the plant already holds some, enter it once as the opening balance. | स्ट्रीम जोड़ने से उसमें स्टॉक नहीं आता। मात्रा 0 से शुरू होती है और मेल्ट और प्रेस के साथ बदलती है। प्लांट में पहले से माल है तो उसे एक बार ओपनिंग बैलेंस में भरें। |
+| `streams.stockLink` | Set opening balances | ओपनिंग बैलेंस डालें |
 | `streams.columns.code` | Code | कोड |
 | `streams.columns.name` | Name | नाम |
 | `streams.columns.kind` | Kind | किस्म |
@@ -4857,7 +4874,7 @@ Please check, Lalubhai:
 | `emptyBody` | Nothing matches this filter. | इस फ़िल्टर में कुछ नहीं मिला। |
 | `error` | The requests didn't load. Check the connection and try again. | रिक्वेस्ट लोड नहीं हुईं। कनेक्शन देखें और फिर से कोशिश करें। |
 
-### dieRoom (572)
+### dieRoom (571)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4970,7 +4987,6 @@ Please check, Lalubhai:
 | `bands.noCopies` | No copies on this weight range. | इस वज़न रेंज पर कोई कॉपी नहीं। |
 | `bands.liftedTo` | {code} moved to {band} on {date} | {code} को {date} को {band} में ले गए |
 | `card.makerDieNo` | Maker die no. | मेकर का die नंबर |
-| `card.makerProjectNo` | Maker project no. | मेकर का प्रोजेक्ट नंबर |
 | `card.title` | Die card | Die कार्ड |
 | `card.alloy` | Alloy | अलॉय |
 | `card.temper` | Temper | टेम्पर |

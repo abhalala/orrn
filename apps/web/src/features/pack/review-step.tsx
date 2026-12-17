@@ -13,7 +13,7 @@ import { draftTotals } from "./pack-math";
 import { type LineVerdict } from "./line-preview";
 import { Measure, PackBar, type RangeState } from "./pack-ui";
 import { VerdictChip } from "./bundles-step";
-import { SaveErrorNotice } from "./save-error-notice";
+import { FinishNotice } from "./save-error-notice";
 import type { SaveProblem } from "./use-pack-each";
 import type { PackDraft } from "./use-pack-draft";
 import { useCasts, useDieCopies, useLinesPreview, useOpenLines, useTrolleyLines } from "./use-pack-server";
@@ -34,6 +34,7 @@ type Props = {
   popped: boolean;
   onBack(): void;
   onFinish(): void;
+  onSkipRejects(): void;
 };
 
 /**
@@ -43,7 +44,7 @@ type Props = {
  * the button saves the rejects and ends the session.
  */
 export const ReviewStep = forwardRef<HTMLDivElement, Props>(function ReviewStep(
-  { draft, unit, die, rangeState, yardCode, finishing, problem, popped, onBack, onFinish },
+  { draft, unit, die, rangeState, yardCode, finishing, problem, popped, onBack, onFinish, onSkipRejects },
   ref,
 ) {
   const { t } = useT();
@@ -244,7 +245,7 @@ export const ReviewStep = forwardRef<HTMLDivElement, Props>(function ReviewStep(
       </section>
 
       {/* A failed save shows in the bar itself, right above Finish: never under the bar or below a long list. */}
-      <PackBar notice={problem ? <SaveErrorNotice problem={problem} rejects /> : null}>
+      <PackBar notice={problem ? <FinishNotice problem={problem} onSkip={onSkipRejects} /> : null}>
         {/* Phones show "Back" so the bar stays one row; the name is still "Back to bundles". */}
         <Button
           variant="secondary"

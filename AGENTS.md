@@ -433,6 +433,15 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
 
 - Owner gate: `assertDieAllowed` (`lib/dieOwner.ts`) is called for purposes `plan`, `press`, `pack` and `dispatch`; a customer's own die never goes to another party's order, run, bundle or load unless an approved `die_owner_override` exists. A section grant in the portal never overrides another party's ownership (see Customer portal).
 - **A customer's die with no name yet** (`owner_unknown` on `die` and `die_instance`): `dieOwnership` in `@orrn/domain` decides whose die it is. Such a die is nobody's until the name is filled in: press, pack and dispatch refuse it for every customer without an approved `die_owner_override`. The refusal meta has `ownerUnknown: true` and `ownerName: null`, and screens say "a customer whose name is not filled in", never "belongs to" with a blank. Customers' dies are counted beside the plant's own, never inside them.
+- **Read again after the scan** (`refuseOtherOwnersDies`, `lib/dispatchOwners.ts`): a dispatch's customer change and Complete
+  run the scan's own owner rule (`ownedDieBlocks`) over the whole load, always: a name may have been filled in, or an
+  exception closed, since the bundle was let on. The write lands only while nothing the check read has changed
+  (`dieOwnersStampSql` in its WHERE).
+- **No copy named** (`otherCopyOwners`, `lib/copyOwners.ts`): on the plant's own section a bundle with no die copy may have
+  come off any copy that is not `retired` or `returned_to_party`, so a copy of another customer (named, or with no name
+  yet; `pending` copies too) refuses it for dispatch, hold and reallocate, unless every such copy has a live exception for that customer. Packing
+  is never stopped by this: `ownerCheck` (purpose `pack`) answers `unnamedCopyOwner` and the source step warns. Tests:
+  `die-owner-dispatch.test.ts`.
 - A press run's close reaches the copy through `applyTrialVerdictOnReturn` (see Press); drift on a reading is never stored (above); die life (`life_g` against logged runs) is a report (see Analytics).
 - Nitriding: maker send/receive (on trial) and nitriding out/back (server-derived close) are covered by `die-room-flows.spec.ts`.
 - Nitriding close is server-derived: the client sends `openG` and `usedG` and the server derives `closeG = open - used` (a `closeG` still sent must equal it; used above open is refused).
@@ -1135,6 +1144,13 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   change nothing the second time. Only the person who packed it or a `bundle.restore` holder may change it. A bundle that
   left on a completed dispatch and came back is refused (read and write): its figures are what that dispatch and its
   packing list read, so it is voided and packed again. Removing one is the ordinary void (`bundle.void`).
+- **What a failed pack save means (`sendSave`, `mayBeSaved` in `save-error.ts`).** No answer and a 5xx both leave the save
+  open ("may be saved", only the same save may follow); only a refusal of the pack itself settles it, never a refusal at
+  the door (signed out, no access). A draft from before saves were one by one whose Save was tapped (`sessionKey`, no
+  session yet) is sent first as the one request it was, under its old key (`resumeWholeSave`); nothing can be typed
+  in that draft until orrn answers. The packer is never stuck (`ways-out.tsx`): a failed retry also offers the bundle
+  list and a new session, which first warns that the bundles may be saved and then forgets the draft, and a session
+  can finish without rejects that got no clear answer. "Request id was already used" counts as may be saved.
 - **Plant stock (D20).** `createReceipt` with source Plant stock writes a `bundle_transfer` to plant
   and no ledger row, so the floor can scan it onto any load under D12's office rule. Imported legacy
   bundles stay unassigned until the office acts.
@@ -1150,7 +1166,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   QR holds the bundle number only (`{origin}/b/{number}?c={slug}`; `{tenant}.orrn.in/b/{number}`, bare,
   month-only, cuid and BG forms keep resolving), and template variables are exactly `LABEL_VARIABLES`
   (no `uuid` or other id). Changing either needs a decision and a plan for labels already in the yard.
-- **Labels and printing.** The Queue tab warns when labels wait and no print computer reports in (`printComputerBanner`: "never connected", else "offline since"; offline = 5 minutes without a report, the spool beats every 60 s; the tab re-asks and re-reads the clock every 30 s; BACKLOG 102). No printer node configured: the saved session shows the A4 sticker-sheet fallback with an honest message instead of a dead print button (BACKLOG 13). Print attempts are always logged, success or failure (`print_log`). The label template variables are `LABEL_VARIABLES`; a cast label variable exists in `lib/bundle-label.ts`.
+- **Labels and printing.** The Queue tab warns when labels wait and no print computer reports in (`printComputerBanner`: "never connected", else "offline since"; offline = 5 minutes without a report, the spool beats every 60 s; the tab re-asks and re-reads the clock every 30 s; BACKLOG 102). No printer node configured: the saved session shows the A4 sticker-sheet fallback with an honest message instead of a dead print button (BACKLOG 13). Print attempts are always logged, success or failure (`print_log`). No label is made for a void bundle: `spool.printBundleLabel`, `createJob` and `retryJob` refuse it (CONFLICT, `meta.reason` `BUNDLE_VOID`, nothing logged or sent); a run of several labels prints the others, and Pack drops the row, says so and carries on. A label still waiting when its bundle is made void (`lib/edge-v1.ts`): `pollEdgeCommands` cancels it instead of handing it over; one the print computer already holds gets a `cancel_job` (`cancelVoidedLabels`, after the void or the approved `phantom_void`, never failing it), which helps only until it goes to the printer. A cancelled attempt is never reused, so a restored bundle prints under the next one. The label template variables are `LABEL_VARIABLES`; a cast label variable exists in `lib/bundle-label.ts`.
 
 ## Replay-safe floor writes (BACKLOG 50, 47)
 
@@ -1972,7 +1988,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - The `@orrn/server/lib/cloudflare.ts` client provisions CF Tunnels and DNS CNAMEs for `<subdomain>.spool.orrn.in`, for Godseye's legacy spool path (`platform.spool.*`) only.
 - **Tenant enrolment never gets a tunnel (security review 2026-11-04, CRITICAL 1).** `edge.enroll` (owner, admin, manager) makes an outbound-only ORRN Edge node: no Cloudflare call, no DNS record, no tunnel token and no node secret in the answer. It returns a 15-minute single-use enrolment code that the node exchanges at `POST /api/edge/v1/enroll` for its node secret. The node's address is ORRN's (`input.subdomain` is ignored), and a plant holds at most `MAX_EDGE_NODES_PER_COMPANY` (5) live nodes of any kind; a concurrent enrolment that lands over the cap takes its row back. A row still `pending` whose code expired before any node used it holds no place, so abandoned tries never lock a plant out; enrolled nodes and pre-Edge-V1 rows (no code) do (`packages/server/test/edge-tenant-enroll.test.ts`).
 - The `@orrn/server/lib/spool-client.ts` SpoolClient class wraps all spool API calls with auto-signing.
-- **Print exactly once.** `print_log.id` and `job_key = bundle:<serial>:label:v<template version>:attempt:<n>` identify a label job. The spool stores UNIQUE(job key) and a repeat POST answers the first job (`docs/print-exactly-once.md` in orrn-spool); a 200 `duplicate: true` is success, a 409 `job_key_conflict` is logged as a bug and refused. `attempt` rises only for `reprint: true` on a bundle whose latest attempt really went out; a transport retry, a double tap or a reprint that never reached the spool reuses it.
+- **Print exactly once.** `print_log.id` and `job_key = bundle:<serial>:label:v<template version>:attempt:<n>` identify a label job. The spool stores UNIQUE(job key) and a repeat POST answers the first job (`docs/print-exactly-once.md` in orrn-spool); a 200 `duplicate: true` is success, a 409 `job_key_conflict` is logged as a bug and refused. `attempt` rises only for `reprint: true` on a bundle whose latest attempt really went out, or when the latest attempt was cancelled; a transport retry, a double tap or a reprint that never reached the spool reuses it.
 - **Scale.** `scale.reading` (`bundle.pack`) polls the node's `/scale/reading` through the signed client; a typed weight needs a reason whenever the node reports a scale (D12, `weightNeedsReason`). `SCALE_SIMULATOR=1` in `apps/server/.dev.vars` (never in production) lets `scale.reading` answer from a deterministic cycle; the Go spool has `--scale-sim`. The real indicator make, frame and baud are owner-only (Q5).
 - **Collectors** (press frames, spectro files, oven readings through `POST /collector/ageing/readings`, `lib/ageingCollector.ts`) use the same node token; see Press and Ageing. There is no orrn-spool oven collector yet. Hardware is never faked as done: a simulator says `simulated: true`, a PLC is never written, and bring-up items stay in `TODO.md` under hardware.
 - The Go spool is built outside this repo (`orrn-spool`, branches `fp/scale-reader`, `fp/collectors`; Go 1.22+ in `go.mod`, 1.24 used for the FP build; there is no Go on the Mac, see `docs/LOCAL_DEV.md`).
