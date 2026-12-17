@@ -191,7 +191,8 @@ export function anyActionProcedure(...actions: readonly Action[]) {
 
 /**
  * Giving somebody access outlives the session that gave it, so a session made with a WhatsApp code never may (an invite
- * to the thief's own email, say): `invite.create|resend`, `company.membersUpdateRole`, the party logins' grant.
+ * to the thief's own email, say): `invite.create|resend`, `company.membersUpdateRole`, the party logins' grant,
+ * `edge.enroll`, `die.share.create`. A new procedure that hands out a lasting key or link calls it too.
  */
 export function refusePhoneSession(session: { session?: unknown } | null): void {
   if ((session?.session as { signInMethod?: unknown } | undefined)?.signInMethod !== "whatsapp") return;

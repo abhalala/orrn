@@ -550,6 +550,8 @@ describe("what a session made with a code can never do", () => {
     expect(await refusal(byCode.invite.resend({ inviteId }))).toMatchObject(refused);
     expect(await refusal(byCode.company.membersUpdateRole({ membershipId: target!.id, role: "admin" }))).toMatchObject(refused);
     expect(await refusal(byCode.portal.users.grant({ customerId: "none", email: "thief@test.orrn" }))).toMatchObject(refused);
+    expect(await refusal(byCode.edge.enroll({ nodeName: "Test node", siteLabel: "Test site" } as never))).toMatchObject(refused);
+    expect(await refusal(byCode.die.share.create({ sectionId: "none" }))).toMatchObject(refused);
   });
 
   test("live on after the number is changed, moved or the plant is switched off", async () => {
