@@ -1131,7 +1131,8 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   the bundle being saved (`pending`), so a lost reply or a reload sends the same save again (`use-pack-each.ts`). A label
   is asked for only once the bundle has its id, in the order saved, and a printer problem never blocks the next bundle.
   `bundle.correct` (`bundle.pack`) changes weight, pieces or length of a bundle still free in stock, with its ledger rows,
-  and marks the sticker stale; the next print of it is a new label. Removing one is the ordinary void (`bundle.void`).
+  and marks the sticker stale; the next print of it is a new label. It takes no request key: the same figures sent twice
+  change nothing the second time. Only the person who packed it or a `bundle.restore` holder may change it. Removing one is the ordinary void (`bundle.void`).
 - **Plant stock (D20).** `createReceipt` with source Plant stock writes a `bundle_transfer` to plant
   and no ledger row, so the floor can scan it onto any load under D12's office rule. Imported legacy
   bundles stay unassigned until the office acts.
@@ -1152,7 +1153,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 ## Replay-safe floor writes (BACKLOG 50, 47)
 
 - Floor writes that a bad network retries take an optional
-  `clientRequestId` (`clientRequestIdSchema`): `bundle.createReceipt`, `bundle.addToReceipt`, `bundle.correct`, `dispatch.scan`,
+  `clientRequestId` (`clientRequestIdSchema`): `bundle.createReceipt`, `bundle.addToReceipt`, `dispatch.scan`,
   `dispatch.addBundlesBySerial`, `stock.move`, `orders.create`, `count.start`, the store's receive / issue / exchange, the
   foundry's `logs.receive`, `billets.cut`, `billets.issue`, `rejects.create` and `castPlan.accept` (XE FOUNDRY), and the
   `dispatch.create` / `dieInstance.addReading` pair below. The write's own audit row is the record
