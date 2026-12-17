@@ -9,7 +9,7 @@ import { INLINE_ERROR_META } from "@/shared/lib/query-errors";
 import { trpcClient } from "@/shared/utils/trpc";
 
 import { shortDate } from "./die-room-model";
-import { kgText, sectionLabel, shareFailure, wallText } from "./share-model";
+import { kgText, sectionLabel, shareFailure } from "./share-model";
 import { usePaperFmt } from "@/shared/lib/fmt";
 import { paperT, sectionUnit, wallWithUnit } from "@/shared/lib/fmt-text";
 
@@ -17,8 +17,8 @@ import { paperT, sectionUnit, wallWithUnit } from "@/shared/lib/fmt-text";
 const FRESH_MS = 8 * 60 * 1000;
 
 /**
- * What a party sees from a die share link: the section number, the press drawing, the weight band
- * and the best tier, and the owner when the link is for the owner. No sign-in. An unknown, revoked or
+ * What a party sees from a die share link: the section number, the press drawing, its weight
+ * ranges (its tiers, lightest first), and the owner when the link is for the owner. No sign-in. An unknown, revoked or
  * expired link is one neutral page. Costs, stock and customers are not in the answer at all.
  */
 export function DieSharePage({ token }: { token: string }) {
@@ -71,9 +71,7 @@ export function DieSharePage({ token }: { token: string }) {
     );
   }
 
-  const { section, bands, drawing, owner, tier, from, expiresAt } = view.data;
-  const [main, ...others] = bands;
-  const wall = wallText(main?.wallTenthMm);
+  const { section, bands, drawing, owner, from, expiresAt } = view.data;
   const alloy = [section.alloy, section.temper].filter(Boolean).join(" ");
   return (
     <Frame from={from}>
@@ -112,29 +110,23 @@ export function DieSharePage({ token }: { token: string }) {
 
         <dl className="m-0 grid grid-cols-1 gap-4 sm:grid-cols-2" data-testid="share-facts">
           <Fact label={t("dieRoom.share.page.weight")}>
-            <span className="font-mono tabular-nums" data-testid="share-weight">
-              {t("dieRoom.share.page.range", { min: kgText(main?.weightMinG ?? 0), max: kgText(main?.weightMaxG ?? 0) })} {sectionUnit(fmt)}
-            </span>
-            {others.map((b, i) => (
-              <span key={i} className="block font-mono text-[14px] font-medium tabular-nums text-muted-foreground">
-                {t("dieRoom.share.page.range", { min: kgText(b.weightMinG), max: kgText(b.weightMaxG) })} {sectionUnit(fmt)}
-                {b.wallTenthMm && b.wallTenthMm > 0 ? ` · ${wallWithUnit(fmt, b.wallTenthMm)}` : ""}
+            {bands.length === 0 ? <span data-testid="share-weight">{t("status.range.noRange")}</span> : null}
+            {bands.map((b, i) => (
+              <span key={i} className="block" {...(i === 0 ? { "data-testid": "share-weight" } : {})}>
+                {bands.length > 1 ? <span className="text-[14px]">{t("dieRoom.fit.in", { tier: b.tier })} </span> : null}
+                <span className="font-mono tabular-nums">
+                  {t("dieRoom.share.page.range", { min: kgText(b.weightMinG), max: kgText(b.weightMaxG) })} {sectionUnit(fmt)}
+                  {bands.length > 1 && b.wallHundredthMm ? ` · ${wallWithUnit(fmt, b.wallHundredthMm / 10)}` : ""}
+                </span>
               </span>
             ))}
           </Fact>
-          {wall ? (
+          {bands.length === 1 && bands[0]!.wallHundredthMm ? (
             <Fact label={t("dieRoom.share.page.wall")}>
-              <span className="font-mono tabular-nums">
-                {main?.wallTenthMm && main.wallTenthMm > 0 ? wallWithUnit(fmt, main.wallTenthMm) : null}
-              </span>
+              <span className="font-mono tabular-nums">{wallWithUnit(fmt, bands[0]!.wallHundredthMm / 10)}</span>
             </Fact>
           ) : null}
           {alloy ? <Fact label={t("dieRoom.share.page.alloy")}>{alloy}</Fact> : null}
-          {tier != null ? (
-            <Fact label={t("dieRoom.share.page.tier")}>
-              <span data-testid="share-tier">{t("dieRoom.copies.tier", { rank: tier })}</span>
-            </Fact>
-          ) : null}
           {owner ? (
             <Fact label={t("dieRoom.share.page.owner")}>
               <span data-testid="share-owner">{owner}</span>

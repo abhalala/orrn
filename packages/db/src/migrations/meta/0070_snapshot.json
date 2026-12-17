@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2c379dfa-2034-4e40-87ea-316183f35ccc",
+  "id": "73e207c1-e95e-40b7-a106-0f787246be2e",
   "prevId": "e55bde6c-34ce-450f-b336-6ba27e26b995",
   "tables": {
     "die_copy_extra": {
@@ -3238,120 +3238,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "phone_otp": {
-      "name": "phone_otp",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "purpose": {
-          "name": "purpose",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "code_hash": {
-          "name": "code_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "failures": {
-          "name": "failures",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "used_at": {
-          "name": "used_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "phone_otp_phone_idx": {
-          "name": "phone_otp_phone_idx",
-          "columns": [
-            "phone",
-            "purpose",
-            "created_at"
-          ],
-          "isUnique": false
-        },
-        "phone_otp_user_idx": {
-          "name": "phone_otp_user_idx",
-          "columns": [
-            "user_id",
-            "purpose",
-            "created_at"
-          ],
-          "isUnique": false
-        },
-        "phone_otp_created_idx": {
-          "name": "phone_otp_created_idx",
-          "columns": [
-            "created_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "phone_otp_user_id_user_id_fk": {
-          "name": "phone_otp_user_id_user_id_fk",
-          "tableFrom": "phone_otp",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "session": {
       "name": "session",
       "columns": {
@@ -3620,66 +3506,6 @@
         }
       },
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "user_phone": {
-      "name": "user_phone",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "verified_at": {
-          "name": "verified_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "last_used_at": {
-          "name": "last_used_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "user_phone_phone_unique": {
-          "name": "user_phone_phone_unique",
-          "columns": [
-            "phone"
-          ],
-          "isUnique": true
-        }
-      },
-      "foreignKeys": {
-        "user_phone_user_id_user_id_fk": {
-          "name": "user_phone_user_id_user_id_fk",
-          "tableFrom": "user_phone",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
@@ -6255,6 +6081,21 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "wall_hundredth_mm": {
+          "name": "wall_hundredth_mm",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "range_declared": {
+          "name": "range_declared",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
         },
         "created_at": {
           "name": "created_at",
@@ -9252,6 +9093,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "wall_hundredth_mm": {
+          "name": "wall_hundredth_mm",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "weight_min_g": {
@@ -33435,24 +33283,9 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
-        "membership_company_phone_unique": {
-          "name": "membership_company_phone_unique",
-          "columns": [
-            "company_id",
-            "phone"
-          ],
-          "isUnique": true
-        },
         "membership_user_company_unique": {
           "name": "membership_user_company_unique",
           "columns": [

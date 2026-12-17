@@ -45,11 +45,6 @@ export function kgText(grams: number): string {
   return (grams / 1000).toFixed(3);
 }
 
-/** Wall in tenths of a mm as "1.2"; null when the section has none. */
-export function wallText(tenthMm: number | null | undefined): string | null {
-  return tenthMm == null || tenthMm <= 0 ? null : (tenthMm / 10).toFixed(1);
-}
-
 /** "Opened 3 times" / "Opened once" / "Not opened yet" as the key and count to say. */
 export function openedWords(viewCount: number): { key: "neverOpened" | "openedOnce" | "opened"; n: number } {
   return viewCount <= 0 ? { key: "neverOpened", n: 0 } : viewCount === 1 ? { key: "openedOnce", n: 1 } : { key: "opened", n: viewCount };

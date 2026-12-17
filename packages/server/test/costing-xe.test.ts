@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import {
   auditLog,
   cast,
-  dieInstance,
+  dieBand, dieInstance,
   dieWeightReading,
   location,
   melt,
@@ -418,6 +418,23 @@ describe("row 61: die maintenance due", () => {
       expect(d.soon).toBe(1);
       const attention = await p.manager.costing.dies({});
       expect(attention.items.map((x) => x.copyId)).toEqual([p.copyId]);
+
+      // More pressing, and the last reading is past the section's own range (1000 to 1100): no room is left.
+      for (const [d0, milli] of [[20, 1_050], [21, 1_130]] as const) {
+        await runOf(p, { day: day(d0), inputKg: 2500, goodKg: 2000, hours: 8 });
+        await env.db.insert(dieWeightReading).values({ id: uid(), companyId: p.companyId, dieInstanceId: p.copyId, kgPer12ftMilli: milli, readAt: new Date(`${day(d0)}T23:00:00Z`) });
+      }
+      const left = async () => {
+        const { drift } = (await p.manager.costing.dies({ state: "all" })).items[0]!;
+        return drift.state === "too_few" ? undefined : drift.leftG;
+      };
+      expect(await left()).toBe(0);
+      // A heavier range that the weight has not reached changes nothing; one it has reached takes the limit away.
+      const band = (weightMinG: number) => env.db.insert(dieBand).values({ id: uid(), companyId: p.companyId, sectionId: p.sectionId, wallTenthMm: 15, weightMinG, weightMaxG: 1_400 });
+      await band(1_200);
+      expect(await left()).toBe(0);
+      await band(1_120);
+      expect(await left()).toBeNull();
     },
     SLOW,
   );

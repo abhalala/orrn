@@ -203,7 +203,7 @@ test.describe("book and confirm", () => {
     await page.getByRole("option", { name: /KD Extrusion/ }).click();
     await page.getByRole("combobox", { name: "Die", exact: true }).fill("14701");
     await page.getByRole("option", { name: /14701/ }).first().click();
-    await page.getByLabel("Die copy").selectOption({ label: "Tier 1 or better" });
+    await page.getByLabel("Die copy").selectOption({ label: "Die rank 1" });
     await page.getByRole("button", { name: "12 ft" }).click();
     await page.getByRole("textbox", { name: "Pieces" }).fill("30");
 

@@ -10,7 +10,6 @@ import {
   shareFailure,
   shareLink,
   shareStatusTone,
-  wallText,
 } from "./share-model";
 
 describe("share model", () => {
@@ -43,9 +42,6 @@ describe("share model", () => {
 
   test("figures are plain text", () => {
     expect(kgText(5_900)).toBe("5.900");
-    expect(wallText(12)).toBe("1.2");
-    expect(wallText(0)).toBeNull();
-    expect(wallText(null)).toBeNull();
     expect(sectionLabel({ series: "Domal", sectionCode: "12170" })).toBe("Domal 12170");
     expect(openedWords(0)).toEqual({ key: "neverOpened", n: 0 });
     expect(openedWords(1)).toEqual({ key: "openedOnce", n: 1 });

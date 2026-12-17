@@ -488,8 +488,15 @@
     {
       "idx": 70,
       "version": "6",
-      "when": 1797504450715,
-      "tag": "0070_whatsapp_otp",
+      "when": 1797504231215,
+      "tag": "0070_weight_classes",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1797506901605,
+      "tag": "0071_whatsapp_otp",
       "breakpoints": true
     }
   ]

@@ -1,9 +1,10 @@
-import { formatKg, type Fmt, type LengthUnit } from "@orrn/domain";
+import { formatKg, type Fmt, type LengthUnit, type WasTier } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { Chip } from "@orrn/ui/components/chip";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { TierFitText, type Fit } from "@/features/die-room/tier-fit";
 import { bandText, driftChipTone, driftText, positionKey, positionTone, type ServerDriftTone, type ServerPosition } from "@/features/pack/line-preview";
 import { partyNoLabel } from "@/features/pack/party";
 import { useFmt } from "@/shared/lib/fmt";
@@ -22,12 +23,15 @@ export function range12ftText(fmt: Fmt, range12ft: number | null): string {
 
 /** The server's band verdict for the bundle (`bundle.getBySerial().band`, D15). */
 export type BundleBandView = {
-  source: "copy" | "section" | null;
+  source: "copy" | "section" | "tier" | null;
   minG: number | null;
   maxG: number | null;
   position: ServerPosition;
   tone: ServerDriftTone;
   percentTenths: number | null;
+  /** Which of the section's tiers (weight ranges) the bundle falls in. */
+  fit: Fit;
+  wasTier?: WasTier | null;
 };
 
 /**
@@ -113,6 +117,7 @@ export function BundleFacts({
                 {t("pack.new.drift", { percent: drift })}
               </Chip>
             ) : null}
+            <TierFitText fit={band.fit} was={band.wasTier} detail />
           </span>
         ),
     },
@@ -122,7 +127,7 @@ export function BundleFacts({
       value: range12ftText(fmt, range12ft),
       mono: true,
     },
-    ...(bandRange
+    ...(bandRange && band.source !== "tier"
       ? [
           {
             key: "band",

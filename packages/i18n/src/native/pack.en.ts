@@ -57,7 +57,7 @@ export const packEn = {
     copyLockedNote: "Locked to the copy this order line asks for.",
     scaleSilent: "A scale is set up but sends nothing. Type the weight and say why.",
     scaleChip: "{state} {kg} kg",
-    liveChecking: "Checking against the band",
+    liveChecking: "Checking against the weight range",
     rejectsLine: "Rejects: {count} {count:piece|pieces}",
     typedBundles: "{count} typed",
     saved: "Packed",

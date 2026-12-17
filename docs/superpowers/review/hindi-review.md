@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12643 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -146,7 +146,7 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `range.inRange` | In range | रेंज में |
 | `range.below` | Below range | रेंज से कम |
 | `range.above` | Above range | रेंज से ज़्यादा |
-| `range.noRange` | No range set | रेंज नहीं डाली |
+| `range.noRange` | No known weight range | वज़न रेंज पता नहीं |
 | `printJob.queued` | Waiting | इंतज़ार में |
 | `printJob.sent` | Sent to printer | प्रिंटर को भेजा |
 | `printJob.success` | Printed | प्रिंट हो गया |
@@ -830,10 +830,10 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `new.discardBody` | The {count} {count:bundle\|bundles} you entered will be cleared. This can't be undone. | आपके डाले {count} bundle हट जाएंगे। यह वापस नहीं होगा। |
 | `new.discard` | Discard | हटा दें |
 | `new.forbidden` | Your role can't pack bundles. Ask an admin if you need it. | आपका रोल bundle पैक नहीं कर सकता। ज़रूरत हो तो एडमिन से कहें। |
-| `new.liveBand` | Band {band} | बैंड {band} |
-| `new.liveBandCopy` | Copy band {band} | कॉपी का बैंड {band} |
+| `new.liveBand` | Weight range {band} | वज़न रेंज {band} |
+| `new.liveBandCopy` | Weight range of this copy {band} | इस कॉपी की वज़न रेंज {band} |
 | `new.drift` | Drift {percent} | ड्रिफ्ट {percent} |
-| `new.driftBasis` | against the band start | बैंड की शुरुआत से |
+| `new.driftBasis` | against the start of the weight range | वज़न रेंज की शुरुआत से |
 | `new.saveCast` | Pick the cast these bundles came from, then save again. | जिस कास्ट से ये bundle बने वह चुनें, फिर से सेव करें। |
 | `new.saveCopy` | Pick the die copy, then save again. | Die की कॉपी चुनें, फिर से सेव करें। |
 | `new.saveCopyPending` | Die copy {code} is waiting for review, so it can't be packed from yet. In the first step pick No copy named, then save again. If the order is for this copy, ask the office. | Die कॉपी {code} की जाँच अभी बाकी है, इसलिए उससे पैक नहीं हो सकता। पहले स्टेप में "कॉपी नहीं चुनी" चुनें, फिर से सेव करें। अगर ऑर्डर इसी कॉपी का है, तो ऑफ़िस से कहें। |
@@ -935,9 +935,9 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `source.booking` | Booking, not confirmed | बुकिंग, कन्फ़र्म नहीं |
 | `source.lineDetail` | {baki} {massUnit} baki of {ordered} {massUnit} ordered | {ordered} {massUnit} ऑर्डर में से {baki} {massUnit} बाकी |
 | `source.copy` | Die copy | Die कॉपी |
-| `source.copyHint` | The copy that made these bundles. Its band judges the weight. | जिस कॉपी से ये bundle बने। वज़न उसी के बैंड से जांचा जाएगा। |
+| `source.copyHint` | The copy that made these bundles. Its weight range judges the weight. | जिस कॉपी से ये bundle बने। वज़न उसी की वज़न रेंज से जांचा जाएगा। |
 | `source.noCopy` | No copy named | कॉपी नहीं चुनी |
-| `source.noCopyHint` | The section's main band judges the weight. | वज़न सेक्शन के मुख्य बैंड से जांचा जाएगा। |
+| `source.noCopyHint` | The section's weight ranges judge the weight. | वज़न सेक्शन की वज़न रेंज से जांचा जाएगा। |
 | `source.copyRequired` | Pick the die copy. This die belongs to a customer. | Die की कॉपी चुनें। यह die किसी ग्राहक की है। |
 | `source.latest` | Latest {kg} | ताज़ा {kg} |
 | `source.cast` | Cast | कास्ट |
@@ -1213,9 +1213,9 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `facts.section` | Section | सेक्शन |
 | `facts.po` | PO | PO |
 | `facts.session` | Packing session | पैकिंग सेशन |
-| `facts.dieBand` | Die range /12' | Die रेंज /12' |
+| `facts.dieBand` | Section weight range | सेक्शन की वज़न रेंज |
 | `facts.packed` | Packed | पैक हुआ |
-| `facts.copyBand` | Copy band /12' | कॉपी का बैंड /12' |
+| `facts.copyBand` | Die copy weight range | Die कॉपी की वज़न रेंज |
 | `facts.location` | Yard | यार्ड |
 | `facts.noLocation` | No yard recorded | यार्ड दर्ज नहीं |
 | `facts.packedFor` | Packed for | किसके लिए पैक हुआ |
@@ -1643,7 +1643,7 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | Key | English | हिंदी |
 |---|---|---|
 | `title` | Dies | Die |
-| `subtitle` | Weight bands and measurements for every die. | हर die का वज़न रेंज और नाप। |
+| `subtitle` | Weight ranges and measurements for every die. | हर die का वज़न रेंज और नाप। |
 | `newDie` | New die | नया die |
 | `search` | Search code, series or section | कोड, सीरीज़ या सेक्शन खोजें |
 | `searchLabel` | Search dies | Die खोजें |
@@ -1685,8 +1685,8 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `form.name` | Name | नाम |
 | `form.weightMin` | Min weight ({sectionUnit}) | कम से कम वज़न ({sectionUnit}) |
 | `form.weightMax` | Max weight ({sectionUnit}) | ज़्यादा से ज़्यादा वज़न ({sectionUnit}) |
-| `form.rangeHint` | Weight of one 12 ft length, in {massUnit}. | 12 ft लंबाई का वज़न, {massUnit} में। |
-| `form.rangeHintUnit` | Weight in {sectionUnit}. | वज़न {sectionUnit} में। |
+| `form.rangeHint` | Weight of one 12 ft length, in {massUnit}. Leave both empty if you do not know the range. | 12 ft लंबाई का वज़न, {massUnit} में। रेंज पता न हो तो दोनों खाली छोड़ें। |
+| `form.rangeHintUnit` | Weight in {sectionUnit}. Leave both empty if you do not know the range. | वज़न {sectionUnit} में। रेंज पता न हो तो दोनों खाली छोड़ें। |
 | `form.rangeOrder` | Max weight can't be less than min weight. | ज़्यादा से ज़्यादा वज़न, कम से कम वज़न से कम नहीं हो सकता। |
 | `form.status` | Status | स्टेटस |
 | `form.statusHint` | Archived dies don't show in Pack. | बंद die पैकिंग में नहीं दिखते। |
@@ -2542,7 +2542,7 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `team.roleHints.foundry` | Cast entry and spectro. Approves cast close-outs. | कास्ट एंट्री और स्पेक्ट्रो। कास्ट क्लोज़ को मंज़ूरी देना। |
 | `team.roleHints.press` | Press runs, die weight readings, quality checks and ageing. | प्रेस रन, die वज़न रीडिंग, क्वालिटी जाँच और एजिंग। |
 | `team.roleHints.storekeeper` | Scrap weighing, and items issued from or returned to the store. | स्क्रैप का वज़न, और स्टोर से सामान देना और वापस लेना। |
-| `team.roleHints.die_room` | Die cards, nitriding, die weight readings. Proposes tier changes. | Die कार्ड, नाइट्राइडिंग, die वज़न रीडिंग। टियर बदलने का प्रस्ताव। |
+| `team.roleHints.die_room` | Die cards, nitriding, die weight readings. Proposes rank changes. | Die कार्ड, नाइट्राइडिंग, die वज़न रीडिंग। रैंक बदलने का प्रस्ताव। |
 | `team.roleHints.operator` | Packs bundles, scans into dispatches, voids bundles and prints labels. | Bundle पैक करना, dispatch में स्कैन करना, bundle रद्द करना और लेबल प्रिंट करना। |
 | `team.roleHints.viewer` | Can see everything. Can't change anything. | सब कुछ देख सकते हैं, कुछ बदल नहीं सकते। |
 | `team.sendInvite` | Send invite | इनवाइट भेजें |
@@ -2644,7 +2644,7 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `thresholds.intro` | The limits the screens colour by. Type a percent. A change applies from the next request. | स्क्रीन इन सीमाओं से रंग तय करती हैं। प्रतिशत में लिखें। बदलाव अगले अनुरोध से लागू होता है। |
 | `thresholds.readOnly` | Only owners and admins can change thresholds. | सीमाएं सिर्फ़ मालिक और एडमिन बदल सकते हैं। |
 | `thresholds.drift` | Die weight drift | Die वज़न का ड्रिफ्ट |
-| `thresholds.driftHint` | How far a bundle sits above its band start. Up to the green limit is green, up to the amber limit is amber, above that is red. | बंडल अपने बैंड की शुरुआत से कितना ऊपर है। हरी सीमा तक हरा, अंबर सीमा तक अंबर, उसके ऊपर लाल। |
+| `thresholds.driftHint` | How far a bundle sits above the start of its weight range. Up to the green limit is green, up to the amber limit is amber, above that is red. | बंडल अपनी वज़न रेंज की शुरुआत से कितना ऊपर है। हरी सीमा तक हरा, अंबर सीमा तक अंबर, उसके ऊपर लाल। |
 | `thresholds.driftGreen` | Green up to (%) | हरा यहां तक (%) |
 | `thresholds.driftAmber` | Amber up to (%) | अंबर यहां तक (%) |
 | `thresholds.recovery` | Press recovery | प्रेस रिकवरी |
@@ -2671,12 +2671,12 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `modules.switchesHint` | A switch applies from the next request. | स्विच अगले अनुरोध से लागू होता है। |
 | `modules.on` | On | चालू |
 | `modules.off` | Off | बंद |
-| `modules.dieBands` | Die bands | Die बैंड |
-| `modules.dieBandsHint` | Off hides the band and the band-start basis. The stored grams are not rewritten. | बंद करने पर बैंड और बैंड-शुरुआत वाला आधार छिप जाता है। सेव ग्राम नहीं बदलते। |
+| `modules.dieBands` | Die weight ranges | Die की वज़न रेंज |
+| `modules.dieBandsHint` | Off hides the weight range and the basis that starts from it. The stored grams are not rewritten. | बंद करने पर वज़न रेंज और उसकी शुरुआत वाला आधार छिप जाता है। सेव ग्राम नहीं बदलते। |
 | `modules.priceOnSalesOrder` | Price on the sales order | सेल्स ऑर्डर पर कीमत |
 | `modules.priceOnSalesOrderHint` | On shows the rate per kg to staff who hold the price action. The party portal never shows a rate. | चालू हो तो कीमत वाली कार्रवाई वाले स्टाफ़ को प्रति kg रेट दिखता है। पार्टी पोर्टल पर रेट कभी नहीं दिखता। |
 | `modules.dieRequired` | Die required on order lines | ऑर्डर लाइन पर die ज़रूरी |
-| `modules.dieRequiredHint` | On: confirming an order needs a die copy or a tier. Off: it may go ahead on the section alone. | चालू: ऑर्डर पक्का करने के लिए die कॉपी या टियर चाहिए। बंद: सिर्फ़ सेक्शन पर भी आगे बढ़ सकता है। |
+| `modules.dieRequiredHint` | On: confirming an order needs a die copy or a die rank. Off: it may go ahead on the section alone. | चालू: ऑर्डर पक्का करने के लिए die कॉपी या die रैंक चाहिए। बंद: सिर्फ़ सेक्शन पर भी आगे बढ़ सकता है। |
 | `modules.portalEnabled` | Party portal | पार्टी पोर्टल |
 | `modules.portalEnabledHint` | Parties with a login see their orders, dispatches and certificates at /portal. | लॉगिन वाली पार्टियां अपने ऑर्डर, डिस्पैच और सर्टिफ़िकेट /portal पर देखती हैं। |
 | `modules.requireCast` | Cast number on bundles | Bundle पर कास्ट नंबर |
@@ -2924,10 +2924,10 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `hub.locationsHint` | Yards and stores where stock sits | यार्ड और स्टोर जहां स्टॉक रहता है |
 | `hub.locationsNoun` | {count:place\|places} | {count:जगह\|जगहें} |
 | `hub.sections` | Sections | सेक्शन |
-| `hub.sectionsHint` | The catalogue of sections and their weight bands | सेक्शन की लिस्ट और उनकी वज़न रेंज |
+| `hub.sectionsHint` | The catalogue of sections and their weight ranges | सेक्शन की लिस्ट और उनकी वज़न रेंज |
 | `hub.sectionsNoun` | {count:section\|sections} | {count:सेक्शन\|सेक्शन} |
 | `hub.dieCopies` | Die copies | Die कॉपी |
-| `hub.dieCopiesHint` | Every physical die of every section, with its tier | हर सेक्शन की हर असली die, उसके टियर के साथ |
+| `hub.dieCopiesHint` | Every physical die of every section, with its rank | हर सेक्शन की हर असली die, उसकी रैंक के साथ |
 | `hub.dieCopiesNoun` | {count:copy\|copies} | {count:कॉपी\|कॉपी} |
 | `hub.toConfirm` | Vendors to confirm | पक्की करने वाली पार्टियां |
 | `hub.toConfirmMeta` | Added at the kanta. Check each name, then confirm. | कांटे पर जोड़ी गईं। हर नाम जांचें, फिर पक्का करें। |
@@ -3083,7 +3083,7 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `streams.form.save` | Save stream | स्ट्रीम सेव करें |
 | `streams.errors.taken` | A return stream with that code or name is already in the list. | इस कोड या नाम की रिटर्न स्ट्रीम लिस्ट में पहले से है। |
 | `dieCopies.title` | Die copies | Die कॉपी |
-| `dieCopies.subtitle` | Every physical die of every section: its tier, status and latest weight. | हर सेक्शन की हर असली die: उसका टियर, स्टेटस और ताज़ा वज़न। |
+| `dieCopies.subtitle` | Every physical die of every section: its rank, status and latest weight. | हर सेक्शन की हर असली die: उसकी रैंक, स्टेटस और ताज़ा वज़न। |
 | `dieCopies.add` | Add die copy | Die कॉपी जोड़ें |
 | `dieCopies.empty` | No die copies yet | अभी कोई die कॉपी नहीं है |
 | `dieCopies.emptyBody` | Add the first copy of a section. Its code is the section code and a number, like 12170-1. | किसी सेक्शन की पहली कॉपी जोड़ें। उसका कोड सेक्शन कोड और एक नंबर होता है, जैसे 12170-1। |
@@ -3095,12 +3095,12 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `dieCopies.filters.clear` | Clear filters | फ़िल्टर हटाएं |
 | `dieCopies.columns.copy` | Copy | कॉपी |
 | `dieCopies.columns.section` | Section | सेक्शन |
-| `dieCopies.columns.tier` | Tier | टियर |
+| `dieCopies.columns.tier` | Rank | रैंक |
 | `dieCopies.columns.latest` | Latest {sectionUnit} | ताज़ा {sectionUnit} |
 | `dieCopies.columns.supplier` | Supplier | सप्लायर |
 | `dieCopies.columns.status` | Status | स्टेटस |
-| `dieCopies.tier` | Tier {rank} | टियर {rank} |
-| `dieCopies.notRanked` | Not ranked | टियर नहीं |
+| `dieCopies.tier` | Rank {rank} | रैंक {rank} |
+| `dieCopies.notRanked` | Not ranked | रैंक नहीं |
 | `dieCopies.noReading` | No reading | रीडिंग नहीं |
 | `dieCopies.status.available` | Ready | तैयार |
 | `dieCopies.status.in_use` | On the press | प्रेस पर |
@@ -3129,10 +3129,10 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `dieCopies.form.lifeInvalid` | Use a whole number of {massUnit}, above 0. | {massUnit} का पूरा नंबर डालें, 0 से ऊपर। |
 | `dieCopies.form.ftr` | FTR | FTR |
 | `dieCopies.form.ftrHint` | As written on the die card. | जैसा die कार्ड पर लिखा है। |
-| `dieCopies.form.tier` | First tier | पहला टियर |
+| `dieCopies.form.tier` | First rank | पहली रैंक |
 | `dieCopies.form.tierHint` | Only when you add the copy. Later changes go to a manager for approval. | सिर्फ़ कॉपी जोड़ते समय। बाद में बदलाव मैनेजर की मंज़ूरी से होता है। |
 | `dieCopies.form.tierInvalid` | Use a whole number from 1 to 99. | 1 से 99 तक का पूरा नंबर डालें। |
-| `dieCopies.form.tierLocked` | Tier changes are proposed from the die room and approved by a manager. | टियर का बदलाव die रूम से भेजा जाता है और मैनेजर मंज़ूर करते हैं। |
+| `dieCopies.form.tierLocked` | Rank changes are proposed from the die room and approved by a manager. | रैंक का बदलाव die रूम से भेजा जाता है और मैनेजर मंज़ूर करते हैं। |
 | `dieCopies.form.status` | Status | स्टेटस |
 | `dieCopies.form.notes` | Notes | नोट |
 | `dieCopies.form.save` | Save die copy | Die कॉपी सेव करें |
@@ -3757,8 +3757,8 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `benefits.orders.alt` | Demo data. Order SO-7 for KD Extrusion on a laptop. An amber panel waits for a manager to move 2 bundles, 94.674 kg, to SO-9 Tejura & Sons. The balance shows 2,360.000 kg ordered, 1,683.864 kg produced, 995.179 kg dispatched and 1,364.821 kg baki. | डेमो डेटा। लैपटॉप पर ऑर्डर SO-7, KD Extrusion के लिए। पीला पैनल मैनेजर का इंतज़ार कर रहा है: 2 bundle, 94.674 kg, SO-9 Tejura & Sons पर। बैलेंस में 2,360.000 kg ऑर्डर, 1,683.864 kg प्रोडक्शन, 995.179 kg dispatch, और 1,364.821 kg baki। |
 | `benefits.die.eyebrow` | Die room, on a laptop | डाई रूम, लैपटॉप पर |
 | `benefits.die.title` | Each die copy keeps its own weight record. | हर die कॉपी अपना वज़न रिकॉर्ड रखती है। |
-| `benefits.die.body` | A copy such as 13090-1 has its own band and readings. orrn works out the drift on every reading and marks a copy that runs above its band. | 13090-1 जैसी कॉपी का अपना बैंड और अपनी रीडिंग होती है। orrn हर रीडिंग पर ड्रिफ्ट निकालता है, और जो कॉपी अपने बैंड से ऊपर चलती है उसे चिह्नित करता है। |
-| `benefits.die.alt` | Demo data. Tee 13090 on a laptop in the die room. A green note says run 13090-1 first at 2.760 kg per 12 ft, in band. Copy 13090-2 is above band at +9.3 %, and copy 13090-3 is above band at +10.3 %. | डेमो डेटा। लैपटॉप पर डाई रूम में Tee 13090। हरा नोट कहता है कि 13090-1 पहले चले, 2.760 kg प्रति 12 ft, बैंड में। कॉपी 13090-2 बैंड से ऊपर है, +9.3 %। कॉपी 13090-3 भी बैंड से ऊपर है, +10.3 %। |
+| `benefits.die.body` | A copy such as 13090-1 has its own weight range and readings. orrn works out the drift on every reading and marks a copy that runs above its range. | 13090-1 जैसी कॉपी की अपनी वज़न रेंज और अपनी रीडिंग होती है। orrn हर रीडिंग पर ड्रिफ्ट निकालता है, और जो कॉपी अपनी रेंज से ऊपर चलती है उसे चिह्नित करता है। |
+| `benefits.die.alt` | Demo data. Tee 13090 on a laptop in the die room. A green note says run 13090-1 first at 2.760 kg per 12 ft, in range. Copy 13090-2 is above range at +9.3 %, and copy 13090-3 is above range at +10.3 %. | डेमो डेटा। लैपटॉप पर डाई रूम में Tee 13090। हरा नोट कहता है कि 13090-1 पहले चले, 2.760 kg प्रति 12 ft, रेंज में। कॉपी 13090-2 रेंज से ऊपर है, +9.3 %। कॉपी 13090-3 भी रेंज से ऊपर है, +10.3 %। |
 | `benefits.floor.eyebrow` | Today, on the packer's phone | आज, पैकर के फ़ोन पर |
 | `benefits.floor.title` | Screens your floor can read. | स्क्रीन जो आपका फ़्लोर पढ़ सके। |
 | `benefits.floor.body` | Floor screens come in Hindi and Gujarati. Each person gets one of 13 roles, and the role decides the screens. There are 44 step by step guides for the daily jobs. | फ़्लोर की स्क्रीन हिंदी और गुजराती में मिलती हैं। हर व्यक्ति को 13 में से एक रोल मिलता है, और रोल तय करता है कि कौन सी स्क्रीन दिखेंगी। रोज़ के काम के 44 कदम दर कदम गाइड हैं। |
@@ -3785,8 +3785,8 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `flow.office.alt` | Demo data. Bundle BG-000008-B014 on a phone, in stock. Angle 11250, 48.43 kg, 24 pieces, 12 ft, 2.018 kg per 12 ft in range, drift +0.9 %, die copy 11250-1, cast K1. | डेमो डेटा। फ़ोन पर bundle BG-000008-B014, स्टॉक में। Angle 11250, 48.43 kg, 24 पीस, 12 ft, 2.018 kg प्रति 12 ft, रेंज में, ड्रिफ्ट +0.9 %, die कॉपी 11250-1, कास्ट K1। |
 | `proof.title` | Made around the first plant's own codes. | पहले प्लांट के अपने कोड के हिसाब से बना। |
 | `proof.body` | The cast code is the one the foundry already writes on paper. The packing list uses the plant's own book prefix. orrn lays out labels for the plant's current 102.25 by 76.20 mm label stock. | कास्ट का कोड वही है जो फाउंड्री कागज़ पर पहले से लिखती है। पैकिंग लिस्ट प्लांट की अपनी बुक का प्रीफिक्स इस्तेमाल करती है। orrn लेबल को प्लांट के मौजूदा 102.25 गुणा 76.20 mm लेबल स्टॉक पर बिठाता है। |
-| `proof.caption` | Stock by section, with each section's band in kg per 12 ft. | सेक्शन के हिसाब से स्टॉक, हर सेक्शन का बैंड kg प्रति 12 ft में। |
-| `proof.alt` | Demo data. Stock by section on a laptop. 74 bundles and 3,849.6 kg in stock, 10 held. Each section shows kg, the weight band in kg per 12 ft and the bundle count, such as Angle 11250 with 21 bundles. | डेमो डेटा। लैपटॉप पर सेक्शन के हिसाब से स्टॉक। 74 bundle और 3,849.6 kg स्टॉक में, 10 होल्ड पर। हर सेक्शन पर kg, kg प्रति 12 ft में वज़न बैंड, और bundle की गिनती, जैसे Angle 11250 के 21 bundle। |
+| `proof.caption` | Stock by section, with each section's weight range in kg per 12 ft. | सेक्शन के हिसाब से स्टॉक, हर सेक्शन की वज़न रेंज kg प्रति 12 ft में। |
+| `proof.alt` | Demo data. Stock by section on a laptop. 74 bundles and 3,849.6 kg in stock, 10 held. Each section shows kg, the weight range in kg per 12 ft and the bundle count, such as Angle 11250 with 21 bundles. | डेमो डेटा। लैपटॉप पर सेक्शन के हिसाब से स्टॉक। 74 bundle और 3,849.6 kg स्टॉक में, 10 होल्ड पर। हर सेक्शन पर kg, kg प्रति 12 ft में वज़न रेंज, और bundle की गिनती, जैसे Angle 11250 के 21 bundle। |
 | `proof.roles` | roles. The role decides the screens a person sees. | रोल। रोल तय करता है कि व्यक्ति को कौन सी स्क्रीन दिखें। |
 | `proof.actions` | plant actions. The server checks each change against the role. | प्लांट के काम। सर्वर हर बदलाव को रोल से जांचता है। |
 | `proof.approvals` | kinds of change need a second person, the owner included. | तरह के बदलावों के लिए दूसरा व्यक्ति चाहिए, मालिक के लिए भी। |
@@ -3880,7 +3880,7 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `terms.sections.availability.title` | Availability and termination | उपलब्धता और समाप्ति |
 | `terms.sections.availability.body` | The service is provided without a promise of uninterrupted availability. Planned maintenance, provider faults, and network failures can affect access. You may stop using orrn, and we may suspend access for breach or risk. Provisions about records and payment survive termination. | बिना रुकावट उपलब्धता का वादा नहीं किया जाता। Maintenance, प्रदाता की खराबी और network समस्या से उपयोग प्रभावित हो सकता है। आप orrn उपयोग बंद कर सकते हैं। उल्लंघन या जोखिम पर हम एक्सेस स्थगित कर सकते हैं। रिकॉर्ड और भुगतान की शर्तें समाप्ति के बाद भी लागू रहेंगी। |
 
-### refusal (195)
+### refusal (199)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3936,12 +3936,13 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `sectionArchived` | This die is archived. No new copies can be added. | यह die आर्काइव है। नई कॉपी नहीं जोड़ी जा सकती। |
 | `newOnRack` | A new copy starts in the rack. Send it to nitriding from its card. | नई कॉपी रैक में शुरू होती है। उसे कार्ड से नाइट्राइडिंग पर भेजें। |
 | `newOnTrial` | A new copy starts on trial. A manager can release it once it has passed. | नई कॉपी ट्रायल पर शुरू होती है। पास होने पर मैनेजर उसे छोड़ सकता है। |
-| `pickBand` | Pick a band of this die. | इस die का कोई बैंड चुनें। |
+| `pickBand` | Pick a weight range of this die. | इस die की कोई वज़न रेंज चुनें। |
 | `nitridingFuture` | The nitriding date can't be in the future. | नाइट्राइडिंग की तारीख आगे की नहीं हो सकती। |
-| `bandOnlyLift` | A band is only given with a lift. | बैंड सिर्फ लिफ्ट के साथ दिया जाता है। |
-| `pickTier` | Pick a tier first. | पहले टियर चुनें। |
-| `tierPending` | {code} already has a tier change waiting for approval. | {code} का टियर बदलाव पहले से मंज़ूरी के इंतज़ार में है। |
-| `alreadyTier` | {code} is already on that tier. | {code} पहले से उसी टियर पर है। |
+| `bandOnlyLift` | A weight range is only given with a move. | वज़न रेंज सिर्फ़ दूसरी रेंज में ले जाते समय दी जाती है। |
+| `pickTier` | Pick a rank first. | पहले रैंक चुनें। |
+| `tierPending` | {code} already has a rank change waiting for approval. | {code} का रैंक बदलाव पहले से मंज़ूरी के इंतज़ार में है। |
+| `alreadyTier` | {code} already has that rank. | {code} की रैंक पहले से यही है। |
+| `alreadyBand` | {code} is already on that weight range. | {code} पहले से उसी वज़न रेंज पर है। |
 | `chemicalUnused` | Nothing was used of {name}. Leave its store item empty. | {name} कुछ इस्तेमाल नहीं हुआ। उसका स्टोर आइटम खाली छोड़ें। |
 | `itemNotKg` | {item} is counted in {unit}. Pick a store item counted in kg. | {item} {unit} में गिना जाता है। kg में गिना जाने वाला स्टोर आइटम चुनें। |
 | `notAtNitriding` | {code} is not out at nitriding. | {code} नाइट्राइडिंग पर बाहर नहीं है। |
@@ -4011,6 +4012,7 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `stillNeeds` | This order is {status}. It still needs: | यह ऑर्डर {status} है। इसमें अभी ये बाकी हैं: |
 | `enterPieces` | Enter the pieces. | पीस लिखें। |
 | `weightMore` | Weight must be more than 0. | वज़न 0 से ज़्यादा होना चाहिए। |
+| `noKnownWeight` | The weight of die {die} is not known yet. Enter the weight instead of the pieces. | die {die} का वज़न अभी पता नहीं है। पीस की जगह वज़न लिखें। |
 | `ratesOff` | Rates on orders are turned off for this plant. | इस प्लांट में ऑर्डर पर रेट बंद हैं। |
 | `planWindow` | The plan must end after it starts and last at most 24 hours. | प्लान शुरू होने के बाद खत्म होना चाहिए और ज़्यादा से ज़्यादा 24 घंटे का हो। |
 | `thatPressRetired` | That press is retired. | वह press बंद है। |
@@ -4043,13 +4045,15 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `addedLineUnpriced` | This line can't be priced from the master today. Set the base metal rate and the plant conversion first. | आज मास्टर से इस लाइन का भाव नहीं बन सकता। पहले बेस मेटल रेट और प्लांट कन्वर्ज़न डालें। |
 | `unfrozenConfirmed` | This line was confirmed without a price from the master. Change its rate on the order. | यह लाइन मास्टर के भाव के बिना कन्फर्म हुई थी। इसका रेट ऑर्डर पर बदलें। |
 | `minOverMax` | The minimum weight can't be more than the maximum weight. | कम से कम वज़न, ज़्यादा से ज़्यादा वज़न से ज़्यादा नहीं हो सकता। |
+| `wallNeeded` | Enter the wall thickness. | दीवार की मोटाई डालें। |
+| `bothWeights` | Enter both the lowest and the highest weight. | सबसे कम और सबसे ज़्यादा, दोनों वज़न डालें। |
 | `dieExists` | A die with this series and section code already exists. | इस सीरीज़ और सेक्शन कोड की die पहले से है। |
 | `copyOwnerClash` | {code} belongs to another customer. Clear that copy's owner first. | {code} दूसरे ग्राहक की है। पहले उस कॉपी का मालिक हटाएं। |
-| `bandExists` | {code} already has a band {min} to {max} kg/12ft at {wall} mm. Add the copy to that band instead. | {code} का {min} से {max} kg/12ft, {wall} mm वाला बैंड पहले से है। कॉपी को उसी बैंड में जोड़ें। |
-| `bandRetired` | This band is retired. | यह बैंड बंद है। |
-| `copyOnBand` | {code} is still on this band. Lift it to another band first. | {code} अभी इस बैंड पर है। पहले उसे दूसरे बैंड में ले जाएं। |
-| `liftWaiting` | A lift to this band is waiting for approval. | इस बैंड में ले जाने की मंज़ूरी बाकी है। |
-| `bandRaced` | A copy was put on this band meanwhile. Try again. | इस बीच इस बैंड पर एक कॉपी रखी गई। फिर कोशिश करें। |
+| `bandExists` | {code} already has a weight range {min} to {max} kg/12ft at {wall} mm. Add the copy to that range instead. | {code} की {min} से {max} kg/12ft, {wall} mm वाली वज़न रेंज पहले से है। कॉपी को उसी रेंज में जोड़ें। |
+| `bandRetired` | This weight range is retired. | यह वज़न रेंज बंद है। |
+| `copyOnBand` | {code} is still on this weight range. Move it to another range first. | {code} अभी इस वज़न रेंज पर है। पहले उसे दूसरी रेंज में ले जाएं। |
+| `liftWaiting` | A move to this weight range is waiting for approval. | इस वज़न रेंज में ले जाने की मंज़ूरी बाकी है। |
+| `bandRaced` | A copy was put on this weight range meanwhile. Try again. | इस बीच इस वज़न रेंज पर एक कॉपी रखी गई। फिर कोशिश करें। |
 | `lineFull` | {line} already has {holders}. Take one back before issuing {copy}. | {line} पर पहले से {holders} हैं। {copy} देने से पहले एक वापस लें। |
 | `lineFullDieOut` | {line} already has {holders}. Take one back, or record the die out of {out}, before issuing {copy}. | {line} पर पहले से {holders} हैं। {copy} देने से पहले एक वापस लें, या {out} की die निकलना दर्ज करें। |
 | `joinAnd` |  and  |  और  |
@@ -4167,7 +4171,7 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `pack.copyLockedNote` | Locked to the copy this order line asks for. | इस order line की माँगी हुई copy पर लॉक है। |
 | `pack.scaleSilent` | A scale is set up but sends nothing. Type the weight and say why. | Scale लगा है पर कुछ भेज नहीं रहा। वज़न टाइप करें और कारण बताएं। |
 | `pack.scaleChip` | {state} {kg} kg | {state} {kg} kg |
-| `pack.liveChecking` | Checking against the band | Band से जांच रहे हैं |
+| `pack.liveChecking` | Checking against the weight range | वज़न रेंज से जांच रहे हैं |
 | `pack.rejectsLine` | Rejects: {count} {count:piece\|pieces} | Reject: {count} पीस |
 | `pack.typedBundles` | {count} typed | {count} टाइप किए |
 | `pack.saved` | Packed | Pack हुआ |
@@ -4211,7 +4215,7 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `dispatch.sharing` | Preparing the file | फ़ाइल बन रही है |
 | `dispatch.plSection` | {label} · {count} {count:bundle\|bundles} | {label} · {count} bundle |
 | `dispatch.plFacts` | {pcs} pcs, {length}, {kg12} kg/12ft | {pcs} पीस, {length}, {kg12} kg/12ft |
-| `dispatch.plBand` | Band {band} | बैंड {band} |
+| `dispatch.plBand` | Range /12' {band} | रेंज /12' {band} |
 | `more.diesCount` | {count} {count:die\|dies} | {count} die |
 | `more.customersCount` | {count} {count:customer\|customers} | {count} कस्टमर |
 | `more.typeToSearch` | Search by name or code | नाम या कोड से खोजें |
@@ -4251,8 +4255,8 @@ Counts: 12626 screen strings in 60 groups, 45 guides with 866 strings.
 | `dies.partial` | Showing the first {count} copies. Search to find the others. | पहली {count} कॉपी दिख रही हैं। बाकी खोजने के लिए सर्च करें। |
 | `dies.showMore` | Show {count} more | {count} और दिखाएं |
 | `dies.nothingTitle` | Nothing needs attention | किसी पर ध्यान की जरूरत नहीं |
-| `dies.nothingBody` | Every copy is in its band and in the rack, with a reading this month. | हर कॉपी अपने बैंड में है, इस महीने नापी गई है और रैक में है। |
-| `dies.reason.above_band` | Above band | बैंड से ऊपर |
+| `dies.nothingBody` | Every copy is in its weight range and in the rack, with a reading this month. | हर कॉपी अपनी वज़न रेंज में है, इस महीने नापी गई है और रैक में है। |
+| `dies.reason.above_band` | Above range | रेंज से ऊपर |
 | `dies.reason.at_nitriding` | At nitriding | नाइट्राइडिंग पर |
 | `dies.reason.at_maker` | At die maker | डाई मेकर के पास |
 | `dies.reason.on_trial` | On trial | ट्रायल पर |
@@ -4637,7 +4641,7 @@ Please check, Lalubhai:
 | `allKinds` | All kinds | सभी किस्म |
 | `kind.dc_note` | Debit or credit note | डेबिट या क्रेडिट नोट |
 | `kind.cast_close` | Cast close | कास्ट बंद करना |
-| `kind.die_rerank` | Die tier change | Die का टियर बदलना |
+| `kind.die_rerank` | Die rank change | Die की रैंक बदलना |
 | `kind.dispatch_overdraw` | Dispatch over the order | ऑर्डर से ज़्यादा dispatch |
 | `kind.phantom_void` | Void after a count | गिनती के बाद void |
 | `kind.die_owner_override` | Use another customer's die | दूसरे ग्राहक की die चलाना |
@@ -4654,11 +4658,11 @@ Please check, Lalubhai:
 | `subject.ageingOverride` | Release {number} on approval | मंज़ूरी पर {number} छोड़ें |
 | `subject.dcDebit` | Debit note {number} on {lot} | {lot} पर डेबिट नोट {number} |
 | `subject.dcCredit` | Credit note {number} on {lot} | {lot} पर क्रेडिट नोट {number} |
-| `subject.dieRerank` | Copy {code}, tier {from} to {to} | कॉपी {code}, टियर {from} से {to} |
-| `subject.dieRerankNew` | Copy {code}, set tier {to} | कॉपी {code}, टियर {to} करें |
+| `subject.dieRerank` | Copy {code}, rank {from} to {to} | कॉपी {code}, रैंक {from} से {to} |
+| `subject.dieRerankNew` | Copy {code}, set rank {to} | कॉपी {code}, रैंक {to} करें |
 | `subject.reallocate` | {count} {count:bundle\|bundles}, {kg} {massUnit}: {from} to {to} | {count} bundle, {kg} {massUnit}: {from} से {to} को |
 | `subject.dieLift` | Copy {code}: {from} to {to} | कॉपी {code}: {from} से {to} |
-| `subject.dieLiftRank` | Copy {code}, tier {fromRank} to {toRank}: {from} to {to} | कॉपी {code}, टियर {fromRank} से {toRank}: {from} से {to} |
+| `subject.dieLiftRank` | Copy {code}, rank {fromRank} to {toRank}: {from} to {to} | कॉपी {code}, रैंक {fromRank} से {toRank}: {from} से {to} |
 | `subject.lateEntry` | Run {number} on {line}, entered late | {line} पर रन {number}, बाद में भरा गया |
 | `subject.lateEntryNoLine` | Run {number}, entered late | रन {number}, बाद में भरा गया |
 | `subject.generic` | {ref} | {ref} |
@@ -4687,8 +4691,8 @@ Please check, Lalubhai:
 | `foundry.loadError` | The live figures didn't load, so Approve is off. Reject is open. Check the connection and try again. | ताज़ा आँकड़े नहीं आए, इसलिए मंज़ूर बंद है। नामंज़ूर खुला है। कनेक्शन देखकर फिर कोशिश करें। |
 | `openCast` | Open cast | कास्ट खोलें |
 | `openMelt` | Open melt | मेल्ट खोलें |
-| `band.main` | main band | मुख्य बैंड |
-| `band.other` | another band | दूसरा बैंड |
+| `band.main` | main weight range | मुख्य वज़न रेंज |
+| `band.other` | another weight range | दूसरी वज़न रेंज |
 | `late.title` | The run | रन |
 | `late.run` | Run | रन |
 | `late.line` | Press | प्रेस |
@@ -4717,19 +4721,19 @@ Please check, Lalubhai:
 | `facts.newNumber` | new number | नया नंबर |
 | `facts.tierTitle` | The copy now | कॉपी अभी |
 | `facts.copy` | Copy | कॉपी |
-| `facts.tier` | Tier | टियर |
+| `facts.tier` | Rank | रैंक |
 | `facts.tierValue` | {from} to {to} | {from} से {to} |
 | `facts.tierNone` | not set | तय नहीं |
-| `facts.band` | Band | बैंड |
+| `facts.band` | Weight range | वज़न रेंज |
 | `facts.bandValue` | {from} to {to} | {from} से {to} |
 | `facts.bandNow` | {band} (now) | {band} (अभी) |
 | `facts.reading` | Last reading | आखिरी रीडिंग |
 | `facts.readingValue` | {kg} {sectionUnit}, {when} | {kg} {sectionUnit}, {when} |
 | `facts.readingNone` | No reading yet | अभी कोई रीडिंग नहीं |
-| `facts.above` | above the band | बैंड से ऊपर |
-| `facts.below` | below the band | बैंड से नीचे |
-| `facts.inside` | inside the band | बैंड के अंदर |
-| `facts.changedSince` | The copy changed after this request. It is now tier {tier} on {band}. Check before you approve. | यह मांगने के बाद कॉपी बदल गई: अब {band} पर टियर {tier} है। मंज़ूर करने से पहले देख लें। |
+| `facts.above` | above the range | रेंज से ऊपर |
+| `facts.below` | below the range | रेंज से नीचे |
+| `facts.inside` | inside the range | रेंज के अंदर |
+| `facts.changedSince` | The copy changed after this request. It is now rank {tier} on {band}. Check before you approve. | यह मांगने के बाद कॉपी बदल गई: अब {band} पर रैंक {tier} है। मंज़ूर करने से पहले देख लें। |
 | `facts.offBandTitle` | The bundle now | Bundle अभी |
 | `facts.offBandBundle` | Bundle | Bundle |
 | `facts.offBandOn` | {serial} on {code} | {code} पर {serial} |
@@ -4795,7 +4799,7 @@ Please check, Lalubhai:
 | `emptyBody` | Nothing matches this filter. | इस फ़िल्टर में कुछ नहीं मिला। |
 | `error` | The requests didn't load. Check the connection and try again. | रिक्वेस्ट लोड नहीं हुईं। कनेक्शन देखें और फिर से कोशिश करें। |
 
-### dieRoom (563)
+### dieRoom (572)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4805,7 +4809,7 @@ Please check, Lalubhai:
 | `print.readings` | Last readings | पिछली रीडिंग |
 | `share.button` | Share | शेयर करें |
 | `share.title` | Share {section} | {section} शेयर करें |
-| `share.description` | Send the press drawing as a link that expires. The page shows the section, the drawing and the weight band. It shows no stock, no costs and no customers. | प्रेस ड्रॉइंग को ऐसे लिंक से भेजें जो तय समय पर बंद हो जाता है। पेज पर सेक्शन, ड्रॉइंग और वज़न की रेंज दिखती है। स्टॉक, कीमत या कस्टमर नहीं दिखते। |
+| `share.description` | Send the press drawing as a link that expires. The page shows the section, the drawing and the weight ranges. It shows no stock, no costs and no customers. | प्रेस ड्रॉइंग को ऐसे लिंक से भेजें जो तय समय पर बंद हो जाता है। पेज पर सेक्शन, ड्रॉइंग और वज़न की रेंज दिखती है। स्टॉक, कीमत या कस्टमर नहीं दिखते। |
 | `share.partyLabel` | Party | पार्टी |
 | `share.partyOptional` | Optional. Name who the link is for. | ज़रूरी नहीं। लिंक किसके लिए है, यह लिखें। |
 | `share.partyPlaceholder` | Pick a customer | कस्टमर चुनें |
@@ -4854,7 +4858,6 @@ Please check, Lalubhai:
 | `share.page.range` | {min} to {max} | {min} से {max} |
 | `share.page.wall` | Wall | दीवार |
 | `share.page.alloy` | Alloy and temper | एलॉय और टेम्पर |
-| `share.page.tier` | Best tier | सबसे अच्छा टियर |
 | `share.page.owner` | Owner | मालिक |
 | `share.page.openUntil` | This link is open until {date} | यह लिंक {date} तक खुला है |
 | `share.page.goneTitle` | This link is no longer available | यह लिंक अब उपलब्ध नहीं है |
@@ -4865,12 +4868,13 @@ Please check, Lalubhai:
 | `share.page.errorBody` | Check your connection and try again. | अपना कनेक्शन देखें और फिर कोशिश करें। |
 | `copies.title` | Copies | कॉपी |
 | `copies.copy` | Copy | कॉपी |
-| `copies.tier` | Tier {rank} | टियर {rank} |
-| `copies.untiered` | No tier | कोई टियर नहीं |
+| `copies.tier` | Rank {rank} | रैंक {rank} |
+| `copies.untiered` | No rank | कोई रैंक नहीं |
 | `copies.latestWeight` | Latest kg/12ft | ताज़ा kg/12ft |
 | `copies.drift` | Drift | बढ़त |
-| `copies.band` | Band | बैंड |
-| `copies.primaryBand` | Main band | मुख्य बैंड |
+| `copies.band` | Weight range | वज़न रेंज |
+| `copies.primaryBand` | Main weight range | मुख्य वज़न रेंज |
+| `copies.notPicked` | Weight range not picked | वज़न रेंज नहीं चुनी |
 | `copies.owner` | Owner | मालिक |
 | `copies.rack` | Rack | रैक |
 | `copies.empty` | No copies of this die yet. | इस die की अभी कोई कॉपी नहीं। |
@@ -4884,20 +4888,29 @@ Please check, Lalubhai:
 | `status.on_trial` | On trial | ट्रायल पर |
 | `status.returned_to_party` | Returned to party | पार्टी को वापस दी |
 | `status.pending` | Pending review | समीक्षा बाकी |
-| `bands.title` | Bands | बैंड |
-| `bands.add` | Add band | बैंड जोड़ें |
+| `fit.title` | Tier | टियर |
+| `fit.unknown` | No known weight range | वज़न रेंज पता नहीं |
+| `fit.in` | Tier {tier} | टियर {tier} |
+| `fit.inMany` | Tiers {tiers} | टियर {tiers} |
+| `fit.below` | Lighter than tier {tier} | टियर {tier} से हल्का |
+| `fit.above` | Heavier than tier {tier} | टियर {tier} से भारी |
+| `fit.between` | Between tier {tier} and tier {next} | टियर {tier} और टियर {next} के बीच |
+| `fit.wasReading` | An earlier weight of this die was in tier {tier}. | इस die का पहले का एक वज़न टियर {tier} में था। |
+| `fit.wasRange` | The die's own weight range is tier {tier}. | die की अपनी वज़न रेंज टियर {tier} है। |
+| `bands.title` | Weight ranges | वज़न रेंज |
+| `bands.add` | Add weight range | वज़न रेंज जोड़ें |
 | `bands.wall` | Wall ({lengthUnit}) | दीवार ({lengthUnit}) |
 | `bands.range` | {min} to {max} kg/12ft | {min} से {max} kg/12ft |
 | `bands.label` | Label | नाम |
-| `bands.retire` | Retire band | बैंड बंद करें |
-| `bands.retireTitle` | Retire this band? | यह बैंड बंद करें? |
+| `bands.retire` | Retire weight range | वज़न रेंज बंद करें |
+| `bands.retireTitle` | Retire this weight range? | यह वज़न रेंज बंद करें? |
 | `bands.retireBody` | No copy can be put on it again. Its history stays. | इस पर दोबारा कोई कॉपी नहीं रखी जा सकेगी। इतिहास रहेगा। |
-| `bands.retiredToast` | Band retired | बैंड बंद हुआ |
-| `bands.duplicate` | This band already exists for this die. | इस die का यह बैंड पहले से है। |
-| `bands.primary` | Main band | मुख्य बैंड |
+| `bands.retiredToast` | Weight range retired | वज़न रेंज बंद हुई |
+| `bands.duplicate` | This weight range already exists for this die. | इस die की यह वज़न रेंज पहले से है। |
+| `bands.primary` | Main weight range | मुख्य वज़न रेंज |
 | `bands.retired` | Retired | बंद |
-| `bands.noCopies` | No copies on this band. | इस बैंड पर कोई कॉपी नहीं। |
-| `bands.liftedTo` | {code} lifted to {band} on {date} | {code} को {date} को {band} में ले गए |
+| `bands.noCopies` | No copies on this weight range. | इस वज़न रेंज पर कोई कॉपी नहीं। |
+| `bands.liftedTo` | {code} moved to {band} on {date} | {code} को {date} को {band} में ले गए |
 | `card.makerDieNo` | Maker die no. | मेकर का die नंबर |
 | `card.makerProjectNo` | Maker project no. | मेकर का प्रोजेक्ट नंबर |
 | `card.title` | Die card | Die कार्ड |
@@ -4946,34 +4959,34 @@ Please check, Lalubhai:
 | `card.retireTitle` | Retire {code}? | {code} बंद करें? |
 | `card.retireBody` | A retired copy takes no readings and keeps its number. | बंद कॉपी में रीडिंग नहीं चढ़ती, उसका नंबर वही रहता है। |
 | `card.retired` | Copy retired | कॉपी बंद हुई |
-| `tier.propose` | Change tier | टियर बदलें |
-| `tier.lift` | Move to band | बैंड में ले जाएं |
+| `tier.propose` | Change rank | रैंक बदलें |
+| `tier.lift` | Move to weight range | वज़न रेंज में ले जाएं |
 | `tier.pending` | Waiting for approval | मंज़ूरी का इंतज़ार |
-| `tier.nothingChanges` | Pick a different tier or band. | दूसरा टियर या बैंड चुनें। |
+| `tier.nothingChanges` | Pick a different rank or weight range. | दूसरी रैंक या वज़न रेंज चुनें। |
 | `tier.pendingExists` | A change for this copy is already waiting. | इस कॉपी का एक बदलाव पहले से इंतज़ार में है। |
 | `tier.waitingManager` | Waiting for a manager | मैनेजर का इंतज़ार |
-| `tier.pendingLift` | Move to band {band} | बैंड {band} में ले जाना |
-| `tier.pendingRank` | Change to tier {rank} | टियर {rank} करना |
+| `tier.pendingLift` | Move to weight range {band} | वज़न रेंज {band} में ले जाना |
+| `tier.pendingRank` | Change to rank {rank} | रैंक {rank} करना |
 | `tier.openApprovals` | Open approvals | मंज़ूरी खोलें |
-| `tier.noPending` | No change is waiting. A manager approves every tier change. | कोई बदलाव इंतज़ार में नहीं। हर टियर बदलाव मैनेजर मंज़ूर करता है। |
+| `tier.noPending` | No change is waiting. A manager approves every rank change. | कोई बदलाव इंतज़ार में नहीं। हर रैंक बदलाव मैनेजर मंज़ूर करता है। |
 | `tier.history` | History | पुराना रिकॉर्ड |
-| `tier.liftedTo` | Lifted to {band} | {band} में गई |
-| `tier.firstTier` | First tier {rank} | पहला टियर {rank} |
-| `tier.rankChange` | Tier {from} to {to} | टियर {from} से {to} |
+| `tier.liftedTo` | Moved to {band} | {band} में गई |
+| `tier.firstTier` | First rank {rank} | पहली रैंक {rank} |
+| `tier.rankChange` | Rank {from} to {to} | रैंक {from} से {to} |
 | `tier.status.pending` | Waiting | इंतज़ार में |
 | `tier.status.applied` | Done | हो गया |
 | `tier.status.rejected` | Rejected | नामंज़ूर |
-| `tier.proposeTitle` | Change tier of {code} | {code} का टियर बदलें |
-| `tier.proposeBody` | A manager decides. The copy keeps its tier until then. | मैनेजर तय करता है। तब तक कॉपी का टियर वही रहता है। |
-| `tier.rankLabel` | New tier | नया टियर |
-| `tier.rankInvalid` | Tier is a whole number from 1. | टियर 1 से शुरू पूरी संख्या है। |
+| `tier.proposeTitle` | Change rank of {code} | {code} की रैंक बदलें |
+| `tier.proposeBody` | A manager decides. The copy keeps its rank until then. | मैनेजर तय करता है। तब तक कॉपी की रैंक वही रहती है। |
+| `tier.rankLabel` | New rank | नई रैंक |
+| `tier.rankInvalid` | Rank is a whole number from 1. | रैंक 1 से शुरू पूरी संख्या है। |
 | `tier.reasonRequired` | Write a reason. | कारण लिखें। |
 | `tier.sent` | Sent. Waiting for a manager. | भेज दिया। मैनेजर का इंतज़ार। |
-| `drift.under` | Under band | बैंड से कम |
-| `drift.green` | In band | बैंड में |
+| `drift.under` | Under range | रेंज से कम |
+| `drift.green` | In range | रेंज में |
 | `drift.amber` | Near the edge | किनारे के पास |
-| `drift.red` | Above band | बैंड से ऊपर |
-| `drift.value` | {pct}% over band start | बैंड शुरू से {pct}% ज़्यादा |
+| `drift.red` | Above range | रेंज से ऊपर |
+| `drift.value` | {pct}% over the start of the range | रेंज की शुरुआत से {pct}% ज़्यादा |
 | `drift.none` | No reading | कोई रीडिंग नहीं |
 | `issue.returnedTrial` | Back on trial | ट्रायल पर लौटी |
 | `issue.title` | Issue to press | प्रेस को दें |
@@ -5101,14 +5114,14 @@ Please check, Lalubhai:
 | `lookup.section` | Section {code} | सेक्शन {code} |
 | `lookup.die` | Die {code} | Die {code} |
 | `lookup.dieOf` | A die of section {section} | सेक्शन {section} की die |
-| `position.in` | In band | बैंड में |
-| `position.above` | Above band | बैंड से ऊपर |
-| `position.below` | Below band | बैंड से नीचे |
+| `position.in` | In range | रेंज में |
+| `position.above` | Above range | रेंज से ऊपर |
+| `position.below` | Below range | रेंज से नीचे |
 | `tabs.readings` | Readings | रीडिंग |
 | `tabs.runs` | Runs | रन |
 | `tabs.nitriding` | Nitriding | नाइट्राइडिंग |
 | `tabs.work` | Work | काम |
-| `tabs.tier` | Tier | टियर |
+| `tabs.tier` | Rank | रैंक |
 | `tabs.maker` | Maker | मेकर |
 | `tabs.files` | Files | फ़ाइलें |
 | `work.add` | Log work | काम दर्ज करें |
@@ -5141,10 +5154,10 @@ Please check, Lalubhai:
 | `trial.releaseConfirm` | Release | छोड़ें |
 | `trial.releasedToast` | {code} is available | {code} उपलब्ध है |
 | `pending.title` | Pending catalogue review | कैटलॉग समीक्षा बाकी |
-| `pending.body` | This imported copy stays out of production. Add its measured weight and cavities, approve a tier, then release it after review. | इम्पोर्ट की गई कॉपी प्रोडक्शन से बाहर है। मापा हुआ वजन और कैविटी भरें, टियर मंज़ूर करें, फिर समीक्षा के बाद छोड़ें। |
+| `pending.body` | This imported copy stays out of production. Add its measured weight and cavities, approve a rank, then release it after review. | इम्पोर्ट की गई कॉपी प्रोडक्शन से बाहर है। मापा हुआ वजन और कैविटी भरें, रैंक मंज़ूर करें, फिर समीक्षा के बाद छोड़ें। |
 | `pending.release` | Review and release | समीक्षा करके छोड़ें |
 | `pending.releaseTitle` | Release {code} for production? | {code} को प्रोडक्शन के लिए छोड़ें? |
-| `pending.releaseBody` | The server checks the section, measured weight, cavities and tier before making this copy available. | सर्वर सेक्शन, मापा हुआ वजन, कैविटी और टियर जाँचेगा, तभी कॉपी उपलब्ध होगी। |
+| `pending.releaseBody` | The server checks the section, measured weight, cavities and rank before making this copy available. | सर्वर सेक्शन, मापा हुआ वजन, कैविटी और रैंक जाँचेगा, तभी कॉपी उपलब्ध होगी। |
 | `pending.reviewNote` | What did you check? | आपने क्या जाँचा? |
 | `pending.reasonRequired` | Write what you checked. A few words are enough. | जो जाँचा वह लिखें। कुछ शब्द काफ़ी हैं। |
 | `pending.releaseConfirm` | Release for production | प्रोडक्शन के लिए छोड़ें |
@@ -5184,7 +5197,7 @@ Please check, Lalubhai:
 | `board.sortLabel` | Sort by | इस क्रम में |
 | `board.sort.newest` | Newest first | नया पहले |
 | `board.sort.code` | Series and section | सीरीज़ और सेक्शन |
-| `board.sort.band` | Lightest band first | हल्का बैंड पहले |
+| `board.sort.band` | Lightest weight first | हल्का वज़न पहले |
 | `board.sort.copies` | Most copies first | ज़्यादा कॉपी पहले |
 | `board.clearFilters` | Clear filters | फ़िल्टर हटाएं |
 | `board.noFilterMatch` | No die matches | कोई die नहीं मिला |
@@ -5205,7 +5218,7 @@ Please check, Lalubhai:
 | `board.columns.copy` | Copy | कॉपी |
 | `board.columns.series` | Series | सीरीज़ |
 | `board.columns.shape` | Shape | आकार |
-| `board.columns.band` | Weight band | वज़न बैंड |
+| `board.columns.band` | Weight range | वज़न रेंज |
 | `board.columns.owner` | Owner | मालिक |
 | `board.columns.copies` | Copies | कॉपी |
 | `board.columns.drift` | Drift | बढ़त |
@@ -5221,34 +5234,34 @@ Please check, Lalubhai:
 | `board.noCopiesInStateBody` | Clear the tile to see every die. | सभी die देखने के लिए टाइल हटाएं। |
 | `section.copyAddedTrial` | {code} added, on trial | {code} जुड़ी, ट्रायल पर |
 | `section.startsOnTrial` | A new copy starts on trial until a trial passes or a manager releases it. | नई कॉपी ट्रायल से शुरू होती है, जब तक ट्रायल पास न हो या मैनेजर उसे छोड़ न दे। |
-| `section.useFirst` | Run {code} first: {kg} {sectionUnit}, in band. | पहले {code} चलाएं: {kg} {sectionUnit}, बैंड में। |
-| `section.bandsAndCopies` | Bands and copies | बैंड और कॉपी |
+| `section.useFirst` | Run {code} first: {kg} {sectionUnit}, in range. | पहले {code} चलाएं: {kg} {sectionUnit}, रेंज में। |
+| `section.bandsAndCopies` | Weight ranges and copies | वज़न रेंज और कॉपी |
 | `section.emptyCopiesBody` | The copy number is given when you add one. | कॉपी जोड़ते समय उसका नंबर अपने आप मिलता है। |
 | `section.cavityCount` | {count} cavities | {count} कैविटी |
 | `section.addCopyTitle` | New copy of {code} | {code} की नई कॉपी |
 | `section.addCopyBody` | The copy number comes from the server and is never reused. | कॉपी का नंबर सर्वर देता है और दोबारा नहीं आता। |
-| `section.tierOptional` | Tier (optional) | टियर (ज़रूरी नहीं) |
+| `section.tierOptional` | Rank (optional) | रैंक (ज़रूरी नहीं) |
 | `section.copyAdded` | {code} added | {code} जुड़ गई |
-| `band.title` | New band | नया बैंड |
+| `band.title` | New weight range | नई वज़न रेंज |
 | `band.backToSection` | Back to this die | इस die पर वापस |
-| `band.intro` | A second copy on a band is always allowed. A second band with the same wall and weights is not. | एक बैंड पर दूसरी कॉपी हमेशा चलती है। उसी दीवार और वज़न का दूसरा बैंड नहीं बनता। |
+| `band.intro` | The lightest weight range of a section is tier 1, the next heavier is tier 2. orrn works out the number. A second range with the same wall and weights is not allowed. | सेक्शन की सबसे हल्की वज़न रेंज टियर 1 है, उससे भारी टियर 2। नंबर orrn निकालता है। उसी दीवार और वज़न की दूसरी रेंज नहीं बनती। |
 | `band.wallHint` | Millimetres. Blank means {wall}. | मिलीमीटर। खाली छोड़ें तो {wall}। |
 | `band.wallNone` | Millimetres. This die has no wall written; type it. | मिलीमीटर। इस die की दीवार लिखी नहीं है, खुद लिखें। |
 | `band.min` | Min | कम से कम |
 | `band.max` | Max | ज़्यादा से ज़्यादा |
 | `band.wallInvalid` | Enter the wall in millimetres, like 1.2. | दीवार मिलीमीटर में लिखें, जैसे 1.2। |
 | `band.kgInvalid` | Enter {sectionUnit} with up to three decimals, like 5.967. | {sectionUnit} तीन दशमलव तक लिखें, जैसे 5.967। |
-| `band.useExisting` | Add the copy to that band instead. | कॉपी को उसी बैंड में जोड़ें। |
-| `band.save` | Save band | बैंड सेव करें |
-| `band.saved` | Band saved | बैंड सेव हुआ |
-| `band.cantAdd` | Your role can't add bands. Ask a manager or admin. | आपका रोल बैंड नहीं जोड़ सकता। मैनेजर या एडमिन से कहें। |
+| `band.useExisting` | Add the copy to that weight range instead. | कॉपी को उसी वज़न रेंज में जोड़ें। |
+| `band.save` | Save weight range | वज़न रेंज सेव करें |
+| `band.saved` | Weight range saved | वज़न रेंज सेव हुई |
+| `band.cantAdd` | Your role can't add weight ranges. Ask a manager or admin. | आपका रोल वज़न रेंज नहीं जोड़ सकता। मैनेजर या एडमिन से कहें। |
 | `reading.add` | Add reading | रीडिंग जोड़ें |
 | `reading.title` | Reading for {code} | {code} की रीडिंग |
 | `reading.noneYet` | {sectionUnit}. No reading yet. | {sectionUnit}। अभी कोई रीडिंग नहीं। |
 | `reading.last` | {sectionUnit}. Last reading {kg}. | {sectionUnit}। पिछली रीडिंग {kg}। |
 | `reading.weight` | Weight of 12 ft | 12 ft का वज़न |
 | `reading.weightPlant` | Section weight ({sectionUnit}) | सेक्शन का वज़न ({sectionUnit}) |
-| `reading.bandHint` | Band {band}. | बैंड {band}। |
+| `reading.bandHint` | Weight range {band}. | वज़न रेंज {band}। |
 | `reading.serverFigures` | The percent and colour are worked out when you save. | सेव करने पर प्रतिशत और रंग तय होते हैं। |
 | `reading.backspace` | Backspace | मिटाएं |
 | `reading.saved` | {code}: {kg} {sectionUnit} saved | {code}: {kg} {sectionUnit} सेव हुआ |
@@ -5306,19 +5319,19 @@ Please check, Lalubhai:
 | `files.removed` | File removed | फ़ाइल हटी |
 | `files.removeTitle` | Remove {name}? | {name} हटाएं? |
 | `files.removeBody` | The file is deleted from the die. | फ़ाइल die से हट जाएगी। |
-| `lift.title` | Move to another band | दूसरे बैंड में ले जाएं |
+| `lift.title` | Move to another weight range | दूसरी वज़न रेंज में ले जाएं |
 | `lift.backToCard` | Back to the card | कार्ड पर वापस |
 | `lift.codeStays` | This code will not change | यह कोड नहीं बदलेगा |
-| `lift.currentBand` | Current band | अभी का बैंड |
+| `lift.currentBand` | Current weight range | अभी की वज़न रेंज |
 | `lift.reading` | Reading | रीडिंग |
 | `lift.aboveBy` | above by {g} g | {g} g ऊपर |
 | `lift.belowBy` | below by {g} g | {g} g नीचे |
 | `lift.proposeTitle` | Ask for the move | बदलाव मांगें |
-| `lift.oldBandKeeps` | The old band keeps an empty slot for this copy. | पुराने बैंड में इस कॉपी की जगह खाली दिखती है। |
-| `lift.targetBand` | Move to band | इस बैंड में |
-| `lift.rankAfter` | Tier after the move | बदलाव के बाद टियर |
+| `lift.oldBandKeeps` | The old weight range keeps an empty slot for this copy. | पुरानी वज़न रेंज में इस कॉपी की जगह खाली दिखती है। |
+| `lift.targetBand` | Move to weight range | इस वज़न रेंज में |
+| `lift.rankAfter` | Rank after the move | बदलाव के बाद रैंक |
 | `lift.managerDecides` | A manager decides in Approvals. | मैनेजर मंज़ूरी में तय करता है। |
-| `lift.noOtherBand` | This die has no other band. Add one first. | इस die का कोई दूसरा बैंड नहीं है। पहले एक जोड़ें। |
+| `lift.noOtherBand` | This die has no other weight range. Add one first. | इस die की कोई दूसरी वज़न रेंज नहीं है। पहले एक जोड़ें। |
 | `lift.dieRoomOnly` | Only the die room asks for a move. | बदलाव सिर्फ़ die रूम मांगता है। |
 | `lift.submit` | Ask for approval | मंज़ूरी मांगें |
 | `issues.noTrialRun` | No die trial run is waiting for this section. A copy on trial goes only to a die trial run: release one in the plan first. | इस सेक्शन के लिए कोई die ट्रायल रन इंतज़ार में नहीं। ट्रायल वाली कॉपी सिर्फ़ die ट्रायल रन पर जाती है: पहले प्लान में एक छोड़ें। |
@@ -5363,7 +5376,7 @@ Please check, Lalubhai:
 | `makers.nameRequired` | Write the name. | नाम लिखें। |
 | `makers.added` | Die maker added | Die मेकर जुड़ गया |
 
-### orders (400)
+### orders (401)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -5452,7 +5465,7 @@ Please check, Lalubhai:
 | `status.closed` | Closed | बंद |
 | `status.cancelled` | Cancelled | रद्द |
 | `line.copy` | Die copy | Die कॉपी |
-| `line.tierOrBetter` | Tier {rank} or better | टियर {rank} या बेहतर |
+| `line.tierOrBetter` | Die rank {rank} | Die रैंक {rank} |
 | `line.cutLength` | Cut length | कट लंबाई |
 | `line.pcs` | Pieces | पीस |
 | `line.kg` | {massUnit} | {massUnit} |
@@ -5465,12 +5478,12 @@ Please check, Lalubhai:
 | `line.anyCopy` | The die room picks the copy | कॉपी die room चुनेगा |
 | `line.copyCode` | Copy {code} | कॉपी {code} |
 | `line.copyPinned` | Copy pinned | कॉपी तय है |
-| `line.tierShort` | tier {rank} | टियर {rank} |
+| `line.tierShort` | die rank {rank} | die रैंक {rank} |
 | `finish.none` | Mill finish | मिल फ़िनिश |
 | `finish.anodise` | Anodise | एनोडाइज़ |
 | `finish.pvd` | PVD | PVD |
 | `weightBasis.copy_current` | Copy's latest weight | कॉपी का ताज़ा वज़न |
-| `weightBasis.band_start` | Band start | बैंड की शुरुआत |
+| `weightBasis.band_start` | Start of the weight range | वज़न रेंज की शुरुआत |
 | `qtyBasis.pcs` | By pieces | पीस से |
 | `qtyBasis.kg` | By kg | kg से |
 | `ordered` | Ordered | ऑर्डर |
@@ -5492,7 +5505,7 @@ Please check, Lalubhai:
 | `blockers.length` | add the cut length | कट लंबाई डालें |
 | `blockers.alloy` | add the alloy | अलॉय डालें |
 | `blockers.temper` | add the temper | टेम्पर डालें |
-| `blockers.die_or_tier` | pick a copy or a tier | कॉपी या टियर चुनें |
+| `blockers.die_or_tier` | pick a copy or a die rank | कॉपी या die रैंक चुनें |
 | `hold.title` | Put on sales order | सेल्स ऑर्डर पर रखें |
 | `hold.action` | Hold for this line | इस लाइन के लिए होल्ड करें |
 | `hold.pick` | Pick bundles in the yard | यार्ड से bundle चुनें |
@@ -5637,10 +5650,11 @@ Please check, Lalubhai:
 | `form.quickLengths` | Common lengths | आम लंबाइयां |
 | `form.weightBasis` | Weight basis | वज़न आधार |
 | `form.basisCurrent` | Current | ताज़ा |
-| `form.basisBandStart` | Band start | बैंड की शुरुआत |
+| `form.basisBandStart` | Start of the weight range | वज़न रेंज की शुरुआत |
 | `form.basisUsingCopy` | Using {milli} {sectionUnit}, the latest weight of copy {copy}. | {milli} {sectionUnit} ले रहे हैं, कॉपी {copy} का ताज़ा वज़न। |
-| `form.basisUsingBand` | Using {milli} {sectionUnit}, the start of the die's band. | {milli} {sectionUnit} ले रहे हैं, die के बैंड की शुरुआत। |
-| `form.noReading` | The copy has no weight reading yet, so orrn uses the band start. | कॉपी का अभी कोई वज़न नहीं है; बैंड की शुरुआत ली गई। |
+| `form.basisUsingBand` | Using {milli} {sectionUnit}, the start of the die's weight range. | {milli} {sectionUnit} ले रहे हैं, die की वज़न रेंज की शुरुआत। |
+| `form.rangeUnknown` | No known weight for this die, so the pieces can't be worked out. The line is saved by weight. | इस die का वज़न पता नहीं, इसलिए पीस का हिसाब नहीं निकलता। लाइन वज़न से सेव होगी। |
+| `form.noReading` | The copy has no weight reading yet, so orrn uses the start of the weight range. | कॉपी का अभी कोई वज़न नहीं है; वज़न रेंज की शुरुआत ली गई। |
 | `form.quoteLine` | {pcs} pcs come to {kg} {massUnit}. | {pcs} पीस = {kg} {massUnit}। |
 | `form.impliedLine` | {pcs} pcs weigh {implied} {massUnit}. You typed {kg} {massUnit}. | {pcs} पीस का वज़न {implied} {massUnit} है। आपने {kg} {massUnit} डाला। |
 | `form.minusPiece` | -1 piece | -1 पीस |
@@ -7764,7 +7778,7 @@ Please check, Lalubhai:
 | `worksOrder.paper.section` | Section | सेक्शन |
 | `worksOrder.paper.temper` | Temper | टेम्पर |
 | `worksOrder.paper.cutLength` | Cut length | कट लंबाई |
-| `worksOrder.paper.tier` | Die tier | Die टियर |
+| `worksOrder.paper.tier` | Die rank | Die रैंक |
 | `worksOrder.paper.note` | Note | नोट |
 | `enquiries.title` | Enquiries | पूछताछ |
 | `enquiries.subtitle` | Who asked for what, and when to call them back. | किसने क्या मांगा, और कब वापस फ़ोन करना है। |
@@ -8368,7 +8382,7 @@ Please check, Lalubhai:
 | `field.thicknessMm` | Thickness | मोटाई |
 | `field.legMm` | Leg | लेग |
 | `field.status` | Status | स्थिति |
-| `field.tierRank` | Tier | टियर |
+| `field.tierRank` | Die rank | Die रैंक |
 | `field.dieNo` | Die number | Die नंबर |
 | `field.makerDieNo` | Maker die number | मेकर का die नंबर |
 | `field.makerProjectNo` | Maker project number | मेकर का प्रोजेक्ट नंबर |
@@ -8833,7 +8847,7 @@ Please check, Lalubhai:
 | `floor.makers.noMaker` | No maker | मेकर नहीं |
 | `floor.makers.empty` | No copy has a cost yet | अभी किसी कॉपी की लागत दर्ज नहीं |
 
-### buddy (405)
+### buddy (407)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -8904,7 +8918,7 @@ Please check, Lalubhai:
 | `field.backerNo` | Backer number | बैकर नंबर |
 | `field.balanceNote` | Balance note | बैलेंस नोट (check) |
 | `field.band` | Part of the page | पेज का हिस्सा |
-| `field.bandId` | Weight band | वज़न बैंड |
+| `field.bandId` | Weight range | वज़न रेंज |
 | `field.base64` | File data | फ़ाइल का डेटा |
 | `field.batchId` | Ageing batch | एजिंग बैच |
 | `field.billBook` | Bill book | बिल बुक |
@@ -8994,7 +9008,7 @@ Please check, Lalubhai:
 | `field.legMm` | Leg (mm) | लेग (mm) |
 | `field.legacyCode` | Old code | पुराना कोड |
 | `field.lifeG` | Die life (g) | Die की लाइफ (g) |
-| `field.lift` | Lift to another band | दूसरे बैंड में लिफ्ट (check) |
+| `field.lift` | Move to another weight range | दूसरी वज़न रेंज में ले जाना (check) |
 | `field.limits` | Limits | सीमाएं |
 | `field.lines` | Lines | लाइनें |
 | `field.locationId` | Place | जगह |
@@ -9050,7 +9064,8 @@ Please check, Lalubhai:
 | `field.qtyMilli` | Quantity (thousandths) | मात्रा (हज़ारवें भाग में) (check) |
 | `field.qtyOutMilli` | Quantity out (thousandths) | गई मात्रा (हज़ारवें भाग में) (check) |
 | `field.rackNo` | Rack number | रैक नंबर |
-| `field.rank` | Tier | टियर |
+| `field.rank` | Rank | रैंक |
+| `field.rangeStated` | Weight range typed in | वज़न रेंज हाथ से लिखी |
 | `field.ratePaise` | Rate (paise) | रेट (पैसे) |
 | `field.readAt` | Read at | रीडिंग का समय |
 | `field.readingsX10` | Readings (tenths) | रीडिंग (दसवें भाग में) (check) |
@@ -9101,11 +9116,11 @@ Please check, Lalubhai:
 | `field.temper` | Temper | टेम्पर |
 | `field.then` | Then | उसके बाद |
 | `field.thicknessMm` | Thickness (mm) | मोटाई (mm) |
-| `field.tierRank` | Tier | टियर |
+| `field.tierRank` | Die rank | Die रैंक |
 | `field.times` | Times | समय |
 | `field.timestamps` | Times | समय |
 | `field.to` | To | किसमें (check) |
-| `field.toBandId` | New weight band | नया वज़न बैंड |
+| `field.toBandId` | New weight range | नई वज़न रेंज |
 | `field.toIndex` | New place in the queue | कतार में नई जगह |
 | `field.toLineId` | To order line | किस ऑर्डर लाइन में |
 | `field.toLocationId` | To place | किस जगह |
@@ -9128,6 +9143,7 @@ Please check, Lalubhai:
 | `field.valuesPpm` | Values (ppm) | मान (ppm) (check) |
 | `field.vehicleCapacityG` | Vehicle capacity (g) | गाड़ी की क्षमता (g) |
 | `field.vehicleNo` | Vehicle number | गाड़ी नंबर |
+| `field.wallHundredthMm` | Wall (hundredths of mm) | दीवार (mm के सौवें भाग में) |
 | `field.wallTenthMm` | Wall (tenths of mm) | दीवार (mm के दसवें भाग में) (check) |
 | `field.weightBasis` | Weight basis | वज़न आधार |
 | `field.weightMaxG` | Highest weight (g) | सबसे ज़्यादा वज़न (g) |
@@ -10337,10 +10353,10 @@ Please check, Lalubhai:
 | `dies.basis.plant` | the plant's copies | प्लांट की copy |
 | `dies.basis.setting` | the plant setting | प्लांट की सेटिंग |
 | `dies.basis.none` | no history | इतिहास नहीं |
-| `dies.driftLeft` | About {kg} left before it leaves the weight band | वज़न बैंड से बाहर जाने में करीब {kg} बाकी |
-| `dies.driftOut` | Already outside the weight band | वज़न बैंड से बाहर हो चुका |
+| `dies.driftLeft` | About {kg} left before it leaves the weight range | वज़न रेंज से बाहर जाने में करीब {kg} बाकी |
+| `dies.driftOut` | Already outside the weight range | वज़न रेंज से बाहर हो चुका |
 | `dies.driftFlat` | Weight is steady | वज़न स्थिर है |
-| `dies.driftNoLimit` | Weight is moving, and the section has no band limit to measure against | वज़न खिसक रहा है, पर सेक्शन में नापने के लिए बैंड की सीमा नहीं है |
+| `dies.driftNoLimit` | Weight is moving, and there is no weight range to measure it against | वज़न खिसक रहा है, पर नापने के लिए कोई वज़न रेंज नहीं है |
 | `dies.driftFew` | Needs {n} readings over {kg} of pressing ({have} so far) | {kg} प्रेस पर {n} रीडिंग चाहिए (अभी {have}) |
 | `dies.noTreatments` | No treatment on record | कोई ट्रीटमेंट दर्ज नहीं |
 | `settings.title` | Costing settings | कॉस्टिंग सेटिंग |
@@ -11632,14 +11648,14 @@ Please check, Lalubhai:
 | `letterhead.address` | Address | पता |
 | `letterhead.phone` | Phone | फ़ोन |
 | `drift.title` | Die weight colours | Die वज़न के रंग |
-| `drift.green` | In band up to (%) | बैंड में (%) तक |
+| `drift.green` | In range up to (%) | रेंज में (%) तक |
 | `drift.amber` | Near the edge up to (%) | किनारे के पास (%) तक |
 | `recovery.title` | Recovery colours | रिकवरी के रंग |
 | `recovery.green` | Good from (%) | अच्छी (%) से |
 | `recovery.amber` | Watch from (%) | ध्यान दें (%) से |
-| `orders.dieBands` | Use die bands | Die बैंड इस्तेमाल करें |
+| `orders.dieBands` | Use die weight ranges | Die की वज़न रेंज इस्तेमाल करें |
 | `orders.priceOnSalesOrder` | Rates on orders | ऑर्डर पर रेट |
-| `orders.dieRequired` | Order lines need a die copy or tier | ऑर्डर लाइन पर die कॉपी या टियर ज़रूरी |
+| `orders.dieRequired` | Order lines need a die copy or a die rank | ऑर्डर लाइन पर die कॉपी या die रैंक ज़रूरी |
 
 ### devices (62)
 
@@ -12001,9 +12017,9 @@ Please check, Lalubhai:
 | `actions.die__delete` | Die removed | डाई हटाई |
 | `actions.die__import` | Dies imported | डाई इंपोर्ट कीं |
 | `actions.die__update` | Die changed | डाई बदली |
-| `actions.die_band__create` | Die band added | डाई बैंड जोड़ा |
-| `actions.die_band__retire` | Die band retired | डाई बैंड बंद किया |
-| `actions.die_band__update` | Die band changed | डाई बैंड बदला |
+| `actions.die_band__create` | Die weight range added | डाई वज़न रेंज जोड़ी |
+| `actions.die_band__retire` | Die weight range retired | डाई वज़न रेंज बंद की |
+| `actions.die_band__update` | Die weight range changed | डाई वज़न रेंज बदली |
 | `actions.die_file__add` | Die file added | डाई फ़ाइल जोड़ी |
 | `actions.die_file__remove` | Die file removed | डाई फ़ाइल हटाई |
 | `actions.die_instance__create` | Die copy added | डाई कॉपी जोड़ी |
@@ -12030,7 +12046,7 @@ Please check, Lalubhai:
 | `actions.die_remark__add` | Die remark added | डाई टिप्पणी जोड़ी |
 | `actions.die_share__create` | Drawing share link made | ड्रॉइंग शेयर लिंक बनाया |
 | `actions.die_share__revoke` | Drawing share link stopped | ड्रॉइंग शेयर लिंक बंद किया |
-| `actions.die_tier__propose` | Die tier change asked | डाई टियर बदलने को कहा |
+| `actions.die_tier__propose` | Die rank change asked | डाई रैंक बदलने को कहा |
 | `actions.die_trial__fail` | Die trial failed | डाई ट्रायल फेल |
 | `actions.die_trial__pass` | Die trial passed | डाई ट्रायल पास |
 | `actions.die_trial__release` | Die released from trial | डाई ट्रायल से छोड़ी |
@@ -12266,7 +12282,7 @@ Please check, Lalubhai:
 | `actions.plant_document__update` | Document changed | दस्तावेज़ बदला |
 | `actions.plant_document__file` | Document file attached | दस्तावेज़ की फ़ाइल लगाई |
 
-### portal (187)
+### portal (188)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -12298,11 +12314,11 @@ Please check, Lalubhai:
 | `dies.latest` | Latest {sectionUnit} | ताज़ा {sectionUnit} |
 | `dies.noReading` | No reading yet | अभी कोई रीडिंग नहीं |
 | `dies.noCopies` | No copy of this die yet | इस die की अभी कोई कॉपी नहीं |
-| `dies.band` | Band | बैंड |
-| `dies.bandRange` | Band {min} to {max} {sectionUnit} | बैंड {min} से {max} {sectionUnit} |
-| `dies.inBand` | In band | बैंड में |
-| `dies.overBand` | Over band by {kg} {sectionUnit} | बैंड से {kg} {sectionUnit} ऊपर |
-| `dies.underBand` | Under band by {kg} {sectionUnit} | बैंड से {kg} {sectionUnit} नीचे |
+| `dies.band` | Weight range | वज़न रेंज |
+| `dies.bandRange` | Weight range {min} to {max} {sectionUnit} | वज़न रेंज {min} से {max} {sectionUnit} |
+| `dies.inBand` | In range | रेंज में |
+| `dies.overBand` | Over the range by {kg} {sectionUnit} | रेंज से {kg} {sectionUnit} ऊपर |
+| `dies.underBand` | Under the range by {kg} {sectionUnit} | रेंज से {kg} {sectionUnit} नीचे |
 | `dies.owned` | Yours | आपका |
 | `dies.granted` | Opened for you | आपके लिए खुला |
 | `orders.title` | Orders | ऑर्डर |
@@ -12356,6 +12372,7 @@ Please check, Lalubhai:
 | `orders.errors.qty` | Enter a whole number of pieces, or the {massUnit}. | पीस की पूरी संख्या या {massUnit} भरें। |
 | `orders.errors.dieClosed` | That die is no longer open for you. Go back and pick another die. | यह Die अब आपके लिए खुला नहीं है। वापस जाकर दूसरा Die चुनें। |
 | `orders.errors.noLines` | Add at least one line. | कम से कम एक लाइन जोड़ें। |
+| `orders.errors.enterKg` | The plant does not know the weight of die {die} yet. Order it by weight instead of pieces. | प्लांट को die {die} का वज़न अभी पता नहीं है। इसे पीस की जगह वज़न से ऑर्डर करें। |
 | `orders.errors.tooManyLines` | An order can have at most 20 lines. Place the rest as a second order. | एक ऑर्डर में ज़्यादा से ज़्यादा 20 लाइन हो सकती हैं। बाकी दूसरे ऑर्डर में दें। |
 | `orders.errors.plantPicks` | The plant picks the die copy and sets the rate. Leave those out. | Die की कॉपी और रेट प्लांट तय करता है। इन्हें न भेजें। |
 | `orders.errors.range` | A length or quantity is outside what the plant can take. Check the numbers. | कोई लंबाई या मात्रा प्लांट की सीमा से बाहर है। संख्याएं जांचें। |
@@ -13146,7 +13163,7 @@ Please check, Lalubhai:
 | Step 5 | Add measurements if you have them | नाप हों तो डालें |
 | Step 5 text | Open "Advanced" to add width, thickness, oblique and leg. They are optional. | चौड़ाई, मोटाई, oblique और लेग "एडवांस" में हैं। ये ज़रूरी नहीं हैं। |
 | Step 6 | Save | सेव करें |
-| Step 6 text | Tap "Save die". The die's page opens with its weight band and measurements. | "Die सेव करें" दबाएं। Die का पेज खुलेगा, उस पर वज़न की रेंज और नाप दिखते हैं। |
+| Step 6 text | Tap "Save die". The die's page opens with its weight range and measurements. | "Die सेव करें" दबाएं। Die का पेज खुलेगा, उस पर वज़न की रेंज और नाप दिखते हैं। |
 | Problem 1 | It says the code belongs to a deleted die | लिखा आया कि कोड एक डिलीट हुए die का है |
 | Fix 1 | That code was used by a die that was deleted. Use a different code. | यह कोड पहले एक die का था जो डिलीट हो चुका है। दूसरा कोड डालें। |
 | Problem 2 | I have many dies to add | बहुत सारे die जोड़ने हैं |
@@ -13374,7 +13391,7 @@ Please check, Lalubhai:
 | Step 2 | Add the die and the lengths | Die और लंबाइयां डालें |
 | Step 2 text | Search the die by code or name. Under it, enter each cut length with its pieces or its kg. Press Enter in the pieces or kg box to add the next length. Tap "Add another die" for the next section. | Die को कोड या नाम से खोजें। उसके नीचे हर कट लंबाई के साथ पीस या kg डालें। अगली लंबाई जोड़ने के लिए पीस या kg के खाने में Enter दबाएं। अगले सेक्शन के लिए "एक और die जोड़ें" दबाएं। |
 | Step 3 | Read the figures orrn works out | orrn के निकाले आंकड़े पढ़ें |
-| Step 3 text | Type pieces and orrn gives the kg, or type kg and it gives the pieces. The weight comes from the copy's latest reading, or from the start of the die's band if the copy has none. You never work these out yourself. | पीस लिखें तो orrn kg बता देता है, kg लिखें तो पीस बता देता है। वज़न कॉपी की ताज़ा रीडिंग से आता है, और कॉपी में रीडिंग न हो तो die की रेंज की शुरुआत से। ये आंकड़े आपको खुद नहीं निकालने। |
+| Step 3 text | Type pieces and orrn gives the kg, or type kg and it gives the pieces. The weight comes from the copy's latest reading, or from the start of the die's weight range if the copy has none. You never work these out yourself. | पीस लिखें तो orrn kg बता देता है, kg लिखें तो पीस बता देता है। वज़न कॉपी की ताज़ा रीडिंग से आता है, और कॉपी में रीडिंग न हो तो die की रेंज की शुरुआत से। ये आंकड़े आपको खुद नहीं निकालने। |
 | Step 4 | Book it | बुक करें |
 | Step 4 text | Tap "Book order". The order is saved as "Booking" with its own sales order number. Nothing is promised to the floor yet. | "ऑर्डर बुक करें" दबाएं। ऑर्डर "बुकिंग" के रूप में अपने सेल्स ऑर्डर नंबर के साथ सेव होता है। फ्लोर से अभी कुछ वादा नहीं हुआ है। |
 | Step 5 | Put ready stock on a line | लाइन पर तैयार स्टॉक रखें |
@@ -13547,7 +13564,7 @@ Please check, Lalubhai:
 | Step 2 | Weigh 12 ft | 12 ft तौलें |
 | Step 2 text | Cut 12 ft off the section from that die and weigh it on the bench scale. Write the weight in kg. | उस die से सेक्शन का 12 ft काटें और बेंच के कांटे पर तौलें। वज़न kg में लिख लें। |
 | Step 3 | Add the reading | रीडिंग जोड़ें |
-| Step 3 text | On the "Readings" tab tap "Add reading" and type the weight of 12 ft. orrn shows the band and the last reading under the box. | "रीडिंग" टैब पर "रीडिंग जोड़ें" दबाएं और 12 ft का वज़न लिखें। खाने के नीचे orrn रेंज और पिछली रीडिंग दिखाता है। |
+| Step 3 text | On the "Readings" tab tap "Add reading" and type the weight of 12 ft. orrn shows the weight range and the last reading under the box. | "रीडिंग" टैब पर "रीडिंग जोड़ें" दबाएं और 12 ft का वज़न लिखें। खाने के नीचे orrn रेंज और पिछली रीडिंग दिखाता है। |
 | Step 4 | Save and read the colour | सेव करें और रंग पढ़ें |
 | Step 4 text | Save it. The percent and the colour are worked out by orrn when you save. Green is in range. Amber and red mean the die is wearing and the drift is growing. | सेव करें। प्रतिशत और रंग सेव करते समय orrn निकालता है। हरा मतलब रेंज में। पीला और लाल मतलब die घिस रही है और फर्क बढ़ रहा है। |
 | Step 5 | Tell the die room | die रूम को बताएं |
@@ -14004,7 +14021,7 @@ Please check, Lalubhai:
 | Part | English | हिंदी |
 |---|---|---|
 | Title | Share a die drawing with a customer | ग्राहक को die का ड्रॉइंग भेजें |
-| When | Use this when a customer or a die maker needs to see the press drawing and weight band of a section, without an account. | जब किसी ग्राहक या die मेकर को बिना अकाउंट के सेक्शन का प्रेस ड्रॉइंग और वज़न का दायरा दिखाना हो। |
+| When | Use this when a customer or a die maker needs to see the press drawing and weight ranges of a section, without an account. | जब किसी ग्राहक या die मेकर को बिना अकाउंट के सेक्शन का प्रेस ड्रॉइंग और वज़न का दायरा दिखाना हो। |
 | Step 1 | Open the section | सेक्शन खोलें |
 | Step 1 text | Open "Dies" and the section, then tap "Share" on the section page or in the die card menu. | "Die" और सेक्शन खोलें, फिर सेक्शन पेज पर या die कार्ड के मेनू में "शेयर करें" दबाएं। |
 | Step 2 | Check the drawing | ड्रॉइंग देखें |
@@ -14031,13 +14048,13 @@ Please check, Lalubhai:
 | Part | English | हिंदी |
 |---|---|---|
 | Title | Review and decide an approval | मंज़ूरी का अनुरोध जांचें और तय करें |
-| When | Use this when a request is waiting for a second person: a late press run, a move of bundles, a tier change, a cast close, a melt correction, or a dispatch with a bundle off its order weight, more than the order, or a packing list entered late. | जब कोई अनुरोध दूसरे व्यक्ति का इंतज़ार कर रहा हो: देर से दर्ज प्रेस रन, बंडल का तबादला, टियर बदलाव, कास्ट बंद करना, मेल्ट सुधार, या ऐसा dispatch जिसमें bundle ऑर्डर के वज़न से हटा हो, ऑर्डर से ज़्यादा माल हो, या पैकिंग लिस्ट देर से भरी हो। |
+| When | Use this when a request is waiting for a second person: a late press run, a move of bundles, a die rank change, a cast close, a melt correction, or a dispatch with a bundle off its order weight, more than the order, or a packing list entered late. | जब कोई अनुरोध दूसरे व्यक्ति का इंतज़ार कर रहा हो: देर से दर्ज प्रेस रन, बंडल का तबादला, die रैंक बदलाव, कास्ट बंद करना, मेल्ट सुधार, या ऐसा dispatch जिसमें bundle ऑर्डर के वज़न से हटा हो, ऑर्डर से ज़्यादा माल हो, या पैकिंग लिस्ट देर से भरी हो। |
 | Step 1 | Open the list | लिस्ट खोलें |
 | Step 1 text | Open "Approvals". "Waiting" shows what needs a decision. The "Kind" filter narrows it. | "मंज़ूरी" खोलें। "इंतज़ार में" वो दिखाता है जिसका फ़ैसला बाकी है। "किस्म" फ़िल्टर लिस्ट छोटी करता है। |
 | Step 2 | Open a request | अनुरोध खोलें |
 | Step 2 text | Tap "Review". The sheet says who asked and shows their words under "Their note". | "जांचें" दबाएं। शीट बताती है किसने माँगा और उनके शब्द "उनका नोट" में दिखाती है। |
 | Step 3 | Read the facts | तथ्य पढ़ें |
-| Step 3 text | Below the note are the facts as they are now: "Where the bundles are now" for a move, "The run" for a late entry, "The copy now" for a tier change, "Figures" for a cast close, "The bundle now" for a bundle off its order weight, and "Truck left" with "On the dispatch when asked" for a late packing list. Approve stays off until they load. | नोट के नीचे वो तथ्य हैं जो अभी सच हैं: तबादले के लिए "बंडल अभी कहां हैं", देर की एंट्री के लिए "रन", टियर बदलाव के लिए "कॉपी अभी", कास्ट बंद करने के लिए "आँकड़े", ऑर्डर के वज़न से हटे bundle के लिए "Bundle अभी", और देर से भरी पैकिंग लिस्ट के लिए "गाड़ी निकली" और "मंज़ूरी मांगते समय डिस्पैच पर"। जब तक वो लोड न हों, मंज़ूर करें बंद रहता है। |
+| Step 3 text | Below the note are the facts as they are now: "Where the bundles are now" for a move, "The run" for a late entry, "The copy now" for a die rank change, "Figures" for a cast close, "The bundle now" for a bundle off its order weight, and "Truck left" with "On the dispatch when asked" for a late packing list. Approve stays off until they load. | नोट के नीचे वो तथ्य हैं जो अभी सच हैं: तबादले के लिए "बंडल अभी कहां हैं", देर की एंट्री के लिए "रन", die रैंक बदलाव के लिए "कॉपी अभी", कास्ट बंद करने के लिए "आँकड़े", ऑर्डर के वज़न से हटे bundle के लिए "Bundle अभी", और देर से भरी पैकिंग लिस्ट के लिए "गाड़ी निकली" और "मंज़ूरी मांगते समय डिस्पैच पर"। जब तक वो लोड न हों, मंज़ूर करें बंद रहता है। |
 | Step 4 | Check what changed | देखें क्या बदला |
 | Step 4 text | If the order closed, bundles moved, the run changed or the copy changed after the ask, the sheet says so. Decide on what it shows now, not on what was asked. | माँगने के बाद ऑर्डर बंद हो गया हो, बंडल हिल गए हों, रन बदला हो या कॉपी बदली हो तो शीट वो बताती है। जो माँगा गया था उस पर नहीं, जो अभी दिख रहा है उस पर फ़ैसला करें। |
 | Step 5 | Approve or reject | मंज़ूर या नामंज़ूर करें |

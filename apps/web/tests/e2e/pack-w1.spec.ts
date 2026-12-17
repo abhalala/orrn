@@ -59,13 +59,24 @@ async function pickYard(page: Page, code: string) {
   await expect(tile).toBeChecked();
 }
 
+/**
+ * Cut length 11 ft 6 in. The packer types the whole length in ONE box (11.5 feet, or 138 inches); the other two,
+ * mm included, must show the same length.
+ */
+async function typeLength(page: Page, box: "ft" | "in", text: string) {
+  const boxes = page.getByRole("group", { name: "Cut length" });
+  await boxes.getByLabel(box === "ft" ? "Feet" : "Inch").fill(text);
+  await expect(boxes.getByLabel("Feet")).toHaveValue("11.5");
+  await expect(boxes.getByLabel("Inch")).toHaveValue("138");
+  await expect(boxes.getByLabel("mm")).toHaveValue("3505");
+}
+
 /** Step 1: the die, 11 ft 6 in, yard Y2, and (when given) the order; then on to Bundles. */
 async function source(page: Page, opts: { orderName?: RegExp } = {}) {
   await page.getByLabel("Search die code or section").fill(DIE);
   await expect(page.locator("button[data-die]")).toHaveCount(1);
   await page.locator("button[data-die]").first().click();
-  await page.getByLabel("Feet", { exact: true }).fill("11");
-  await page.getByLabel("Inches", { exact: true }).fill("6");
+  await typeLength(page, "in", "138");
   await pickYard(page, "Y2");
   if (opts.orderName) {
     const orders = page.locator("[data-slot='order-picker']");
@@ -591,8 +602,8 @@ test.describe("pack: an order line that pins a die copy (D15)", () => {
       poNumber: null,
       lines: [{ sectionId, cutLengthMm: 3505, kgG: 500_000, pcs: null, finish: null, dieInstanceId: pin.id }],
     });
-    // A weight the pinned copy's band and the section's own band judge differently.
-    const kgG = 59_410;
+    // In tier 1 of the section, but lighter than the heavier range the pinned copy is on.
+    const kgG = 53_660;
     const onPin = await owner.query<{ position: string | null }>("bundle.previewLine", { dieId: sectionId, dieInstanceId: pin.id, lengthMm: 3505, weightG: kgG, pcs: 20 });
     const onSection = await owner.query<{ position: string | null }>("bundle.previewLine", { dieId: sectionId, lengthMm: 3505, weightG: kgG, pcs: 20 });
     expect(onPin.position).not.toBe(onSection.position);
@@ -611,12 +622,11 @@ test.describe("pack: an order line that pins a die copy (D15)", () => {
     // The operator holds no order.manage: no override.
     await expect(page.locator("[data-slot='pin-override']")).toHaveCount(0);
 
-    await page.getByLabel("Feet", { exact: true }).fill("11");
-    await page.getByLabel("Inches", { exact: true }).fill("6");
+    await typeLength(page, "ft", "11.5");
     await pickYard(page, "Y2");
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Bundles" })).toBeVisible();
-    await weight(page).fill("59.41");
+    await weight(page).fill("53.66");
     await pieces(page).fill("20");
     // The pack line's chip is the copy's band verdict (the same helper the saved bundle and /b use).
     await expect(live(page)).toHaveAttribute("data-verdict", onPin.position ?? "none", { timeout: 15_000 });
@@ -671,8 +681,10 @@ test.describe("pack: Hindi and Gujarati at 375, readable, no sideways scroll, ax
       await expectNoClippedText(page, "main");
       expect(await axeSerious(page)).toEqual([]);
 
-      await page.locator("input[inputmode='decimal']").first().fill("11");
-      await page.locator("input[inputmode='decimal']").nth(1).fill("6");
+      const length = page.locator("input[inputmode='decimal']");
+      await length.first().fill("11.5");
+      await expect(length.nth(1)).toHaveValue("138");
+      await expect(length.nth(2)).toHaveValue("3505");
       await pickYard(page, "Y2");
       await page.locator("form button[type='submit']").first().click();
       await expect(page.locator("[data-slot='bundle-card']")).toBeVisible({ timeout: 15_000 });

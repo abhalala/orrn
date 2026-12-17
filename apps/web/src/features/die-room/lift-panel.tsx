@@ -21,10 +21,11 @@ import { trpc } from "@/shared/utils/trpc";
 
 import { BandPositionChip, PercentChip } from "./drift-chips";
 import {
-  formatBand,
-  bandTitle,
+  rangeOrNone,
+  rangeTitle,
   kgPerMetreText,
   parseRank } from "./die-room-model";
+import { TierFitText } from "./tier-fit";
 import { useRefreshDieRoom, useRefusal } from "./use-die-room";
 import { useFmt } from "@/shared/lib/fmt";
 import { altSectionText, countText, sectionText, sectionUnit } from "@/shared/lib/fmt-text";
@@ -97,20 +98,20 @@ export function LiftPage({ copyId }: { copyId: string }) {
   const targets = [
     ...(bands.data
       ? [
-          ...(band?.id !== null ? [{ ...bands.data.primary, id: "primary" as string | null }] : []),
+          ...(band?.id !== null && bands.data.primary.weightMaxG > 0 ? [{ ...bands.data.primary, id: "primary" as string | null }] : []),
           ...bands.data.bands.filter((b) => b.active && b.id !== band?.id).map((b) => ({ ...b, id: b.id as string | null })),
         ]
       : []),
   ].map((b) => ({
     value: b.id ?? "primary",
-    label: bandTitle(b, t("units.mm"), sectionUnit(fmt), fmt),
+    label: rangeTitle(t, fmt, b),
   }));
   const chosen = target || targets[0]?.value || "";
   const rankText = rank ?? (instance.tierRank == null ? "" : String(instance.tierRank));
   const bandNameOf = (id: string | null) => {
-    if (id == null && bands.data) return formatBand(bands.data.primary.weightMinG, bands.data.primary.weightMaxG, sectionUnit(fmt), fmt);
+    if (id == null && bands.data) return rangeOrNone(t, fmt, bands.data.primary.weightMinG, bands.data.primary.weightMaxG);
     const b = bands.data?.bands.find((x) => x.id === id);
-    return b ? formatBand(b.weightMinG, b.weightMaxG, sectionUnit(fmt), fmt) : "";
+    return b ? rangeOrNone(t, fmt, b.weightMinG, b.weightMaxG) : "";
   };
 
   const submit = () => {
@@ -144,7 +145,7 @@ export function LiftPage({ copyId }: { copyId: string }) {
             <div>
               <dt className="text-[12px] font-medium text-muted-foreground">{t("dieRoom.lift.currentBand")}</dt>
               <dd className="m-0 font-mono text-[15px] font-semibold tabular-nums">
-                {band ? bandTitle(band, t("units.mm"), sectionUnit(fmt), fmt) : "—"}
+                {band ? rangeTitle(t, fmt, band) : "—"}
               </dd>
             </div>
             <div>
@@ -159,6 +160,7 @@ export function LiftPage({ copyId }: { copyId: string }) {
           <div className="flex flex-wrap gap-2">
             <PercentChip tone={card.data.tone} pctTenth={card.data.pctTenth} position={card.data.position} />
             <BandPositionChip position={card.data.position} />
+            <TierFitText fit={card.data.fit} was={card.data.wasTier} />
           </div>
           {mine && mine.offBandMilli ? (
             <p className="m-0 text-[15px] font-semibold tabular-nums" data-testid="off-band">
