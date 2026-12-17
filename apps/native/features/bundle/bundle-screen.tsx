@@ -144,7 +144,7 @@ function BundleDetail({
   const { data: me } = useMe();
   const transitionTo = status === "available" ? "void" : status === "void" ? "available" : null;
   const canAdd = status === "available" && can(me, "dispatch.addBundle");
-  const canTransition = transitionTo !== null && can(me, "bundle.void");
+  const canTransition = transitionTo !== null && can(me, transitionTo === "void" ? "bundle.void" : "bundle.restore");
   const packedAt = [fmt.day(bundle.createdAt), fmt.time(bundle.createdAt)].filter(Boolean).join(", ");
   // Reprint goes through the plant's print service (`spool.printBundleLabel`); the person who may print sees the button.
   const reprint = useMutation(trpc.spool.printBundleLabel.mutationOptions());

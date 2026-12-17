@@ -10,7 +10,8 @@
  *   5 held                 another dispatch holds it ("Bundle is held by {code}")
  *   5a held_for_order      held for another customer's open line (FP-OP-17, "Held for SO-n (customer)")
  *   5b reallocation_pending in an `order_reallocate` request still waiting on approval (W1-OP-S r1 m-4)
- *   6 unassigned           no sales order line and not moved to plant stock (C8)
+ *   6 unassigned           no sales order line and not moved to plant stock (C8); stock imported from
+ *                          FCMS is let on instead, noted `unassigned` and audited (owner, 2026-12-17)
  *   7 wrong_customer       packed for another customer's order (moving it is `orders.reallocate`)
  *   7a outside_order       a plant that sends one sales order per packing list (`packingList.scope`
  *                          one_so): the bundle is on another order, or the order has no line for its die
@@ -31,6 +32,7 @@ import { customer } from "@orrn/db/schema/customers";
 import { dieInstance } from "@orrn/db/schema/dies";
 import { dispatch, dispatchItem } from "@orrn/db/schema/dispatch";
 import { bundle } from "@orrn/db/schema/inventory";
+import { legacyBundleMap } from "@orrn/db/schema/legacy";
 import { bundleTransfer, salesOrder, salesOrderLine } from "@orrn/db/schema/sales";
 import { company } from "@orrn/db/schema/tenant";
 
@@ -217,6 +219,18 @@ async function allocations(ctx: Ctx, bundles: readonly ScanBundle[]) {
   return { lineCustomer, latestTransfer };
 }
 
+/** The bundles that came in with the FCMS cutover (they have an old QR link). */
+async function importedFromFcms(ctx: Ctx, bundleIds: readonly string[]): Promise<Set<string>> {
+  if (bundleIds.length === 0) return new Set();
+  const rows = await mapInChunks([...bundleIds], (ids) =>
+    ctx.db
+      .select({ id: legacyBundleMap.bundleId })
+      .from(legacyBundleMap)
+      .where(and(eq(legacyBundleMap.companyId, ctx.companyId), inArray(legacyBundleMap.bundleId, ids))),
+  );
+  return new Set(rows.map((r) => r.id));
+}
+
 /**
  * Owned-die refusals for `customerId` (purpose dispatch): bundle id → owner name. A bundle whose
  * section or copy belongs to someone else passes only with a live `die_owner_override` for its copy
@@ -380,6 +394,11 @@ export async function classifyBundles(
     live.filter((b) => !onThisDispatch.has(b.id)).map((b) => b.id),
   );
 
+  const imported = await importedFromFcms(
+    ctx,
+    live.filter((b) => !b.salesOrderLineId).map((b) => b.id),
+  );
+
   const results: ScanResult[] = [];
   const toAdd: ScanBundle[] = [];
   const decide = (code: string, b: ScanBundle): ScanResult => {
@@ -402,7 +421,8 @@ export async function classifyBundles(
       latestTransfer: latestTransfer.get(b.id) ?? null,
     });
     if (allocation === "unassigned") {
-      if (!opts.allowUnassigned) return result(code, "unassigned", base);
+      // Stock brought over from FCMS never had an order line, so the gun takes it (noted and audited).
+      if (!opts.allowUnassigned && !imported.has(b.id)) return result(code, "unassigned", base);
       note = "unassigned";
     }
     const lineOwner = b.salesOrderLineId ? lineCustomer.get(b.salesOrderLineId) : undefined;

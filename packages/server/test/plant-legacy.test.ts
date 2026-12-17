@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 
 import { dieCopyNext } from "@orrn/domain";
-import { bundle, bundleGroup, bundleStatusEvent, die, dieInstance, dieWeightReading, dispatchItem, docSeries, legacyBundleMap, stockLedger } from "@orrn/db/schema";
+import { auditLog, company, packingList, bundle, bundleGroup, bundleStatusEvent, die, dieInstance, dieWeightReading, dispatchItem, docSeries, legacyBundleMap, stockLedger } from "@orrn/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
@@ -52,6 +52,39 @@ async function plant() {
 }
 
 describe("FCMS legacy cutover", () => {
+  test("the gun takes imported stock with no order line, and the list bills 12 ft as 12 ft", async () => {
+    const p = await plant();
+    await env.db.update(company).set({ settings: { bundleNumbering: "plant", lengthUnit: "inch" } }).where(eq(company.id, p.companyId));
+    // 20 pcs of 12 ft at 41.800 kg = 2.090 kg/12ft, the 2.1 boundary. 3658 mm as it is stored gives 2.0.
+    await p.owner.legacy.importLive({ clientRequestId: "fcms-cutover-live-scan-0001", rows: [sourceRow({ weightG: 41_800 })] });
+    const { id } = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+    const packer = env.caller({ role: "packer", companyId: p.companyId });
+    const report = await packer.dispatch.scan({ id, serials: [oldId("1")] });
+    expect(report.results.map((r) => [r.outcome, r.note])).toEqual([["added", "unassigned"]]);
+    const audits = await env.db.select().from(auditLog).where(and(eq(auditLog.companyId, p.companyId), eq(auditLog.action, "dispatch.add_unassigned")));
+    expect(audits).toHaveLength(1);
+    await p.owner.dispatch.reserve({ id });
+    await p.owner.dispatch.complete({ id });
+    const [list] = await env.db.select().from(packingList).where(eq(packingList.companyId, p.companyId));
+    const text = JSON.stringify(list);
+    expect(text).toContain("26I4086");
+    expect(text.replaceAll("\\", "")).toMatch(/"kgPer12ftMilli":2090,"range12ft":2\.1/);
+  });
+
+  test("a packer voids a wrong weight with a reason and cannot bring it back", async () => {
+    const p = await plant();
+    const { ids } = await p.owner.legacy.importLive({ clientRequestId: "fcms-cutover-live-void-0001", rows: [sourceRow()] });
+    const packer = env.caller({ role: "packer", companyId: p.companyId });
+    const id = ids[0]!;
+    await expect(packer.bundle.transitionStatus({ id, toStatus: "void" })).rejects.toThrow("Say why");
+    await packer.bundle.transitionStatus({ id, toStatus: "void", reason: "Wrong weight" });
+    const [ev] = await env.db.select().from(bundleStatusEvent).where(and(eq(bundleStatusEvent.bundleId, id), eq(bundleStatusEvent.toStatus, "void")));
+    expect(ev).toMatchObject({ reason: "Wrong weight", fromStatus: "available" });
+    expect(ev!.actorId).toBeTruthy();
+    await expect(packer.bundle.transitionStatus({ id, toStatus: "available" })).rejects.toThrow("permission");
+    await env.caller({ role: "supervisor", companyId: p.companyId }).bundle.transitionStatus({ id, toStatus: "available" });
+  });
+
   test("sequential chunks with different sections allocate distinct legacy groups", async () => {
     const p = await plant();
     await env.seedDie(p.companyId, { series: "R", sectionCode: "D2" });

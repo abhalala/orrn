@@ -42,6 +42,13 @@ describe("buildBundleLabelVariables", () => {
     });
   });
 
+  test("the section number prints after the series, and FCMS stock prints inches", () => {
+    const a = args();
+    const v = buildBundleLabelVariables({ ...a, dieRow: { ...a.dieRow, series: "27mm DOMAL", sectionCode: "18303" } as never, groupRow: { ...a.groupRow, unit: "legacy" } as never });
+    expect(v.seriesName).toBe("27mm DOMAL 18303");
+    expect(v.length).toBe("144 inch");
+  });
+
   test("zero pieces gives an em dash, not NaN", () => {
     const v = buildBundleLabelVariables(args({ quantity: 0 }));
     expect(v.weight12ft).toBe("— kg/12ft");
