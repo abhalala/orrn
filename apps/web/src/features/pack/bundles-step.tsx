@@ -927,7 +927,8 @@ function SavedRow({
         ) : null}
       </span>
       <span className="flex items-center gap-2">
-        <VerdictChip verdict={verdict} />
+        {/* Phones: the tier goes under the chip, so the row keeps room for the length. */}
+        <VerdictChip verdict={verdict} className="max-md:flex-col max-md:items-end" />
         <Pencil aria-hidden="true" strokeWidth={2} className="hidden size-4 text-muted-foreground sm:block" />
       </span>
     </button>
