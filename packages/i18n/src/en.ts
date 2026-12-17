@@ -944,6 +944,7 @@ export const en = {
       driftBasis: "against the band start",
       saveCast: "Pick the cast these bundles came from, then save again.",
       saveCopy: "Pick the die copy, then save again.",
+      saveCopyPending: "Die copy {code} is waiting for review, so it can't be packed from yet. In the first step pick No copy named, then save again. If the order is for this copy, ask the office.",
       saveReason: "A typed weight needs a reason while the scale is connected. Add it on the bundle.",
       saveScale: "The scale is not connected now. Type the weights and say why.",
       saveOrder: "That order is closed or is for another section. Pick the order again.",
