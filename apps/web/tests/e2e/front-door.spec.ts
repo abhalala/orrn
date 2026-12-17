@@ -394,10 +394,23 @@ test.describe("welcome: waitlist-approved owner (magic link)", () => {
     await page.getByLabel("6-digit code").fill(totp(secret));
     await expect(page).toHaveURL(/\/today$/);
 
-    // Lost phone: a backup code gets in, once.
+    // Five wrong codes end the code step: back to the password, which starts a new one.
     await page.context().clearCookies();
     await page.goto("/login");
     await page.getByLabel("Email", { exact: true }).fill(email);
+    await page.getByLabel("Password", { exact: true }).fill(first);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const code = page.getByLabel("6-digit code");
+    for (let i = 0; i < 6; i += 1) {
+      const answered = page.waitForResponse((r) => r.url().includes("/two-factor/verify-totp"));
+      await code.fill("000000");
+      await answered;
+      if (i < 5) await expect(code).toHaveValue("");
+    }
+    await expect(page.getByRole("alert")).toHaveText("Too many wrong codes. Sign in again with your password.");
+    await expect(h1(page, "Sign in")).toBeVisible();
+
+    // Lost phone: a backup code gets in, once.
     await page.getByLabel("Password", { exact: true }).fill(first);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(h1(page, "Enter your code")).toBeVisible();

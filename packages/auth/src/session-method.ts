@@ -8,7 +8,7 @@ import { and, eq } from "drizzle-orm";
  * made with a strong method: a passkey, Google or the authenticator code (a backup code counts as the
  * code). A password alone, a sign-in link or anything else does not. `companyProcedure` reads it.
  *
- * Better Auth 1.6.9 paths that make a session:
+ * Better Auth 1.6.35 paths that make a session:
  * - `/passkey/verify-authentication` (the passkey plugin's sign-in);
  * - `/callback/:id` (Google redirect flow) and `/sign-in/social` (Google id token);
  * - `/two-factor/verify-totp` and `/two-factor/verify-backup-code` (the code after a password, and

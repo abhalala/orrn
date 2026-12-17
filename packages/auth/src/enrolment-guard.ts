@@ -16,7 +16,7 @@ import { hasStrongMethod, plantRequiresStrongSignIn, signInMethodsFor } from "./
  * secure sign-in. A person with no strong method yet may still add their first one from a weak session:
  * that is the "Secure your sign-in" step's whole purpose. Anyone outside a strict plant is unaffected.
  *
- * The paths, from the two-factor and passkey plugins' endpoint lists (Better Auth 1.6.9):
+ * The paths, from the two-factor and passkey plugins' endpoint lists (Better Auth 1.6.35):
  * - `/two-factor/enable` (makes the secret), `/two-factor/verify-totp` with a session (turns it on and
  *   remakes the session; without a session it is the code after a password, the strong sign-in itself),
  *   `/two-factor/get-totp-uri` and `/two-factor/generate-backup-codes` (hand out the existing secret or

@@ -187,7 +187,9 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
     // (`signInRemovalBody`, LAST_SIGN_IN_METHOD), which counts passkeys. Tested in
     // auth-sign-in-methods.test.ts.
     account: {
-      accountLinking: { enabled: true, trustedProviders: ["google"], allowUnlinkingAll: true },
+      // `requireLocalEmailVerified: false`: Better Auth would refuse Google on an account whose email was never confirmed.
+      // `onGoogleLink` (google-guard.ts) deals with that instead: it removes every older way in before the link is written.
+      accountLinking: { enabled: true, trustedProviders: ["google"], allowUnlinkingAll: true, requireLocalEmailVerified: false },
     },
     // Council round 1, A4: every session records how it was made (`session.sign_in_method`,
     // session-method.ts); a plant that requires secure sign-in accepts only passkey, Google and the
@@ -284,10 +286,14 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
         path: "/",
       },
       crossSubDomainCookies: { enabled: false },
+      // The address Cloudflare saw, as `clientIp` reads it (reset-throttle.ts). `x-forwarded-for`, the default, can carry
+      // what the caller wrote; with more than one address in it, everybody would share one count in Better Auth's limits.
+      ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
     },
     plugins: [
       expo(),
-      twoFactor(),
+      // Wrong codes are counted in one place, `CODE_LIMIT` (sign-in-throttle.ts), so the plugin's own account lock is off.
+      twoFactor({ accountLockout: { enabled: false } }),
       // A username and a PIN: refused unless the person's plant takes PINs (pin.ts).
       // Tested in packages/server/test/auth-pin.test.ts.
       pinSignIn(db, environment.BETTER_AUTH_SECRET),

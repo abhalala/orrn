@@ -123,6 +123,10 @@ export const twoFactor = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     verified: integer("verified", { mode: "boolean" }).default(true),
+    // Better Auth's own lock on wrong codes writes these. It is off: sign-in-throttle.ts counts them. The library still
+    // writes the first when an authenticator is set up, so the columns must exist.
+    failedVerificationCount: integer("failed_verification_count").default(0),
+    lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
   },
   (table) => [
     index("twoFactor_secret_idx").on(table.secret),

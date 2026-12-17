@@ -52,6 +52,13 @@ describe("afterTotp", () => {
     });
   });
 
+  test("five wrong codes end the code step: back to email and password", () => {
+    expect(afterTotp({ data: null, error: { status: 400, code: "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE" } })).toEqual({
+      step: "restart",
+      messageKey: "auth.errors.codeTriesUsed",
+    });
+  });
+
   test("too many attempts", () => {
     expect(afterTotp({ data: null, error: { status: 429, code: "TOO_MANY_ATTEMPTS" } })).toEqual({
       step: "error",
