@@ -50,7 +50,9 @@ const MATRIX: Record<string, CompanyRole[]> = {
   // keeps it, so packing can be guarded by bundle.pack without anyone losing it.
   "bundle.pack": ["packer", "supervisor", "manager", "admin", "operator"],
   // BACKLOG 51: the operator no longer voids (nor holds the legacy bundle.transition).
-  "bundle.void": ["supervisor", "manager", "admin"],
+  // Owner decision 2026-12-17: the packer voids a wrong weight; only the supervisor and up restore.
+  "bundle.void": ["packer", "supervisor", "manager", "admin"],
+  "bundle.restore": ["supervisor", "manager", "admin"],
   "stock.move": ["operator", "packer", "supervisor", "office"],
   "stock.count": ["operator", "packer", "supervisor", "office"],
   // RP4: manager/admin hold dispatch.addBundle → also dispatch.scan.

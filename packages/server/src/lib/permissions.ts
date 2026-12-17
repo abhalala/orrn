@@ -81,6 +81,7 @@ export const LEGACY_ACTIONS = [
 export const PLANT_ACTIONS = [
   "bundle.pack", // pack a bundle, print its label (≡ bundle.create)
   "bundle.void", // void a bundle, reason required
+  "bundle.restore", // bring a void bundle back to stock
   "stock.move",
   "stock.count",
   "dispatch.scan", // scan bundles onto a packing list
@@ -265,7 +266,10 @@ const PLANT_ACTION_ROLES: Record<PlantAction | "dispatch.complete", readonly Com
   "bundle.pack": ["packer", "supervisor", "manager", "admin", "operator"],
   // BACKLOG 51 (SAD §8.2, §O.6, Q29): a supervisor voids with a reason; the floor operator does not.
   // The legacy void (bundle.transition) follows the same holders (RP4 pairs pinned in plant-roles.test.ts).
-  "bundle.void": ["supervisor", "manager", "admin"],
+  // Owner decision 2026-12-17: the packer voids a wrong weight without a supervisor (reason required,
+  // audited). Bringing a void bundle back stays with the supervisor and up (`bundle.restore`).
+  "bundle.void": ["packer", "supervisor", "manager", "admin"],
+  "bundle.restore": ["supervisor", "manager", "admin"],
   "stock.move": ["operator", "packer", "supervisor", "office"],
   "stock.count": ["operator", "packer", "supervisor", "office"],
   // RP4: manager/admin hold dispatch.addBundle → also dispatch.scan.

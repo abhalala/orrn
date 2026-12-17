@@ -62,6 +62,21 @@ export function weightRange12ftOf(input: { weightG: number; pieces: number; leng
   return (num - (r < 0 ? r + den : r)) / den / 10;
 }
 
+/**
+ * The length a feet-and-inches plant typed, from the whole mm it is stored as: 3658 -> 3657.6 (12 ft),
+ * 4450 -> 4450.08 (14.6 ft). People type quarter inches, or feet with one or two decimals, so it takes the
+ * first of those that rounds back to the stored mm, else the stored mm itself. It never moves a length by
+ * more than half a mm. On all 94,408 FCMS bundles (2026-12-17) Range /12' was wrong on 324 from the raw mm,
+ * 384 when every length was forced to a quarter inch, and 10 with this rule.
+ */
+export function typedFeetMm(mm: number): number {
+  for (const step of [MM_PER_INCH / 4, MM_PER_FOOT / 10, MM_PER_FOOT / 100]) {
+    const exact = Math.round(mm / step) * step;
+    if (Math.round(exact) === mm) return exact;
+  }
+  return mm;
+}
+
 function fixedIN(value: number, digits: number): string {
   return new Intl.NumberFormat("en-IN", {
     minimumFractionDigits: digits,

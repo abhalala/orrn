@@ -109,8 +109,8 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   `qc.enter`, `ageing.view`, `ageing.enter`. Every holder of a legacy key also holds its plant equivalent, so
   moving a guard to a plant key removes access from nobody (`packages/server/test/plant-roles.test.ts` pins
   this, and checks every plant action is a key of the matrix and has a procedure). One deliberate exception:
-  `bundle.void` (and the legacy `bundle.transition`) is supervisor, manager, admin (and owner); the floor
-  `operator` was dropped from it (Q29, `plant-roles.test.ts`).
+  `bundle.void` (and the legacy `bundle.transition`) is packer, supervisor, manager, admin (and owner); the floor
+  `operator` was dropped from it (Q29, `plant-roles.test.ts`). `bundle.restore` leaves the packer out.
 - Add new actions to that file (do not invent ad-hoc client-side booleans),
   then reuse them via `<Can do="…">` on web (`apps/web/src/shared/components/can.tsx`)
   and native (`apps/native/components/can.tsx`).
@@ -1072,8 +1072,9 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   `receiptCast` accepts only a cast with a locked melt (a draft melt has made no billets).
 - **Pack Source pre-pick (BACKLOG 99).** When a section has exactly one open order line it is picked, a line's pinned copy comes with it, and the one copy on the press (else the one packable copy) is picked (`preselectSource`, once per section; a draft that already carries a source is left alone). Several lines or copies stay the packer's choice. Copies at the maker or retired are not offered, because the server refuses them (`bundle.ts`); a copy at nitriding IS offered on the web and the phone with a status chip (Q63 A: it may have pressed the run packed later, and the server accepts it). `packableCopy` is the same on both.
 - **Pack cast and ageing.** `createReceipt` takes the die copy, the cast (`receiptCast`, locked melts only), the source (order line, Plant stock) and the rejects with `qc_reject` reason codes. Pack takes an optional `ageingRowId` (a released trolley line): its pieces and rejects are drawn from the row inside the receipt's batch; `settings.ageing.requireForPack` refuses a hand pack of a section that has released trolley pieces (see Ageing). `requireCastOnBundle` turns on automatically after the first locked melt (`castAuto`); a plant with no foundry module keeps it off.
-- **Void holders (Q29).** `bundle.void` (and the legacy `bundle.transition`) = supervisor, manager,
-  admin (and owner); the floor operator does not void.
+- **Void holders (Q29).** `bundle.void` (and the legacy `bundle.transition`) = packer, supervisor,
+  manager, admin (and owner); the floor operator does not void. The packer must give a reason and cannot
+  restore (`bundle.restore` = supervisor, manager, admin, owner). Owner decision 2026-12-17.
 - **Label contract (Q31, BACKLOG 54).** Frozen in `@orrn/domain` (`labelContract.ts` + its test): the
   QR holds the bundle number only (`{origin}/b/{number}?c={slug}`; `{tenant}.orrn.in/b/{number}`, bare,
   month-only, cuid and BG forms keep resolving), and template variables are exactly `LABEL_VARIABLES`

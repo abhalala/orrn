@@ -67,10 +67,27 @@ type Step = {
   count: number;
 };
 
-/** Rows per live/history request. 2,000 is the server cap; smaller sizes are a fallback for slow batches. */
-export const DEFAULT_CHUNK_SIZE = 2000;
+/**
+ * Rows per live/history request.
+ * - MAX_CHUNK_SIZE (2,000) is the server cap. It is used only to check a size.
+ * - LEGACY_CHUNK_SIZE (2,000) is the size every package had before --chunk-size existed. A package at this size
+ *   keeps request IDs with no size token, the same IDs and import files those packages have. It is fixed: it
+ *   does not follow MAX_CHUNK_SIZE if the server cap changes.
+ * - DEFAULT_CHUNK_SIZE (500) is what a new build gets when no size is given. On 2026-12-12 a 2,000-row history
+ *   chunk held prod D1 for 4 to 8 s and tripped its limiter for every tenant (cutover doc 13). 500 rows measure
+ *   about 3.2x shorter locally. The default changes only new builds: a manifest names its own size, and the
+ *   runner reads that, so packages and receipts already written are unaffected.
+ */
+export const MAX_CHUNK_SIZE = 2000;
+export const LEGACY_CHUNK_SIZE = 2000;
+export const DEFAULT_CHUNK_SIZE = 500;
 export const MIN_CHUNK_SIZE = 100;
 const CONVERTER_VERSION = 3;
+
+/** The size part of every request ID: empty at LEGACY_CHUNK_SIZE, so those packages keep their original IDs. */
+export function requestSizeToken(chunkSize: number): string {
+  return chunkSize === LEGACY_CHUNK_SIZE ? "" : `c${chunkSize}-`;
+}
 const sha256 = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 const json = (value: unknown) => JSON.stringify(value);
 
@@ -122,8 +139,8 @@ async function writeJson(path: string, value: unknown, pretty = false) {
 export async function buildFcmsCutoverPackage(options: { input: string; output: string; generatedAt?: string; chunkSize?: number }) {
   const { input, output } = options;
   const chunkSize = options.chunkSize ?? DEFAULT_CHUNK_SIZE;
-  if (!Number.isInteger(chunkSize) || chunkSize < MIN_CHUNK_SIZE || chunkSize > DEFAULT_CHUNK_SIZE) {
-    throw new Error(`Invalid chunk size ${chunkSize}: use a whole number from ${MIN_CHUNK_SIZE} to ${DEFAULT_CHUNK_SIZE}`);
+  if (!Number.isInteger(chunkSize) || chunkSize < MIN_CHUNK_SIZE || chunkSize > MAX_CHUNK_SIZE) {
+    throw new Error(`Invalid chunk size ${chunkSize}: use a whole number from ${MIN_CHUNK_SIZE} to ${MAX_CHUNK_SIZE}`);
   }
   if (input === output) throw new Error("Input and output directories must differ");
   const [variants, live, sold] = await Promise.all([
@@ -155,9 +172,9 @@ export async function buildFcmsCutoverPackage(options: { input: string; output: 
   if (catalogue.length > 0) sourceHash.update(await readFile(join(input, "catalogue.json")));
   const packageId = sourceHash.digest("hex").slice(0, 16);
   // The chunk size does not change packageId: it is a property of how rows are sent, not of the snapshot.
-  // A non-default size is part of every request ID, so a re-chunked package can never replay against
-  // (or collide with) request IDs of a package built at another size. The default keeps the original IDs.
-  const sizeToken = chunkSize === DEFAULT_CHUNK_SIZE ? "" : `c${chunkSize}-`;
+  // Any size but 2,000 is part of every request ID, so a re-chunked package can never replay against
+  // (or collide with) request IDs of a package built at another size. 2,000 keeps the original IDs.
+  const sizeToken = requestSizeToken(chunkSize);
   const requestId = (kind: string, index: number) => `fcms-${packageId}-${sizeToken}${kind}-${String(index).padStart(4, "0")}`;
   const exceptions: Exception[] = [];
   const observations = new Map<string, { min: number; max: number }>();
@@ -370,6 +387,9 @@ export async function buildFcmsCutoverPackage(options: { input: string; output: 
     `The runner requires \`--allow-exceptions\` when this count is non-zero.\n\n` +
     `The runner verifies every checksum before any write, prepares the standard locations, imports sections and pending copies, live stock, ` +
     `then sold history. It writes \`import-receipt.json\` after each confirmed step and is safe to resume with the same command.\n\n` +
+    `Each live or history request holds ${chunkSize} rows. The runner waits max(10 s, 3 x the last step) before each step, and ` +
+    `resends a step after a transient server or network failure, 5 attempts in all. Before each resend it waits 15, 30, 60, then 120 s ` +
+    `plus jitter, or 3 x the failed attempt's time when that is longer. A refusal is never resent.\n\n` +
     `Verify the package first with \`--check-only\` in place of \`--write\`; that reads only the package. Type every option after ` +
     `the script path: the runner refuses Bun options before it, and a run needs exactly one of \`--check-only\` or \`--write\`.\n\n` +
     `\`\`\`bash\nORRN_SESSION_COOKIE='__Host-better-auth.session_token=…' \\\n` +
@@ -400,7 +420,7 @@ export async function buildFcmsCutoverPackage(options: { input: string; output: 
 }
 
 if (import.meta.main) {
-  const usage = `Usage: bun fcms-cutover-package.ts --input DIR --output DIR [--chunk-size ${MIN_CHUNK_SIZE}..${DEFAULT_CHUNK_SIZE}, default ${DEFAULT_CHUNK_SIZE}]`;
+  const usage = `Usage: bun fcms-cutover-package.ts --input DIR --output DIR [--chunk-size ${MIN_CHUNK_SIZE}..${MAX_CHUNK_SIZE}, default ${DEFAULT_CHUNK_SIZE}]`;
   const args = process.argv.slice(2);
   const values = new Map<string, string>();
   for (let index = 0; index < args.length; index += 1) {
@@ -417,7 +437,7 @@ if (import.meta.main) {
   const chunkText = values.get("--chunk-size") ?? String(DEFAULT_CHUNK_SIZE);
   const chunkSize = /^\d+$/.test(chunkText) ? Number(chunkText) : Number.NaN;
   if (!input || !output) throw new Error(usage);
-  if (!Number.isInteger(chunkSize) || chunkSize < MIN_CHUNK_SIZE || chunkSize > DEFAULT_CHUNK_SIZE) {
+  if (!Number.isInteger(chunkSize) || chunkSize < MIN_CHUNK_SIZE || chunkSize > MAX_CHUNK_SIZE) {
     throw new Error(`Invalid --chunk-size ${JSON.stringify(chunkText)}. ${usage}`);
   }
   const manifest = await buildFcmsCutoverPackage({ input, output, chunkSize });

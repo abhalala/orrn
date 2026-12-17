@@ -153,9 +153,9 @@ describe("bundle page", () => {
     expect(screen).toContain('value={data.packedByName ?? t("pack.unknownPacker")}');
   });
 
-  test("void and restore are behind bundle.void, add to dispatch behind dispatch.addBundle, and reprint behind spool.create_jobs (BACKLOG 5, E6 Native)", () => {
+  test("void is behind bundle.void and restore behind bundle.restore, add to dispatch behind dispatch.addBundle, and reprint behind spool.create_jobs (BACKLOG 5, E6 Native)", () => {
     const screen = read("features/bundle/bundle-screen.tsx");
-    expect(screen).toMatch(/can\(me, "bundle\.void"\)/);
+    expect(screen).toMatch(/can\(me, transitionTo === "void" \? "bundle\.void" : "bundle\.restore"\)/);
     expect(screen).toMatch(/can\(me, "dispatch\.addBundle"\)/);
     expect(screen).toMatch(/can\(me, "spool\.create_jobs"\)/);
     expect(screen).toMatch(/printBundleLabel/);

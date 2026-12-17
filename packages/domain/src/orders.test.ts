@@ -13,6 +13,7 @@ import {
   planableG,
   reallocationCheck,
 } from "./orders";
+import { typedFeetMm } from "./units";
 
 describe("orderGrams / orderPieces (OP §3: divisor = 304.8 x 12 x 10 = 36576)", () => {
   test("the divisor", () => {
@@ -162,5 +163,14 @@ describe("lineFunnel (BACKLOG 88)", () => {
 
   test("nothing yet reads zero all the way", () => {
     expect(lineFunnel({ loggedG: 0, producedG: 0, dispatchedG: 0 })).toEqual({ pressedAllG: 0, packedAllG: 0, dispatchedG: 0 });
+  });
+});
+
+describe("typedFeetMm", () => {
+  test("recovers the length a feet plant typed, and leaves the rest alone", () => {
+    expect(typedFeetMm(3_658)).toBeCloseTo(3_657.6, 9); // 12 ft
+    expect(typedFeetMm(4_450)).toBeCloseTo(4_450.08, 9); // 14.6 ft, not on a quarter inch
+    expect(typedFeetMm(4_444)).toBeCloseTo(4_443.984, 9); // 14.58 ft
+    for (let mm = 1; mm < 9_000; mm += 1) expect(Math.abs(typedFeetMm(mm) - mm)).toBeLessThanOrEqual(0.5);
   });
 });
