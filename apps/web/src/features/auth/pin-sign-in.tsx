@@ -10,10 +10,10 @@ import { CodeField } from "./code-field";
 import { FormAlert } from "./form-alert";
 import { usePageTitle } from "./use-page-title";
 
-/** The sign-in page's PIN step: email and the person's own six digits. The server decides who may (`@orrn/auth` pin.ts). */
-export function PinSignIn({ defaultEmail, finish, onBack }: { defaultEmail: string; finish: () => Promise<void>; onBack: () => void }) {
+/** The sign-in page's PIN step, for floor staff: a username and six digits, both set by their manager. The server decides who may (`@orrn/auth` pin.ts). */
+export function PinSignIn({ finish, onBack }: { finish: () => Promise<void>; onBack: () => void }) {
   const { t } = useT();
-  const [email, setEmail] = useState(defaultEmail);
+  const [username, setUsername] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState<MessageKey | null>(null);
   const [pending, setPending] = useState(false);
@@ -22,12 +22,12 @@ export function PinSignIn({ defaultEmail, finish, onBack }: { defaultEmail: stri
 
   async function submit(value = pin) {
     if (pending) return;
-    if (!email.trim()) return setError("auth.validation.email");
+    if (!username.trim()) return setError("auth.pin.usernameNeeded");
     if (value.length !== 6) return setError("auth.pin.sixDigits");
     setError(null);
     setPending(true);
     try {
-      const { error: failure } = await authClient.$fetch<{ status: boolean }>("/sign-in/pin", { method: "POST", body: { email: email.trim(), pin: value } });
+      const { error: failure } = await authClient.$fetch<{ status: boolean }>("/sign-in/pin", { method: "POST", body: { username: username.trim(), pin: value } });
       if (failure) {
         setError(signInErrorKey(failure));
         setPin("");
@@ -58,18 +58,16 @@ export function PinSignIn({ defaultEmail, finish, onBack }: { defaultEmail: stri
           void submit();
         }}
       >
-        <Field label={t("auth.login.email")}>
+        <Field label={t("auth.pin.username")}>
           <TextInput
-            type="email"
-            name="email"
-            autoComplete="username"
-            inputMode="email"
+            name="username"
+            autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            autoFocus={!defaultEmail}
-            value={email}
-            onChange={(e) => setEmail(e.currentTarget.value)}
+            autoFocus
+            value={username}
+            onChange={(e) => setUsername(e.currentTarget.value)}
           />
         </Field>
         <CodeField ref={pinRef} secret label={t("auth.pin.label")} value={pin} onValueChange={setPin} onComplete={(full) => void submit(full)} />

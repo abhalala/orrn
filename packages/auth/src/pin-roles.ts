@@ -1,8 +1,9 @@
-/**
- * Roles that never sign in with a PIN: they change members, money and settings. Its own module with no imports, so
- * `@orrn/server` can read it at Worker startup.
- */
-export const NO_PIN_ROLES = ["owner", "admin"] as const;
+// No heavy imports: `@orrn/server` reads this at Worker startup.
+
+/** Better Auth needs an email on every account. An operator without one gets this: `.invalid` never receives mail. */
+const NO_EMAIL = "@no-email.invalid";
+export const noEmailFor = (userId: string) => `${userId}${NO_EMAIL}`;
+export const hasNoEmail = (email: string) => email.endsWith(NO_EMAIL);
 
 /** A PIN session ends this long after it was made, whatever its row or cookie says (`createContext`). */
 export const PIN_SESSION_MAX_MS = 24 * 60 * 60 * 1000;

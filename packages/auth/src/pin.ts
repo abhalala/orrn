@@ -1,20 +1,20 @@
 import type { createDb } from "@orrn/db";
 import { authThrottle, session, user, userPin } from "@orrn/db/schema/auth";
 import { company, membership, platformAdmin } from "@orrn/db/schema/tenant";
-import { and, eq, gt, gte, lt, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 
-import { NO_PIN_ROLES } from "./pin-roles";
+import { cleanUsername, PIN_ROLES } from "@orrn/domain";
 import { hashPassword, verifyPassword } from "./password";
-import { throttleHit } from "./reset-throttle";
+import { throttleCount } from "./reset-throttle";
 import { writeUserAudit } from "./sign-in-methods";
 
 /**
- * Sign-in with an email and a personal six-digit PIN (docs/PIN_LOGIN.md), for floor staff.
+ * Sign-in with a username and a six-digit PIN (docs/PIN_LOGIN.md), for floor staff. An owner, admin or manager sets both.
  *
  * Off in every plant until an owner turns on `company.settings.pinLogin`. Six digits are a weak secret, so a PIN
- * session is never a strong one, owners and admins cannot use a PIN, and ten wrong tries in a row, or a hundred over
- * the PIN's life, end it until the person signs in another way and sets a new one. Only a salted scrypt hash of a keyed digest is stored, so a
- * copy of the database alone does not give the PINs away.
+ * session is never a strong one, only floor roles may use one, it opens only the plant that set it, and ten wrong tries
+ * in a row, or a hundred over the PIN's life, end it until somebody sets a new one. Only a salted scrypt hash of a keyed
+ * digest is stored, so a copy of the database alone does not give the PINs away.
  */
 type Db = ReturnType<typeof createDb>;
 
@@ -26,7 +26,7 @@ export const PIN_LIFETIME_TRIES = 100;
  * Wrong tries across one plant's people, so nobody tries one common PIN on everybody. Past it the plant takes no PIN
  * until the window ends. Not over 30 minutes: `limitPasswordReset` clears older windows.
  */
-export const PIN_PLANT_LIMIT = { max: 30, windowMs: 30 * 60 * 1000 } as const;
+export const PIN_PLANT_LIMIT = { max: 100, windowMs: 30 * 60 * 1000 } as const;
 
 /** Keypad shapes and favourites that the rules below let through. */
 const COMMON = new Set(
@@ -62,73 +62,62 @@ export async function pinSignInOffered(db: Db): Promise<boolean> {
 }
 
 /**
- * May this person use a PIN at all? They work, below admin, in a plant that takes them, have no authenticator app (a
- * PIN must never stand in for it), owe no password change and are not Godseye staff.
- * Answers the plant that lets them, or null.
+ * May this person use a PIN in this plant? They work there in a floor role, the plant takes PINs, and they have no
+ * authenticator app (a PIN must never stand in for it), owe no password change and are not Godseye staff.
  */
-async function pinPlant(db: Db, userId: string): Promise<string | null> {
+export async function pinAllowed(db: Db, userId: string, companyId: string): Promise<boolean> {
   const row = await db
-    .select({ companyId: company.id, twoFactor: user.twoFactorEnabled, mustChange: user.mustChangePassword, staff: platformAdmin.userId })
+    .select({ twoFactor: user.twoFactorEnabled, mustChange: user.mustChangePassword, staff: platformAdmin.userId })
     .from(user)
     .innerJoin(membership, eq(membership.userId, user.id))
     .innerJoin(company, eq(company.id, membership.companyId))
     .leftJoin(platformAdmin, eq(platformAdmin.userId, user.id))
-    .where(and(eq(user.id, userId), notInArray(membership.role, [...NO_PIN_ROLES]), plantTakesPins))
+    .where(and(eq(user.id, userId), eq(company.id, companyId), inArray(membership.role, [...PIN_ROLES]), plantTakesPins))
     .limit(1)
     .get();
-  return row && row.twoFactor !== true && !row.mustChange && !row.staff ? row.companyId : null;
+  return Boolean(row && row.twoFactor !== true && !row.mustChange && !row.staff);
 }
 
-export async function pinAllowed(db: Db, userId: string): Promise<boolean> {
-  return (await pinPlant(db, userId)) !== null;
-}
+export const hashPin = async (secret: string, userId: string, pin: string) => hashPassword(await keyed(secret, userId, pin));
 
-/** Sessions made with the old PIN end when it is replaced or removed: that is how a person puts a stranger out. */
-const endPinSessions = (db: Db, userId: string) => db.delete(session).where(and(eq(session.userId, userId), eq(session.signInMethod, "pin")));
+/** Sessions made with the old PIN end when it is replaced or the person leaves. For a batch. */
+export const endPinSessions = (db: Db, userId: string) => db.delete(session).where(and(eq(session.userId, userId), eq(session.signInMethod, "pin")));
 
-/** Saves the person's PIN, replacing the old one and its count of wrong tries. The caller checked `pinProblem`. */
-export async function savePin(db: Db, userId: string, pin: string, opts: { secret: string; nowMs: number }): Promise<void> {
-  const pinHash = await hashPassword(await keyed(opts.secret, userId, pin));
-  const values = { pinHash, failures: 0, wrongTotal: 0, setAt: new Date(opts.nowMs) };
-  await db.insert(userPin).values({ userId, ...values }).onConflictDoUpdate({ target: userPin.userId, set: values });
-  await endPinSessions(db, userId);
-}
-
-export async function removePin(db: Db, userId: string): Promise<boolean> {
-  const gone = await db.delete(userPin).where(eq(userPin.userId, userId)).returning({ userId: userPin.userId });
-  await endPinSessions(db, userId);
-  return gone.length > 0;
-}
-
-/** For Settings: whether the person has a PIN, and whether wrong tries ended it. */
-export async function pinState(db: Db, userId: string): Promise<{ set: boolean; locked: boolean }> {
-  const row = await db.select({ failures: userPin.failures, wrongTotal: userPin.wrongTotal }).from(userPin).where(eq(userPin.userId, userId)).get();
-  return { set: Boolean(row), locked: Boolean(row && (row.failures >= PIN_TRIES || row.wrongTotal >= PIN_LIFETIME_TRIES)) };
-}
+/** True once wrong tries ended the PIN. */
+export const pinLocked = (row: { failures: number; wrongTotal: number }) => row.failures >= PIN_TRIES || row.wrongTotal >= PIN_LIFETIME_TRIES;
 
 const plantKey = (companyId: string) => `pin:c:${companyId}`;
 
-/** True once the plant's people have had `PIN_PLANT_LIMIT` wrong tries in this window. */
-async function plantLimited(db: Db, companyId: string, nowMs: number): Promise<boolean> {
-  const row = await db
-    .select({ key: authThrottle.key })
-    .from(authThrottle)
-    .where(and(eq(authThrottle.key, plantKey(companyId)), gt(authThrottle.windowStart, nowMs - PIN_PLANT_LIMIT.windowMs), gte(authThrottle.hits, PIN_PLANT_LIMIT.max)))
-    .get();
-  return Boolean(row);
+/**
+ * Takes one of the plant's tries for this window before the PIN is checked, so tries sent at once all count; a right PIN
+ * gives it back. The first try past the limit is written to the plant's audit log.
+ */
+async function takePlantTry(db: Db, person: { userId: string; companyId: string }, nowMs: number): Promise<boolean> {
+  const count = await throttleCount(db, plantKey(person.companyId), nowMs, PIN_PLANT_LIMIT);
+  if (count <= PIN_PLANT_LIMIT.max) return true;
+  if (count === PIN_PLANT_LIMIT.max + 1) await writeUserAudit(db, { ...person, action: "auth.pin.plantLimited" });
+  return false;
 }
 
+/** Takes one counted try back out: it was a right PIN. */
+export const giveTryBack = (db: Db, key: string) =>
+  db.update(authThrottle).set({ hits: sql`max(0, ${authThrottle.hits} - 1)` }).where(eq(authThrottle.key, key));
+
 /**
- * The person an email and PIN sign in, or null. Every refusal (no such email, no PIN, not allowed, ended, wrong) gives
+ * The person a username and PIN sign in, or null. Every refusal (no such username, no PIN, not allowed, ended, wrong) gives
  * the same answer after the same hashing work. The try is counted in the statement that reads the hash, before the
  * comparison, so tries sent at once all count.
  */
-export async function personForPin(db: Db, input: { email: string; pin: string }, opts: { secret: string }): Promise<string | null> {
+export async function personForPin(db: Db, input: { username: string; pin: string }, opts: { secret: string }): Promise<{ userId: string; pinHash: string } | null> {
   if (!/^\d{6}$/.test(input.pin)) return null;
-  const found = await db.select({ id: user.id }).from(user).where(eq(user.email, input.email.trim().toLowerCase())).get();
+  const found = await db
+    .select({ userId: userPin.userId, companyId: userPin.companyId })
+    .from(userPin)
+    .where(eq(userPin.username, cleanUsername(input.username)))
+    .get();
   const nowMs = Date.now();
-  const companyId = found ? await pinPlant(db, found.id) : null;
-  const userId = found && companyId && !(await plantLimited(db, companyId, nowMs)) ? found.id : null;
+  const person = found && (await pinAllowed(db, found.userId, found.companyId)) && (await takePlantTry(db, found, nowMs)) ? found : null;
+  const userId = person?.userId;
   const [tried] = userId
     ? await db
         .update(userPin)
@@ -137,14 +126,13 @@ export async function personForPin(db: Db, input: { email: string; pin: string }
         .returning({ pinHash: userPin.pinHash, failures: userPin.failures, wrongTotal: userPin.wrongTotal })
     : [];
   const typed = await keyed(opts.secret, userId ?? "nobody", input.pin);
-  if (!userId || !companyId || !tried) {
+  if (!person || !userId || !tried) {
     await hashPassword(typed);
     return null;
   }
   if (!(await verifyPassword({ hash: tried.pinHash, password: typed }))) {
-    await throttleHit(db, plantKey(companyId), nowMs, PIN_PLANT_LIMIT);
     // The plant's own log, so an owner sees somebody guessing.
-    if (tried.failures === PIN_TRIES || tried.wrongTotal === PIN_LIFETIME_TRIES) await writeUserAudit(db, { userId, companyId, action: "auth.pin.locked" });
+    if (tried.failures === PIN_TRIES || tried.wrongTotal === PIN_LIFETIME_TRIES) await writeUserAudit(db, { userId, companyId: person.companyId, action: "auth.pin.locked" });
     return null;
   }
   // Only the PIN that was checked: one replaced or removed meanwhile signs nobody in.
@@ -153,5 +141,12 @@ export async function personForPin(db: Db, input: { email: string; pin: string }
     .set({ failures: 0, wrongTotal: sql`${userPin.wrongTotal} - 1` })
     .where(and(eq(userPin.userId, userId), eq(userPin.pinHash, tried.pinHash)))
     .returning({ userId: userPin.userId });
-  return cleared.length === 1 ? userId : null;
+  if (cleared.length !== 1) return null;
+  await giveTryBack(db, plantKey(person.companyId));
+  return { userId, pinHash: tried.pinHash };
+}
+
+/** Is this still the person's PIN? Asked once the session exists: a PIN changed meanwhile ended only the sessions it could see. */
+export async function pinStillSet(db: Db, checked: { userId: string; pinHash: string }): Promise<boolean> {
+  return Boolean(await db.select({ userId: userPin.userId }).from(userPin).where(and(eq(userPin.userId, checked.userId), eq(userPin.pinHash, checked.pinHash))).get());
 }

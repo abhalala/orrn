@@ -4,13 +4,14 @@ import { z } from "zod";
 
 import { buddyRevokeStatements } from "@orrn/auth/buddy-revoke";
 import { hashPassword } from "@orrn/auth/password";
-import { account, passkey, session as sessionTable, user } from "@orrn/db/schema/auth";
+import { account, passkey, session as sessionTable, user, userPin } from "@orrn/db/schema/auth";
 import { company, membership } from "@orrn/db/schema/tenant";
 import { createAuth } from "@orrn/auth";
 import { passkeyConfigForEnv } from "@orrn/auth/passkey-config";
-import { pinAllowed, pinProblem, pinSignInOffered, pinState, removePin, savePin } from "@orrn/auth/pin";
+import { pinSignInOffered } from "@orrn/auth/pin";
+import { hasNoEmail } from "@orrn/auth/pin-roles";
 import { isStrongSession } from "@orrn/auth/session-method";
-import { hasStrongMethod, plantRequiresStrongSignIn, signInMethodsFor, writeUserAudit } from "@orrn/auth/sign-in-methods";
+import { hasStrongMethod, plantRequiresStrongSignIn, signInMethodsFor } from "@orrn/auth/sign-in-methods";
 import { env } from "@orrn/env/server";
 import { effectiveModules, readUnitSettings, screenPrefs } from "@orrn/domain";
 import type { LengthUnit } from "../lib/length";
@@ -19,7 +20,6 @@ import { atomicBatch, type SqliteBatchItem } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { settingsPatchSql } from "../lib/companySettings";
 import { can, type MemberNavOrder } from "../lib/permissions";
-import { TRPCMetaError } from "../lib/errorMeta";
 import { isPinSession, listActiveMemberships, pinSessionRefused } from "../lib/tenantContext";
 import { buddyAccess, buddyOn } from "../lib/buddy/access";
 import { now } from "../lib/clock";
@@ -92,9 +92,6 @@ async function companyKeysAllowed(
   return !hasStrongMethod(await signInMethodsFor(ctx.db, userId));
 }
 
-/** A PIN is set by a person who has just signed in another way, not by whoever picks up a tablet left signed in. */
-const PIN_SET_FRESH_MS = 10 * 60 * 1000;
-
 /** A session made with a PIN never changes how the person signs in. */
 function refusePinSession(ctx: Parameters<typeof isPinSession>[0]) {
   if (isPinSession(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "You signed in with a PIN. Sign in another way to change how you sign in." });
@@ -164,7 +161,7 @@ export const authRouter = router({
 
     // `setupPending`: this plant's onboarding is still open for the person (`membership.onboarded_at`
     // is null; plan 2026-11-18, Task 9). The plant picker marks such a plant "Setup pending".
-    const memberships = (await listActiveMemberships(ctx.db, userId)).map((m) => ({
+    const memberships = (await listActiveMemberships(ctx.db, userId, { pinSession: isPinSession(ctx) })).map((m) => ({
       companyId: m.companyId,
       name: m.name,
       role: m.role,
@@ -193,7 +190,12 @@ export const authRouter = router({
       user: {
         id: userId,
         name: ctx.session.user.name,
-        email: ctx.session.user.email,
+        // An operator without an email reads as their username.
+        email: hasNoEmail(ctx.session.user.email)
+          ? ((await ctx.db.select({ username: userPin.username }).from(userPin).where(eq(userPin.userId, userId)).get())?.username ?? "")
+          : ctx.session.user.email,
+        /** Signed in with a username and PIN: a way in of its own, which only their manager changes. */
+        pinSession: isPinSession(ctx),
         image: ctx.session.user.image ?? null,
         onboardingCompleted: userRow?.onboardingCompleted ?? false,
         twoFactorEnabled: userRow?.twoFactorEnabled ?? false,
@@ -249,7 +251,7 @@ export const authRouter = router({
    */
   signInMethods: authedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
-    const [methods, passkeys, requiredByPlant, userRow, pin, mayUsePin] = await Promise.all([
+    const [methods, passkeys, requiredByPlant, userRow] = await Promise.all([
       signInMethodsFor(ctx.db, userId),
       ctx.db
         .select({ id: passkey.id, name: passkey.name, createdAt: passkey.createdAt })
@@ -260,8 +262,6 @@ export const authRouter = router({
         .all(),
       plantRequiresStrongSignIn(ctx.db, userId),
       ctx.db.select({ emailVerified: user.emailVerified }).from(user).where(eq(user.id, userId)).get(),
-      pinState(ctx.db, userId),
-      pinAllowed(ctx.db, userId),
     ]);
     return {
       password: methods.password,
@@ -276,34 +276,7 @@ export const authRouter = router({
       requiredByPlant,
       /** Linking Google to an unconfirmed email removes the other methods (google-guard.ts), so Settings warns first. */
       emailVerified: userRow?.emailVerified === true,
-      /** The person's PIN (`@orrn/auth` pin.ts). `allowed`: their plant takes PINs and their role may use one. */
-      pin: { ...pin, allowed: mayUsePin },
     };
-  }),
-
-  /** Set or replace the signed-in person's own PIN. Nobody sets one for somebody else. */
-  setPin: authedProcedure.input(z.strictObject({ pin: z.string().max(16) })).mutation(async ({ ctx, input }) => {
-    refusePinSession(ctx);
-    const userId = ctx.session.user.id;
-    const problem = pinProblem(input.pin);
-    if (problem) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: problem === "format" ? "A PIN is 6 digits" : "That PIN is too easy to guess" });
-    }
-    if (!(await pinAllowed(ctx.db, userId))) throw new TRPCError({ code: "FORBIDDEN", message: "You can't use a PIN" });
-    const nowMs = now().getTime();
-    if (nowMs - new Date(ctx.session.session.createdAt).getTime() > PIN_SET_FRESH_MS) {
-      throw new TRPCMetaError({ code: "FORBIDDEN", message: "Sign in again, then set the PIN", meta: { reason: "FRESH_SIGN_IN_NEEDED" } });
-    }
-    await savePin(ctx.db, userId, input.pin, { secret: env.BETTER_AUTH_SECRET, nowMs });
-    await writeUserAudit(ctx.db, { userId, action: "auth.pin.set" });
-    return { success: true };
-  }),
-
-  removePin: authedProcedure.mutation(async ({ ctx }) => {
-    refusePinSession(ctx);
-    const userId = ctx.session.user.id;
-    if (await removePin(ctx.db, userId)) await writeUserAudit(ctx.db, { userId, action: "auth.pin.remove" });
-    return { success: true };
   }),
 
   setNavOrder: companyProcedure.input(navOrderInput).mutation(async ({ ctx, input }) => {

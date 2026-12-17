@@ -1,4 +1,4 @@
-/** Sign-in with an email and a personal PIN (docs/PIN_LOGIN.md): who may, how guessing ends, and what a PIN session cannot do. */
+/** Sign-in with a username and a PIN (docs/PIN_LOGIN.md): who may, how guessing ends, and what a PIN session cannot do. */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { account, company, membership, platformAdmin, session, user, userPin } from "@orrn/db/schema";
@@ -26,28 +26,34 @@ afterAll(async () => {
 
 const PIN = "480273";
 
-async function signIn(email: string, pin: string, ip?: string, contentType = "application/json") {
+async function signIn(username: string, pin: string, ip?: string, contentType = "application/json") {
   const auth = (await import("@orrn/auth")).createAuth();
   return auth.handler(
     new Request("https://api.test/api/auth/sign-in/pin", {
       method: "POST",
       headers: { origin: "https://app.test", "content-type": contentType, ...(ip ? { "cf-connecting-ip": ip } : {}) },
-      body: JSON.stringify({ email, pin }),
+      body: JSON.stringify({ username, pin }),
     }),
   );
+}
+
+async function setPin(p: { id: string; companyId: string; username: string }, pin: string) {
+  const { hashPin } = await import("@orrn/auth/pin");
+  const values = { companyId: p.companyId, username: p.username, pinHash: await hashPin(SECRET, p.id, pin), failures: 0, wrongTotal: 0, setAt: new Date() };
+  await env.db.insert(userPin).values({ userId: p.id, ...values }).onConflictDoUpdate({ target: userPin.userId, set: values });
 }
 
 async function person(role = "packer", settings: Record<string, unknown> = { pinLogin: true }, pin: string | null = PIN) {
   const { companyId } = await env.seedCompany({ settings });
   const id = crypto.randomUUID();
   const email = `pin.${id.slice(0, 8)}@test.orrn`;
+  const username = `op-${id.slice(0, 8)}`;
   await env.db.insert(user).values({ id, name: "Pin test", email, emailVerified: true } as never);
   await env.addMembership(id, companyId, role as never);
   if (pin) {
-    const { savePin } = await import("@orrn/auth/pin");
-    await savePin(env.db as never, id, pin, { secret: SECRET, nowMs: Date.now() });
+    await setPin({ id, companyId, username }, pin);
   }
-  return { id, email, companyId };
+  return { id, email, username, companyId };
 }
 
 const rowOf = (userId: string) => env.db.select().from(userPin).where(eq(userPin.userId, userId)).get();
@@ -71,19 +77,18 @@ describe("the PIN itself", () => {
   });
 
   test("only a hash is stored, and it needs the server's secret too", async () => {
-    const { personForPin, savePin } = await import("@orrn/auth/pin");
-    const p = await person("packer", { pinLogin: true }, null);
-    await savePin(env.db as never, p.id, PIN, { secret: SECRET, nowMs: Date.now() });
+    const { personForPin } = await import("@orrn/auth/pin");
+    const p = await person();
     expect((await rowOf(p.id))?.pinHash).not.toContain(PIN);
-    expect(await personForPin(env.db as never, { email: p.email, pin: PIN }, { secret: "another-secret" })).toBeNull();
-    expect(await personForPin(env.db as never, { email: p.email, pin: PIN }, { secret: SECRET })).toBe(p.id);
+    expect(await personForPin(env.db as never, { username: p.username, pin: PIN }, { secret: "another-secret" })).toBeNull();
+    expect(await personForPin(env.db as never, { username: p.username, pin: PIN }, { secret: SECRET })).toMatchObject({ userId: p.id });
   });
 });
 
 describe("POST /sign-in/pin", () => {
   test("the right PIN makes a one-day session marked `pin`", async () => {
     const p = await person();
-    const res = await signIn(p.email.toUpperCase(), PIN);
+    const res = await signIn(p.username.toUpperCase(), PIN);
     expect(res.status).toBe(200);
     expect((await res.json()) as unknown).toEqual({ status: true });
     const [row] = await env.db.select().from(session).where(eq(session.userId, p.id)).all();
@@ -93,15 +98,17 @@ describe("POST /sign-in/pin", () => {
 
   test("every refusal is the same answer", async () => {
     const good = await person();
-    const answers = [await signIn(good.email, "480274"), await signIn("nobody@test.orrn", PIN), await signIn(good.email, "abc")];
+    const answers = [await signIn(good.username, "480274"), await signIn("nobody", PIN), await signIn(good.username, "abc")];
     for (const p of [
       await person("owner"),
       await person("admin"),
+      await person("manager"),
+      await person("office"),
       await person("packer", {}),
       await person("packer", { pinLogin: true, requireStrongSignIn: true }),
       await person("packer", { pinLogin: true }, null),
     ]) {
-      answers.push(await signIn(p.email, PIN));
+      answers.push(await signIn(p.username, PIN));
     }
     const bodies = await Promise.all(answers.map(async (r) => `${r.status} ${await r.text()}`));
     expect(new Set(bodies).size).toBe(1);
@@ -118,12 +125,12 @@ describe("POST /sign-in/pin", () => {
     await env.db.insert(platformAdmin).values({ userId: staff.id } as never);
     const suspended = await person();
     await env.db.update(company).set({ status: "suspended" }).where(eq(company.id, suspended.companyId));
-    for (const p of [twoFactor, owes, staff, suspended]) expect((await signIn(p.email, PIN)).status).toBe(401);
+    for (const p of [twoFactor, owes, staff, suspended]) expect((await signIn(p.username, PIN)).status).toBe(401);
   });
 
   test("a form post is refused", async () => {
     const p = await person();
-    expect((await signIn(p.email, PIN, undefined, "text/plain")).status).toBe(415);
+    expect((await signIn(p.username, PIN, undefined, "text/plain")).status).toBe(415);
   });
 
   test("an IP is limited", async () => {
@@ -131,43 +138,44 @@ describe("POST /sign-in/pin", () => {
     const { authThrottle } = await import("@orrn/db/schema/auth");
     const p = await person();
     await env.db.insert(authThrottle).values({ key: "pin:i:203.0.113.9", windowStart: Date.now(), hits: PIN_IP_LIMIT.max } as never);
-    expect((await signIn(p.email, PIN, "203.0.113.9")).status).toBe(429);
-    expect((await signIn(p.email, PIN, "203.0.113.10")).status).toBe(200);
+    expect((await signIn(p.username, PIN, "203.0.113.9")).status).toBe(429);
+    expect((await signIn(p.username, PIN, "203.0.113.10")).status).toBe(200);
   });
 });
 
 describe("guessing", () => {
   test("ten wrong tries in a row, sent at once or not, end the PIN until a new one is set", async () => {
-    const { PIN_TRIES, savePin } = await import("@orrn/auth/pin");
+    const { PIN_TRIES } = await import("@orrn/auth/pin");
     const p = await person();
-    const wrong = await Promise.all(Array.from({ length: PIN_TRIES + 2 }, () => signIn(p.email, "480274")));
+    const wrong = await Promise.all(Array.from({ length: PIN_TRIES + 2 }, () => signIn(p.username, "480274")));
     expect(wrong.every((r) => r.status === 401)).toBe(true);
     expect((await rowOf(p.id))?.failures).toBe(PIN_TRIES);
-    expect((await signIn(p.email, PIN)).status).toBe(401);
-    expect((await env.callerForUser(p.id).auth.signInMethods()).pin).toEqual({ set: true, locked: true, allowed: true });
-    await savePin(env.db as never, p.id, "905318", { secret: SECRET, nowMs: Date.now() });
-    expect((await signIn(p.email, "905318")).status).toBe(200);
+    expect((await signIn(p.username, PIN)).status).toBe(401);
+    const manager = env.caller({ role: "manager", companyId: p.companyId });
+    const member = (await manager.company.membersList()).find((m) => m.userId === p.id)!;
+    expect(member.pin).toEqual({ username: p.username, locked: true });
+    await manager.company.membersSetPin({ membershipId: member.id, username: p.username, pin: "905318" });
+    expect((await signIn(p.username, "905318")).status).toBe(200);
   }, 60_000);
 
   test("a right PIN clears the run but not the lifetime count, which ends the PIN too", async () => {
     const { PIN_LIFETIME_TRIES } = await import("@orrn/auth/pin");
     const p = await person();
-    await signIn(p.email, "480274");
-    expect((await signIn(p.email, PIN)).status).toBe(200);
+    await signIn(p.username, "480274");
+    expect((await signIn(p.username, PIN)).status).toBe(200);
     expect(await rowOf(p.id)).toMatchObject({ failures: 0, wrongTotal: 1 });
     await env.db.update(userPin).set({ wrongTotal: PIN_LIFETIME_TRIES }).where(eq(userPin.userId, p.id));
-    expect((await signIn(p.email, PIN)).status).toBe(401);
-    expect((await env.callerForUser(p.id).auth.signInMethods()).pin.locked).toBe(true);
+    expect((await signIn(p.username, PIN)).status).toBe(401);
   });
 });
 
 describe("what a PIN session may do", () => {
   const asPin = (id: string) => env.callerForUser(id, { signInMethod: "pin" });
 
-  test("works in a plant that takes PINs, and stops when the switch goes off or the person becomes an admin", async () => {
+  test("works in a plant that takes PINs, and stops when the switch goes off or the person leaves the floor roles", async () => {
     const p = await person();
     await expect(asPin(p.id).company.getSettings()).resolves.toBeDefined();
-    await env.db.update(membership).set({ role: "admin" }).where(eq(membership.userId, p.id));
+    await env.db.update(membership).set({ role: "manager" }).where(eq(membership.userId, p.id));
     expect(await refusal(asPin(p.id).company.getSettings())).toEqual({ code: "FORBIDDEN", reason: "PIN_SIGN_IN_OFF" });
     await env.db.update(membership).set({ role: "packer" }).where(eq(membership.userId, p.id));
     await patch(p.companyId, {});
@@ -183,7 +191,7 @@ describe("what a PIN session may do", () => {
 
   test("cannot change how the person signs in", async () => {
     const p = await person();
-    for (const call of [asPin(p.id).auth.setPin({ pin: "905318" }), asPin(p.id).auth.removePin(), asPin(p.id).auth.setPassword({ password: "a-long-new-password-1" })]) {
+    for (const call of [asPin(p.id).auth.setPassword({ password: "a-long-new-password-1" })]) {
       expect((await refusal(call))?.code).toBe("FORBIDDEN");
     }
     const { assertEnrolmentAllowed } = await import("@orrn/auth/enrolment-guard");
@@ -203,7 +211,7 @@ describe("what the security review broke", () => {
   test("H1: a PIN session ends after 24 hours even when the browser hides its one-day cookie", async () => {
     const { createContext } = await import("../src/context");
     const p = await person();
-    const cookie = cookieOf(await signIn(p.email, PIN)).split("; ").filter((c) => c.includes("session_token")).join("; ");
+    const cookie = cookieOf(await signIn(p.username, PIN)).split("; ").filter((c) => c.includes("session_token")).join("; ");
     const ask = async () => {
       const raw = new Request("https://api.test/trpc/auth.me", { headers: { cookie } });
       return (await createContext({ context: { env: workersEnv, req: { raw, header: (n: string) => raw.headers.get(n) ?? undefined } } as never })).session;
@@ -213,17 +221,39 @@ describe("what the security review broke", () => {
     expect(await ask()).toBeNull();
   });
 
-  test("H1: a new PIN, or none, ends the sessions the old one made", async () => {
-    const { removePin, savePin } = await import("@orrn/auth/pin");
+  test("H1: a new PIN ends the sessions the old one made, and removing the person ends them all", async () => {
     const p = await person();
+    const owner = env.caller({ role: "owner", companyId: p.companyId });
+    const member = (await owner.company.membersList()).find((m) => m.userId === p.id)!;
     const count = async () => (await env.db.select().from(session).where(eq(session.userId, p.id)).all()).length;
-    await signIn(p.email, PIN);
+    await signIn(p.username, PIN);
     expect(await count()).toBe(1);
-    await savePin(env.db as never, p.id, "905318", { secret: SECRET, nowMs: Date.now() });
+    await owner.company.membersSetPin({ membershipId: member.id, username: p.username, pin: "905318" });
     expect(await count()).toBe(0);
-    await signIn(p.email, "905318");
-    await removePin(env.db as never, p.id);
+    await signIn(p.username, "905318");
+    await owner.company.membersRemove({ membershipId: member.id });
     expect(await count()).toBe(0);
+    expect(await rowOf(p.id)).toBeUndefined();
+  });
+
+  test("N1: tries sent at once do not slip past the plant's limit, and the plant's audit log says so once", async () => {
+    const { PIN_PLANT_LIMIT } = await import("@orrn/auth/pin");
+    const { auditLog, authThrottle } = await import("@orrn/db/schema");
+    const p = await person();
+    await env.db.insert(authThrottle).values({ key: `pin:c:${p.companyId}`, windowStart: Date.now(), hits: PIN_PLANT_LIMIT.max - 2 } as never);
+    await Promise.all(Array.from({ length: 8 }, () => signIn(p.username, "480274")));
+    expect((await rowOf(p.id))?.failures).toBe(2);
+    const rows = await env.db.select().from(auditLog).where(eq(auditLog.companyId, p.companyId)).all();
+    expect(rows.filter((r) => r.action === "auth.pin.plantLimited")).toHaveLength(1);
+  });
+
+  test("a right PIN is not counted against the address or the plant", async () => {
+    const { authThrottle } = await import("@orrn/db/schema/auth");
+    const p = await person();
+    for (let i = 0; i < 3; i += 1) expect((await signIn(p.username, PIN, "203.0.113.77")).status).toBe(200);
+    for (const key of ["pin:i:203.0.113.77", `pin:c:${p.companyId}`]) {
+      expect((await env.db.select().from(authThrottle).where(eq(authThrottle.key, key)).get())?.hits).toBe(0);
+    }
   });
 
   test("M1: it writes no settings of a plant it cannot open", async () => {
@@ -248,7 +278,7 @@ describe("what the security review broke", () => {
   test("M3, L2, L3: Better Auth's own endpoints refuse it any change to sign-in", async () => {
     const p = await person();
     await env.db.insert(account).values({ id: crypto.randomUUID(), accountId: p.id, providerId: "credential", userId: p.id, password: "x" } as never);
-    const cookie = cookieOf(await signIn(p.email, PIN));
+    const cookie = cookieOf(await signIn(p.username, PIN));
     for (const [path, body] of [
       ["unlink-account", { providerId: "credential" }],
       ["change-password", { currentPassword: "x", newPassword: "a-long-new-password-1", revokeOtherSessions: true }],
@@ -268,14 +298,14 @@ describe("what the security review broke", () => {
     const p = await person();
     const elsewhere = await person();
     await env.db.insert(authThrottle).values({ key: `pin:c:${p.companyId}`, windowStart: Date.now(), hits: PIN_PLANT_LIMIT.max - 1 } as never);
-    expect((await signIn(p.email, PIN)).status).toBe(200);
-    await signIn(p.email, "480274");
-    expect((await signIn(p.email, PIN)).status).toBe(401);
-    expect((await signIn(elsewhere.email, PIN)).status).toBe(200);
+    expect((await signIn(p.username, PIN)).status).toBe(200);
+    await signIn(p.username, "480274");
+    expect((await signIn(p.username, PIN)).status).toBe(401);
+    expect((await signIn(elsewhere.username, PIN)).status).toBe(200);
     await env.db.update(authThrottle).set({ windowStart: new Date(Date.now() - PIN_PLANT_LIMIT.windowMs - 1) as never }).where(eq(authThrottle.key, `pin:c:${p.companyId}`)).catch(async () =>
       env.db.update(authThrottle).set({ windowStart: (Date.now() - PIN_PLANT_LIMIT.windowMs - 1) as never }).where(eq(authThrottle.key, `pin:c:${p.companyId}`)),
     );
-    expect((await signIn(p.email, PIN)).status).toBe(200);
+    expect((await signIn(p.username, PIN)).status).toBe(200);
   });
 
   test("M5: an IPv6 /64 is one address", async () => {
@@ -291,7 +321,7 @@ describe("what the security review broke", () => {
     const { auditLog } = await import("@orrn/db/schema");
     const p = await person();
     await env.db.update(userPin).set({ failures: PIN_TRIES - 1 }).where(eq(userPin.userId, p.id));
-    await signIn(p.email, "480274");
+    await signIn(p.username, "480274");
     const rows = await env.db.select().from(auditLog).where(eq(auditLog.companyId, p.companyId)).all();
     expect(rows.filter((r) => r.action === "auth.pin.locked")).toMatchObject([{ actorId: null, subjectId: p.id }]);
   });
@@ -305,20 +335,74 @@ describe("what the security review broke", () => {
 });
 
 describe("setting it up", () => {
-  test("a person sets and removes their own, right after signing in another way", async () => {
-    const p = await person("packer", { pinLogin: true }, null);
-    const caller = env.callerForUser(p.id, { signInMethod: "password" });
-    expect((await refusal(caller.auth.setPin({ pin: "123456" })))?.code).toBe("BAD_REQUEST");
-    await caller.auth.setPin({ pin: PIN });
-    expect((await signIn(p.email, PIN)).status).toBe(200);
-    await caller.auth.removePin();
-    expect((await signIn(p.email, PIN)).status).toBe(401);
+  const plant = (settings: Record<string, unknown> = { pinLogin: true }) => env.seedCompany({ settings });
+  const newOperator = (username: string) => ({ name: "Floor hand", role: "packer" as const, username, pin: PIN });
+
+  test("an admin adds an operator with no email or Google account, who then works with the username and PIN", async () => {
+    const { companyId } = await plant();
+    const username = `hand-${crypto.randomUUID().slice(0, 8)}`;
+    const admin = env.caller({ role: "admin", companyId });
+    await admin.company.membersAddOperator(newOperator(username.toUpperCase()));
+    expect((await signIn(username, PIN)).status).toBe(200);
+    const member = (await admin.company.membersList()).find((m) => m.user.name === "Floor hand")!;
+    expect(member.user.email).toBe(username);
+    expect(member.pin).toEqual({ username, locked: false });
+    const me = await env.callerForUser(member.userId, { signInMethod: "pin" }).auth.me();
+    expect(me.user).toMatchObject({ pinSession: true, hasPassword: false });
+    expect(me.company?.role).toBe("packer");
+    expect(me.company?.setupPending).toBe(false);
+    const stored = await env.db.select().from(user).where(eq(user.id, member.userId)).get();
+    expect(stored?.email).toEndWith("@no-email.invalid");
   });
 
-  test("an owner, or anyone in a plant without PINs, cannot set one", async () => {
-    for (const p of [await person("owner", { pinLogin: true }, null), await person("packer", {}, null)]) {
-      expect((await refusal(env.callerForUser(p.id, { signInMethod: "password" }).auth.setPin({ pin: PIN })))?.code).toBe("FORBIDDEN");
-    }
+  test("a username is taken once, and an easy PIN or an office role is refused", async () => {
+    const { companyId } = await plant();
+    const other = await plant();
+    const username = `hand-${crypto.randomUUID().slice(0, 8)}`;
+    await env.caller({ role: "owner", companyId }).company.membersAddOperator(newOperator(username));
+    const again = env.caller({ role: "owner", companyId: other.companyId }).company;
+    expect(await refusal(again.membersAddOperator(newOperator(username)))).toEqual({ code: "CONFLICT", reason: "USERNAME_TAKEN" });
+    expect(await refusal(again.membersAddOperator({ ...newOperator("fresh-hand"), pin: "123456" }))).toEqual({ code: "BAD_REQUEST", reason: "PIN_WEAK" });
+    expect((await refusal(again.membersAddOperator({ ...newOperator("fresh-hand"), role: "office" as never })))?.code).toBe("BAD_REQUEST");
+    expect((await refusal(again.membersAddOperator(newOperator("no spaces"))))?.code).toBe("BAD_REQUEST");
+  });
+
+  test("a manager resets a PIN but adds nobody; a supervisor does neither", async () => {
+    const p = await person();
+    const member = (await env.caller({ role: "owner", companyId: p.companyId }).company.membersList()).find((m) => m.userId === p.id)!;
+    const change = { membershipId: member.id, username: p.username, pin: "905318" };
+    const supervisor = env.caller({ role: "supervisor", companyId: p.companyId });
+    expect((await refusal(supervisor.company.membersSetPin(change)))?.code).toBe("FORBIDDEN");
+    expect((await supervisor.company.membersList()).every((m) => m.pin === null)).toBe(true);
+    const manager = env.caller({ role: "manager", companyId: p.companyId });
+    expect((await refusal(manager.company.membersAddOperator(newOperator("fresh-hand"))))?.code).toBe("FORBIDDEN");
+    await manager.company.membersSetPin(change);
+    expect((await signIn(p.username, PIN)).status).toBe(401);
+    expect((await signIn(p.username, "905318")).status).toBe(200);
+  });
+
+  test("nobody sets a PIN for an office role, for another plant's member, or where PINs are off", async () => {
+    const p = await person();
+    const office = await person("office");
+    const off = await person("packer", {}, null);
+    const idOf = async (who: { id: string }) => (await env.db.select().from(membership).where(eq(membership.userId, who.id)).get())!.id;
+    const owner = (companyId: string) => env.caller({ role: "owner", companyId }).company;
+    const change = { username: "fresh-hand", pin: "905318" };
+    expect((await refusal(owner(office.companyId).membersSetPin({ membershipId: await idOf(office), ...change })))?.code).toBe("FORBIDDEN");
+    expect((await refusal(owner(office.companyId).membersSetPin({ membershipId: await idOf(p), ...change })))?.code).toBe("NOT_FOUND");
+    expect((await refusal(owner(off.companyId).membersSetPin({ membershipId: await idOf(off), ...change })))?.code).toBe("PRECONDITION_FAILED");
+  });
+
+  test("a PIN opens only the plant that set it, and another plant cannot replace it", async () => {
+    const p = await person();
+    const other = await plant();
+    await env.addMembership(p.id, other.companyId, "packer");
+    const pinned = env.callerForUser(p.id, { signInMethod: "pin", company: other.companyId });
+    expect((await refusal(pinned.company.getSettings()))?.reason).toBe("PIN_SIGN_IN_OFF");
+    const membershipId = (await env.caller({ role: "owner", companyId: other.companyId }).company.membersList()).find((m) => m.userId === p.id)!.id;
+    expect((await refusal(env.caller({ role: "owner", companyId: other.companyId }).company.membersSetPin({ membershipId, username: "fresh-hand", pin: "905318" })))?.code).toBe("PRECONDITION_FAILED");
+    const { resolveTenantContext } = await import("../src/lib/tenantContext");
+    expect((await resolveTenantContext(env.db as never, { userId: p.id, pinSession: true })).companyId).toBe(p.companyId);
   });
 
   test("only an owner switches it on, and the sign-in page then offers it", async () => {
@@ -328,24 +412,5 @@ describe("setting it up", () => {
     const row = await env.db.select().from(company).where(eq(company.id, companyId)).get();
     expect((row?.settings as { pinLogin?: boolean }).pinLogin).toBe(true);
     expect((await env.caller(null).auth.methods()).pin).toBe(true);
-  });
-
-  test("a password reset removes the PIN", async () => {
-    const p = await person();
-    await env.db.insert(account).values({ id: crypto.randomUUID(), accountId: p.id, providerId: "credential", userId: p.id, password: "x" } as never);
-    const { verification } = await import("@orrn/db/schema");
-    const token = crypto.randomUUID().replaceAll("-", "");
-    const at = new Date();
-    await env.db.insert(verification).values({ id: crypto.randomUUID(), identifier: `reset-password:${token}`, value: p.id, expiresAt: new Date(at.getTime() + 600_000), createdAt: at, updatedAt: at } as never);
-    const auth = (await import("@orrn/auth")).createAuth();
-    const res = await auth.handler(
-      new Request("https://api.test/api/auth/reset-password", {
-        method: "POST",
-        headers: { origin: "https://app.test", "content-type": "application/json" },
-        body: JSON.stringify({ newPassword: "a-long-new-password-1", token }),
-      }),
-    );
-    expect(res.status).toBe(200);
-    expect(await rowOf(p.id)).toBeUndefined();
   });
 });

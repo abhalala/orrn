@@ -8,7 +8,6 @@ import { trustedOriginsFor } from "./origins";
 import { passkeyConfigForEnv } from "./passkey-config";
 import { expoProxyGuard } from "./expo-proxy-guard";
 import { limitPasskeyOptions } from "./passkey-throttle";
-import { removePin } from "./pin";
 import { pinSessionGuard, pinSignIn } from "./pin-sign-in";
 import { forgetGoogleLinkToken, googleDatabaseHooks, googleProviderFor, noteGoogleLinkToken, webLoginUrl } from "./google-guard";
 import { createAuthMiddleware } from "better-auth/api";
@@ -223,8 +222,6 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
       // address proved this way or by Godseye's own sign-in link (routers/platform/waitlist.ts).
       onPasswordReset: async ({ user }) => {
         await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, user.id));
-        // Whoever had the account may have set the PIN too.
-        await removePin(db, user.id);
         // orrn buddy (security M4): a reset ends the person's buddy grants, like their sessions (buddy-revoke.ts).
         await revokeBuddyGrants(db, { userId: user.id }, "password_reset");
       },
@@ -282,7 +279,7 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
     plugins: [
       expo(),
       twoFactor(),
-      // An email and a personal PIN: refused unless the person's plant takes PINs (pin.ts).
+      // A username and a PIN: refused unless the person's plant takes PINs (pin.ts).
       // Tested in packages/server/test/auth-pin.test.ts.
       pinSignIn(db, environment.BETTER_AUTH_SECRET),
       // Passkeys (plan 2026-11-18). The relying party is the web app's host, not the API's, and only

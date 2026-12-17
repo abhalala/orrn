@@ -49,10 +49,8 @@ auth.changeInitialPassword	mutation	deny	reversible
 auth.completeOnboarding	mutation	deny	reversible
 auth.me	query	deny	reversible
 auth.methods	query	deny	reversible
-auth.removePin	mutation	deny	reversible
 auth.setNavOrder	mutation	deny	reversible
 auth.setPassword	mutation	deny	reversible
-auth.setPin	mutation	deny	reversible
 auth.signInMethods	query	deny	reversible
 backup.status	query	deny	reversible
 billing.export.ewbJson	query	deny	reversible
@@ -105,8 +103,10 @@ bundle.previewLines	query	allow	reversible
 bundle.stockSummary	query	allow	reversible
 bundle.transitionStatus	mutation	allow	reversible
 company.getSettings	query	allow	reversible
+company.membersAddOperator	mutation	deny	reversible
 company.membersList	query	allow	reversible
 company.membersRemove	mutation	deny	reversible
+company.membersSetPin	mutation	deny	reversible
 company.membersUpdateRole	mutation	deny	reversible
 company.standards	query	allow	reversible
 company.switch	mutation	deny	reversible

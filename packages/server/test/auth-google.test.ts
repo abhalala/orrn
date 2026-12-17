@@ -11,7 +11,7 @@
  */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 
-import { account, auditLog, buddyDraft, buddyGrant, buddyLink, membership, passkey, platformAdmin, session, twoFactor, user, userPin } from "@orrn/db/schema";
+import { account, auditLog, buddyDraft, buddyGrant, buddyLink, membership, passkey, platformAdmin, session, twoFactor, user } from "@orrn/db/schema";
 import { invite } from "@orrn/db/schema/tenant";
 import { and, eq } from "drizzle-orm";
 
@@ -372,7 +372,6 @@ describe("Google on an existing account", () => {
     const other = cookieHeader(await passwordSignIn(existing.email));
     const signedIn = await passwordSignIn(existing.email);
     const mine = cookieHeader(signedIn);
-    await env.db.insert(userPin).values({ userId: existing.id, pinHash: "x", setAt: new Date() });
     await env.db.insert(passkey).values({
       id: crypto.randomUUID(), name: "admin laptop", publicKey: "pk", userId: existing.id, credentialID: crypto.randomUUID(),
       counter: 0, deviceType: "singleDevice", backedUp: false, transports: "internal", createdAt: new Date(),
@@ -386,7 +385,6 @@ describe("Google on an existing account", () => {
     });
     expect(res.status).toBe(200);
     expect((await accountsOf(existing.id)).map((a) => a.providerId)).toEqual(["google"]);
-    expect(await env.db.select().from(userPin).where(eq(userPin.userId, existing.id)).all()).toEqual([]);
     expect(await env.db.select().from(passkey).where(eq(passkey.userId, existing.id)).all()).toEqual([]);
     expect(await env.db.select().from(twoFactor).where(eq(twoFactor.userId, existing.id)).all()).toEqual([]);
     const row = await userByEmail(existing.email);

@@ -8,7 +8,7 @@ import type { Context as HonoContext } from "hono";
 import { acceptLiveInvitesFor } from "./lib/acceptInvite";
 import { now } from "./lib/clock";
 import type { IngestSource } from "./lib/ingest/source";
-import { COMPANY_HEADER, IMPERSONATE_HEADER, resolveTenantContext } from "./lib/tenantContext";
+import { COMPANY_HEADER, IMPERSONATE_HEADER, isPinSession, resolveTenantContext } from "./lib/tenantContext";
 
 export type { ImpersonationInfo } from "./lib/tenantContext";
 export type { IngestSource } from "./lib/ingest/source";
@@ -43,6 +43,7 @@ export async function createContext({ context }: CreateContextOptions) {
 
   const tenant = await resolveTenantContext(db, {
     userId: session?.user.id,
+    pinSession: isPinSession({ session }),
     companyHeader: context.req.header(COMPANY_HEADER),
     impersonateHeader: context.req.header(IMPERSONATE_HEADER),
   });

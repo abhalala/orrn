@@ -26,12 +26,22 @@ import {
   type Shift,
   type ThresholdError,
   readMorningSummarySettings,
+  cleanUsername,
+  PIN_ROLES,
+  USERNAME,
 } from "@orrn/domain";
+import { endPinSessions, hashPin, pinAllowed, pinLocked, pinProblem } from "@orrn/auth/pin";
+import { hasNoEmail, noEmailFor } from "@orrn/auth/pin-roles";
+import { user, userPin } from "@orrn/db/schema/auth";
+import { env } from "@orrn/env/server";
 import { buddyRevokePlantStatements, buddyRevokeStatements } from "@orrn/auth/buddy-revoke";
 import { atomicBatch, atomicBatchLast, type OrrnDb } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { now } from "../lib/clock";
+import { isUniqueViolation } from "../lib/foundry";
+import { can } from "../lib/permissions";
 import { companyTimezone, DEFAULT_TIMEZONE, isValidTimezone, monthStartMs, productionDayWindow, zonedYmd } from "../lib/dayWindow";
+import { TRPCMetaError } from "../lib/errorMeta";
 import { ageingSettingsInput } from "../lib/ageingContracts";
 import { companyStandards, settingsPatchSql, shiftErrorMessage, shiftGapMinutes } from "../lib/companySettings";
 import { listActiveMemberships } from "../lib/tenantContext";
@@ -44,6 +54,31 @@ const THRESHOLD_MESSAGES: Record<ThresholdError, string> = {
   recovery_order: "The amber recovery minimum must be below the green minimum",
   balance_range: "The balance warning is between 0 and 100 %",
 };
+
+const usernameInput = z.string().max(64).transform(cleanUsername).pipe(z.string().regex(USERNAME, "3 to 32 letters, digits, dots, dashes or underscores, starting with a letter"));
+const pinInput = z.string().max(16);
+
+/** `meta.reason` tells the Team tab which field to correct. */
+function assertPinChoice(pin: string) {
+  const problem = pinProblem(pin);
+  if (problem) throw new TRPCMetaError({ code: "BAD_REQUEST", message: problem === "format" ? "A PIN is 6 digits" : "That PIN is too easy to guess", meta: { reason: "PIN_WEAK" } });
+}
+
+async function assertPlantTakesPins(db: OrrnDb, companyId: string) {
+  const row = await db.select({ settings: company.settings }).from(company).where(eq(company.id, companyId)).get();
+  if (row?.settings?.pinLogin !== true || row.settings.requireStrongSignIn === true) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "PIN sign-in is off in this plant" });
+  }
+}
+
+async function usernameTaken(write: () => Promise<unknown>) {
+  try {
+    await write();
+  } catch (error) {
+    if (!isUniqueViolation(error, "user_pin.username")) throw error;
+    throw new TRPCMetaError({ code: "CONFLICT", message: "That username is taken", meta: { reason: "USERNAME_TAKEN" } });
+  }
+}
 
 const bpInput = z.number().int().min(0).max(10_000);
 
@@ -115,7 +150,7 @@ export const companyRouter = router({
     }),
 
   membersList: companyProcedure.query(async ({ ctx }) => {
-    return ctx.db.query.membership.findMany({
+    const members = await ctx.db.query.membership.findMany({
       where: eq(membership.companyId, ctx.companyId),
       with: {
         user: {
@@ -127,7 +162,75 @@ export const companyRouter = router({
         }
       }
     });
+    const pins = new Map((await ctx.db.select().from(userPin).where(eq(userPin.companyId, ctx.companyId)).all()).map((p) => [p.userId, p]));
+    const maySetPin = can({ company: { role: ctx.role }, isPlatformAdmin: false }, "member.pin");
+    return members.map((m) => {
+      const pin = pins.get(m.userId);
+      return {
+        ...m,
+        // An operator without an email reads as their username.
+        user: hasNoEmail(m.user.email) ? { ...m.user, email: pin?.username ?? "" } : m.user,
+        /** The person's username and PIN, for whoever may set them. */
+        pin: maySetPin && pin ? { username: pin.username, locked: pinLocked(pin) } : null,
+      };
+    });
   }),
+
+  /** A floor operator with no email or Google account: a name, a username and a PIN. */
+  membersAddOperator: actionProcedure("member.invite")
+    .input(z.strictObject({ name: z.string().trim().min(1).max(100), role: z.enum(PIN_ROLES), username: usernameInput, pin: pinInput }))
+    .mutation(async ({ ctx, input }) => {
+      assertPinChoice(input.pin);
+      await assertPlantTakesPins(ctx.db, ctx.companyId);
+      const userId = crypto.randomUUID();
+      const membershipId = crypto.randomUUID();
+      const at = now();
+      const pinHash = await hashPin(env.BETTER_AUTH_SECRET, userId, input.pin);
+      await usernameTaken(() =>
+        atomicBatch(ctx.db, [
+          ctx.db.insert(user).values({ id: userId, name: input.name, email: noEmailFor(userId), onboardingCompleted: true }),
+          ctx.db.insert(membership).values({ id: membershipId, userId, companyId: ctx.companyId, role: input.role, onboardedAt: at }),
+          ctx.db.insert(userPin).values({ userId, companyId: ctx.companyId, username: input.username, pinHash, setAt: at }),
+          auditInsert(ctx, { action: "member.addOperator", subjectType: "membership", subjectId: membershipId, meta: { userId, role: input.role, username: input.username } }),
+        ]),
+      );
+      return { membershipId };
+    }),
+
+  /** Sets a floor member's username and PIN, or a new PIN after ten wrong tries ended the old one. Signs out the old PIN. */
+  membersSetPin: actionProcedure("member.pin")
+    .input(z.strictObject({ membershipId: z.string(), username: usernameInput, pin: pinInput }))
+    .mutation(async ({ ctx, input }) => {
+      assertPinChoice(input.pin);
+      await assertPlantTakesPins(ctx.db, ctx.companyId);
+      const target = await ctx.db.query.membership.findFirst({ where: and(eq(membership.id, input.membershipId), eq(membership.companyId, ctx.companyId)) });
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Membership not found" });
+      if (!(await pinAllowed(ctx.db, target.userId, ctx.companyId))) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "This person can't use a PIN" });
+      }
+      const held = await ctx.db.select({ companyId: userPin.companyId }).from(userPin).where(eq(userPin.userId, target.userId)).get();
+      if (held && held.companyId !== ctx.companyId) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This person already has a PIN at another plant" });
+      }
+      const values = {
+        username: input.username,
+        pinHash: await hashPin(env.BETTER_AUTH_SECRET, target.userId, input.pin),
+        failures: 0,
+        wrongTotal: 0,
+        setAt: now(),
+      };
+      await usernameTaken(() =>
+        atomicBatch(ctx.db, [
+          ctx.db
+            .insert(userPin)
+            .values({ userId: target.userId, companyId: ctx.companyId, ...values })
+            .onConflictDoUpdate({ target: userPin.userId, set: values, setWhere: eq(userPin.companyId, ctx.companyId) }),
+          endPinSessions(ctx.db, target.userId),
+          auditInsert(ctx, { action: "member.setPin", subjectType: "membership", subjectId: target.id, meta: { userId: target.userId, username: input.username, reset: Boolean(held) } }),
+        ]),
+      );
+      return { success: true };
+    }),
 
   updateSettings: actionProcedure("settings.update")
     .input(
@@ -649,6 +752,9 @@ export const companyRouter = router({
         // orrn buddy (security M4): removal ends the person's buddy grants in this plant; a re-invite never
         // revives one (buddy-revoke.ts).
         ...buddyRevokeStatements(ctx.db, { userId: targetMembership.userId, companyId: ctx.companyId }, "membership_removed", now()),
+        // Their PIN was for this plant only, and its username is free again.
+        ctx.db.delete(userPin).where(and(eq(userPin.userId, targetMembership.userId), eq(userPin.companyId, ctx.companyId))),
+        endPinSessions(ctx.db, targetMembership.userId),
         ctx.db
           .delete(membership)
           .where(

@@ -15,8 +15,8 @@ import { and, eq } from "drizzle-orm";
  *   turning the authenticator app on, which remakes the session);
  * - `/sign-in/email` and `/sign-up/email` (password);
  * - `/magic-link/verify` (a sign-in link);
- * - `/sign-in/pin` (an email and a personal PIN, pin-sign-in.ts). Not strong, and accepted only by a plant with
- *   `settings.pinLogin` on, for roles below admin (`companyProcedure`).
+ * - `/sign-in/pin` (a username and a PIN, pin-sign-in.ts). Not strong, and accepted only by the plant that set the PIN,
+ *   with `settings.pinLogin` on, for floor roles (`companyProcedure`).
  * `/two-factor/verify-otp` is an emailed one-time code (not set up in ORRN): it is not the
  * authenticator app, so it never counts. Any other path that makes a session (two-factor off, which
  * remakes it) keeps the value Better Auth carried over from the session it replaced, else "other".

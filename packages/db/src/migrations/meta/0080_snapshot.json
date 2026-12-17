@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "aa9da238-2b55-4411-a842-ba408984e287",
+  "id": "2c890141-0c6d-4cd4-b39d-57068b962a77",
   "prevId": "c78259be-e91d-4868-8b07-24b228ff5f92",
   "tables": {
     "die_copy_extra": {
@@ -3520,6 +3520,20 @@
           "notNull": true,
           "autoincrement": false
         },
+        "company_id": {
+          "name": "company_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "username": {
+          "name": "username",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
         "pin_hash": {
           "name": "pin_hash",
           "type": "text",
@@ -3551,7 +3565,15 @@
           "autoincrement": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "user_pin_username_unique": {
+          "name": "user_pin_username_unique",
+          "columns": [
+            "username"
+          ],
+          "isUnique": true
+        }
+      },
       "foreignKeys": {
         "user_pin_user_id_user_id_fk": {
           "name": "user_pin_user_id_user_id_fk",

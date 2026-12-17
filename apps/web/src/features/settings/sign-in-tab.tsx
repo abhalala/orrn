@@ -6,7 +6,7 @@ import { Field, TextInput } from "@orrn/ui/components/field";
 import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { FormAlert } from "@/features/auth/form-alert";
@@ -24,8 +24,6 @@ import { useMe } from "@/shared/lib/me";
 import { INLINE_ERROR_META } from "@/shared/lib/query-errors";
 import { queryClient, trpc } from "@/shared/utils/trpc";
 
-import { MethodCard } from "./method-card";
-import { PinCard } from "./pin-card";
 import { canRemove, methodCounts, REMOVE_REASON, signInChangeErrorKey, type Methods, type RemoveVerdict } from "./sign-in-model";
 import { Note, TabState } from "./ui";
 
@@ -61,6 +59,7 @@ export function SignInTab() {
   const { error: linkCode } = useSearch({ from: "/_tenant/settings" });
   const [googleError] = useState(() => googleLinkErrorKey(linkCode));
   const query = useSignInMethods();
+  const { data: me } = useMe();
   const listed = query.data;
   return (
     <section aria-labelledby="sign-in-heading" className="flex min-w-0 flex-col gap-4" data-testid="settings-sign-in">
@@ -71,16 +70,48 @@ export function SignInTab() {
         <Note>{t("settings.signIn.body")}</Note>
       </div>
       <TabState query={query}>
-        {listed ? (
+        {me?.user.pinSession ? (
+          <Note>{t("settings.signIn.pinSession")}</Note>
+        ) : listed ? (
           <>
             <PasskeysCard listed={listed} />
             <GoogleCard listed={listed} initialError={googleError} />
             <PasswordCard listed={listed} />
-            <PinCard pin={listed.pin} next={SIGN_IN_TAB_PATH} />
             <AuthenticatorCard listed={listed} />
           </>
         ) : null}
       </TabState>
+    </section>
+  );
+}
+
+/** One method: its name, what it is, its state, then what can be done with it. */
+function MethodCard({
+  title,
+  hint,
+  status,
+  testId,
+  children,
+}: {
+  title: string;
+  hint: string;
+  status?: ReactNode;
+  testId: string;
+  children: ReactNode;
+}) {
+  const titleId = useId();
+  return (
+    <section aria-labelledby={titleId} data-testid={testId} className="flex min-w-0 flex-col gap-3 rounded-card border border-border bg-card p-4 sm:p-5">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1 basis-56">
+          <h3 id={titleId} className="m-0 text-[15px] leading-6 font-semibold break-words">
+            {title}
+          </h3>
+          <p className="m-0 text-[13px] leading-5 text-muted-foreground break-words">{hint}</p>
+        </div>
+        {status}
+      </div>
+      {children}
     </section>
   );
 }

@@ -255,7 +255,7 @@ export function SignInForm({
   const stepTitle = mode === "password" ? t("auth.login.title") : mode === "totp" ? t("auth.totp.title") : t("auth.totp.backupTitle");
   usePageTitle(heading ? stepTitle : null);
 
-  if (mode === "pin") return <PinSignIn defaultEmail={email.trim()} finish={finish} onBack={() => switchMode("password")} />;
+  if (mode === "pin") return <PinSignIn finish={finish} onBack={() => switchMode("password")} />;
 
   return (
     <div data-slot="sign-in-form" className="flex w-full min-w-0 flex-col gap-6">
