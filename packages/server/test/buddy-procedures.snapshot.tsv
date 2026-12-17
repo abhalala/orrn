@@ -181,6 +181,11 @@ dieInstance.files.list	query	allow	reversible
 dieInstance.files.matchNames	query	allow	reversible
 dieInstance.files.remove	mutation	allow	irreversible
 dieInstance.files.url	query	deny	reversible
+dieInstance.floor.add	mutation	deny	reversible
+dieInstance.floor.check	mutation	deny	reversible
+dieInstance.floor.sheet	query	allow	reversible
+dieInstance.floor.toCheck	query	allow	reversible
+dieInstance.floor.use	mutation	deny	reversible
 dieInstance.get	query	allow	reversible
 dieInstance.issues.cancel	mutation	allow	irreversible
 dieInstance.issues.issue	mutation	allow	reversible

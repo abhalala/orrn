@@ -9,6 +9,7 @@ import type { MessageKey } from "@orrn/i18n";
 import { Can } from "@/shared/components/can";
 
 import type { QueueCard, QueueLine } from "./types";
+import { AddDieButton } from "@/features/die-room/floor-add";
 import { DieOwnerTag, type OwnedDie } from "@/shared/components/die-owner-tag";
 import { useFmt } from "@/shared/lib/fmt";
 import { kgGrouped1, massUnit } from "@/shared/lib/fmt-text";
@@ -132,6 +133,11 @@ export function JobCard({
           </dd>
         </div>
       </dl>
+      {card.status === "queued" && !card.dieInstanceId ? (
+        <div className="relative empty:hidden">
+          <AddDieButton runId={card.id} />
+        </div>
+      ) : null}
 
       {card.lines.length > 0 ? (
         <div className="flex min-w-0 flex-col gap-1.5">

@@ -125,6 +125,8 @@ function blockLiterals(src: string, startMarker: string): string[] {
 
 export const FILES = [
   "routers/dieIssue.ts",
+  "lib/issueDie.ts",
+  "routers/dieFloor.ts",
   "routers/dieInstance.ts",
   "routers/diePartyReturn.ts",
   "lib/dieNaming.ts",

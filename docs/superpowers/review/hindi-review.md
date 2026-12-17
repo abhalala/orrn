@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12641 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12685 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -3871,7 +3871,7 @@ Counts: 12641 screen strings in 60 groups, 45 guides with 866 strings.
 | `terms.sections.availability.title` | Availability and termination | उपलब्धता और समाप्ति |
 | `terms.sections.availability.body` | The service is provided without a promise of uninterrupted availability. Planned maintenance, provider faults, and network failures can affect access. You may stop using orrn, and we may suspend access for breach or risk. Provisions about records and payment survive termination. | बिना रुकावट उपलब्धता का वादा नहीं किया जाता। Maintenance, प्रदाता की खराबी और network समस्या से उपयोग प्रभावित हो सकता है। आप orrn उपयोग बंद कर सकते हैं। उल्लंघन या जोखिम पर हम एक्सेस स्थगित कर सकते हैं। रिकॉर्ड और भुगतान की शर्तें समाप्ति के बाद भी लागू रहेंगी। |
 
-### refusal (208)
+### refusal (212)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3909,6 +3909,10 @@ Counts: 12641 screen strings in 60 groups, 45 guides with 866 strings.
 | `copyFailedInspection` | {code} failed its receive inspection. It cannot be issued until it passes. | {code} आने की जांच में फेल हुई। पास होने तक इसे issue नहीं किया जा सकता। |
 | `copyOnTrialIssue` | {code} is on trial. It goes only to a trial run until the trial passes or a manager releases it. | {code} ट्रायल पर है। ट्रायल पास होने या मैनेजर के छोड़ने तक यह सिर्फ ट्रायल रन पर जाएगी। |
 | `runHasDie` | {run} already has a die or has started. Only a queued run takes a die. | {run} के पास पहले से die है या वह शुरू हो चुका है। सिर्फ कतार वाले रन को die मिलती है। |
+| `runHasThisDie` | {run} already has the die {code}. | {run} के पास पहले से die {code} है। |
+| `floorAddOff` | Adding dies from the press is off for this plant. | इस प्लांट में प्रेस से die जोड़ना बंद है। |
+| `floorPickPress` | Pick the press for this run. | इस रन के लिए प्रेस चुनें। |
+| `floorMarkTaken` | {code} already has the number {number}. Use that die. | {code} पर पहले से नंबर {number} है। वही die इस्तेमाल करें। |
 | `notCopyOfRunDie` | {code} is not a copy of the die {run} needs. | {code} उस die की कॉपी नहीं है जो {run} को चाहिए। |
 | `runOtherLine` | {run} is planned on another press. | {run} दूसरे press पर प्लान है। |
 | `changed` | This changed while you were working and nothing was saved. Open it again and check. | आपके काम करते समय यह बदल गया और कुछ सेव नहीं हुआ। इसे फिर खोलकर देखें। |
@@ -4799,7 +4803,7 @@ Please check, Lalubhai:
 | `emptyBody` | Nothing matches this filter. | इस फ़िल्टर में कुछ नहीं मिला। |
 | `error` | The requests didn't load. Check the connection and try again. | रिक्वेस्ट लोड नहीं हुईं। कनेक्शन देखें और फिर से कोशिश करें। |
 
-### dieRoom (572)
+### dieRoom (610)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -5190,6 +5194,44 @@ Please check, Lalubhai:
 | `bulk.putFailed` | The file did not go through. Check the connection and try again. | फ़ाइल नहीं पहुंची। कनेक्शन देखें और फिर से कोशिश करें। |
 | `bulk.savedToast` | {count} files attached | {count} फ़ाइलें जुड़ीं |
 | `errors.exists` | Already exists: {code} | पहले से है: {code} |
+| `floor.open` | Add the die | Die जोड़ें |
+| `floor.lockedHint` | If the die is with you but has no number here yet, add it now. | अगर die आपके पास है पर यहाँ उसका नंबर नहीं है, तो अभी जोड़ें। |
+| `floor.title` | Die for {run} | {run} के लिए die |
+| `floor.ideal` | Ideal for this section, tier 1 | इस सेक्शन का आदर्श, टियर 1 |
+| `floor.idealNote` | Shown to compare with. It is not counted as a die. | सिर्फ़ मिलाने के लिए। यह die की गिनती में नहीं है। |
+| `floor.noRange` | No known weight range. You can still add the die. | वज़न रेंज पता नहीं है। फिर भी die जोड़ सकते हैं। |
+| `floor.openDrawing` | Open the drawing | ड्रॉइंग खोलें |
+| `floor.noDrawing` | No drawing yet | अभी ड्रॉइंग नहीं है |
+| `floor.here` | Dies already here | पहले से मौजूद die |
+| `floor.useThis` | Use {code} | {code} इस्तेमाल करें |
+| `floor.notInList` | Is your die not in this list? Add it. | आपकी die इस सूची में नहीं है? उसे जोड़ें। |
+| `floor.marked` | Number marked on the die (optional) | Die पर लिखा नंबर (ज़रूरी नहीं) |
+| `floor.weight` | Measured weight, {unit} (optional) | नापा हुआ वज़न, {unit} (ज़रूरी नहीं) |
+| `floor.weightBad` | Enter the weight as a number, or leave it empty. | वज़न अंकों में लिखें, या खाली छोड़ दें। |
+| `floor.confirm` | Add {code} and use it | {code} जोड़ें और इस्तेमाल करें |
+| `floor.takesEntry` | {code} was imported and nobody has checked it. Your die takes that number. | {code} इम्पोर्ट से आई थी और किसी ने जाँची नहीं है। आपकी die यही नंबर लेगी। |
+| `floor.added` | {code} added and given to {run}. | {code} जोड़ी गई और {run} को दी गई। |
+| `floor.used` | {code} given to {run}. | {code} {run} को दी गई। |
+| `floor.already` | {run} already has {code}. | {run} के पास पहले से {code} है। |
+| `floor.pickPress` | Press | प्रेस |
+| `floor.pickPressFirst` | Pick the press first. | पहले प्रेस चुनें। |
+| `floor.loadFailed` | The die details didn't load. Check the connection and try again. | Die की जानकारी नहीं खुली। कनेक्शन देखकर फिर कोशिश करें। |
+| `floor.toCheck` | Added on the floor, to check | फ़्लोर पर जोड़ी गई, जाँच बाकी |
+| `floor.toCheckNone` | Nothing to check | जाँचने के लिए कुछ नहीं |
+| `floor.toCheckNote` | Look at each die, correct its card if needed, then mark it checked. | हर die को देखें, ज़रूरत हो तो कार्ड ठीक करें, फिर जाँची हुई मार्क करें। |
+| `floor.addedBy` | Added by {name} for {run} | {name} ने {run} के लिए जोड़ी |
+| `floor.markedIs` | Marked {number} | लिखा नंबर {number} |
+| `floor.tookEntry` | Took over an imported entry | इम्पोर्ट वाली एंट्री की जगह ली |
+| `floor.check` | Mark checked | जाँच हो गई |
+| `floor.checked` | {code} marked checked. | {code} जाँची हुई मार्क हुई। |
+| `floor.settingTitle` | Add dies from the press | प्रेस से die जोड़ें |
+| `floor.settingBody` | When the die for a run has no number here yet, the press, a supervisor or the die room can add it and use it at once. That die skips the trial and waits in a short list for the die room to check. The press and supervisors can also give a die from the rack to a waiting run. | जब रन की die का यहाँ कोई नंबर न हो, तो प्रेस, सुपरवाइज़र या die रूम उसे जोड़कर तुरंत इस्तेमाल कर सकते हैं। वह die ट्रायल पर नहीं जाती और die रूम की जाँच के लिए छोटी सूची में रहती है। प्रेस और सुपरवाइज़र रैक की die भी इंतज़ार कर रहे रन को दे सकते हैं। |
+| `floor.settingSaved` | Setting saved | सेटिंग सेव हुई |
+| `floor.off` | Adding dies from the press is off for this plant. | इस प्लांट में प्रेस से die जोड़ना बंद है। |
+| `floor.markedTyped` | Number marked on the die | Die पर लिखा नंबर |
+| `floor.confirmTyped` | Add it and use it | जोड़ें और इस्तेमाल करें |
+| `floor.typeNumber` | Type the number marked on the die. | Die पर लिखा नंबर भरें। |
+| `floor.waiting` | Runs waiting for a die | Die का इंतज़ार कर रहे रन |
 | `board.tilesLabel` | Copies by state | स्थिति के हिसाब से कॉपी |
 | `board.filtersLabel` | Filters | फ़िल्टर |
 | `board.filter.all` | All | सभी |
@@ -11781,7 +11823,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (494)
+### audit (496)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -12026,6 +12068,8 @@ Please check, Lalubhai:
 | `actions.legacy__importLive` | FCMS stock imported | FCMS स्टॉक इंपोर्ट किया |
 | `actions.legacy__importHistory` | FCMS sold history imported | FCMS बिक्री इतिहास इंपोर्ट किया |
 | `actions.die_instance__update` | Die copy changed | डाई कॉपी बदली |
+| `actions.die_floor__add` | Die added from the press | प्रेस से डाई जोड़ी |
+| `actions.die_floor__check` | Die added on the floor checked | फ़्लोर पर जोड़ी डाई जाँची |
 | `actions.die_issue__cancel` | Die issue cancelled | डाई देना रद्द किया |
 | `actions.die_issue__issue` | Die issued to a press | डाई प्रेस को दी |
 | `actions.die_issue__return` | Die back from the press | डाई प्रेस से वापस आई |

@@ -78,6 +78,8 @@ export type DieOwnerInput = {
   dieId?: string | null;
   /** The copy in use; required whenever the section or any copy is owned. */
   dieInstanceId?: string | null;
+  /** The die is being made in the caller's own batch: it has no row yet and takes the section's owner. Needs `dieId`. */
+  newDie?: boolean;
   /** The customer the material is for; null = plant stock (never passes an owned die). */
   customerId: string | null;
   /** Where the check runs; recorded on an override request and in the audit. */
@@ -115,6 +117,7 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
     sectionId = row.sectionId;
   }
   if (!sectionId) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick the die" });
+  if (input.newDie && !copy) copy = { id: "", sectionId, ownerCustomerId: null, ownerUnknown: false };
 
   const [section] = await db
     .select({ ownerCustomerId: die.ownerCustomerId, ownerUnknown: die.ownerUnknown })
@@ -185,7 +188,7 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
   return {
     ...decision,
     sectionId,
-    dieInstanceId: copy?.id ?? null,
+    dieInstanceId: copy?.id || null,
     ownerName,
     ownerUnknown: owned.ownerUnknown,
     grantId: decision.ok && decision.viaGrant ? grantId : null,

@@ -108,6 +108,7 @@ export const PLANT_ACTIONS = [
   // Wave 1 (FP). No `bundle.transfer`: moving a bundle between orders is `order.reallocate` (D6).
   "die.issue", // issue / return a die copy to a press line (die room owns it, FP-DR-16)
   "die.maker", // send a copy to the die maker, receive it back (FP-DR-15)
+  "die.onboard", // add a die that is not in orrn for a queued run, or take one from the rack for it (only while dieRoom.floorOnboarding is on)
   "order.plan", // press plans: build, release, cancel (FP-OP-10)
   "order.price", // see and write rates on sales order lines (C23)
   "order.reallocate", // orders.reallocate: bundles between lines or to plant stock (FP-OP-08/09)
@@ -304,6 +305,7 @@ const PLANT_ACTION_ROLES: Record<PlantAction | "dispatch.complete", readonly Com
   // Wave 1 (FP contracts).
   "die.issue": ["die_room"],
   "die.maker": ["die_room"],
+  "die.onboard": ["press", "supervisor", "die_room"],
   "order.plan": ["office", "manager"],
   "order.price": ["office", "manager", "accountant"],
   "order.reallocate": ["supervisor", "office", "manager", "admin"],

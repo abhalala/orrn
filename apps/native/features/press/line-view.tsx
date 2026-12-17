@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Screen } from "@/components/ui/screen";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state";
+import { AddDieButton } from "@/features/dies/add-die";
 import { useDieOwners } from "@/features/dies/use-die-owners";
 import { useRefresh } from "@/features/stock/use-refresh";
 import { trpc } from "@/utils/trpc";
@@ -91,7 +92,10 @@ export function PressLineView() {
               </Text>
               {waiting.length === 0 ? <Text className="font-sans text-[15px] text-ink-muted">{t("press.console.noRuns")}</Text> : null}
               {waiting.map((c) => (
-                <JobCardView key={c.id} card={c} owner={ownerOf({ copyId: c.dieInstanceId, sectionId: c.sectionId })} onOpen={() => open(c)} />
+                <View key={c.id} className="gap-2">
+                  <JobCardView card={c} owner={ownerOf({ copyId: c.dieInstanceId, sectionId: c.sectionId })} onOpen={() => open(c)} />
+                  {c.status === "queued" && !c.dieInstanceId ? <AddDieButton runId={c.id} /> : null}
+                </View>
               ))}
             </View>
           </>

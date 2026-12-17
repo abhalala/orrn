@@ -323,8 +323,11 @@ export const companyRouter = router({
         portalEnabled: z.boolean().optional(),
         /** null = automatic (on after the first locked melt, FP-FD-16). */
         requireCastOnBundle: z.boolean().nullable().optional(),
-        /** Die room (FP-DR-17): new copies and copies back from the maker start on trial; `naming`: how a new die gets its number. */
-        dieRoom: z.object({ newCopyOnTrial: z.boolean().optional(), naming: z.enum(DIE_NAMING_SCHEMES).optional() }).optional(),
+        /**
+         * Die room (FP-DR-17): new copies and copies back from the maker start on trial; `naming`: how a new die gets
+         * its number; `floorOnboarding`: a die that is not in orrn can be added from the press.
+         */
+        dieRoom: z.object({ newCopyOnTrial: z.boolean().optional(), naming: z.enum(DIE_NAMING_SCHEMES).optional(), floorOnboarding: z.boolean().optional() }).optional(),
         /** W3-AG-S: ageing switches (manualLoad, split, requireForPack, requireAgeing, requireAgeingSince). */
         ageing: ageingSettingsInput.optional(),
         /**

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Screen } from "@/components/ui/screen";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state";
+import { AddDieButton } from "@/features/dies/add-die";
 import { DieOwnerTag } from "@/features/dies/owner-tag";
 import { useDieOwners } from "@/features/dies/use-die-owners";
 import { useRefresh } from "@/features/stock/use-refresh";
@@ -53,7 +54,8 @@ const kgText = (t: Translate, g: number | null | undefined) => (g == null || g =
 /**
  * One press run, read only: the state banner (a run waiting for its die says "Die not issued. Start is
  * locked."), the people, the times, the figures and what is still missing before the supervisor can log
- * it. There is no Start, Stop or Count here: they are on the press tablet. Handover is the one write.
+ * it. There is no Start, Stop or Count here: they are on the press tablet. The writes are the
+ * handover and, where the plant switched it on, adding the die the run waits for (`AddDieButton`).
  */
 export function PressRunView() {
   const { t } = useT();
@@ -97,6 +99,8 @@ export function PressRunView() {
               ) : null}
               {run.timeUnconfirmed ? <Text className={cn("font-sans text-sm", BANNER_TEXT[banner.tone])}>{t("press.console.timeUnconfirmed")}</Text> : null}
             </View>
+
+            {run.status === "queued" && !data.copy ? <AddDieButton runId={id} primary /> : null}
 
             <View className="gap-2 rounded-card border border-hairline bg-surface p-4">
               <Text className="font-display-bold text-xl text-ink">{dieLabel(run.series, run.sectionCode)}</Text>

@@ -227,9 +227,9 @@ describe("settings (Wave 2)", () => {
   test("dieRoom.newCopyOnTrial defaults on, is written by settings.update, read back by getSettings", async () => {
     const { companyId } = await env.seedCompany();
     const admin = env.caller({ role: "admin", companyId });
-    expect((await admin.company.getSettings()).dieRoom).toEqual({ newCopyOnTrial: true, naming: "oblique" });
+    expect((await admin.company.getSettings()).dieRoom).toEqual({ newCopyOnTrial: true, naming: "oblique", floorOnboarding: false });
     await admin.company.updateSettings({ dieRoom: { newCopyOnTrial: false } });
-    expect((await admin.company.getSettings()).dieRoom).toEqual({ newCopyOnTrial: false, naming: "oblique" });
+    expect((await admin.company.getSettings()).dieRoom).toEqual({ newCopyOnTrial: false, naming: "oblique", floorOnboarding: false });
     await expect(env.caller({ role: "office", companyId }).company.updateSettings({ dieRoom: { newCopyOnTrial: true } })).rejects.toThrow();
   });
 });

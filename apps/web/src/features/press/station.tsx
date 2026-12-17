@@ -24,6 +24,7 @@ import { useLengthUnit } from "@/shared/lib/length";
 import { useMe } from "@/shared/lib/me";
 import { INLINE_ERROR_META, showsQueryError } from "@/shared/lib/query-errors";
 import { isNotFound } from "@/shared/lib/session-errors";
+import { AddDieButton } from "@/features/die-room/floor-add";
 import { DieOwnerTag } from "@/shared/components/die-owner-tag";
 import { useDieOwners } from "@/shared/lib/die-owners";
 import { trpc } from "@/shared/utils/trpc";
@@ -259,6 +260,8 @@ function BannerBlock({ banner, data, tz, actions }: { banner: Banner; data: RunD
       {error ? (
         <ErrorLines message={error} className="m-0 text-[15px] font-medium text-destructive" />
       ) : null}
+      {/* The die is here but not in orrn: one confirm gives it its record and this run its die. */}
+      {banner === "locked" ? <AddDieButton runId={runId} size="lg" variant="primary" hint /> : null}
       <FormActions sticky={false} className="max-sm:flex-col max-sm:[&>*]:flex-none sm:justify-start">
         {actions.start ? (
           <Can do={STATION_ACTION.start}>

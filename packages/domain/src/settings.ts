@@ -208,8 +208,11 @@ export type FloorSettings = {
   ageing: { manualLoad: boolean; split: boolean; requireForPack: boolean; requireAgeing: boolean; requireAgeingSince: string | null };
   letterhead: Letterhead;
   /** Wave 2 (FP-DR-17): new copies and copies back from the maker start `on_trial` (default on). */
-  /** `naming`: how a new die gets its number (`dieRoom.ts`). */
-  dieRoom: { newCopyOnTrial: boolean; naming: DieNamingScheme };
+  /**
+   * `naming`: how a new die gets its number (`dieRoom.ts`). `floorOnboarding`: a die that is not in orrn can
+   * be added from the press, for the run it goes to (default off).
+   */
+  dieRoom: { newCopyOnTrial: boolean; naming: DieNamingScheme; floorOnboarding: boolean };
   /** Continue the paper cast book (FP-FD-02, Q-FD-2): the month's first seq. null = start at 1. */
   castSeriesStart: CastSeriesStart | null;
   /** Wave 2 (FP-OP-01, Q8): days from the order date to the expected date a new order starts with. */
@@ -261,7 +264,7 @@ export const FLOOR_SETTINGS_DEFAULTS: FloorSettings = {
   press: { balanceWarnBp: PRESS_BALANCE_WARN_BP },
   ageing: { manualLoad: true, split: false, requireForPack: false, requireAgeing: false, requireAgeingSince: null },
   letterhead: { legalName: null, gstin: null, address: null, phone: null },
-  dieRoom: { newCopyOnTrial: true, naming: "oblique" },
+  dieRoom: { newCopyOnTrial: true, naming: "oblique", floorOnboarding: false },
   castSeriesStart: null,
   orderLeadDays: ORDER_LEAD_DAYS_DEFAULT,
   packingList: { kgPerPiece: false, scope: "one_customer" },
@@ -389,6 +392,7 @@ export function readFloorSettings(raw: Record<string, unknown> | null | undefine
     dieRoom: {
       newCopyOnTrial: bool(obj(s.dieRoom).newCopyOnTrial, d.dieRoom.newCopyOnTrial),
       naming: (DIE_NAMING_SCHEMES as readonly unknown[]).includes(obj(s.dieRoom).naming) ? (obj(s.dieRoom).naming as DieNamingScheme) : d.dieRoom.naming,
+      floorOnboarding: bool(obj(s.dieRoom).floorOnboarding, d.dieRoom.floorOnboarding),
     },
     castSeriesStart: readCastSeriesStart(s.castSeriesStart),
     orderLeadDays:

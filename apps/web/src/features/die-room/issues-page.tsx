@@ -22,6 +22,7 @@ import { useDieOwners } from "@/shared/lib/die-owners";
 import { trpc } from "@/shared/utils/trpc";
 
 import { shortDate, shortDateTime } from "./die-room-model";
+import { AddDieButton, useFloorAddOn } from "./floor-add";
 import { ConfirmDialog } from "./confirm-dialog";
 import { CopyPicker, CustomerSearchPicker, type PickedCopy } from "./pickers";
 import { useRefreshDieRoom, useRefusal } from "./use-die-room";
@@ -39,6 +40,7 @@ export function IssuesPage() {
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-5">
           <IssueForm />
+          <WaitingRuns />
           <OpenIssues />
         </div>
         <OwnerCheck />
@@ -189,6 +191,32 @@ function IssueForm() {
         </Can>
       )}
     </Card>
+  );
+}
+
+/** Released runs with no die, each with "Add the die" for a die that has no number here yet. Only where the plant switched that on. */
+function WaitingRuns() {
+  const { t } = useT();
+  const on = useFloorAddOn();
+  const runs = useQuery({ ...trpc.dieInstance.issues.queuedRuns.queryOptions({}), enabled: on, meta: INLINE_ERROR_META });
+  if (!on || !runs.data?.length) return null;
+  return (
+    <section className="flex min-w-0 flex-col gap-3" aria-labelledby="waiting-runs" data-testid="waiting-runs">
+      <h2 id="waiting-runs" className="m-0 text-[17px] leading-6 font-semibold tracking-[-0.01em]">
+        {t("dieRoom.floor.waiting")}
+      </h2>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {runs.data.map((r) => (
+          <li key={r.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-card px-4 py-3">
+            <span className="min-w-0 text-[15px]">
+              <span className="font-mono font-semibold">{r.number}</span> {r.sectionCode}
+              {r.pressLineCode ? <span className="text-muted-foreground"> · {r.pressLineCode}</span> : null}
+            </span>
+            <AddDieButton runId={r.id} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -153,6 +153,8 @@ export const AUDIT_ACTION_WORDS: ReadonlySet<string> = new Set([
   "die_band.update",
   "die_file.add",
   "die_file.remove",
+  "die_floor.add",
+  "die_floor.check",
   "die_instance.create",
   "die_instance.update",
   "die_issue.cancel",

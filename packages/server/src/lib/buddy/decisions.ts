@@ -128,6 +128,9 @@ export const BUDDY_DECISIONS = {
     "reports.salesRegisterCsv": deny("§10 scan: a month's sales register as a CSV download (bulk export with GSTINs)."),
     "foundry.spectro.file": deny("§10 scan: returns a stored spectro file as a download."),
     // Not tools by their nature: file bytes and public share pages stay in the browser (§12.2 by analogy).
+    "dieInstance.floor.add": deny("Adding a die from the press is confirmed by the person who has the die in their hands."),
+    "dieInstance.floor.use": deny("Giving a die to a run from the press is confirmed by the person who has the die in their hands."),
+    "dieInstance.floor.check": deny("Checking a die added on the floor means looking at the die itself."),
     "dieInstance.files.beginUpload": deny("Die file upload: the bytes come from the browser only."),
     "dieInstance.files.commit": deny("Die file upload: the bytes come from the browser only."),
     "die.share.view": deny("The public share page, opened with a share token; not a plant tool."),

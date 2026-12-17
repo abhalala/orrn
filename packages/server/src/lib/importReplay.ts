@@ -41,6 +41,7 @@ export type ImportReplayKind =
   | "cast.close"
   | "melt.lock"
   | "melt.correct"
+  | "die_floor.add"
   // W3-AG-S: the oven phone (lib/requestReplay.ts ReplayKind).
   | "ageing.load"
   | "ageing.start"

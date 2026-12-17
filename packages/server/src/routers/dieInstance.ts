@@ -41,17 +41,14 @@ import {
   DIE_COPY_GONE,
   DIE_COPY_HAND_STATUSES,
   DIE_OWNER_OVERRIDE_PURPOSES,
-  dieCopyCode,
   dieCopyNext,
   effectiveDieOwner,
   kgPerMetre,
   newCopyStatus,
-  normalizeDieCode,
   normalizeDieCopySearch,
   planTierChange,
   recoveryBp,
   suggestFirstCopy,
-  type DieNamingScheme,
 } from "@orrn/domain";
 
 import { actionProcedure, anyActionProcedure, companyProcedure, router } from "../index";
@@ -81,7 +78,7 @@ import {
 } from "../lib/dieRoom";
 import { activeBands, ownRangeApplies, sectionTiers, shownRange, weightFit } from "../lib/weightTiers";
 import { signDieFileUrl } from "../lib/dieFiles";
-import { dieCodeClash, dieCodeClashMessage, dieCodeFreeSql, nextDieNoSql } from "../lib/dieNaming";
+import { dieCodeFreeSql, newDieCode, nextDieNoSql, nextObliqueCode } from "../lib/dieNaming";
 import { checkDieAllowed, customerOwnedSql, nextOwnerUnknown, ownershipFields } from "../lib/dieOwner";
 import { loadTrialRun, trialMoveStatements, trialRunCheck } from "../lib/dieTrial";
 import { can, type CompanyRole } from "../lib/permissions";
@@ -90,6 +87,7 @@ import { likeContains } from "../lib/search";
 import { nextCompanySeq } from "../lib/sequence";
 import { isStoreDrawAbort, loadStoreItem, prepareStoreDraws } from "../lib/store";
 import { dieFileRouter } from "./dieFile";
+import { dieFloorRouter } from "./dieFloor";
 import { dieIssueRouter } from "./dieIssue";
 import { dieMakerRouter } from "./dieMaker";
 import { diePartyReturnRouter } from "./diePartyReturn";
@@ -185,40 +183,6 @@ async function checkCopyOwner(
     });
   }
   if (ownerCustomerId) await requireLiveCustomer(ctx.db, ctx.companyId, ownerCustomerId);
-}
-
-/** The section's next oblique number as it stands now (the insert works it out again itself). */
-async function nextObliqueCode(ctx: { db: OrrnDb; companyId: string }, section: { id: string; sectionCode: string }): Promise<string> {
-  const [row] = await ctx.db
-    .select({ no: nextDieNoSql(dieCol("company_id"), dieCol("id"), dieCol("section_code")) })
-    .from(die)
-    .where(and(eq(die.companyId, ctx.companyId), eq(die.id, section.id)));
-  return dieCopyCode(section.sectionCode, row!.no);
-}
-
-/**
- * The number asked for, or null when nobody named one and the insert takes the section's next free one.
- * Refuses a number that is taken. Under oblique numbering orrn gives the number: a sheet may name it, and any
- * other is refused. A named number is the one saved: if it goes to another die before the insert, nothing is.
- */
-async function newDieCode(
-  ctx: { db: OrrnDb; companyId: string },
-  input: { section: { id: string; sectionCode: string }; naming: DieNamingScheme; typed?: string },
-): Promise<string | null> {
-  const bad = (message: string) => new TRPCError({ code: "BAD_REQUEST", message });
-  const typed = input.typed?.trim() ? input.typed : null;
-  if (input.naming === "oblique") {
-    if (!typed) return null;
-    const next = await nextObliqueCode(ctx, input.section);
-    if (normalizeDieCode(typed)?.toUpperCase() === next.trim().toUpperCase()) return next;
-    throw bad(`orrn numbers the dies of this plant; the next one is ${next}`);
-  }
-  if (!typed) throw bad("Type a number for this die");
-  const code = normalizeDieCode(typed);
-  if (!code) throw bad("A die number has letters, numbers, dots and hyphens, no spaces, up to 40");
-  const clash = await dieCodeClash(ctx.db, ctx.companyId, code);
-  if (clash) throw new TRPCError({ code: "CONFLICT", message: dieCodeClashMessage(code, clash) });
-  return code;
 }
 
 async function requireActiveMaker(db: OrrnDb, companyId: string, id: string) {
@@ -1031,6 +995,8 @@ export const dieInstanceRouter = router({
                 eq(dieInstance.id, instance.id),
                 eq(dieInstance.companyId, ctx.companyId),
                 copyIsHere,
+                // An imported entry the press took over meanwhile (`dieFloor.ts`) is another physical die now.
+                instance.status === "pending" ? eq(dieInstance.status, "pending") : undefined,
               ),
             ),
         ),
@@ -1068,7 +1034,7 @@ export const dieInstanceRouter = router({
         .from(dieWeightReading)
         .where(and(eq(dieWeightReading.id, id), eq(dieWeightReading.companyId, ctx.companyId)))
         .limit(1);
-      // Retired or returned to its party between the read and the write.
+      // Retired, returned to its party or taken over by the press between the read and the write.
       if (!row) {
         const now = await loadInstance(ctx, instance.id);
         throw new TRPCError({ code: "BAD_REQUEST", message: goneMessage(now, "is retired; it takes no readings") ?? `${now.code} changed meanwhile; open the card again` });
@@ -1913,6 +1879,7 @@ export const dieInstanceRouter = router({
     }),
 
   issues: dieIssueRouter,
+  floor: dieFloorRouter,
   maker: dieMakerRouter,
   files: dieFileRouter,
   work: dieWorkRouter,

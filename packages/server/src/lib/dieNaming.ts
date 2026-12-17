@@ -14,7 +14,8 @@
  */
 import { die } from "@orrn/db/schema/catalog";
 import { dieInstance } from "@orrn/db/schema/dies";
-import { DIE_FIRST_NO } from "@orrn/domain";
+import { DIE_FIRST_NO, dieCopyCode, normalizeDieCode, type DieNamingScheme } from "@orrn/domain";
+import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 
 import { mapInChunks, type OrrnDb } from "./atomic";
@@ -70,4 +71,40 @@ export function dieCodeClashMessage(code: string, clash: DieCodeClash): string {
   return clash === "section"
     ? `${code} is already a section number; type another number for this die`
     : `${code} is already the number of another die; type another number for this die`;
+}
+
+const dieCol = (column: string) => sql`${sql.identifier("die")}.${sql.identifier(column)}`;
+
+/** The section's next oblique number as it stands now (the insert works it out again itself). */
+export async function nextObliqueCode(ctx: { db: OrrnDb; companyId: string }, section: { id: string; sectionCode: string }): Promise<string> {
+  const [row] = await ctx.db
+    .select({ no: nextDieNoSql(dieCol("company_id"), dieCol("id"), dieCol("section_code")) })
+    .from(die)
+    .where(and(eq(die.companyId, ctx.companyId), eq(die.id, section.id)));
+  return dieCopyCode(section.sectionCode, row!.no);
+}
+
+/**
+ * The number asked for, or null when nobody named one and the insert takes the section's next free one.
+ * Refuses a number that is taken. Under oblique numbering orrn gives the number: a sheet may name it, and any
+ * other is refused. A named number is the one saved: if it goes to another die before the insert, nothing is.
+ */
+export async function newDieCode(
+  ctx: { db: OrrnDb; companyId: string },
+  input: { section: { id: string; sectionCode: string }; naming: DieNamingScheme; typed?: string },
+): Promise<string | null> {
+  const bad = (message: string) => new TRPCError({ code: "BAD_REQUEST", message });
+  const typed = input.typed?.trim() ? input.typed : null;
+  if (input.naming === "oblique") {
+    if (!typed) return null;
+    const next = await nextObliqueCode(ctx, input.section);
+    if (normalizeDieCode(typed)?.toUpperCase() === next.trim().toUpperCase()) return next;
+    throw bad(`orrn numbers the dies of this plant; the next one is ${next}`);
+  }
+  if (!typed) throw bad("Type a number for this die");
+  const code = normalizeDieCode(typed);
+  if (!code) throw bad("A die number has letters, numbers, dots and hyphens, no spaces, up to 40");
+  const clash = await dieCodeClash(ctx.db, ctx.companyId, code);
+  if (clash) throw new TRPCError({ code: "CONFLICT", message: dieCodeClashMessage(code, clash) });
+  return code;
 }
