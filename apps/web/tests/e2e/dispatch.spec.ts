@@ -1,7 +1,8 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import * as XLSX from "xlsx";
 
 import { signInViaApi, type LocalRole } from "./helpers/accounts";
 import { fillVehicleIfAsked } from "./helpers/dispatch-vehicle";
@@ -531,6 +532,63 @@ test.describe("dispatch: packing list exports", () => {
       page.getByRole("button", { name: "Download Excel" }).click(),
     ]);
     expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+  });
+
+  test("parts can be left out of this copy, our details with the insurance; everything is back on the next visit", async ({ page }) => {
+    await start(page, "viewer");
+    await visit(page, "/dispatch/dev-dispatch-done-1");
+    const list = page.locator('[data-slot="packing-list"]');
+    const parts = page.getByRole("group", { name: "What to print" });
+    const choice = parts.getByRole("checkbox", { name: "Our company details" });
+    const excel = async () => {
+      const [download] = await Promise.all([
+        page.waitForEvent("download", { timeout: 60_000 }),
+        page.getByRole("button", { name: "Download Excel" }).click(),
+      ]);
+      const book = XLSX.read(readFileSync(await download.path()));
+      return XLSX.utils.sheet_to_csv(book.Sheets[book.SheetNames[0]!]!);
+    };
+
+    await expect(parts.getByRole("checkbox")).toHaveCount(6);
+    await expect(choice).toBeChecked();
+    const company = (await list.getByTestId("pl-legal-name").innerText()).trim();
+    const customer = (await list.getByTestId("pl-bill-to").innerText()).trim();
+    expect(company).not.toBe("");
+    const full = await excel();
+    expect(full).toContain(company);
+    expect(full).toContain(customer);
+
+    await choice.click();
+    await expect(choice).not.toBeChecked();
+    await expect(list.getByTestId("pl-plain-title")).toHaveText("Packing list");
+    await expect(list.locator('[data-slot="pl-header"]')).not.toContainText(company);
+    await expect(list.getByTestId("pl-bill-to")).toHaveText(customer);
+    const plain = await excel();
+    expect(plain).not.toContain(company);
+    expect(plain).not.toContain("From");
+    expect(plain).not.toContain("Transit insurance");
+    expect(plain).toContain(customer);
+    await expect(list.locator('[data-fact="insurance"]')).toHaveCount(0);
+    await expect(parts.getByRole("checkbox", { name: "Transit insurance policy" })).toBeDisabled();
+
+    // Our own numbers and the letters of the PL number are their own choices; the list keeps its number in orrn.
+    const plNo = list.locator('[data-fact="plNo"] dd');
+    const fullNo = (await plNo.innerText()).trim();
+    await parts.getByRole("checkbox", { name: "Our dispatch, order and invoice numbers" }).click();
+    await parts.getByRole("checkbox", { name: "Letters before the PL number" }).click();
+    await expect(list.locator('[data-fact="dispatch"]')).toHaveCount(0);
+    const shortNo = (await plNo.innerText()).trim();
+    expect(shortNo).toMatch(/^\d/);
+    expect(fullNo.endsWith(shortNo)).toBe(true);
+    const bare = await excel();
+    expect(bare).not.toContain(fullNo);
+    expect(bare).toContain(shortNo);
+    expect(bare).not.toContain("DSP-");
+    await expectNoHorizontalScroll(page);
+
+    await page.reload();
+    await expect(choice).toBeChecked();
+    await expect(list.getByTestId("pl-legal-name")).toHaveText(company);
   });
 });
 

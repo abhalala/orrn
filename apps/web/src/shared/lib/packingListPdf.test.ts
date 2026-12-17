@@ -1,7 +1,8 @@
-import { parsePackingListSnapshot } from "@orrn/documents/packing-list/model";
+import { parsePackingListSnapshot, PL_PARTS, type PlPart } from "@orrn/documents/packing-list/model";
 import { describe, expect, test } from "bun:test";
 import { inflateSync } from "node:zlib";
 
+import { COMPANY_DETAILS, letterheadSnapshot, PART_TEXT, unlabelled } from "../../../../../packages/documents/src/packing-list/fixtures";
 import { buildPackingListPdfBlob } from "./packingListPdf";
 
 function snapshot(rowCount: number, groupCount = 1) {
@@ -158,5 +159,73 @@ describe("packing list PDF print polish", () => {
     const blob = await buildPackingListPdfBlob(parsePackingListSnapshot(raw), "PL/2026-27/90");
     const text = pdfTextStreams(await blob.arrayBuffer()).join("");
     expect(text).toContain("Ordered kg/12ft 2.500 · PO date 30 Sep 2026");
+  });
+});
+
+/** The PDF's document information (Title, Author, ...): each entry points at its own string object. */
+function pdfInfo(bytes: ArrayBuffer): Record<string, string> {
+  const source = Buffer.from(bytes).toString("latin1");
+  const info = source.match(/<<\n(\/Producer [\s\S]*?)\n>>/)![1]!;
+  return Object.fromEntries(
+    [...info.matchAll(/\/(\w+) (\d+) 0 R/g)].map(([, key, id]) => [key!, source.match(new RegExp(`(?:^|\\n)${id} 0 obj\\n\\(([\\s\\S]*?)\\)\\nendobj`))![1]!]),
+  );
+}
+
+describe("packing list PDF: parts left off a copy", () => {
+  const CODE = "TM/PL/2026-27/14";
+  const render = async (raw: unknown, code: string, opts?: { hide?: readonly PlPart[] }) => {
+    const bytes = await (await buildPackingListPdfBlob(parsePackingListSnapshot(raw), code, opts)).arrayBuffer();
+    return { text: pdfTextStreams(bytes).join("\n"), info: pdfInfo(bytes) };
+  };
+  // This PDF has never drawn the logo file, the notes of a list with a letterhead, nor the header's "Dispatch DSP-.." wording.
+  const drawn = (t: string) => !t.startsWith("http") && t !== "Handle with care";
+  const KEPT = ["Not a tax invoice.", "Sample Traders", "27AAACS0000B1Z1", "PO-778", "26J4000", "25.00", "Packed by"];
+  /** The signature line "Driver" is on every copy. */
+  const unsigned = (text: string) => text.replace(/Packed by[\s\S]*?Receiver's signature/g, "");
+
+  test("everything by default: the letterhead, every part, the footer and the author name the plant", async () => {
+    for (const opts of [undefined, { hide: [] }]) {
+      const { text, info } = await render(letterheadSnapshot(), CODE, opts);
+      for (const t of [...COMPANY_DETAILS, ...PART_TEXT.insurance, ...PART_TEXT.transport, ...PART_TEXT.ourNumbers, "TM/PL"].filter(drawn)) expect(text).toContain(t);
+      expect(text).toContain("Testmetal Extrusions Pvt Ltd · Not a tax invoice.");
+      expect(info.Author).toBe("Testmetal");
+    }
+    const old = await render(unlabelled, "PL-0007");
+    expect(old.text).toContain("Fourcubes Extrusion · Not a tax invoice.");
+    expect(old.info.Author).toBe("Fourcubes Extrusion");
+  });
+
+  test("our company details off: the insurance policy goes with them, the other parts stay", async () => {
+    const { text, info } = await render(letterheadSnapshot(), CODE, { hide: ["companyDetails"] });
+    for (const t of [...COMPANY_DETAILS, ...PART_TEXT.insurance]) {
+      expect(text).not.toContain(t);
+      expect(JSON.stringify(info)).not.toContain(t);
+    }
+    expect(info.Title).toBe("TM/PL/2026-27/14 packing list");
+    expect(info).not.toHaveProperty("Author");
+    expect(text.match(/Packing list/g)).toHaveLength(1);
+    for (const t of [...KEPT, "Demo Roadlines", "DSP-000014", "INV/26-27/9"]) expect(text).toContain(t);
+  });
+
+  test("one part off leaves our company details on", async () => {
+    for (const part of ["insurance", "transport", "ourNumbers", "numberPrefix"] as const) {
+      const { text } = await render(letterheadSnapshot(), CODE, { hide: [part] });
+      for (const t of PART_TEXT[part]) expect(unsigned(text)).not.toContain(t);
+      for (const t of [...KEPT, "Testmetal Extrusions Pvt Ltd"]) expect(text).toContain(t);
+    }
+  });
+
+  test("everything off: nothing of the plant on any page or in the metadata", async () => {
+    const { text, info } = await render(letterheadSnapshot(), CODE, { hide: PL_PARTS });
+    for (const t of [...COMPANY_DETAILS, ...Object.values(PART_TEXT).flat()]) {
+      expect(unsigned(text)).not.toContain(t);
+      expect(JSON.stringify(info)).not.toContain(t);
+    }
+    expect(info.Title).toBe("2026-27/14 packing list");
+    for (const t of KEPT) expect(text).toContain(t);
+
+    const old = await render({ ...unlabelled, dispatch: { ...unlabelled.dispatch, notes: "Handle with care" } }, "PL-0007", { hide: PL_PARTS });
+    for (const t of ["Fourcubes", "Handle with care", "Dispatch", "PL-0007"]) expect(old.text + JSON.stringify(old.info)).not.toContain(t);
+    for (const t of ["Shivam Aluminium, Bhavnagar", "24AAKFS4821M1Z3", "26I4086", "152.97"]) expect(old.text).toContain(t);
   });
 });
