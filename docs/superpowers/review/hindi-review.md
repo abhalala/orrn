@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12659 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -698,7 +698,7 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (279)
+### pack (281)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -874,6 +874,8 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `each.yardClosed` | This yard is closed now. Finish this session and start a new one. | यह यार्ड अब बंद है। यह सेशन पूरा करें और नया शुरू करें। |
 | `each.full` | This session has had {max} bundles, the most one session can hold. Finish it, then start another. | इस सेशन में {max} bundle हो चुके हैं, एक सेशन में इतने ही आते हैं। इसे पूरा करें, फिर दूसरा शुरू करें। |
 | `each.unsavedHint` | {count} {count:bundle is\|bundles are} not saved yet. Tap {count:it\|each one} to check and save it. | {count} bundle अभी सेव नहीं हुए। जांचने और सेव करने के लिए उन पर दबाएं। |
+| `each.oldBody` | These {count} {count:bundle was\|bundles were} packed in the older app and may be saved already. Save them now. Nothing is saved twice. | ये {count} bundle पुराने ऐप में पैक हुए थे और शायद सेव हो चुके हैं। इन्हें अभी सेव करें। कुछ भी दो बार सेव नहीं होता। |
+| `each.saveOld` | Save {count} {count:bundle\|bundles} | {count} bundle सेव करें |
 | `each.checkList` | Check the bundle list | bundle सूची देखें |
 | `each.startNew` | Start a new session | नया सेशन शुरू करें |
 | `each.startNewTitle` | Start a new session? | नया सेशन शुरू करें? |

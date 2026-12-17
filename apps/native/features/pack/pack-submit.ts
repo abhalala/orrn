@@ -1,5 +1,10 @@
 import type { MessageKey, Translate } from "@orrn/i18n";
 
+import { mapSentence } from "@orrn/i18n/refusal";
+// A pack can be refused by ageing (trolley lines) and by quality (the first piece): their sentences too.
+import "@orrn/i18n/refusal-ageing";
+import "@orrn/i18n/refusal-qa";
+
 import { writeFailureKind } from "@/lib/request-timeout";
 
 import type { DraftReject } from "./pack-math";
@@ -153,6 +158,39 @@ export function saveErrorKind(error: unknown): SaveErrorKind {
   return "failed";
 }
 
+/**
+ * Whether a save may be in orrn after this error, given that it `might` have been before it (the same rule
+ * as the web's `save-error.ts`). No answer and a server error (5xx) both leave it open: the bundles can be
+ * written and only the answer lost. Only a refusal of the pack itself settles it, because orrn looks for the
+ * same save before it refuses one. A refusal at the door (signed out, no access) says nothing about an
+ * earlier try, and "already used for a different request" means something IS saved under this key.
+ */
+export function mayBeSaved(error: unknown, might: boolean): boolean {
+  const kind = saveErrorKind(error);
+  if (kind === "unsure") return true;
+  const { data, message } = error as TrpcLike;
+  if (typeof message === "string" && /^This request id was already used/.test(message)) return true;
+  const code = data?.code;
+  const refused = kind === "owned" || code === "BAD_REQUEST" || code === "NOT_FOUND" || code === "CONFLICT";
+  return refused ? false : might;
+}
+
+/**
+ * One save, sent once more when the first try leaves it open. `might` = an earlier try of the same save is
+ * still open. `unsure` in the answer: only the same save may follow.
+ */
+export async function sendSave<T>(call: () => Promise<T>, might: boolean): Promise<{ ok: true; res: T } | { ok: false; unsure: boolean; error: unknown }> {
+  let unsure = might;
+  for (let left = 1; ; left--) {
+    try {
+      return { ok: true, res: await call() };
+    } catch (error) {
+      unsure = mayBeSaved(error, unsure);
+      if (left === 0 || writeFailureKind(error) !== "unsure") return { ok: false, unsure, error };
+    }
+  }
+}
+
 /** The owner named in "This die belongs to {name}", for the notice. */
 export function ownerNameOf(error: unknown): string | null {
   const message = error && typeof error === "object" ? (error as TrpcLike).message : null;
@@ -193,6 +231,21 @@ export function packSaveText(t: Translate, error: unknown): { kind: SaveErrorKin
     default:
       return { kind, title: t("pack.new.saveFailed"), body: t(KEY[kind]) };
   }
+}
+
+/**
+ * What a failed save of ONE bundle (or of the session's rejects) says: nothing printed, then why. `unsure`
+ * is the caller's (`sendSave`): an earlier try can still be open.
+ */
+export function eachSaveText(t: Translate, error: unknown, o: { unsure: boolean; rejects?: boolean }): { kind: SaveErrorKind; title: string; body: string } {
+  if (o.unsure) return { kind: "unsure", title: t("native.saveUnsureTitle"), body: t(o.rejects ? "pack.each.rejectsUnsure" : "pack.each.unsure") };
+  const title = t(o.rejects ? "pack.each.rejectsFailed" : "pack.each.failed");
+  const said = packSaveText(t, error);
+  if (said.kind === "yard") return { kind: "yard", title, body: t("pack.each.yardClosed") };
+  if (said.kind !== "failed" && said.kind !== "unsure") return { ...said, title };
+  const message = error && typeof error === "object" ? (error as TrpcLike).message : null;
+  const hit = typeof message === "string" ? mapSentence(message, t) : null;
+  return { kind: "failed", title, body: hit ? t(hit.key, hit.vars) : t("errors.generic") };
 }
 
 // ---------------------------------------------------------------------------

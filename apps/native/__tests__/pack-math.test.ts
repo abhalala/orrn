@@ -175,6 +175,23 @@ describe("pack draft file", () => {
     expect(parseDraft(serializeDraft(draft), "user-2:company-1")).toBeNull();
   });
 
+  test("a session with saved bundles, a pending save and labels round-trips, also with no bundle left", () => {
+    const b = bundle();
+    const open: PackDraft = {
+      ...draft,
+      version: 2,
+      groupId: "g1",
+      code: "BG-000001",
+      removed: 1,
+      bundles: [{ ...b, saved: { id: "b1", serial: "26I1", partyNo: null }, label: { state: "sent", logId: "l1" } }],
+      pending: { key: "abcdefgh12345678", bundle: { ...b, key: "k2" }, groupId: "g1", input: receiptPayload({ dieId: "die-1", unit: "inch", defaults: { lengthMm: 3658, po: null }, locationId: undefined, bundles: [b] }), unsure: true },
+    };
+    expect(parseDraft(serializeDraft(open), "user-1:company-1")).toEqual(open);
+    const { pending: _p, ...emptied } = { ...open, bundles: [] };
+    expect(parseDraft(serializeDraft(emptied), "user-1:company-1")).toEqual(emptied);
+    expect(parseDraft(JSON.stringify({ ...open, pending: { key: "x" } }), "user-1:company-1")).toBeNull();
+  });
+
   test("junk, an empty draft or an old version reads as no draft", () => {
     expect(parseDraft("not json", "user-1:company-1")).toBeNull();
     expect(parseDraft(JSON.stringify({ ...draft, version: 0 }), "user-1:company-1")).toBeNull();

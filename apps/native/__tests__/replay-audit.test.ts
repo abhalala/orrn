@@ -45,7 +45,8 @@ type Guarded = { how: "guarded"; server: string; leaf: string; guard: string };
 
 const KEYED: Record<string, Keyed> = {
   "die.share.create": { how: "replay-key", field: "clientMutationId", server: "dieShare.ts", leaf: "create", sendsIn: "features/dies/share-panel.tsx", model: "replayKey + sendOnce; retries retain the same share token" },
-  "bundle.createReceipt": { how: "replay-key", field: "clientRequestId", server: "bundle.ts", leaf: "createReceipt", sendsIn: "app/(tabs)/pack/new.tsx", model: "withRequestKey (session nonce + payload hash; pack-submit.test.ts)" },
+  "bundle.createReceipt": { how: "replay-key", field: "clientRequestId", server: "bundle.ts", leaf: "createReceipt", sendsIn: "features/pack/use-pack-each.ts", model: "startSave (one key per bundle, in the draft file before it is sent; pack-each.test.ts)" },
+  "bundle.addToReceipt": { how: "replay-key", field: "clientRequestId", server: "bundle.ts", leaf: "addToReceipt", sendsIn: "features/pack/use-pack-each.ts", model: "startSave for a bundle; withRequestKey for the session's rejects (pack-each.test.ts)" },
   "dispatch.scan": { how: "replay-key", field: "clientRequestId", server: "dispatch.ts", leaf: "scan", sendsIn: "app/(tabs)/dispatch/[id].tsx", model: "replayKey + sendOnce" },
   "dispatch.addBundlesBySerial": { how: "replay-key", field: "clientRequestId", server: "dispatch.ts", leaf: "addBundlesBySerial", sendsIn: "features/bundle/add-to-dispatch-sheet.tsx", model: "replayKey (also features/scan/scan-view.tsx: replayKey + sendOnce)" },
   "dispatch.create": { how: "replay-key", field: "clientRequestId", server: "dispatch.ts", leaf: "create", sendsIn: "app/(tabs)/dispatch/new.tsx", model: "replayKey + sendOnce (BACKLOG 47)" },
@@ -78,7 +79,8 @@ const GUARDED: Record<string, Guarded> = {
   "dispatch.setItemGroupLabel": { how: "guarded", server: "dispatch.ts", leaf: "setItemGroupLabel", guard: "sets an absolute label; the same value twice is the same state" },
   "packingList.regenerate": { how: "guarded", server: "packingList.ts", leaf: "regenerate", guard: "builds a new revision from the dispatch; a repeat makes the next revision of the same content (a revision trail, no stock effect)" },
   "bundle.transitionStatus": { how: "guarded", server: "bundle.ts", leaf: "transitionStatus", guard: "available <-> void move: a second call is refused by the status guard" },
-  "spool.printBundleLabel": { how: "guarded", server: "spool.ts", leaf: "printBundleLabel", guard: "BACKLOG 44: the spool job key (bundle:<serial>:label:v<version>:attempt:<n>) is built on the server; this button is an explicit reprint (reprint: true = attempt + 1) and is disabled while a send is pending, so a double tap prints once" },
+  "bundle.correct": { how: "guarded", server: "bundle.ts", leaf: "correct", guard: "the same figures sent twice change nothing the second time (changed: false, no ledger row)" },
+  "spool.printBundleLabel": { how: "guarded", server: "spool.ts", leaf: "printBundleLabel", guard: "BACKLOG 44: the spool job key (bundle:<serial>:label:v<version>:attempt:<n>) is built on the server; the bundle page's button is an explicit reprint (reprint: true = attempt + 1) and is disabled while a send is pending; Pack sends without reprint, so the same label asked twice prints once, and its print button hides while a label is being sent" },
   "dieInstance.nitridingOut": { how: "guarded", server: "dieInstance.ts", leaf: "nitridingOut", guard: "state move: a second call is refused 'is out at nitriding' (die_instance status guard)" },
   "dieInstance.nitridingBack": { how: "guarded", server: "dieInstance.ts", leaf: "nitridingBack", guard: "state move: a second call is refused 'is not out at nitriding'" },
   "dieInstance.issues.issue": { how: "guarded", server: "dieIssue.ts", leaf: "issue", guard: "one open issue per copy (partial unique index): a second call is refused 'is already issued to'" },

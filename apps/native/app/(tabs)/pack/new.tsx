@@ -1,6 +1,6 @@
 import { useT } from "@orrn/i18n";
 import { cn } from "@orrn/ui/lib/utils";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Text, View } from "react-native";
@@ -12,7 +12,8 @@ import { Screen } from "@/components/ui/screen";
 import { PackReviewActionBar } from "@/features/pack/review-action-bar";
 import { BundlesStep } from "@/features/pack/bundles-step";
 import { DieStep } from "@/features/pack/die-step";
-import { DRAFT_VERSION, type PackDraft } from "@/features/pack/draft-store";
+import { DRAFT_VERSION, wholeSave, type PackDraft } from "@/features/pack/draft-store";
+import { EMPTY_SESSION, sessionOpen, unsavedCount, type Session } from "@/features/pack/each-session";
 import { canLeaveDefaults, draftOwner, type PickedDie } from "@/features/pack/pack-form";
 import {
   activeYards,
@@ -20,27 +21,32 @@ import {
   lengthFieldsToMm,
   lengthToFields,
   receiptPayload,
-  type DraftBundle,
-  type DraftReject,
   type LengthFields,
   type PackSource,
 } from "@/features/pack/pack-math";
-import { newSessionKey, packSaveText, validSessionKey, withRequestKey } from "@/features/pack/pack-submit";
+import { newSessionKey, validSessionKey } from "@/features/pack/pack-submit";
 import { partyRange } from "@/features/pack/party";
 import { ReviewStep, type SaveProblem } from "@/features/pack/review-step";
 import { useSourceGate } from "@/features/pack/source-panel";
+import { usePackEach } from "@/features/pack/use-pack-each";
+import { VoidedNotice } from "@/features/pack/voided-notice";
+import { askSkipRejects, askStartNew } from "@/features/pack/ways-out";
+import { WholeSave } from "@/features/pack/whole-save";
 import { announce } from "@/lib/a11y";
 import { feedback } from "@/lib/feedback";
 import { clearPackDraft, readPackDraft, writePackDraft } from "@/lib/pack-draft-file";
 import { randomId } from "@/lib/random-id";
 import { useLengthUnit } from "@/utils/length";
 import { useMe } from "@/utils/me";
-import { queryClient, trpc } from "@/utils/trpc";
+import { trpc } from "@/utils/trpc";
 
 const BLANK_LENGTH: LengthFields = { mm: "", feet: "", inches: "" };
 const STEPS = ["pack.new.steps.die", "pack.new.steps.bundles", "pack.new.steps.review"] as const;
 
-type Saved = { groupId: string; code: string; bundles: { serial: string; partyNo: string | null }[]; replayed: boolean };
+type Saved = { groupId: string; code: string; bundles: { serial: string; partyNo: string | null }[] };
+
+/** The part of a kept draft the session rules read. */
+const offeredSession = (d: PackDraft): Session => ({ ...d, rejects: d.rejects ?? [] });
 
 export default function NewPackSessionScreen() {
   const { t } = useT();
@@ -56,10 +62,15 @@ export default function NewPackSessionScreen() {
   const [lengthFields, setLengthFields] = useState<LengthFields>(BLANK_LENGTH);
   const [po, setPo] = useState("");
   const [locationId, setLocationId] = useState<string | null>(null);
-  const [bundles, setBundles] = useState<DraftBundle[]>([]);
-  const [rejects, setRejects] = useState<DraftReject[]>([]);
+  // The bundles, each saved as it is packed. `latest` is ahead of React, for answers that come back later.
+  const [session, setSession] = useState<Session>(EMPTY_SESSION);
+  const latest = useRef(session);
+  const update = useCallback((fn: (s: Session) => Session) => {
+    latest.current = fn(latest.current);
+    setSession(latest.current);
+  }, []);
   const [tried, setTried] = useState(false);
-  // This session's nonce for the request id (BACKLOG 50): a Save sent again with the same bundles carries the same id.
+  // This session's nonce for the request id of its rejects (each bundle has a key of its own, in `session.pending`).
   const [sessionKey, setSessionKey] = useState(() => newSessionKey(randomId));
 
   // The unsaved draft on the phone: offered back once, then kept in step with the screen.
@@ -67,7 +78,6 @@ export default function NewPackSessionScreen() {
   const [draftReady, setDraftReady] = useState(false);
   const [done, setDone] = useState<Saved | null>(null);
 
-  const create = useMutation(trpc.bundle.createReceipt.mutationOptions());
   const [problem, setProblem] = useState<SaveProblem | null>(null);
 
   const locations = useQuery(trpc.stock.locations.list.queryOptions());
@@ -93,14 +103,49 @@ export default function NewPackSessionScreen() {
     };
   }, [owner]);
 
+  const screen = { owner, die, unit, lengthFields, po, locationId, source, sessionKey };
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  // An answer that comes after the screen closed writes nothing: the file may be the next screen's by then,
+  // which sends the same save again and gets the same answer.
+  const open = useRef(true);
   useEffect(() => {
-    if (!draftReady || offered || done || !owner) return;
-    if (!die || bundles.length === 0) {
-      void clearPackDraft();
-      return;
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+  // An empty screen removes only a draft it kept itself, never one it could not read.
+  const kept = useRef(false);
+  /** Writes the session as it is now; resolves once it is in the file, so a key is kept before it is used. */
+  const persist = useCallback(async () => {
+    const { owner: who, die: d, ...rest } = screenRef.current;
+    const now = latest.current;
+    if (!who || !open.current) return;
+    if (!d || (now.bundles.length === 0 && !now.groupId && !now.pending)) {
+      if (!kept.current) return;
+      kept.current = false;
+      return clearPackDraft();
     }
-    void writePackDraft({ version: DRAFT_VERSION, owner, die, unit, lengthFields, po, locationId, bundles, source, rejects, sessionKey, savedAt: Date.now() });
-  }, [draftReady, offered, done, owner, die, unit, lengthFields, po, locationId, bundles, source, rejects, sessionKey]);
+    kept.current = true;
+    return writePackDraft({ version: DRAFT_VERSION, owner: who, die: d, ...rest, ...now, savedAt: Date.now() });
+  }, []);
+  useEffect(() => {
+    if (!draftReady || offered || done) return;
+    void persist();
+  }, [persist, draftReady, offered, done, owner, die, unit, lengthFields, po, locationId, session, source, sessionKey]);
+
+  const each = usePackEach({
+    ready: draftReady && !offered && !done,
+    session,
+    latest,
+    update,
+    persist,
+    payload: (bundles, rejects) =>
+      die && defaultLengthMm !== null ? receiptPayload({ dieId: die.id, unit, defaults: { lengthMm: defaultLengthMm, po }, locationId: locationId ?? undefined, bundles, source, rejects }) : null,
+    defaults: { lengthMm: defaultLengthMm ?? 0, po },
+    sessionKey,
+  });
 
   const resume = useCallback(
     (d: PackDraft) => {
@@ -111,13 +156,24 @@ export default function NewPackSessionScreen() {
       setLengthFields(mm !== null ? lengthToFields(mm, unit) : BLANK_LENGTH);
       setPo(d.po);
       setLocationId(d.locationId);
-      setBundles(d.bundles);
-      setRejects(d.rejects ?? []);
+      const { groupId, code, removed, rejectsSent } = d;
+      // A draft of the older app may be saved already: its own request goes before anything else.
+      const pending = d.pending ?? wholeSave(d);
+      kept.current = true;
+      update(() => ({
+        bundles: d.bundles,
+        rejects: d.rejects ?? [],
+        ...(groupId ? { groupId } : {}),
+        ...(code ? { code } : {}),
+        ...(removed ? { removed } : {}),
+        ...(pending ? { pending } : {}),
+        ...(rejectsSent ? { rejectsSent } : {}),
+      }));
       if (validSessionKey(d.sessionKey)) setSessionKey(d.sessionKey);
       setOffered(null);
       setStep(mm !== null ? 1 : 0);
     },
-    [unit],
+    [unit, update],
   );
 
   const discard = () => {
@@ -142,35 +198,38 @@ export default function NewPackSessionScreen() {
     setSource(DEFAULT_SOURCE);
     setLengthFields(BLANK_LENGTH);
     setPo("");
-    setBundles([]);
-    setRejects([]);
+    update(() => EMPTY_SESSION);
+    each.restart();
     setTried(false);
     setProblem(null);
     setSessionKey(newSessionKey(randomId));
   };
 
-  const save = async () => {
-    if (!die || defaultLengthMm === null || bundles.length === 0) return;
+  /** The bundles are saved already: this saves the rejects and lets the session go. */
+  const finish = async () => {
     setProblem(null);
-    const payload = receiptPayload({ dieId: die.id, unit, defaults: { lengthMm: defaultLengthMm, po }, locationId: locationId ?? undefined, bundles, source, rejects });
-    try {
-      const res = await create.mutateAsync(withRequestKey(sessionKey, payload));
-      await clearPackDraft();
-      feedback.success();
-      announce(t("pack.new.saved"));
-      void queryClient.invalidateQueries(trpc.bundle.pathFilter());
-      void queryClient.invalidateQueries(trpc.dashboard.pathFilter());
-      void queryClient.invalidateQueries(trpc.stock.pathFilter());
-      setDone({ groupId: res.groupId, code: res.code, bundles: res.bundles.map((b) => ({ serial: b.serial, partyNo: b.partyNo ?? null })), replayed: res.replayed });
-    } catch (error) {
-      const text = packSaveText(t, error);
+    const res = await each.finishRejects();
+    if (!res) return;
+    if (!res.ok) {
       feedback.error();
-      announce(`${text.title}. ${text.body}`, { shownInLiveRegion: true });
-      setProblem(text);
-      // A refusal about the Source step sends the packer back to it.
-      if (text.kind === "cast" || text.kind === "copy" || text.kind === "owned" || text.kind === "order" || text.kind === "pin" || text.kind === "retired" || text.kind === "pending") setStep(0);
+      announce(`${res.problem.title}. ${res.problem.body}`, { shownInLiveRegion: true });
+      setProblem(res.problem);
+      return;
     }
+    await letGo();
   };
+  const letGo = async () => {
+    const { groupId, code, bundles } = latest.current;
+    if (!groupId || !open.current) return;
+    setDone({ groupId, code: code ?? "", bundles: bundles.flatMap((b) => (b.saved ? [{ serial: b.saved.serial, partyNo: b.saved.partyNo }] : [])) });
+    await clearPackDraft();
+    feedback.success();
+    announce(t("pack.each.finished"));
+  };
+
+  // A save, or the rejects, never got a clear answer: the packer can leave it behind, after a warning.
+  const startNew = () => askStartNew(t, latest.current, startAnother);
+  const skipRejects = () => askSkipRejects(t, () => void letGo());
 
   const canNext = canLeaveDefaults({ die, lengthMm: defaultLengthMm, yardCount: yards.length, locationId }) && gate.blockers.length === 0 && !gate.loading;
   const next = () => {
@@ -193,7 +252,7 @@ export default function NewPackSessionScreen() {
         <Stack.Screen options={{ title: t("pack.new.title") }} />
         <Screen>
           <View accessibilityLiveRegion="polite" className="gap-2 rounded-block bg-tone-green p-[18px]">
-            <Text className="font-display-bold text-xl text-tone-green-on">{t("pack.new.saved")}</Text>
+            <Text className="font-display-bold text-xl text-tone-green-on">{t("pack.each.finished")}</Text>
             <Text className="font-mono-semibold text-2xl text-tone-green-on">{done.code}</Text>
             {first && last ? (
               <Text className="font-sans-medium text-[15px] text-tone-green-on">
@@ -205,7 +264,6 @@ export default function NewPackSessionScreen() {
                 {party.from === party.to ? t("pack.partyNo1", { number: party.from }) : t("pack.partyNos", { from: party.from, to: party.to })}
               </Text>
             ) : null}
-            {done.replayed ? <Text className="font-sans text-sm text-tone-green-on">{t("native.pack.replayedNote")}</Text> : null}
           </View>
           <Button size="lg" label={t("native.pack.openSession", { code: done.code })} onPress={() => router.replace({ pathname: "/pack/[id]", params: { id: done.groupId } } as never)} />
           <Button variant="secondary" label={t("native.pack.packAnother")} onPress={startAnother} />
@@ -222,10 +280,11 @@ export default function NewPackSessionScreen() {
           <Can do="bundle.create" fallback={<EmptyState title={t("errors.forbidden")} />}>
           {offered ? (
             <View accessibilityLiveRegion="polite" className="gap-3 rounded-card border border-hairline bg-surface-sunken p-4">
-              <Text className="font-sans-semibold text-base text-ink">{t("pack.new.draftKept")}</Text>
+              <Text className="font-sans-semibold text-base text-ink">{offered.code && unsavedCount(offeredSession(offered)) === 0 ? t("pack.each.sessionOpen", { code: offered.code }) : t("pack.new.draftKept")}</Text>
               <Text className="font-sans text-[15px] text-ink-muted">{t("native.pack.resumeLine", { die: offered.die.label, count: offered.bundles.length })}</Text>
               <Button size="lg" label={t("native.pack.resume")} onPress={() => resume(offered)} />
-              <Button variant="secondary" label={t("pack.new.discardDraft")} onPress={discard} />
+              {/* Saved bundles are stock: they are removed one by one, never discarded. */}
+              {sessionOpen(offeredSession(offered)) ? null : <Button variant="secondary" label={t("pack.new.discardDraft")} onPress={discard} />}
             </View>
           ) : null}
 
@@ -241,6 +300,8 @@ export default function NewPackSessionScreen() {
                   ))}
                 </View>
               </View>
+
+              {each.voided.length > 0 ? <VoidedNotice serials={each.voided} onClose={each.clearVoided} /> : null}
 
               {step === 0 ? (
                 <DieStep
@@ -268,19 +329,29 @@ export default function NewPackSessionScreen() {
                 />
               ) : null}
 
-              {step === 1 && die && defaultLengthMm !== null ? (
+              {step === 1 && session.pending?.whole ? (
+                <WholeSave bundles={session.bundles} sent={session.pending.unsure} busy={each.busy || each.checking || (session.pending.unsure && !each.wholeProblem)} problem={each.wholeProblem} onSave={() => void each.sendWhole()} onStartNew={startNew} />
+              ) : null}
+              {step === 1 && die && defaultLengthMm !== null && !session.pending?.whole ? (
                 <BundlesStep
                   die={die}
                   dieInstanceId={source.dieInstanceId}
                   unit={unit}
                   defaultLengthMm={defaultLengthMm}
                   formatLength={length.formatLength}
-                  bundles={bundles}
-                  onBundles={setBundles}
-                  rejects={rejects}
-                  onRejects={setRejects}
+                  defaultPo={po}
+                  session={session}
+                  update={update}
+                  each={each}
                   onBack={() => setStep(0)}
-                  onNext={() => setStep(2)}
+                  onNext={() => {
+                    setProblem(null);
+                    setStep(2);
+                  }}
+                  onFinish={() => void finish()}
+                  finishProblem={problem}
+                  onSkipRejects={skipRejects}
+                  onStartNew={startNew}
                 />
               ) : null}
 
@@ -293,8 +364,8 @@ export default function NewPackSessionScreen() {
                   po={po}
                   yard={yard}
                   source={summary}
-                  bundles={bundles}
-                  rejects={rejects}
+                  bundles={session.bundles}
+                  rejects={session.rejects}
                 />
               ) : null}
             </>
@@ -302,7 +373,7 @@ export default function NewPackSessionScreen() {
           </Can>
         </Screen>
         {step === 2 && die && defaultLengthMm !== null ? (
-          <PackReviewActionBar saving={create.isPending} problem={problem} onSave={() => void save()} onBack={() => setStep(1)} />
+          <PackReviewActionBar saving={each.busy} problem={problem} onSave={() => void finish()} onSkipRejects={skipRejects} onBack={() => { setProblem(null); setStep(1); }} />
         ) : null}
       </View>
     </>
