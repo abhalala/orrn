@@ -315,7 +315,8 @@ on top of the new head; the SQL header of a renumbered file says what it was cal
 | 0063 | xe_foundry | XE parity lane FOUNDRY (number reserved by CONTRACTS-W2; renumbered at merge, D30): `homog_batch`, `homog_line`, `homog_reading`, `log_receipt`, `billet_cut`, `billet_issue`, `foundry_reject`, `cast_plan_line`, `charge_chemistry`; `cast.source`, `furnace.kind`, `location.press_line_id` |
 | 0064 | fcms_cutover_historical | `bundle.historical`: sold legacy bundles remain scannable without entering operational stock |
 | 0065 | shared_legacy_numbers | `bundle.serial` is unique among live bundles only: an imported old bundle may share a live one's number |
-| 0066 | die_fields | `die_party_return`; `die_instance.die_size_id`, `die_plate`; `owner_unknown` on `die` and `die_instance`; die number and bolster lookup indexes (additive) |
+| 0066 | google_invite_confirm | `invite.claim_email`, `claim_at`, `claim_confirmed_at`: a different Google account that opened an invite waits for an admin (additive) |
+| 0067 | die_fields | `die_party_return`; `die_instance.die_size_id`, `die_plate`; `owner_unknown` on `die` and `die_instance`; die number and bolster lookup indexes (additive) |
 
 The two data steps and the 0028 refusal are what [DEPLOY_PROMOTION.md](DEPLOY_PROMOTION.md) checks before a real database
 gets them. If you need a number before a lane merges, take the next one after the highest merged and tell whoever is merging.

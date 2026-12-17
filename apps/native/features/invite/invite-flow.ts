@@ -14,14 +14,15 @@ export function isExistingAccount(error: AuthError): boolean {
   return !!error?.code && EXISTING_ACCOUNT_CODES.has(error.code);
 }
 
-export type InviteOutcome = "expired" | "wrongEmail" | "signedOut" | "failed";
+export type InviteOutcome = "expired" | "wrongEmail" | "googleOnly" | "signedOut" | "failed";
 
 /**
  * Sign-up refused by the server's invite check (packages/auth/src/sign-up-guard.ts): the invite is
- * dead (expired, used, revoked) or is for another email. Null for any other error.
+ * dead (expired, used, revoked), is for another email, or works with Google only. Null for any other error.
  */
-export function inviteSignUpRefusal(error: AuthError): "expired" | "wrongEmail" | null {
+export function inviteSignUpRefusal(error: AuthError): "expired" | "wrongEmail" | "googleOnly" | null {
   if (error?.code === "SIGN_UP_INVITE_EMAIL_MISMATCH") return "wrongEmail";
+  if (error?.code === "SIGN_UP_INVITE_GOOGLE_ONLY") return "googleOnly";
   if (error?.code === "SIGN_UP_INVITE_NOT_VALID" || error?.code === "SIGN_UP_NEEDS_INVITE") return "expired";
   return null;
 }
@@ -31,6 +32,7 @@ export function inviteAcceptOutcome(error: unknown): InviteOutcome {
   const code = (error as { data?: { code?: unknown } } | null | undefined)?.data?.code;
   if (code === "NOT_FOUND" || code === "BAD_REQUEST") return "expired";
   if (code === "FORBIDDEN") return "wrongEmail";
+  if (code === "PRECONDITION_FAILED") return "googleOnly";
   if (code === "UNAUTHORIZED") return "signedOut";
   return "failed";
 }
