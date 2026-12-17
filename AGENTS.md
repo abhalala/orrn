@@ -111,6 +111,9 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   this, and checks every plant action is a key of the matrix and has a procedure). One deliberate exception:
   `bundle.void` (and the legacy `bundle.transition`) is packer, supervisor, manager, admin (and owner); the floor
   `operator` was dropped from it (Q29, `plant-roles.test.ts`). `bundle.restore` leaves the packer out.
+- The manager runs the floor (owner decision 2026-12-17): `stock.move` and `stock.count` are held by operator, packer,
+  supervisor, office and manager (and owner), always the same holders. Admin does not hold them. A manager who asks to
+  void a count's phantoms still cannot approve that request.
 - Add new actions to that file (do not invent ad-hoc client-side booleans),
   then reuse them via `<Can do="…">` on web (`apps/web/src/shared/components/can.tsx`)
   and native (`apps/native/components/can.tsx`).
