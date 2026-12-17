@@ -9,16 +9,17 @@ import { AuthFrame } from "@/features/auth/auth-frame";
 import { CompanyStep } from "@/features/auth/welcome/company-step";
 import { DoneStep } from "@/features/auth/welcome/done-step";
 import { PasswordStep } from "@/features/auth/welcome/password-step";
+import { PinStep } from "@/features/auth/welcome/pin-step";
 import { googleLinkErrorKey } from "@/features/auth/google-link";
 import { SecureSignInStep } from "@/features/auth/welcome/secure-sign-in-step";
 import { leaveWelcome, welcomeSteps, welcomeTimeline } from "@/features/auth/welcome-steps";
-import { homeTarget } from "@/shared/lib/home";
+import { homeTarget, plantSetupPending } from "@/shared/lib/home";
 import { useSignOutAndReset } from "@/shared/lib/use-sign-out";
 import { trpc } from "@/shared/utils/trpc";
 
 /**
  * One stepper for everything a person still owes before the app (spec
- * section 3; owner amendment 2026-11-18): set password, secure sign-in (only
+ * section 3; owner amendment 2026-11-18): set password (or PIN), secure sign-in (only
  * when the active plant requires it), company details (this plant's setup),
  * done. Only the steps `auth.me` says are open are shown, so a reload, a
  * detour or a later sign-in resumes at the first open step. The old
@@ -57,11 +58,13 @@ function WelcomePage() {
   }, [index]);
 
   const stage = stages[index] ?? "done";
+  // Only a new PIN is owed, as for most floor staff: one screen, then straight to work.
+  const pinOnly = stages.length === 2 && stages[0] === "pin" && !plantSetupPending(me);
   // Read live, so Sign out returns once the password step is done. A passkey or Google is a way
   // back in too (plan 2026-11-18).
   const live = useQuery(trpc.auth.me.queryOptions()).data;
   const liveUser = (live ?? me).user;
-  const canSignOut = liveUser.hasPassword !== false || liveUser.hasPasskey === true || liveUser.hasGoogle === true;
+  const canSignOut = liveUser.pinSession === true || liveUser.hasPassword !== false || liveUser.hasPasskey === true || liveUser.hasGoogle === true;
   // Not before a way in exists (the password step), and never while impersonating.
   const canPickPlant = canSignOut && !me.impersonation && (me.memberships?.length ?? 0) > 1;
   const advance = () => setIndex((i) => Math.min(i + 1, stages.length - 1));
@@ -92,11 +95,16 @@ function WelcomePage() {
         ) : undefined
       }
     >
-      {stages.length > 1 ? (
+      {stages.length > 1 && !pinOnly ? (
         <Stepper steps={stages.map((s) => t(`welcome.steps.${s}`))} current={index} className="mb-8" />
       ) : null}
 
-      {stage === "password" ? (
+      {stage === "pin" ? (
+        <PinStep
+          headingRef={heading}
+          onDone={() => (pinOnly ? void navigate({ to: "/today", replace: true }) : advance())}
+        />
+      ) : stage === "password" ? (
         <PasswordStep
           headingRef={heading}
           forced={Boolean(me.user.mustChangePassword) && me.user.hasPassword !== false}

@@ -8,7 +8,7 @@ import { account, passkey, session as sessionTable, user, userPin } from "@orrn/
 import { company, membership } from "@orrn/db/schema/tenant";
 import { createAuth } from "@orrn/auth";
 import { passkeyConfigForEnv } from "@orrn/auth/passkey-config";
-import { pinSignInOffered } from "@orrn/auth/pin";
+import { hashPin, isSamePin, pinSignInOffered } from "@orrn/auth/pin";
 import { hasNoEmail } from "@orrn/auth/pin-roles";
 import { isStrongSession } from "@orrn/auth/session-method";
 import { hasStrongMethod, plantRequiresStrongSignIn, signInMethodsFor } from "@orrn/auth/sign-in-methods";
@@ -20,7 +20,9 @@ import { atomicBatch, type SqliteBatchItem } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { settingsPatchSql } from "../lib/companySettings";
 import { can, type MemberNavOrder } from "../lib/permissions";
-import { isPinSession, listActiveMemberships, pinSessionRefused } from "../lib/tenantContext";
+import { TRPCMetaError } from "../lib/errorMeta";
+import { assertPinChoice, pinInput } from "../lib/pinChoice";
+import { isPinSession, listActiveMemberships, pinChangeDue, pinSessionRefused } from "../lib/tenantContext";
 import { buddyAccess, buddyOn } from "../lib/buddy/access";
 import { now } from "../lib/clock";
 import type { Context } from "../context";
@@ -196,6 +198,8 @@ export const authRouter = router({
           : ctx.session.user.email,
         /** Signed in with a username and PIN: a way in of its own, which only their manager changes. */
         pinSession: isPinSession(ctx),
+        /** That PIN was temporary: nothing else opens until they choose their own (`changeInitialPin`). */
+        mustChangePin: pinChangeDue(ctx),
         image: ctx.session.user.image ?? null,
         onboardingCompleted: userRow?.onboardingCompleted ?? false,
         twoFactorEnabled: userRow?.twoFactorEnabled ?? false,
@@ -434,6 +438,40 @@ export const authRouter = router({
 
       return { success: true };
     }),
+
+  /**
+   * The person's own PIN in place of the temporary one they signed in with (docs/PIN_LOGIN.md). Only from a session that
+   * PIN made, so nothing else is asked for; a manager who set another one meanwhile wins. Ends the other sessions the
+   * temporary PIN made, and its count of wrong tries.
+   */
+  changeInitialPin: companyProcedure.input(z.strictObject({ pin: pinInput })).mutation(async ({ ctx, input }) => {
+    const userId = ctx.session.user.id;
+    const mine = and(eq(userPin.userId, userId), eq(userPin.companyId, ctx.companyId));
+    const held = await ctx.db.select({ pinHash: userPin.pinHash, temporary: userPin.temporary }).from(userPin).where(mine).get();
+    if (!isPinSession(ctx) || !held?.temporary) throw new TRPCError({ code: "FORBIDDEN", message: "Your PIN doesn't need changing. Ask your manager for a new one." });
+    assertPinChoice(input.pin);
+    if (await isSamePin(env.BETTER_AUTH_SECRET, userId, input.pin, held.pinHash)) {
+      throw new TRPCMetaError({ code: "BAD_REQUEST", message: "Choose a PIN that's different from the temporary one", meta: { reason: "PIN_SAME" } });
+    }
+    const pinHash = await hashPin(env.BETTER_AUTH_SECRET, userId, input.pin);
+    const written = and(mine, eq(userPin.pinHash, pinHash));
+    // A manager's reset ends this session in its own batch, so a session that is gone may not replace the PIN they set.
+    const live = sql`exists (select 1 from ${sessionTable} where ${sessionTable.id} = ${ctx.session.session.id})`;
+    await atomicBatch(ctx.db, [
+      ctx.db
+        .update(userPin)
+        .set({ pinHash, temporary: false, failures: 0, wrongTotal: 0, setAt: now() })
+        .where(and(mine, eq(userPin.pinHash, held.pinHash), eq(userPin.temporary, true), live)),
+      ctx.db
+        .delete(sessionTable)
+        .where(and(eq(sessionTable.userId, userId), eq(sessionTable.signInMethod, "pin"), ne(sessionTable.id, ctx.session.session.id), sql`exists (select 1 from ${userPin} where ${written})`)),
+      auditInsertGuarded(ctx, { action: "auth.pin.change", subjectType: "user", subjectId: userId }, { from: userPin, where: written }),
+    ]);
+    if (!(await ctx.db.select({ userId: userPin.userId }).from(userPin).where(written).get())) {
+      throw new TRPCError({ code: "CONFLICT", message: "Your PIN was changed meanwhile. Sign in again." });
+    }
+    return { success: true };
+  }),
 
   completeOnboarding: authedProcedure
     .input(

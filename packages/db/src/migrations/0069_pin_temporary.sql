@@ -1,0 +1,1 @@
+ALTER TABLE `user_pin` ADD `temporary` integer DEFAULT false NOT NULL;
