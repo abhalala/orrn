@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12659 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -698,7 +698,7 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (279)
+### pack (281)
 
 | Key | English | हिंदी |
 |---|---|---|
