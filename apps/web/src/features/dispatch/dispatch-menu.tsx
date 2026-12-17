@@ -14,7 +14,7 @@ import { TextArea } from "@orrn/ui/components/input";
 import { Sheet } from "@orrn/ui/components/sheet";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { MoreHorizontal, Pencil, Trash2, XCircle } from "lucide-react";
+import { MoreHorizontal, Pencil, Printer, Trash2, XCircle } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -25,6 +25,7 @@ import { CustomerPicker } from "./customer-picker";
 import { changedDetails, shipDatePrefill, type DetailsFields as Fields } from "./edit-details";
 import { dispatchErrorText } from "./errors";
 import { useCan } from "./hooks";
+import { PrintPartsDialog, usePrintParts } from "./packing-list-parts";
 import { capacityKgText, changedTransport, parseCapacityKg, type TransportFields } from "./transport";
 import { capacityErrorText, TransportFieldset } from "./transport-fields";
 
@@ -65,10 +66,10 @@ type Props = {
   onChanged(): void;
 };
 
-type Pending = "cancel" | "delete" | "edit" | null;
+type Pending = "cancel" | "delete" | "edit" | "parts" | null;
 
 /**
- * The dispatch's overflow ("More actions"): Edit details (Building), Cancel
+ * The dispatch's overflow ("More actions"): Edit details (Building), What to print, Cancel
  * dispatch and Delete dispatch, each offered only in states the server allows
  * (`dispatchActions`) and to roles that hold the action (each item sits in
  * `<Can>`; `useCan` only decides whether the menu exists). Cancel and Delete
@@ -82,6 +83,8 @@ export function DispatchMenu({ dispatch, customerName, onChanged }: Props) {
   const [pending, setPending] = useState<Pending>(null);
   const cancel = useMutation(trpc.dispatch.cancel.mutationOptions());
   const remove = useMutation(trpc.dispatch.softDelete.mutationOptions());
+  // What the packing list will print can be set while the truck is loaded; once issued, the list has its own menu.
+  const parts = usePrintParts(dispatch.status === "draft" || dispatch.status === "reserved" ? { dispatchId: dispatch.id } : null);
 
   // Draft: everything. Held: the transport details only (the server edits the header until cancelled).
   const canEditHere = actions.canEdit || dispatch.status === "reserved";
@@ -104,6 +107,10 @@ export function DispatchMenu({ dispatch, customerName, onChanged }: Props) {
               <DropdownMenuItem onSelect={() => setPending("edit")}>
                 <Pencil aria-hidden="true" strokeWidth={2} />
                 {t("dispatch.detail.editDetails")}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!parts.saved.data} onSelect={() => setPending("parts")}>
+                <Printer aria-hidden="true" strokeWidth={2} />
+                {t("packingList.parts.title")}
               </DropdownMenuItem>
             </Can>
           ) : null}
@@ -202,6 +209,12 @@ export function DispatchMenu({ dispatch, customerName, onChanged }: Props) {
             dispatch={dispatch}
             customerName={customerName}
             onSaved={onChanged}
+          />
+          <PrintPartsDialog
+            open={pending === "parts"}
+            onOpenChange={(open) => setPending(open ? "parts" : null)}
+            target={{ dispatchId: dispatch.id }}
+            parts={parts}
           />
         </Can>
       ) : null}

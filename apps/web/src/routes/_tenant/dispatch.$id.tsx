@@ -34,6 +34,7 @@ import { ValueCard } from "@/features/dispatch/value-card";
 import { TruckPanel } from "@/features/dispatch/truck-panel";
 import { PackingListView } from "@/features/dispatch/packing-list-view";
 import { IssueCertificate } from "@/features/portal/issue-certificate";
+import { PoList } from "@/features/dispatch/po-list";
 import { PasteSerialsSheet } from "@/features/dispatch/paste-serials-sheet";
 import { SearchAddSheet } from "@/features/dispatch/search-add-sheet";
 import { SuggestSheet } from "@/features/dispatch/suggest-sheet";
@@ -348,6 +349,8 @@ function DispatchDetail({ data }: { data: DetailData }) {
       {truckData ? <TruckPanel truck={truckData} currentId={d.id} canAdd={editable} /> : null}
 
       {data.salesOrder && status !== "cancelled" ? <OrderPanel order={data.salesOrder} items={items} editable={editable} /> : null}
+
+      {status !== "cancelled" ? <PoList pos={data.pos} /> : null}
 
       {status !== "cancelled" ? <ValueCard value={data.value} /> : null}
 

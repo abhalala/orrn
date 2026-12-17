@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { PL_PARTS, plHideFor, plSameParts, plWithPart, readPlHide } from "./packingListParts";
+import { PL_PARTS, plHideFor, plSameParts, plSaveHide, plWithPart, readPlHide } from "./packingListParts";
 
 describe("the saved choice of what a packing list prints", () => {
   test("reads only known parts, in the list's order, once each; anything else is no choice", () => {
@@ -29,5 +29,21 @@ describe("the saved choice of what a packing list prints", () => {
   test("the PO number and the dispatch number are their own parts", () => {
     expect(PL_PARTS).toContain("poNumbers");
     expect(PL_PARTS).toContain("dispatchNumber");
+  });
+});
+
+describe("plSaveHide (what the popup's Save sends)", () => {
+  const at = (own: PlPart[] | null, start: PlPart[]) => ({ own, start });
+  test("nothing changed: nothing is sent, so a client's default is not frozen onto the list", () => {
+    expect(plSaveHide(at(null, ["notes"]), ["notes"], false)).toBeUndefined();
+    expect(plSaveHide(at(["notes"], ["notes"]), ["notes"], false)).toBeUndefined();
+  });
+  test("a change is the list's own choice, print everything included", () => {
+    expect(plSaveHide(at(null, ["notes"]), [], false)).toEqual([]);
+    expect(plSaveHide(at(null, []), ["poNumbers"], false)).toEqual(["poNumbers"]);
+  });
+  test("back to the default takes the own choice away, even when both leave out the same parts", () => {
+    expect(plSaveHide(at(["notes"], ["notes"]), ["notes"], true)).toBeNull();
+    expect(plSaveHide(at(null, ["notes"]), ["notes"], true)).toBeUndefined();
   });
 });

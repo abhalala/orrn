@@ -1,14 +1,15 @@
-import { packingListModel, plCopyCode, safeParsePackingListSnapshot, type PlPart } from "@orrn/documents/packing-list/model";
+import { packingListModel, plCopyCode, safeParsePackingListSnapshot } from "@orrn/documents/packing-list/model";
 import { readFloorSettings } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
-import { Button } from "@orrn/ui/components/button";
+import { Button, IconButton } from "@orrn/ui/components/button";
 import { Checkbox } from "@orrn/ui/components/checkbox";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@orrn/ui/components/dropdown-menu";
 import { EmptyState } from "@orrn/ui/components/empty-state";
 import { UiLink } from "@orrn/ui/components/link";
 import { Skeleton } from "@orrn/ui/components/skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { FileDown, FileSpreadsheet, Layers, Pencil, Printer, RefreshCw } from "lucide-react";
+import { FileDown, FileSpreadsheet, Layers, MoreHorizontal, Pencil, Printer, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -21,14 +22,12 @@ import { EditDetailsSheet, type EditableDispatch } from "./dispatch-menu";
 import { dispatchErrorText, failedFirstLoad, isConflict } from "./errors";
 import { useCompanyTimeZone } from "./hooks";
 import { LegacyBody } from "./packing-list-v1";
-import { PrintParts } from "./packing-list-parts";
+import { PrintPartsDialog, useNotPrinted, usePrintParts, type PlRef } from "./packing-list-parts";
 import { PlV2Body } from "./packing-list-v2";
 import { CombineSheet, RegenerateDialog, RevisionsPanel } from "./packing-list-revisions";
 import { regenerateState } from "./pl-regenerate";
 import { plViewOf } from "./pl-model";
 import { paperT } from "@/shared/lib/fmt-text";
-
-const NOTHING_HIDDEN: readonly PlPart[] = [];
 
 /**
  * The packing list, the dispatch's final state (FP-PK-13). On `/dispatch/$id` it is the dispatch's
@@ -79,22 +78,23 @@ export function PackingListView({
   const byId = useQuery({ ...trpc.packingList.get.queryOptions({ id: listId ?? "" }), enabled: Boolean(listId) });
   const pl = listId ? byId : byDispatch;
   const parsed = useMemo(() => (pl.data ? safeParsePackingListSnapshot(pl.data.snapshot) : null), [pl.data]);
-  // The parts left off this copy: none by default, never stored. The choice is kept for the list it was
-  // made on, so another list (or a new revision) starts with everything on again.
-  const [choice, setChoice] = useState<{ listId: string; hide: PlPart[] } | null>(null);
-  const hide = pl.data && choice?.listId === pl.data.id ? choice.hide : NOTHING_HIDDEN;
+  // The parts left off this list: its own saved choice, else the client's defaults (the server decides).
+  const partsOf: PlRef | null = listId ? { listId } : dispatchId ? { dispatchId } : null;
+  const parts = usePrintParts(partsOf);
+  const hide = parts.hide;
+  const notPrinted = useNotPrinted(hide ?? []);
   // The screen shows the copy as it will come out.
-  const v2 = useMemo(() => (parsed?.success ? plViewOf(parsed.data, hide) : null), [parsed, hide]);
-  const model = useMemo(() => (parsed?.success ? packingListModel(parsed.data, { timeZone, hide }) : null), [parsed, timeZone, hide]);
+  const v2 = useMemo(() => (parsed?.success && hide ? plViewOf(parsed.data, hide) : null), [parsed, hide]);
+  const model = useMemo(() => (parsed?.success && hide ? packingListModel(parsed.data, { timeZone, hide }) : null), [parsed, timeZone, hide]);
   const [downloading, setDownloading] = useState<"pdf" | "xlsx" | "print" | null>(null);
-  const [dialog, setDialog] = useState<"regenerate" | "combine" | "header" | null>(null);
+  const [dialog, setDialog] = useState<"regenerate" | "combine" | "header" | "parts" | null>(null);
   const make = useMutation(trpc.packingList.create.mutationOptions());
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: trpc.packingList.pathKey() });
   };
 
   const download = async (kind: "pdf" | "xlsx" | "print") => {
-    if (!pl.data || !parsed?.success) return;
+    if (!pl.data || !parsed?.success || !hide) return;
     setDownloading(kind);
     const opts = { timeZone, kgPerPiece: showKgPerPiece, hide };
     try {
@@ -133,7 +133,8 @@ export function PackingListView({
   );
 
   let body;
-  if (pl.isPending && (dispatchId || listId)) {
+  // Nothing shows or prints before the choice is read: a part the client asked us to drop must not slip out.
+  if ((pl.isPending || (pl.data && parts.saved.isPending)) && (dispatchId || listId)) {
     body = (
       <div aria-hidden="true" className="flex flex-col gap-3">
         <Skeleton className="h-[180px] w-full rounded-card" />
@@ -184,6 +185,19 @@ export function PackingListView({
                 </Button>
               </Can>
             ) : undefined
+          }
+        />
+      </div>
+    );
+  } else if (!hide) {
+    body = (
+      <div role="alert" className="rounded-card border border-border bg-card">
+        <EmptyState
+          title={t("packingList.parts.loadError")}
+          action={
+            <Button variant="secondary" onClick={() => void parts.saved.refetch()}>
+              {t("common.retry")}
+            </Button>
           }
         />
       </div>
@@ -244,12 +258,35 @@ export function PackingListView({
                   {dispatch.status === "completed" ? <Can do="dispatch.complete">{editHeaderButton}</Can> : editHeaderButton}
                 </Can>
               ) : null}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <IconButton variant="ghost" label={t("packingList.parts.menu")} icon={<MoreHorizontal strokeWidth={2} />} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setDialog("parts")}>
+                    <Printer aria-hidden="true" strokeWidth={2} />
+                    {t("packingList.parts.title")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         ) : null}
       </div>
-      {model && data && parsed?.success ? (
-        <PrintParts pl={parsed.data} code={data.code} hide={hide} disabled={downloading !== null} onChange={(next) => setChoice({ listId: data.id, hide: next })} />
+      {model && notPrinted ? (
+        <p className="m-0 text-[14px] text-muted-foreground break-words" data-testid="pl-not-printed">
+          {notPrinted}
+        </p>
+      ) : null}
+      {model && data && parsed?.success && partsOf ? (
+        <PrintPartsDialog
+          open={dialog === "parts"}
+          onOpenChange={(o) => setDialog(o ? "parts" : null)}
+          target={partsOf}
+          parts={parts}
+          pl={parsed.data}
+          code={data.code}
+        />
       ) : null}
       {model ? (
         <Can

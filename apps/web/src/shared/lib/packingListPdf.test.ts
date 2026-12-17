@@ -179,14 +179,14 @@ describe("packing list PDF: parts left off a copy", () => {
   };
   // This PDF has never drawn the logo file, the notes of a list with a letterhead, nor the header's "Dispatch DSP-.." wording.
   const drawn = (t: string) => !t.startsWith("http") && t !== "Handle with care";
-  const KEPT = ["Not a tax invoice.", "Sample Traders", "27AAACS0000B1Z1", "PO-778", "26J4000", "25.00", "Packed by"];
+  const KEPT = ["Not a tax invoice.", "Sample Traders", "27AAACS0000B1Z1", "26J4000", "26J4001", "25.00", "Packed by"];
   /** The signature line "Driver" is on every copy. */
   const unsigned = (text: string) => text.replace(/Packed by[\s\S]*?Receiver's signature/g, "");
 
   test("everything by default: the letterhead, every part, the footer and the author name the plant", async () => {
     for (const opts of [undefined, { hide: [] }]) {
       const { text, info } = await render(letterheadSnapshot(), CODE, opts);
-      for (const t of [...COMPANY_DETAILS, ...PART_TEXT.insurance, ...PART_TEXT.transport, ...PART_TEXT.ourNumbers, "TM/PL"].filter(drawn)) expect(text).toContain(t);
+      for (const t of [...COMPANY_DETAILS, ...PART_TEXT.insurance, ...PART_TEXT.transport, ...PART_TEXT.poNumbers, ...PART_TEXT.dispatchNumber, ...PART_TEXT.orderNumbers, "TM/PL"].filter(drawn)) expect(text).toContain(t);
       expect(text).toContain("Testmetal Extrusions Pvt Ltd · Not a tax invoice.");
       expect(info.Author).toBe("Testmetal");
     }
@@ -204,15 +204,21 @@ describe("packing list PDF: parts left off a copy", () => {
     expect(info.Title).toBe("TM/PL/2026-27/14 packing list");
     expect(info).not.toHaveProperty("Author");
     expect(text.match(/Packing list/g)).toHaveLength(1);
-    for (const t of [...KEPT, "Demo Roadlines", "DSP-000014", "INV/26-27/9"]) expect(text).toContain(t);
+    for (const t of [...KEPT, "Demo Roadlines", "DSP-000014", "INV/26-27/9", "PO-778", "PO-91"]) expect(text).toContain(t);
   });
 
   test("one part off leaves our company details on", async () => {
-    for (const part of ["insurance", "transport", "ourNumbers", "numberPrefix"] as const) {
+    for (const part of ["insurance", "transport", "poNumbers", "dispatchNumber", "orderNumbers", "numberPrefix"] as const) {
       const { text } = await render(letterheadSnapshot(), CODE, { hide: [part] });
       for (const t of PART_TEXT[part]) expect(unsigned(text)).not.toContain(t);
       for (const t of [...KEPT, "Testmetal Extrusions Pvt Ltd"]) expect(text).toContain(t);
     }
+  });
+
+  test("PO numbers off: no PO line, no PO column, nothing in the group headings; the bundles stay apart by order", async () => {
+    const { text, info } = await render(letterheadSnapshot(), CODE, { hide: ["poNumbers"] });
+    expect(text + JSON.stringify(info)).not.toMatch(/\bPO\b/);
+    for (const t of ["SO-3", "SO-4", "26J4000", "26J4001", "DSP-000014"]) expect(text).toContain(t);
   });
 
   test("everything off: nothing of the plant on any page or in the metadata", async () => {

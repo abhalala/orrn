@@ -55,3 +55,12 @@ export function plWithPart(hide: readonly PlPart[], part: PlPart, on: boolean): 
 export function plSameParts(a: readonly PlPart[], b: readonly PlPart[]): boolean {
   return a.length === b.length && a.every((p) => b.includes(p));
 }
+
+/**
+ * What saving a choice sends: the parts left out, null to go back to the default, or undefined when
+ * nothing changed. Saving an untouched popup must not turn a client's default into the list's own choice.
+ */
+export function plSaveHide(saved: { own: PlPart[] | null; start: readonly PlPart[] }, draft: PlPart[], backToDefault: boolean): PlPart[] | null | undefined {
+  if (backToDefault) return saved.own ? null : undefined;
+  return plSameParts(saved.start, draft) ? undefined : draft;
+}
