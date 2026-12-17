@@ -657,6 +657,7 @@ export const bundleRouter = router({
         purpose: "pack",
         approvalId: input.approvalId ?? null,
       });
+      if (owner.setupNotes) setupSkipped.push(...owner.setupNotes);
 
       // Setting ageing.requireForPack (spec §6): a section with released pieces still on a trolley packs
       // from that trolley row; a section with nothing released packs as before.

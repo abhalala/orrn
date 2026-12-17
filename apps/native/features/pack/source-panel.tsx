@@ -31,7 +31,8 @@ export function useSourceGate(dieId: string | null, choice: SourceChoice, settin
   const settingUp = isSettingUp(settings);
   // "Setting up": the chosen copy waits for review; the pack goes on and the step says so.
   const copyPending = settingUp && copies.data?.items.find((c) => c.id === choice.dieInstanceId)?.status === "pending";
-  return { settingUp, copyPending, copies, lines, liveCasts, line, owner, castRequired: required, blockers, loading };
+  const setupNotes = owner.data?.setupNotes ?? [];
+  return { settingUp, setupNotes, copyPending, copies, lines, liveCasts, line, owner, castRequired: required, blockers, loading };
 }
 
 export type SourceGate = ReturnType<typeof useSourceGate>;
@@ -146,6 +147,7 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
         />
       ) : null}
 
+      {gate.setupNotes.includes("no_copy") ? <SetupNote text={t("pack.source.setup.noCopy")} /> : null}
       {gate.copyPending ? <SetupNote text={t("pack.source.setup.pendingCopy")} /> : null}
 
       {owned ? (

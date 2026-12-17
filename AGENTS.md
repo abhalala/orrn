@@ -1503,7 +1503,10 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   old data is still being brought in: a block caused ONLY by missing, imported or unreviewed master data becomes a
   note and the work goes through; off, every check is exactly as before. What was skipped is kept in the audit row
   (`setupSkipped` on `bundle.receipt.create`). Let through: packing on a die copy that is `pending` (named or pinned;
-  the Pack page offers it with a chip and never picks it by itself).
+  the Pack page offers it with a chip and never picks it by itself); packing a customer's die with no copy named when
+  none is ready (`setupDieOwner` in `@orrn/domain`, after the strict gate refused; purposes `pack` and `dispatch` only).
+  A known owner's material never passes for another customer: the section or copy keeps the owner, and the dispatch
+  check reads it. A copy of another known owner must be named.
 - **Releases and devices (FP-PF-11, D8).** `release.check` is public and returns no company data,
   only the gate, the latest version and the APK url. Lookups by install use `device_install_idx`.
   A build is Blocked below the effective `minBuild` (mandatory floors raise it) or when every plant

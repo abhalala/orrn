@@ -297,6 +297,33 @@ export function decideDieOwner(input: {
   return { ok: false, block: "owned", ownerCustomerId: owner };
 }
 
+/** What "Setting up" let the ownership gate pass without. `no_copy`: no die copy was named. */
+export type DieOwnerSetupNote = "no_copy";
+
+/**
+ * "Setting up" (`settings.settingUp`): may a die the strict gate refused go through for now, and what is
+ * missing? Null = still refused. A known owner's material never passes for another customer, and a copy of
+ * another known owner has to be named first, so that ownership is never lost.
+ */
+export function setupDieOwner(input: {
+  /** The effective owner (`dieOwnership`), null when nobody is named. */
+  ownerId: string | null;
+  hasCopy: boolean;
+  /** Copies of the section that can be named today (retired and pending ones left out). */
+  readyCopies: number;
+  /** Without a copy named: some copy of the section belongs to a known customer other than this one. */
+  otherOwnerCopy: boolean;
+  customerId: string | null;
+  purpose: "pack" | "dispatch";
+}): DieOwnerSetupNote[] | null {
+  const { ownerId, hasCopy, customerId, purpose } = input;
+  if (ownerId === null || hasCopy || input.otherOwnerCopy) return null;
+  if (customerId === null ? purpose !== "pack" : customerId !== ownerId) return null;
+  // At pack a copy that can be named is named; bundles already packed without one cannot name it any more.
+  if (purpose === "pack" && input.readyCopies > 0) return null;
+  return ["no_copy"];
+}
+
 // ---------------------------------------------------------------------------
 // Die issue (FP-DR-16, C6, C43)
 // ---------------------------------------------------------------------------

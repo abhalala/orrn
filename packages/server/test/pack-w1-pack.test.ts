@@ -330,6 +330,56 @@ describe("createReceipt: owned die (FP-PK-10)", () => {
   }, SLOW);
 });
 
+describe("createReceipt: a customer's die while setting up", () => {
+  /** Section A is the other customer's; its two copies came in with an import and wait for review. */
+  async function setupPlant(settingUp: boolean) {
+    setClock(NOON);
+    const p = await plant({ settings: { settingUp } });
+    await env.db.update(die).set({ ownerCustomerId: p.otherCustomer }).where(eq(die.id, p.dieA));
+    const copies = [1, 2].map((n) => ({ id: crypto.randomUUID(), companyId: p.companyId, sectionId: p.dieA, seqNo: n, code: `I-${n}`, status: "pending" as const }));
+    await env.db.insert(dieInstance).values(copies);
+    const mine = await p.order([{ dieId: p.dieA, kg: 100 }]);
+    const theirs = await p.order([{ dieId: p.dieA, kg: 100 }], { customerId: p.otherCustomer });
+    const pack = (over: { dieInstanceId?: string; salesOrderLineId?: string }) =>
+      p.owner.bundle.createReceipt({ dieId: p.dieA, unit: "pcs", locationId: p.yard, rows: [row(10)], ...over });
+    return { p, copies, mine: mine.lineIds[0]!, theirs: theirs.lineIds[0]!, pack };
+  }
+
+  test("off: refused as today", async () => {
+    const { pack, theirs, copies, p } = await setupPlant(false);
+    await expect(pack({ salesOrderLineId: theirs })).rejects.toThrow("This section has no copies");
+    await expect(pack({ salesOrderLineId: theirs, dieInstanceId: copies[0]!.id })).rejects.toThrow(/pending catalogue review/);
+    expect(await p.owner.dieInstance.ownerCheck({ dieId: p.dieA, customerId: p.otherCustomer, purpose: "pack" })).toMatchObject({ ok: false, block: "no_copies" });
+  }, SLOW);
+
+  test("on: packs without a copy or on a pending one for the owner; another customer's order is still refused, at pack and on a dispatch", async () => {
+    const { p, pack, mine, theirs, copies } = await setupPlant(true);
+    const none = await pack({ salesOrderLineId: theirs });
+    const [log] = await env.db.select({ meta: auditLog.meta }).from(auditLog).where(and(eq(auditLog.subjectId, none.groupId), eq(auditLog.action, "bundle.receipt.create")));
+    expect(log!.meta).toMatchObject({ setupSkipped: ["no_copy"] });
+    expect(await p.owner.dieInstance.ownerCheck({ dieId: p.dieA, customerId: p.otherCustomer, purpose: "pack" })).toMatchObject({ ok: true, setupNotes: ["no_copy"] });
+    expect((await pack({ salesOrderLineId: theirs, dieInstanceId: copies[0]!.id })).bundleCount).toBe(1);
+    await expect(pack({ salesOrderLineId: mine })).rejects.toThrow("This section has no copies");
+    await expect(pack({ salesOrderLineId: mine, dieInstanceId: copies[0]!.id })).rejects.toThrow(/This die belongs to/);
+    // A press still needs the real copy.
+    expect(await p.owner.dieInstance.ownerCheck({ dieId: p.dieA, customerId: p.otherCustomer, purpose: "press" })).toMatchObject({ ok: false });
+
+    // No order yet: packed as plant stock without a copy, the section still carries the owner.
+    const stock = await p.owner.bundle.createReceipt({ dieId: p.dieA, unit: "pcs", locationId: p.yard, source: "plant_stock", rows: [row(10)] });
+    const wrong = await p.owner.dispatch.create({ customerId: p.customerId });
+    expect((await p.owner.dispatch.scan({ id: wrong.id, serials: [stock.bundles[0]!.serial] })).results.map((r) => r.outcome)).toEqual(["owned_die"]);
+    const right = await p.owner.dispatch.create({ customerId: p.otherCustomer });
+    expect((await p.owner.dispatch.scan({ id: right.id, serials: [stock.bundles[0]!.serial] })).added).toHaveLength(1);
+  }, SLOW);
+
+  test("on: a copy of another known owner has to be named, even while it waits for review", async () => {
+    const { p, pack, theirs, copies } = await setupPlant(true);
+    await env.db.update(dieInstance).set({ ownerCustomerId: p.customerId }).where(eq(dieInstance.id, copies[1]!.id));
+    await expect(pack({ salesOrderLineId: theirs })).rejects.toThrow("Pick the die copy");
+    expect((await pack({ salesOrderLineId: theirs, dieInstanceId: copies[0]!.id })).bundleCount).toBe(1);
+  }, SLOW);
+});
+
 describe("rejects at pack (FP-PK-14) and the ledger", () => {
   test("pack +kg at the yard, weighed rejects +kg at PLANT-SCRAP, unweighed rejects post nothing", async () => {
     setClock(NOON);

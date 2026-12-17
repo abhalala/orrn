@@ -1034,6 +1034,7 @@ export const en = {
       noCast: "No cast",
       noCopies: "This die belongs to a customer and has no copies yet. Ask the die room.",
       setup: {
+        noCopy: "This die belongs to a customer and no copy of it is ready yet. You can pack without naming one while the plant is being set up.",
         pendingCopy: "This die copy is not reviewed yet. You can pack on it while the plant is being set up.",
       },
       ownedHint: "It can only be packed for that customer's order.",

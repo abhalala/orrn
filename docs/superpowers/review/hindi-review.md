@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12568 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12569 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -690,7 +690,7 @@ Counts: 12568 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (229)
+### pack (230)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -919,6 +919,7 @@ Counts: 12568 screen strings in 60 groups, 45 guides with 866 strings.
 | `source.castRequired` | Pick the cast. | कास्ट चुनें। |
 | `source.noCast` | No cast | कास्ट नहीं |
 | `source.noCopies` | This die belongs to a customer and has no copies yet. Ask the die room. | यह die किसी ग्राहक की है और इसकी अभी कोई कॉपी नहीं है। Die रूम से कहें। |
+| `source.setup.noCopy` | This die belongs to a customer and no copy of it is ready yet. You can pack without naming one while the plant is being set up. | यह die किसी ग्राहक की है और इसकी कोई कॉपी अभी तैयार नहीं है। प्लांट का सेटअप चलने तक आप कॉपी चुने बिना पैक कर सकते हैं। |
 | `source.setup.pendingCopy` | This die copy is not reviewed yet. You can pack on it while the plant is being set up. | इस die कॉपी की जांच अभी नहीं हुई है। प्लांट का सेटअप चलने तक आप इस पर पैक कर सकते हैं। |
 | `source.ownedHint` | It can only be packed for that customer's order. | इसे सिर्फ उसी ग्राहक के ऑर्डर के लिए पैक किया जा सकता है। |
 | `source.logoHint` | Off hides the logo on the label. The company name still prints. | बंद करने पर लेबल से लोगो हट जाता है। कंपनी का नाम फिर भी छपता है। |

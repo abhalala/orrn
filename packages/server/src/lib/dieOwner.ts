@@ -9,13 +9,14 @@
  * - `assertDieAllowed` throws the TRPCError the procedures surface:
  *   BAD_REQUEST "Pick the die copy" / "This section has no copies", FORBIDDEN "This die belongs to {name}".
  */
-import { decideDieOwner, dieOwnership, type DieOwnershipFacts, type DieOwnerDecision, type DieOwnerOverridePurpose } from "@orrn/domain";
+import { decideDieOwner, dieOwnership, readFloorSettings, setupDieOwner, type DieOwnershipFacts, type DieOwnerDecision, type DieOwnerOverridePurpose, type DieOwnerSetupNote } from "@orrn/domain";
 import { approval } from "@orrn/db/schema/approval";
 import { die } from "@orrn/db/schema/catalog";
+import { company } from "@orrn/db/schema/tenant";
 import { customer } from "@orrn/db/schema/customers";
 import { dieInstance, type DieInstanceStatus } from "@orrn/db/schema/dies";
 import { TRPCError } from "@trpc/server";
-import { and, eq, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, ne, notInArray, sql, type SQL } from "drizzle-orm";
 
 import type { OrrnDb } from "./atomic";
 import { TRPCMetaError } from "./errorMeta";
@@ -94,7 +95,15 @@ export type DieOwnerCheck = DieOwnerDecision & {
   ownerUnknown: boolean;
   /** The approval that let it through, when `viaGrant`. */
   grantId: string | null;
+  /** "Setting up" let it through although the strict gate refuses it: what is missing (absent otherwise). */
+  setupNotes?: DieOwnerSetupNote[];
 };
+
+/** "Setting up": blocks caused only by missing or unreviewed master data become notes (AGENTS.md). */
+export async function isSettingUp(db: OrrnDb, companyId: string): Promise<boolean> {
+  const [co] = await db.select({ settings: company.settings }).from(company).where(eq(company.id, companyId)).limit(1);
+  return readFloorSettings(co?.settings).settingUp;
+}
 
 /** Read the rows and decide. Throws NOT_FOUND for a die or copy outside the company. */
 export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieOwnerInput): Promise<DieOwnerCheck> {
@@ -161,7 +170,7 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
     grantId = grant?.id ?? null;
   }
 
-  const decision = decideDieOwner({
+  let decision = decideDieOwner({
     sectionOwnerId: section.ownerCustomerId,
     sectionOwnerUnknown: section.ownerUnknown,
     sectionCopyCount,
@@ -170,6 +179,16 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
     customerId: input.customerId,
     hasLiveGrant: grantId !== null,
   });
+
+  // "Setting up": read only when the strict gate refuses, so a plant without the switch does nothing more.
+  let setupNotes: DieOwnerSetupNote[] | null = null;
+  if (!decision.ok && (input.purpose === "pack" || input.purpose === "dispatch") && (await isSettingUp(db, companyId))) {
+    const otherOwnerCopy = !copy && (await hasOtherOwnerCopy(db, companyId, sectionId, input.customerId ?? section.ownerCustomerId));
+    setupNotes = setupDieOwner({ ownerId: owned.ownerId, hasCopy: copy !== null, readyCopies: sectionCopyCount, otherOwnerCopy, customerId: input.customerId, purpose: input.purpose });
+    if (setupNotes) decision = { ok: true, ownerCustomerId: owned.ownerId, viaGrant: false };
+    // The copies of other owners may all be waiting for review: they can be named now, so ask for the copy.
+    else if (otherOwnerCopy && decision.block === "no_copies") decision = { ...decision, block: "pick_copy" };
+  }
 
   let ownerName: string | null = null;
   if (decision.ownerCustomerId) {
@@ -189,7 +208,25 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
     ownerName,
     ownerUnknown: owned.ownerUnknown,
     grantId: decision.ok && decision.viaGrant ? grantId : null,
+    ...(setupNotes ? { setupNotes } : {}),
   };
+}
+
+/** Some copy of the section (retired ones left out) belongs to a known customer other than `customerId`. */
+async function hasOtherOwnerCopy(db: OrrnDb, companyId: string, sectionId: string, customerId: string | null): Promise<boolean> {
+  const [row] = await db
+    .select({ id: dieInstance.id })
+    .from(dieInstance)
+    .where(
+      and(
+        eq(dieInstance.companyId, companyId),
+        eq(dieInstance.sectionId, sectionId),
+        ne(dieInstance.status, "retired"),
+        customerId === null ? sql`${dieInstance.ownerCustomerId} is not null` : ne(dieInstance.ownerCustomerId, customerId),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 /** `checkDieAllowed`, throwing when the die may not be used. Returns the check when it may. */

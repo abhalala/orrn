@@ -18,6 +18,7 @@ import {
   isDieCopyGone,
   partyReturnBackStatus,
   decideDieOwner,
+  setupDieOwner,
   dieCopyCode,
   dieCopyNext,
   effectiveDieOwner,
@@ -116,6 +117,22 @@ describe("tier change and lift (FP-DR-10)", () => {
     expect(tierChangeNext("pending", "approved")).toBe("applied");
     expect(tierChangeNext("pending", "rejected")).toBe("rejected");
     expect(tierChangeNext("applied", "rejected")).toBeNull();
+  });
+});
+
+describe("ownership while setting up", () => {
+  const base = { ownerId: "a", hasCopy: false, readyCopies: 0, otherOwnerCopy: false, customerId: "a", purpose: "pack" as const };
+  test("the owner's die with no copy ready packs for the owner, or for no order yet", () => {
+    expect(setupDieOwner(base)).toEqual(["no_copy"]);
+    expect(setupDieOwner({ ...base, customerId: null })).toEqual(["no_copy"]);
+    expect(setupDieOwner({ ...base, customerId: null, purpose: "dispatch" })).toBeNull();
+  });
+  test("never for another customer, and a copy that can be named is named", () => {
+    expect(setupDieOwner({ ...base, customerId: "b" })).toBeNull();
+    expect(setupDieOwner({ ...base, customerId: "b", purpose: "dispatch" })).toBeNull();
+    expect(setupDieOwner({ ...base, readyCopies: 1 })).toBeNull();
+    expect(setupDieOwner({ ...base, otherOwnerCopy: true })).toBeNull();
+    expect(setupDieOwner({ ...base, readyCopies: 1, purpose: "dispatch" })).toEqual(["no_copy"]);
   });
 });
 
