@@ -142,7 +142,7 @@ export async function withSignInTries<T>(db: Db, ctx: { request?: Request }, ans
 }
 
 /** Better Auth's answers given before it looks at the password or code. Any other error keeps the try. */
-const NOT_CHECKED: ReadonlySet<unknown> = new Set(["PASSWORD_TOO_SHORT", "PASSWORD_TOO_LONG", "TOTP_NOT_ENABLED", "BACKUP_CODES_NOT_ENABLED"]);
+const NOT_CHECKED: ReadonlySet<unknown> = new Set(["PASSWORD_TOO_SHORT", "PASSWORD_TOO_LONG", "TWO_FACTOR_NOT_ENABLED", "TOTP_NOT_ENABLED", "BACKUP_CODES_NOT_ENABLED"]);
 
 /** After-hook: any answer but an error means the password or code was right. */
 export async function signInTriesAfter(db: Db, ctx: { request?: Request; context: { returned?: unknown } }): Promise<void> {

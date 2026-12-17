@@ -257,7 +257,8 @@ test("an answer about something else than the password is not counted", async ()
   const p = await person();
   const ip = freshIp();
   const cookie = cookies(await signIn(p.email, PASSWORD, ip));
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 11; i += 1) {
+    expect((await call("two-factor/generate-backup-codes", { body: { password: PASSWORD }, cookie, ip })).status).toBe(400);
     expect((await call("change-password", { body: { currentPassword: PASSWORD, newPassword: "short" }, cookie, ip })).status).toBe(400);
     expect((await call("two-factor/get-totp-uri", { body: { password: PASSWORD }, cookie, ip })).status).toBe(400);
   }
