@@ -295,7 +295,7 @@ describe("resolve.byCode", () => {
     const id = await insertBundle(companyId, dieId, "26I4086");
     const c = env.caller({ role: "viewer", companyId });
     for (const code of ["26I4086", "26i4086", " 26I4086 ", "https://fourcubes.orrn.in/b/26I4086", '"26I4086"']) {
-      expect(await c.resolve.byCode({ code })).toEqual({ kind: "bundle", bundleId: id, number: "26I4086" });
+      expect(await c.resolve.byCode({ code })).toEqual({ kind: "bundle", bundleId: id, number: "26I4086", serial: "26I4086" });
     }
   });
 
@@ -303,20 +303,20 @@ describe("resolve.byCode", () => {
     const { companyId, dieId } = await plantCompany({});
     const id = await insertBundle(companyId, dieId, "BG-000012-B003");
     const c = env.caller({ role: "operator", companyId });
-    expect(await c.resolve.byCode({ code: "bg-000012-b003" })).toEqual({ kind: "bundle", bundleId: id, number: "BG-000012-B003" });
+    expect(await c.resolve.byCode({ code: "bg-000012-b003" })).toEqual({ kind: "bundle", bundleId: id, number: "BG-000012-B003", serial: "BG-000012-B003" });
   });
 
   test("old month-only number: one match resolves, several are ambiguous newest year first", async () => {
     const { companyId, dieId } = await plantCompany();
     const a = await insertBundle(companyId, dieId, "25J540");
     const c = env.caller({ role: "packer", companyId });
-    expect(await c.resolve.byCode({ code: "J540" })).toEqual({ kind: "bundle", bundleId: a, number: "25J540" });
+    expect(await c.resolve.byCode({ code: "J540" })).toEqual({ kind: "bundle", bundleId: a, number: "25J540", serial: "25J540" });
 
     const b = await insertBundle(companyId, dieId, "26J540");
     const old = await insertBundle(companyId, dieId, "24J540");
     await insertBundle(companyId, dieId, "26J54"); // different seq, never a candidate
     await insertBundle(companyId, dieId, "26K540"); // different month
-    expect(await c.resolve.byCode({ code: "j540" })).toEqual({
+    expect(await c.resolve.byCode({ code: "j540" })).toMatchObject({
       kind: "ambiguous",
       candidates: [
         { bundleId: b, number: "26J540", year: 2026 },
@@ -340,7 +340,7 @@ describe("resolve.byCode", () => {
     await env.db.insert(legacyBundleMap).values({ id: crypto.randomUUID(), companyId, legacyId: cuid, bundleId: id });
     const c = env.caller({ role: "viewer", companyId });
     for (const code of [cuid, cuid.toUpperCase(), `https://old.fourcubes.in/b/${cuid}`]) {
-      expect(await c.resolve.byCode({ code })).toEqual({ kind: "bundle", bundleId: id, number: "26I100" });
+      expect(await c.resolve.byCode({ code })).toEqual({ kind: "bundle", bundleId: id, number: "26I100", serial: "26I100" });
     }
     expect(await c.resolve.byCode({ code: "cmtibj86a00jvr101p2348h5x" })).toEqual({ kind: "not_found" });
   });

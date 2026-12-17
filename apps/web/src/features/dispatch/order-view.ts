@@ -70,11 +70,12 @@ export type ChunkedAdd<R> = {
 /**
  * "Add all that fit" past 100 bundles (review r1 I-4): one call per ≤ 100 serials, one after the
  * other, each naming the lines the sheet showed for its bundles (`preferLineIds`). Progress is
- * reported after every call; an error stops the run and says how far it got.
+ * reported after every call; an error stops the run and says how far it got. `code` is sent where the
+ * server gave one: a sold bundle may have the same number.
  */
 export async function addInChunks<R>(
-  items: readonly Pick<Suggested & { lineId: string }, "serial" | "lineId">[],
-  send: (serials: string[], preferLineIds: string[]) => Promise<R>,
+  items: readonly (Pick<Suggested & { lineId: string }, "serial" | "lineId"> & { code?: string })[],
+  send: (codes: string[], preferLineIds: string[]) => Promise<R>,
   onProgress?: (done: number, total: number, report: R) => void,
 ): Promise<ChunkedAdd<R>> {
   const out: ChunkedAdd<R> = { reports: [], sent: 0, error: null };
@@ -82,7 +83,7 @@ export async function addInChunks<R>(
     const part = items.slice(i, i + ADD_CHUNK);
     try {
       const report = await send(
-        part.map((p) => p.serial),
+        part.map((p) => p.code ?? p.serial),
         [...new Set(part.map((p) => p.lineId))],
       );
       out.reports.push(report);

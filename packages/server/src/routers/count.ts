@@ -42,7 +42,7 @@ import { atomicBatch, atomicBatchLast, chunk, mapInChunks, pushChunkedInserts, t
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { bundleBlockReason, holdingDispatchCodes } from "../lib/bundleHold";
 import { now as clockNow } from "../lib/clock";
-import { resolveCode } from "../lib/codeResolver";
+import { liveMatch, resolveCode, type BundleChoice } from "../lib/codeResolver";
 import { closeStatements, countReport, phantomSummary, sightingsOf, unscannedPhantoms } from "../lib/count";
 import { nextDocNumber } from "../lib/docNumber";
 import { LEDGER_IN_CHUNK, moveRows, type PostingCtx } from "../lib/ledger";
@@ -441,11 +441,11 @@ export const countRouter = router({
         if (!firstRaw.has(keys[i]!)) firstRaw.set(keys[i]!, raw);
       });
       const distinct = [...firstRaw.keys()];
-      type Resolved = { kind: CountSeenKind; bundleId: string | null; candidates: { bundleId: string; serial: string }[] };
+      type Resolved = { kind: CountSeenKind; bundleId: string | null; candidates: BundleChoice[] };
       const resolved = new Map<string, Resolved>();
       await Promise.all(
         distinct.map(async (key) => {
-          const r = await resolveCode(ctx.db, ctx.companyId, firstRaw.get(key)!);
+          const r = liveMatch(await resolveCode(ctx.db, ctx.companyId, firstRaw.get(key)!));
           resolved.set(
             key,
             r.kind === "bundle"
@@ -454,7 +454,7 @@ export const countRouter = router({
                 ? {
                     kind: "ambiguous",
                     bundleId: null,
-                    candidates: r.candidates.slice(0, MAX_CANDIDATES).map((c) => ({ bundleId: c.bundleId, serial: c.number })),
+                    candidates: r.candidates.slice(0, MAX_CANDIDATES),
                   }
                 : { kind: "not_found", bundleId: null, candidates: [] },
           );
@@ -616,7 +616,7 @@ export const countRouter = router({
           firstLocationId: recorded ? null : (firstLocation.get(key) ?? at),
           match,
           bundle: b,
-          /** Ambiguous old number: the bundles it could be (newest year first); scan the full number. */
+          /** Ambiguous number: the bundles it could be (newest year first); scan the `number` of the right one. */
           candidates: r.candidates,
         };
       });

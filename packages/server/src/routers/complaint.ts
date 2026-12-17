@@ -26,6 +26,7 @@ import { anyActionProcedure, actionProcedure, router } from "../index";
 import { atomicBatchLast } from "../lib/atomic";
 import { auditInsertGuarded } from "../lib/audit";
 import { now } from "../lib/clock";
+import { bundleBySerial, SHARED_NUMBER } from "../lib/codeResolver";
 import { openComplaint } from "../lib/complaints";
 import { assertModule } from "../lib/moduleGate";
 import { nextCompanySeq } from "../lib/sequence";
@@ -198,13 +199,14 @@ export const complaintRouter = router({
         .refine((v) => v.bundleId || v.serial, { message: "Give the bundle" }),
     )
     .mutation(async ({ ctx, input }) => {
-      // Serial is unique per plant; a party number is not (each customer numbers its own bundles), so
-      // try the serial first and refuse a party number that matches more than one bundle (review REG #2).
+      // Try the serial first, then the party number (each customer numbers its own bundles); either may
+      // name more than one bundle, and then nothing is guessed (review REG #2, `SHARED_NUMBER`).
       const pick = (where: SQL) => ctx.db.select({ id: bundle.id }).from(bundle).where(and(eq(bundle.companyId, ctx.companyId), where)).limit(2);
-      let rows = input.bundleId ? await pick(eq(bundle.id, input.bundleId)) : await pick(eq(bundle.serial, input.serial!));
+      const named = input.bundleId ? null : await bundleBySerial(ctx.db, ctx.companyId, input.serial!);
+      let rows = input.bundleId ? await pick(eq(bundle.id, input.bundleId)) : named ? [{ id: named.id }] : [];
       if (!input.bundleId && rows.length === 0) {
         rows = await pick(eq(bundle.partyNo, input.serial!));
-        if (rows.length > 1) throw new TRPCError({ code: "BAD_REQUEST", message: "More than one bundle has that number. Scan the bundle QR." });
+        if (rows.length > 1) throw new TRPCError({ code: "BAD_REQUEST", message: SHARED_NUMBER });
       }
       const [b] = rows;
       if (!b) throw new TRPCError({ code: "NOT_FOUND", message: "Bundle not found" });

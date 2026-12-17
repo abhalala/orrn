@@ -26,6 +26,7 @@ import { closeEmptyStatements, remainingOf } from "./ageing";
 import { ageingRefusal } from "./ageingRefusals";
 import { mapInChunks, type OrrnDb, type SqliteBatchItem } from "./atomic";
 import { buildPackLabelVariables, type PackLabelVariables } from "./bundle-label";
+import { bundleCodes } from "./codeResolver";
 import { sqlUuid } from "./ledger";
 import { batchAbortUnless, isBatchAbort } from "./orders";
 import { nameKey } from "./purchase";
@@ -454,11 +455,13 @@ export async function loadPackLabelVariablesMany(
   );
   const castById = new Map(casts.map((c) => [c.id, c.number]));
   const lineById = new Map(lines.map((l) => [l.id, l]));
+  // The QR carries the number, or the bundle's old FCMS id when another bundle has the same number.
+  const codes = await bundleCodes(db, companyId, rows);
   return rows.map((bundleRow) => {
     const lineRow = lineById.get(bundleRow.packedSalesOrderLineId ?? bundleRow.salesOrderLineId ?? "");
     return buildPackLabelVariables({
       bundleRow,
-      qrUrl: bundleQrUrl({ origin: webBaseUrl(), number: bundleRow.serial, companySlug: co?.slug ?? "" }),
+      qrUrl: bundleQrUrl({ origin: webBaseUrl(), number: codes.get(bundleRow.id)!, companySlug: co?.slug ?? "" }),
       castNumber: bundleRow.castId ? (castById.get(bundleRow.castId) ?? null) : null,
       salesOrderCode: lineRow ? salesOrderLineCode(lineRow.number, Number(lineRow.lineNo)) : null,
     });
