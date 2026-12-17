@@ -12,6 +12,8 @@ import { guidesEnFp } from "./en-fp";
 
 const FLOOR: CompanyRole[] = ["owner", "admin", "manager", "supervisor", "packer", "operator"];
 const OFFICE: CompanyRole[] = ["owner", "admin", "manager", "office"];
+/** bundle.void: a packer voids with a reason, the floor operator does not. Restoring (bundle.restore) leaves the packer out. */
+const VOIDERS: CompanyRole[] = ["owner", "admin", "manager", "supervisor", "packer"];
 const EVERYONE: CompanyRole[] = [...COMPANY_ROLES];
 
 const guidesEnBase: GuideBookBase = {
@@ -54,7 +56,7 @@ const guidesEnBase: GuideBookBase = {
       },
       {
         title: "I typed a wrong weight",
-        fix: "Before saving, tap the bundle's row to edit or remove it. After saving, void that bundle and pack it again.",
+        fix: "Before saving, tap the bundle's row to edit or remove it. After saving, open the bundle, tap \"Void bundle\", write the reason and pack it again.",
       },
       {
         title: "Some labels didn't print",
@@ -240,7 +242,7 @@ const guidesEnBase: GuideBookBase = {
 
   "void-bundle": {
     slug: "void-bundle",
-    roles: FLOOR,
+    roles: VOIDERS,
     title: "Void or restore a bundle",
     when: "Use this when a bundle should not be sold as entered, for example it was packed twice or has the wrong weight.",
     steps: [
@@ -250,15 +252,15 @@ const guidesEnBase: GuideBookBase = {
       },
       {
         title: "Check the status",
-        body: "Only a bundle that is \"In stock\" can be voided. If it is \"Held\", it has to come out of its dispatch first. Ask a manager.",
+        body: "Only a bundle that is \"In stock\" can be voided. If it is \"Held\", open its dispatch, tap \"Release\", take the bundle out and tap \"Hold stock\" again for the rest.",
       },
       {
         title: "Void it",
-        body: "Tap \"Void bundle\", write the reason and confirm. The bundle turns red and can't go into a dispatch.",
+        body: "Tap \"Void bundle\", write the reason and confirm. A packer can do this without asking anyone, but orrn won't void without a reason. The bundle turns red and can't go into a dispatch.",
       },
       {
         title: "Restore it if needed",
-        body: "If the void was a mistake, open the bundle, tap \"Restore bundle\" and give a reason. It goes back to \"In stock\".",
+        body: "If the void was a mistake, a supervisor, manager, admin or owner opens the bundle and taps \"Restore bundle\". It goes back to \"In stock\". A packer can't bring a bundle back.",
       },
       {
         title: "Check the history",
@@ -268,11 +270,11 @@ const guidesEnBase: GuideBookBase = {
     problems: [
       {
         title: "There's no \"Void bundle\" button",
-        fix: "Either the bundle isn't \"In stock\", or your role can't change bundle status. Ask a manager.",
+        fix: "Either the bundle isn't \"In stock\", or your role can't void. A packer, supervisor, manager, admin or owner can. Ask one of them.",
       },
       {
         title: "I voided the wrong bundle",
-        fix: "Restore it straight away with a reason. The history keeps both changes.",
+        fix: "Ask a supervisor, manager, admin or owner to tap \"Restore bundle\". A packer doesn't have that button. The history keeps both changes.",
       },
     ],
   },

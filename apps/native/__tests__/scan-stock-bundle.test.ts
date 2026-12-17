@@ -9,6 +9,7 @@ import {
   PAGE_SIZE,
   pageWindow,
   pageWithinTotal,
+  bundlesDefaultStatus,
   parseBundlesParams,
   sectionDefaultStatus,
   STATUS_FILTERS,
@@ -59,6 +60,10 @@ describe("stock lists", () => {
       dieId: "d1",
       groupId: "g1",
     });
+    expect(parseBundlesParams({ status: "all" })).toEqual({ status: "all" });
+    expect(bundlesDefaultStatus({})).toBe("available");
+    expect(bundlesDefaultStatus({ q: "4086" })).toBe("all");
+    expect(bundlesDefaultStatus({ groupId: "g1" })).toBe("all");
     expect(parseBundlesParams({ status: "nonsense", q: "   ", dieId: "x".repeat(65) })).toEqual({});
   });
 

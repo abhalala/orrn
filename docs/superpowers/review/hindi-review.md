@@ -1206,7 +1206,7 @@ Counts: 12422 screen strings in 60 groups, 45 guides with 866 strings.
 | `void` | Void bundle | Bundle रद्द करें |
 | `restore` | Restore bundle | Bundle वापस लाएं |
 | `voidTitle` | Void this bundle? | यह bundle रद्द करें? |
-| `voidBody` | A void bundle can't go into a dispatch. You can restore it later. | रद्द bundle किसी dispatch में नहीं जा सकता। बाद में इसे वापस ला सकते हैं। |
+| `voidBody` | A void bundle can't go into a dispatch. Only a supervisor, manager, admin or owner can bring it back. | रद्द bundle किसी dispatch में नहीं जा सकता। इसे सिर्फ़ सुपरवाइज़र, मैनेजर, एडमिन या मालिक वापस ला सकते हैं। |
 | `restoreTitle` | Restore this bundle? | यह bundle वापस लाएं? |
 | `restoreBody` | It goes back to In stock. | यह फिर से स्टॉक में आ जाएगा। |
 | `reason` | Reason | कारण |
@@ -12808,7 +12808,7 @@ Please check, Lalubhai:
 | Problem 1 | One bundle has a different length or PO | किसी एक bundle की लंबाई या PO अलग है |
 | Fix 1 | On that bundle's card, tap "Different length or PO" and enter it. The rest of the session keeps the defaults. | उस bundle के कार्ड पर "अलग लंबाई या PO" दबाएं और उसे डालें। बाकी सेशन में पहले वाली कट लंबाई और PO ही रहेंगे। |
 | Problem 2 | I typed a wrong weight | गलत वज़न डाल दिया |
-| Fix 2 | Before saving, tap the bundle's row to edit or remove it. After saving, void that bundle and pack it again. | सेव करने से पहले bundle की लाइन दबाकर उसे बदलें या हटाएं। सेव करने के बाद उस bundle को रद्द करें और फिर से पैक करें। |
+| Fix 2 | Before saving, tap the bundle's row to edit or remove it. After saving, open the bundle, tap "Void bundle", write the reason and pack it again. | सेव करने से पहले bundle की लाइन दबाकर उसे बदलें या हटाएं। सेव करने के बाद bundle खोलें, "Bundle रद्द करें" दबाएं, कारण लिखें और फिर से पैक करें। |
 | Problem 3 | Some labels didn't print | कुछ लेबल प्रिंट नहीं हुए |
 | Fix 3 | The session is already saved. Tap "Retry failed labels", or open the session later and tap "Reprint" on each bundle. If it keeps failing, see "The printer isn't printing". | सेशन सेव हो चुका है। "फ़ेल हुए लेबल फिर से प्रिंट करें" दबाएं, या बाद में सेशन खोलकर हर bundle पर "फिर से प्रिंट करें" दबाएं। बार बार फ़ेल हो तो "प्रिंटर प्रिंट नहीं कर रहा" गाइड देखें। |
 
@@ -12913,17 +12913,17 @@ Please check, Lalubhai:
 | Step 1 | Open the bundle | Bundle खोलें |
 | Step 1 text | Scan its label, or open "Stock", then "Bundles", and search the serial. | उसका लेबल स्कैन करें, या "स्टॉक" खोलें, फिर "Bundle", और serial खोजें। |
 | Step 2 | Check the status | स्टेटस देखें |
-| Step 2 text | Only a bundle that is "In stock" can be voided. If it is "Held", it has to come out of its dispatch first. Ask a manager. | सिर्फ़ "स्टॉक में" वाला bundle रद्द हो सकता है। अगर वो "होल्ड पर" है, तो पहले उसे उसके dispatch से निकालना होगा। मैनेजर से कहें। |
+| Step 2 text | Only a bundle that is "In stock" can be voided. If it is "Held", open its dispatch, tap "Release", take the bundle out and tap "Hold stock" again for the rest. | सिर्फ़ "स्टॉक में" वाला bundle रद्द हो सकता है। अगर वो "होल्ड पर" है, तो उसका dispatch खोलें, "होल्ड हटाएं" दबाएं, bundle निकालें और बाकी के लिए फिर "स्टॉक होल्ड करें" दबाएं। |
 | Step 3 | Void it | रद्द करें |
-| Step 3 text | Tap "Void bundle", write the reason and confirm. The bundle turns red and can't go into a dispatch. | "Bundle रद्द करें" दबाएं, कारण लिखें और पक्का करें। Bundle लाल हो जाता है और किसी dispatch में नहीं जा सकता। |
+| Step 3 text | Tap "Void bundle", write the reason and confirm. A packer can do this without asking anyone, but orrn won't void without a reason. The bundle turns red and can't go into a dispatch. | "Bundle रद्द करें" दबाएं, कारण लिखें और पक्का करें। पैकर यह बिना किसी से पूछे कर सकता है, पर कारण के बिना orrn रद्द नहीं करता। Bundle लाल हो जाता है और किसी dispatch में नहीं जा सकता। |
 | Step 4 | Restore it if needed | ज़रूरत हो तो वापस लाएं |
-| Step 4 text | If the void was a mistake, open the bundle, tap "Restore bundle" and give a reason. It goes back to "In stock". | अगर गलती से रद्द हुआ, तो bundle खोलें, "Bundle वापस लाएं" दबाएं और कारण लिखें। वो फिर से "स्टॉक में" आ जाता है। |
+| Step 4 text | If the void was a mistake, a supervisor, manager, admin or owner opens the bundle and taps "Restore bundle". It goes back to "In stock". A packer can't bring a bundle back. | अगर गलती से रद्द हुआ, तो सुपरवाइज़र, मैनेजर, एडमिन या मालिक bundle खोलकर "Bundle वापस लाएं" दबाएं। वो फिर से "स्टॉक में" आ जाता है। पैकर bundle वापस नहीं ला सकता। |
 | Step 5 | Check the history | इतिहास देखें |
 | Step 5 text | The "History" list on the bundle shows each change, who made it and the reason. | Bundle पर "इतिहास" में हर बदलाव दिखता है, किसने किया और क्या कारण था। |
 | Problem 1 | There's no "Void bundle" button | "Bundle रद्द करें" का बटन नहीं है |
-| Fix 1 | Either the bundle isn't "In stock", or your role can't change bundle status. Ask a manager. | या तो bundle "स्टॉक में" नहीं है, या आपका रोल bundle का स्टेटस नहीं बदल सकता। मैनेजर से पूछें। |
+| Fix 1 | Either the bundle isn't "In stock", or your role can't void. A packer, supervisor, manager, admin or owner can. Ask one of them. | या तो bundle "स्टॉक में" नहीं है, या आपका रोल रद्द नहीं कर सकता। पैकर, सुपरवाइज़र, मैनेजर, एडमिन या मालिक कर सकते हैं। उनमें से किसी से कहें। |
 | Problem 2 | I voided the wrong bundle | गलत bundle रद्द कर दिया |
-| Fix 2 | Restore it straight away with a reason. The history keeps both changes. | तुरंत कारण लिखकर उसे वापस लाएं। इतिहास में दोनों बदलाव दर्ज रहते हैं। |
+| Fix 2 | Ask a supervisor, manager, admin or owner to tap "Restore bundle". A packer doesn't have that button. The history keeps both changes. | सुपरवाइज़र, मैनेजर, एडमिन या मालिक से "Bundle वापस लाएं" दबाने को कहें। पैकर के पास यह बटन नहीं होता। इतिहास में दोनों बदलाव दर्ज रहते हैं। |
 
 ### Add or edit a die (`edit-die`)
 

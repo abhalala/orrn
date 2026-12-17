@@ -50,7 +50,7 @@ export const guBundle = {
     void: "Bundle રદ કરો",
     restore: "Bundle પાછો લાવો",
     voidTitle: "આ bundle રદ કરવો છે?",
-    voidBody: "રદ bundle કોઈ dispatch માં જઈ શકતો નથી. પછીથી તેને પાછો લાવી શકાય.",
+    voidBody: "રદ bundle કોઈ dispatch માં જઈ શકતો નથી. તેને ફક્ત સુપરવાઇઝર, મેનેજર, એડમિન કે માલિક પાછો લાવી શકે.",
     restoreTitle: "આ bundle પાછો લાવવો છે?",
     restoreBody: "તે ફરી સ્ટોકમાં આવી જશે.",
     reason: "કારણ",
