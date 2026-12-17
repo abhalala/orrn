@@ -28,7 +28,7 @@ async function sent(tag: string) {
   const d = await api.mutate<{ id: string; code: string }>("dispatch.create", { customerId: customer.id, vehicleNo: "GJ05AB1234" });
   const serials = bundles.map((b) => b.serial);
   await api.mutate("dispatch.addBundlesBySerial", { id: d.id, serials });
-  // kg per 12 ft of these made-up bundles may be off the line's: the approval is another spec's subject.
+  await api.mutate("dispatch.reserve", { id: d.id });
   await api.mutate("dispatch.complete", { id: d.id });
   return { api, d, serials, order };
 }
@@ -139,6 +139,7 @@ for (const locale of ["hi", "gu"] as const) {
     const { api, d } = await sent(`${locale}-${Date.now() % 100_000}`);
     await api.dispose();
     await start(page, "supervisor", 375);
+    await visit(page, "/today");
     await page.evaluate((l) => localStorage.setItem("orrn.locale", l), locale);
     await visit(page, `/dispatch/${d.id}`);
     await page.getByTestId("record-return").click();

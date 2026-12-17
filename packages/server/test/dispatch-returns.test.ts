@@ -4,7 +4,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { auditLog, bundle, dispatchItem, dispatchReturn, location, salesOrderLine, stockLedger } from "@orrn/db/schema";
+import { auditLog, bundle, bundleStatusEvent, dispatchItem, dispatchReturn, location, salesOrderLine, stockLedger } from "@orrn/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { setClockForTests } from "../src/lib/clock";
@@ -361,6 +361,10 @@ describe("who, and whose", () => {
     // The order was made on the pinned clock, the audit rows on the machine's: compare by the order's own start.
     const { events } = await p.owner.orders.timeline({ id: o.id });
     expect(events.map((e) => e.action)).toEqual(expect.arrayContaining(["dispatch.return", "dispatch.return.undo"]));
+    // The bundle's own history carries the words the person typed, not a system code.
+    const steps = await env.db.select().from(bundleStatusEvent).where(and(eq(bundleStatusEvent.companyId, p.companyId), eq(bundleStatusEvent.bundleId, b(0))));
+    expect(steps.filter((x) => x.fromStatus === "dispatched" && x.toStatus === "available").map((x) => x.reason)).toEqual(["Bent in transit"]);
+    expect(steps.filter((x) => x.fromStatus === "available" && x.toStatus === "dispatched").map((x) => x.reason)).toEqual(["Wrong one"]);
   }, SLOW);
 
   test("value: a dispatch with rates drops by the returned kg", async () => {
