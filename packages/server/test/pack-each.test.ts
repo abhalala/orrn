@@ -120,6 +120,41 @@ describe("addToReceipt", () => {
     await expect(p.owner.bundle.addToReceipt({ ...base(p), groupId: first.groupId, rows: [row(41)] })).rejects.toThrow(/session is full/);
   }, SLOW);
 
+  test("a save landing while another is being checked never takes the session past 200", async () => {
+    setClock(NOON);
+    const p = await plant();
+    const first = await p.owner.bundle.createReceipt({ ...base(p), rows: Array.from({ length: 199 }, () => row(40)) });
+    const add = (w: number) => p.owner.bundle.addToReceipt({ ...base(p), groupId: first.groupId, rows: [row(w)], clientRequestId: key() });
+    // The other save runs right after this one's first look at the session (its count, or its last ledger line).
+    const db = env.db as unknown as { select: (...a: unknown[]) => unknown };
+    const real = db.select;
+    let landed = false;
+    db.select = function (this: unknown, ...args: unknown[]) {
+      const q = real.apply(this, args) as { from(t: unknown): { where(w: unknown): Promise<unknown> } };
+      const cols = Object.keys((args[0] as object | undefined) ?? {}).join();
+      if (landed || (cols !== "n" && cols !== "last")) return q;
+      return {
+        from: (t: unknown) => ({
+          where: async (w: unknown) => {
+            const seen = await q.from(t).where(w);
+            if (!landed && (t === bundle || t === stockLedger)) {
+              landed = true;
+              await add(41);
+            }
+            return seen;
+          },
+        }),
+      };
+    };
+    try {
+      await expect(add(42)).rejects.toBeDefined();
+    } finally {
+      db.select = real;
+    }
+    expect(landed).toBe(true);
+    expect(await bundlesOf(first.groupId)).toHaveLength(200);
+  }, SLOW);
+
   test("a yard closed mid session takes no more bundles", async () => {
     setClock(NOON);
     const p = await plant();
@@ -196,6 +231,18 @@ describe("bundle.correct", () => {
     await p.owner.dispatch.addBundlesBySerial({ id: load, serials: [made.bundles[0]!.serial] });
     await expect(p.owner.bundle.correct({ id: made.bundles[0]!.id, ...row(41) })).rejects.toThrow(/on a dispatch/);
     expect(await balance(made.bundles[0]!.id)).toBe(kg(40));
+  }, SLOW);
+
+  test("a bundle held for an order is not changed until the hold is released", async () => {
+    setClock(NOON);
+    const p = await plant();
+    const { id } = (await p.owner.bundle.createReceipt({ ...base(p), rows: [row(40)] })).bundles[0]!;
+    const lineId = (await p.order([{ dieId: p.dieA, kg: 100 }])).lineIds[0]!;
+    await env.db.update(bundle).set({ heldForLineId: lineId, heldAt: NOON }).where(eq(bundle.id, id));
+    await expect(p.owner.bundle.correct({ id, ...row(41) })).rejects.toThrow(/held for an order/);
+    expect(await balance(id)).toBe(kg(40));
+    await env.db.update(bundle).set({ heldForLineId: null, heldAt: null }).where(eq(bundle.id, id));
+    expect(await p.owner.bundle.correct({ id, ...row(41) })).toMatchObject({ changed: true });
   }, SLOW);
 
   test("pieces fixed on a trolley bundle come off, or go back on, its line", async () => {

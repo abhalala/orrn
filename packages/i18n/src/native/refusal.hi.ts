@@ -113,6 +113,7 @@ export const refusalHi = {
     packSessionMoved: "इस बीच यह पैकिंग सेशन दूसरी स्क्रीन से सेव हुआ। फिर कोशिश करें।",
     correctNotYours: "यह bundle सिर्फ़ इसे पैक करने वाला या सुपरवाइज़र बदल सकता है।",
     bundleOnLoad: "{serial} एक dispatch पर है। पहले उसे dispatch से हटाएं।",
+    bundleHeldForOrder: "{serial} एक ऑर्डर के लिए रोका गया है। पहले रोक हटाएं।",
     bundleMoved: "{serial} इस बीच बदल गया। फिर से खोलें।",
     bundleHeldBy: "यह bundle {code} के लिए रोका गया है।",
     onDispatchHeld: "{serial} एक dispatch पर रुका है।",
