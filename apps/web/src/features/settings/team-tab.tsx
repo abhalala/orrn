@@ -81,7 +81,20 @@ export function TeamTab() {
   ];
 
   const inviteColumns: ResponsiveListColumn<Invite>[] = [
-    { key: "email", header: t("settings.team.email"), cell: (i) => <span className="font-semibold break-all">{i.email}</span> },
+    {
+      key: "email",
+      header: t("settings.team.email"),
+      cell: (i) => (
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="font-semibold break-all">{i.email}</span>
+          {claimWaits(i) ? (
+            <span className="text-[13px] leading-5 font-semibold break-words text-tone-amber-ink" data-testid="invite-claim">
+              {t("settings.team.claim.waiting", { email: i.claimEmail ?? "" })}
+            </span>
+          ) : null}
+        </span>
+      ),
+    },
     { key: "role", header: t("settings.team.role"), cell: (i) => <Badge tone="neutral">{t(`roles.${i.role}`)}</Badge> },
     {
       key: "expires",
@@ -99,7 +112,8 @@ export function TeamTab() {
       headerHidden: true,
       cell: (i) => (
         <div className="flex flex-wrap gap-2">
-          {/* The server's own rule: only an owner resends an owner's invite. */}
+          {/* The server's own rule: only an owner confirms or resends an owner's invite. */}
+          {claimWaits(i) && mayHandOutRole(me?.company?.role, i.role) ? <ConfirmClaim invite={i} /> : null}
           {mayHandOutRole(me?.company?.role, i.role) ? <ResendInvite invite={i} onResent={setInviteLink} /> : null}
           <RevokeInvite invite={i} />
         </div>
@@ -198,6 +212,70 @@ function RevokeInvite({ invite }: { invite: Invite }) {
       >
         {t("settings.team.revoke")}
       </Button>
+    </Can>
+  );
+}
+
+/** A different Google account opened this invite and the link still works: an admin can confirm it. */
+const claimWaits = (invite: Invite) => Boolean(invite.claimEmail) && !isExpired(invite.expiresAt);
+
+/**
+ * "Confirm email" on an invite opened with a different Google account (`invite.confirmEmail`). The dialog
+ * keeps the email it opened with, so what is confirmed is what was read, even if the list changes behind it.
+ */
+function ConfirmClaim({ invite }: { invite: Invite }) {
+  const { t } = useT();
+  const queryClient = useQueryClient();
+  const [email, setEmail] = useState<string | null>(null);
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: trpc.invite.list.queryKey() });
+  const confirm = useOnceMutation(
+    trpc.invite.confirmEmail.mutationOptions({
+      onSuccess: () => {
+        toast.success(t("settings.team.claim.done"));
+        setEmail(null);
+        refresh();
+      },
+      onError: () => {
+        toast.error(t("settings.team.claim.failed"));
+        setEmail(null);
+        refresh();
+      },
+    }),
+  );
+  return (
+    <Can do="member.invite">
+      <Button
+        aria-haspopup="dialog"
+        aria-label={`${t("settings.team.claim.button")}: ${invite.claimEmail ?? ""}`}
+        data-testid="invite-claim-open"
+        onClick={() => setEmail(invite.claimEmail)}
+      >
+        {t("settings.team.claim.button")}
+      </Button>
+      <Dialog
+        open={email !== null}
+        onOpenChange={(o) => !o && setEmail(null)}
+        title={t("settings.team.claim.title", { email: email ?? "" })}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setEmail(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              loading={confirm.isPending}
+              data-testid="invite-claim-confirm"
+              onClick={() => email && confirm.mutate({ inviteId: invite.id, email })}
+            >
+              {t("settings.team.claim.confirm")}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex min-w-0 flex-col gap-3 text-[15px] leading-6 [overflow-wrap:anywhere]">
+          <p className="m-0">{t("settings.team.claim.body", { invited: invite.email })}</p>
+          <p className="m-0">{t("settings.team.claim.effect", { role: t(`roles.${invite.role}`), invited: invite.email })}</p>
+        </div>
+      </Dialog>
     </Can>
   );
 }

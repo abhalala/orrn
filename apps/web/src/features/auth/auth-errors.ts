@@ -27,6 +27,8 @@ function isNotAllowed(error: AuthClientError): boolean {
  */
 const METHOD_ERRORS: Record<string, MessageKey> = {
   GOOGLE_NOT_INVITED: "auth.errors.googleNotInvited",
+  // The invite was for another email; this one now waits for an admin to confirm it.
+  GOOGLE_INVITE_WAITING: "auth.errors.googleInviteWaiting",
   GOOGLE_NOT_FOR_STAFF: "auth.errors.googleNotForStaff",
   GOOGLE_EMAIL_NOT_VERIFIED: "auth.errors.googleEmailNotVerified",
   // Council r1 A6: the account has a passkey or the authenticator app; link Google from Settings.
@@ -40,7 +42,7 @@ const METHOD_ERRORS: Record<string, MessageKey> = {
 };
 
 /** Google refusals that can reach the sign-in page as `?error=CODE`. */
-const LOGIN_PAGE_ERRORS = new Set(["GOOGLE_NOT_INVITED", "GOOGLE_NOT_FOR_STAFF", "GOOGLE_EMAIL_NOT_VERIFIED", "GOOGLE_LINK_FROM_SETTINGS"]);
+const LOGIN_PAGE_ERRORS = new Set(["GOOGLE_NOT_INVITED", "GOOGLE_INVITE_WAITING", "GOOGLE_NOT_FOR_STAFF", "GOOGLE_EMAIL_NOT_VERIFIED", "GOOGLE_LINK_FROM_SETTINGS"]);
 
 /**
  * The sign-in page's `?error=`: Google refusals (the callback lands on `/login?error=CODE`) and

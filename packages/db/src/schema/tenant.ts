@@ -119,6 +119,12 @@ export const invite = sqliteTable(
      */
     kind: text("kind", { enum: inviteKinds }).notNull().default("member"),
     customerId: text("customer_id"),
+    /**
+     * The email of a different Google account that opened this invite, waiting for an admin to confirm it
+     * (`invite.confirmEmail`). It gives nothing by itself: only `email` is ever matched to let someone in.
+     */
+    claimEmail: text("claim_email"),
+    claimAt: integer("claim_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     index("invite_company_idx").on(table.companyId),

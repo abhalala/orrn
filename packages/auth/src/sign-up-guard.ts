@@ -21,7 +21,8 @@ export const SIGN_UP_INVITE_EMAIL_MISMATCH = "This invite is for a different ema
 type Db = ReturnType<typeof createDb>;
 type GuardCtx = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
-async function sha256Hex(text: string): Promise<string> {
+/** The hash an invite token is stored as. */
+export async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }

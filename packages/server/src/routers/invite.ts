@@ -1,4 +1,4 @@
-import { and, eq, isNull, like, lt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, like, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 
@@ -250,6 +250,55 @@ export const inviteRouter = router({
     }),
 
   /**
+   * Confirm the different Google email that opened a pending invite (google-guard.ts notes it there). The
+   * invite moves to that email, so the person's next "Continue with Google" meets the ordinary rule and joins
+   * with the invited role, and the email first invited no longer can. `email` is the one the admin saw: if
+   * another account has tried since, nothing changes.
+   */
+  confirmEmail: actionProcedure("member.invite")
+    .input(z.object({ inviteId: z.string().min(1).max(64), email: z.string().trim().min(1).max(320) }))
+    .mutation(async ({ ctx, input }) => {
+      const email = input.email.toLowerCase();
+      const read = () => ctx.db.query.invite.findFirst({ where: and(eq(invite.id, input.inviteId), eq(invite.companyId, ctx.companyId)) });
+      const target = await read();
+      if (!target || target.kind !== "member") throw new TRPCError({ code: "NOT_FOUND", message: "Invite not found" });
+      if (!mayHandOutRole(ctx.role, target.role)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only an owner can invite another owner" });
+      }
+      const now = new Date();
+      if (target.acceptedAt || target.revokedAt || target.expiresAt <= now) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Invite is no longer pending" });
+      }
+      // A repeat of a confirm that landed.
+      if (!target.claimEmail && target.email === email) return { success: true as const };
+      const changed = () => new TRPCError({ code: "CONFLICT", message: "The email waiting on this invite has changed. Check it again." });
+      if (target.claimEmail !== email) throw changed();
+      await refuseIfAlreadyHere(ctx.db, ctx.companyId, email);
+
+      // The audit row is written first, while the claim is still there to check, and the update has the same check.
+      const claimed = and(
+        eq(invite.id, target.id),
+        eq(invite.companyId, ctx.companyId),
+        eq(invite.tokenHash, target.tokenHash),
+        eq(invite.claimEmail, email),
+        isNull(invite.acceptedAt),
+        isNull(invite.revokedAt),
+        gt(invite.expiresAt, now),
+      );
+      await atomicBatch(ctx.db, [
+        auditInsertGuarded(
+          ctx,
+          { action: "member.invite.confirmEmail", subjectType: "invite", subjectId: target.id, meta: { email, invitedEmail: target.email, role: target.role } },
+          { from: invite, where: claimed },
+        ),
+        ctx.db.update(invite).set({ email, claimEmail: null, claimAt: null }).where(claimed),
+      ]);
+      const after = await read();
+      if (after?.email !== email) throw changed();
+      return { success: true as const };
+    }),
+
+  /**
    * Resend a pending member invite (plan 2026-11-18, Task 8): only the token's hash is stored, so the
    * old link cannot be shown again. A new token replaces it (the old link stops working), the link gets
    * a fresh week, and the invite email goes again. An expired invite that was never revoked or used can
@@ -277,7 +326,7 @@ export const inviteRouter = router({
       // The pending check is in the write itself, and the audit row is written only when it landed, so a
       // resend that races an accept or a revoke changes nothing.
       await atomicBatch(ctx.db, [
-        ctx.db.update(invite).set({ tokenHash, expiresAt }).where(pending),
+        ctx.db.update(invite).set({ tokenHash, expiresAt, claimEmail: null, claimAt: null }).where(pending),
         auditInsertGuarded(
           ctx,
           { action: "member.invite.resend", subjectType: "invite", subjectId: target.id, meta: { email: target.email, role: target.role } },

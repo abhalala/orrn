@@ -54,6 +54,7 @@ describe("signInErrorKey: passkey and Google (plan 2026-11-18)", () => {
 describe("loginErrorKey (the sign-in page's ?error=, from the Google callback and the API error page)", () => {
   test("the server's Google refusal codes", () => {
     expect(loginErrorKey("GOOGLE_NOT_INVITED")).toBe("auth.errors.googleNotInvited");
+    expect(loginErrorKey("GOOGLE_INVITE_WAITING")).toBe("auth.errors.googleInviteWaiting");
     expect(loginErrorKey("GOOGLE_NOT_FOR_STAFF")).toBe("auth.errors.googleNotForStaff");
     expect(loginErrorKey("GOOGLE_EMAIL_NOT_VERIFIED")).toBe("auth.errors.googleEmailNotVerified");
     expect(loginErrorKey("GOOGLE_LINK_FROM_SETTINGS")).toBe("auth.errors.googleLinkFromSettings");
