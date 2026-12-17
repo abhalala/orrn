@@ -221,6 +221,45 @@ test.describe("invite onboarding", () => {
     }
   });
 
+  test("an owner confirms the different Google email that opened an invite", async ({ page }) => {
+    const owner = await plantOwner();
+    const invited = uniqueEmail("invited");
+    const claimEmail = uniqueEmail("their-gmail");
+    await devInvite(page.context().request, { email: invited, role: "manager", companyId: owner.companyId, claimEmail });
+
+    await page.goto("/login");
+    await page.getByLabel("Email", { exact: true }).fill(owner.email);
+    await page.getByLabel("Password", { exact: true }).fill(owner.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/today$/);
+
+    const pending = page.locator("section[aria-labelledby='pending-invites']");
+    for (const locale of ["hi", "en"] as const) {
+      await page.evaluate((l) => localStorage.setItem("orrn.locale", l), locale);
+      for (const width of [375, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto("/settings?tab=team");
+        await expect(page.locator("html")).toHaveAttribute("lang", locale);
+        await expect(pending.getByTestId("invite-claim").filter({ visible: true })).toContainText(claimEmail);
+        await expectNoHorizontalScroll(page);
+        await pending.getByTestId("invite-claim-open").filter({ visible: true }).click();
+        await expect(page.getByRole("dialog")).toContainText(claimEmail);
+        await expect(page.getByRole("dialog")).toContainText(invited);
+        await expectNoSeriousAxe(page);
+        await page.screenshot({ path: test.info().outputPath(`confirm-email-${locale}-${width}.png`) });
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      }
+    }
+
+    await pending.getByTestId("invite-claim-open").filter({ visible: true }).click();
+    await page.getByTestId("invite-claim-confirm").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(pending.getByTestId("invite-claim")).toHaveCount(0);
+    await expect(pending).toContainText(claimEmail);
+    await expect(pending).not.toContainText(invited);
+  });
+
   test("the no-password, create and sign-in views fit at 375, 820 and 1280 in English and Hindi, with no serious axe issues", async ({ page, browser }) => {
     test.slow();
     const { email: noPassword } = await approvedOwnerMagicLink(browser, `Visual ${Math.random().toString(36).slice(2, 6)}`);

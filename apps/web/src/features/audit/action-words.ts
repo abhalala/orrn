@@ -254,6 +254,7 @@ export const AUDIT_ACTION_WORDS: ReadonlySet<string> = new Set([
   "melt.create",
   "member.invite",
   "member.invite.accept",
+  "member.invite.confirmEmail",
   "member.invite.resend",
   "member.invite.revoke",
   "member.remove",
