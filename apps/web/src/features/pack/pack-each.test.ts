@@ -149,6 +149,9 @@ describe("a draft an older version of the screen saved whole", () => {
     expect(d.rejects).toBeUndefined();
     expect(d.pending).toBeUndefined();
     expect(resumeWholeSave(d, "mm")).toBe(d);
+    // Not printed yet: a reload right now offers each label and never prints one made void since by itself.
+    expect(d.bundles.map((b) => b.label)).toEqual([{ state: "failed" }, { state: "failed" }]);
+    expect(saveLanded(resumeWholeSave(old(), "mm"), res, false).bundles.map((b) => b.label)).toEqual([{ state: "none" }, { state: "none" }]);
   });
 
   test("refused: the bundles and rejects stay and are saved one by one", () => {

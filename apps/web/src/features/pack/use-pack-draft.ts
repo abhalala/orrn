@@ -359,10 +359,13 @@ export function resumeWholeSave(d: PackDraft, unit: LengthUnit): PackDraft {
   return { ...d, step: 1, pending: { key: receiptRequestKey(d.sessionKey, input), bundle: d.bundles[0]!, at: 0, groupId: null, input, unsure: true, whole: true } };
 }
 
-/** The whole save has its answer: every row has its number, and the rejects went with them. */
+/**
+ * The whole save has its answer: every row has its number, and the rejects went with them. Its labels stand as not
+ * printed until orrn says which bundles still count, so a reload in between never prints one made void since.
+ */
 function wholeLanded(d: PackDraft, res: { groupId: string; code: string; bundles: readonly { id: string; serial: string; partyNo?: string | null }[] }, canPrint: boolean): PackDraft {
   const { pending: _done, sessionKey: _key, rejects: _sent, ...rest } = d;
-  return { ...rest, groupId: res.groupId, code: res.code, bundles: d.bundles.map((b, i) => (res.bundles[i] ? savedRow(b, res.bundles[i], canPrint) : b)) };
+  return { ...rest, groupId: res.groupId, code: res.code, bundles: d.bundles.map((b, i) => (res.bundles[i] ? { ...savedRow(b, res.bundles[i], canPrint), ...(canPrint ? { label: { state: "failed" as const } } : {}) } : b)) };
 }
 
 function savedRow(bundle: DraftBundle, b: { id: string; serial: string; partyNo?: string | null }, canPrint: boolean): DraftBundle {

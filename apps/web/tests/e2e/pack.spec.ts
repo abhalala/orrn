@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIResponse, type Locator, type Page } from "@playwright/test";
 
 import { signInViaApi, type LocalRole } from "./helpers/accounts";
 import { mockLabelPrinting } from "./helpers/mock-printing";
@@ -147,19 +147,28 @@ async function typeBundle(page: Page, weight: string, pieces: string) {
   await confirmBundle(page);
 }
 
+type SavedAnswer = { groupId: string; bundles: { id: string }[] };
+
+/** What orrn answered to a save that landed, though the page never sees it. */
+async function savedAnswer(res: APIResponse): Promise<SavedAnswer> {
+  expect(res.ok()).toBe(true);
+  const [first] = (await res.json()) as { result: { data: SavedAnswer } }[];
+  return first!.result.data;
+}
+
 /**
  * The first save of `procedure` meets a server error for as long as it is sent; other saves go through.
- * `lands` = orrn saved it all the same.
+ * `lands` = orrn saved it all the same (`saved` is what it answered).
  */
 async function stuckSave(page: Page, procedure: string, lands: boolean) {
-  const stuck = { key: "", tries: 0 };
+  const stuck = { key: "", tries: 0, saved: null as SavedAnswer | null };
   await page.route(`**/trpc/${procedure}*`, async (route) => {
     const key = /"clientRequestId":"([^"]+)"/.exec(route.request().postData() ?? "")?.[1];
     if (!key) return route.continue();
     stuck.key ||= key;
     if (key !== stuck.key) return route.continue();
     stuck.tries += 1;
-    if (lands && stuck.tries === 1) await route.fetch();
+    if (lands && stuck.tries === 1) stuck.saved = await savedAnswer(await route.fetch());
     return route.fulfill({ status: 500, json: [{ error: { message: "Internal error", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }] });
   });
   return stuck;
@@ -582,11 +591,12 @@ test.describe("pack", () => {
     });
     // It lands, its answer is lost, and the next try meets a server error.
     let tries = 0;
+    let first: SavedAnswer | null = null;
     await page.route("**/trpc/bundle.createReceipt*", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       tries += 1;
       if (tries === 1) {
-        await route.fetch();
+        first = await savedAnswer(await route.fetch());
         return route.abort("failed");
       }
       return route.fulfill({ status: 500, json: [{ error: { message: "Internal error", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }] });
@@ -603,10 +613,12 @@ test.describe("pack", () => {
     await panel.getByRole("button", { name: "Try again" }).click();
     await expect(savedRows(page).locator("[data-slot='bundle-serial']")).toHaveCount(2);
     await expect(page.locator("[data-slot='label-state'][data-label='sent']")).toHaveCount(2);
-    expect(printer.printed).toHaveLength(2);
+    const { groupId, bundles } = first as unknown as SavedAnswer;
+    expect([...printer.printed].sort()).toEqual(bundles.map((x) => x.id).sort());
     await page.getByRole("button", { name: "Review", exact: true }).click();
     await page.getByRole("button", { name: "Finish session" }).click();
     await page.waitForURL(SESSION_URL);
+    expect(new URL(page.url()).pathname).toBe(`/pack/${groupId}`);
     const group = await trpcQuery<{ bundles: unknown[] }>(page, "bundle.getGroup", { id: new URL(page.url()).pathname.split("/").pop()! });
     expect(group.bundles).toHaveLength(2);
   });
@@ -649,7 +661,6 @@ test.describe("pack", () => {
   test("a bundle whose save never clears: the packer leaves it, what orrn saved stays, and packs on", async ({ page }) => {
     await open(page, "/pack/new", { width: 375 });
     await chooseDieAndLength(page);
-    const before = await trpcQuery<{ items: { id: string }[] }>(page, "bundle.listGroups", {});
     const stuck = await stuckSave(page, "bundle.createReceipt", true);
     await page.keyboard.type("47.90");
     await page.keyboard.press("Enter");
@@ -676,14 +687,12 @@ test.describe("pack", () => {
     await warning.getByRole("button", { name: "Start a new session" }).click();
     await packsAfresh(page);
 
-    const seen = new Set(before.items.map((g) => g.id));
-    const after = await trpcQuery<{ items: { id: string }[] }>(page, "bundle.listGroups", {});
-    const kept: number[] = [];
-    for (const g of after.items.filter((x) => !seen.has(x.id))) {
-      const group = await trpcQuery<{ bundles: { weightG: number; status: string }[] }>(page, "bundle.getGroup", { id: g.id });
-      kept.push(...group.bundles.filter((b) => b.status === "available").map((b) => b.weightG));
-    }
-    expect(kept).toEqual(expect.arrayContaining([47_900, 48_300]));
+    const { groupId, bundles } = stuck.saved!;
+    const kept = await trpcQuery<{ bundles: { id: string; status: string }[] }>(page, "bundle.getGroup", { id: groupId });
+    expect(kept.bundles.map(({ id, status }) => ({ id, status }))).toEqual([{ id: bundles[0]!.id, status: "available" }]);
+    // The bundle packed afterwards is in a session of its own.
+    const next = await page.evaluate(() => (JSON.parse(sessionStorage.getItem("orrn.packDraft")!) as { groupId: string }).groupId);
+    expect(next).not.toBe(groupId);
   });
 
   test("rejects whose save never clears: the session finishes without them after a warning", async ({ page }) => {
