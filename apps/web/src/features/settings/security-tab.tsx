@@ -21,6 +21,7 @@ export function SecurityTab() {
   const queryClient = useQueryClient();
   const { data: me } = useMe();
   const on = me?.company?.requireStrongSignIn === true;
+  const pinOn = me?.company?.settings.pinLogin === true;
   const owner = me?.company?.role === "owner";
 
   const save = useMutation(
@@ -43,6 +44,7 @@ export function SecurityTab() {
         <Note>{t("settings.security.body")}</Note>
       </div>
       {owner ? (
+        <>
         <SwitchRow
           testId="switch-requireStrongSignIn"
           label={t("settings.security.require")}
@@ -51,6 +53,15 @@ export function SecurityTab() {
           pending={save.isPending}
           onToggle={() => save.mutate({ requireStrongSignIn: !on })}
         />
+        <SwitchRow
+          testId="switch-pinLogin"
+          label={t("settings.security.pin")}
+          hint={on ? t("settings.security.pinBlocked") : t("settings.security.pinHint")}
+          on={pinOn}
+          pending={save.isPending}
+          onToggle={() => save.mutate({ pinLogin: !pinOn })}
+        />
+        </>
       ) : (
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-card px-4 py-3">

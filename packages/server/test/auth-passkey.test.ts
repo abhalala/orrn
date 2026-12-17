@@ -230,7 +230,7 @@ describe("passkey endpoints", () => {
 describe("auth.methods", () => {
   test("auth.methods without Google secrets", async () => {
     const methods = await env.caller(null).auth.methods();
-    expect(methods).toEqual({ google: false, passkey: { rpID: WEB_HOST }, native: { ios: false, android: false } });
+    expect(methods).toEqual({ google: false, passkey: { rpID: WEB_HOST }, native: { ios: false, android: false }, pin: false });
   });
 
   test("auth.methods says which phone apps have a passkey association", async () => {

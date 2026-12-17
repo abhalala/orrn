@@ -101,6 +101,8 @@ export const BUDDY_DECISIONS = {
     "company.switch": deny("Changes which plant the person works in; the grant names one plant."),
     "company.updateSettings": deny("Company settings, including the secure sign-in policy (§4.2)."),
     "company.membersUpdateRole": deny("Changes a member's role (§4.2)."),
+    "company.membersAddOperator": deny("Adds a member with a PIN (§4.2)."),
+    "company.membersSetPin": deny("Sets a sign-in secret (§4.2)."),
     "company.membersRemove": deny("Removes a member (§4.2)."),
     "foundry.casts.setSeriesStart": deny("Writes a company setting (the cast series start) (§4.2)."),
 

@@ -10,6 +10,8 @@ import { signInMethodsFor } from "@orrn/auth/sign-in-methods";
 import { mayHandOutRole } from "@orrn/domain";
 import { env } from "@orrn/env/server";
 import { acceptInvite, inviteHeldBy } from "../lib/acceptInvite";
+import { hasNoEmail } from "@orrn/auth/pin-roles";
+import { isPinSession } from "../lib/tenantContext";
 import { hasLivePortalRow } from "../lib/portal";
 import { atomicBatch } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
@@ -148,6 +150,8 @@ export const inviteRouter = router({
     .mutation(async ({ ctx, input }) => {
       // Emails are compared case-insensitively everywhere; store them lower-cased (audit S7).
       const email = input.email.toLowerCase();
+      // An operator's placeholder address receives nothing.
+      if (hasNoEmail(email)) throw new TRPCError({ code: "BAD_REQUEST", message: "Type a real email address" });
       if (!mayHandOutRole(ctx.role, input.role)) {
         throw new TRPCError({
           code: "FORBIDDEN",
@@ -435,6 +439,8 @@ export const inviteRouter = router({
       // accepts invites as it makes the account, then the invite page asks again).
       if (!targetInvite.acceptedAt && targetInvite.expiresAt < new Date()) throw deadInvite();
 
+      // A PIN is for the plant that set it: joining another takes the person's own sign-in.
+      if (isPinSession(ctx)) throw new TRPCError({ code: "FORBIDDEN", message: "You signed in with a PIN. Sign in another way to join." });
       // Check if the user is already authenticated
       if (!ctx.session) {
          if (targetInvite.acceptedAt) throw deadInvite();

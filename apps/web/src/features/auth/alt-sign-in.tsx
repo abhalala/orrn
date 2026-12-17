@@ -57,10 +57,10 @@ export function GoogleMark() {
  * wanted), Google where the stage has it (`auth.methods`). A failed read only hides Google (the other
  * ways in still work): no global error toast on sign-in.
  */
-export function useAltSignInButtons(passkey = true): { passkey: boolean; google: boolean } {
+export function useAltSignInButtons(passkey = true): { passkey: boolean; google: boolean; pin: boolean } {
   const [passkeyAvailable] = useState(() => passkey && passkeySupport().available);
   const methods = useQuery({ ...trpc.auth.methods.queryOptions(), staleTime: Infinity, retry: false, meta: INLINE_ERROR_META });
-  return { passkey: passkeyAvailable, google: methods.data?.google === true };
+  return { passkey: passkeyAvailable, google: methods.data?.google === true, pin: methods.data?.pin === true };
 }
 
 /** The "or" line between ways in. */

@@ -13,7 +13,7 @@ import ReactDOM from "react-dom/client";
 import Loader from "@/shared/components/loader";
 import { routeTree } from "./routeTree.gen";
 import { queryClient, registerSessionEndedHandler, registerStrongSignInHandler, trpc } from "@/shared/utils/trpc";
-import { createStrongSignInHandler, rememberStrongSignInPlant, STRONG_SIGN_IN_ERROR } from "@/shared/lib/strong-sign-in";
+import { createStrongSignInHandler, rememberStrongSignInPlant } from "@/shared/lib/strong-sign-in";
 
 /**
  * BACKLOG 22: a person who asked the system for less motion gets no route cross-fade at all: no view
@@ -88,7 +88,7 @@ registerStrongSignInHandler(
     remember: rememberStrongSignInPlant,
     // Loaded on demand: the sign-out steps pull the pack and press modules, which the entry must not carry.
     signOut: async () => (await import("@/shared/lib/sign-out")).signOutAndReset(() => {}),
-    toLogin: () => router.navigate({ to: "/login", search: { error: STRONG_SIGN_IN_ERROR }, replace: true }),
+    toLogin: (reason) => router.navigate({ to: "/login", search: { error: reason }, replace: true }),
     refreshMe: () => queryClient.invalidateQueries({ queryKey: trpc.auth.me.queryKey() }),
     toWelcome: () => router.navigate({ to: "/welcome", replace: true }),
   }),
