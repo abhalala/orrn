@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12656 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -2890,7 +2890,7 @@ Counts: 12656 screen strings in 60 groups, 45 guides with 866 strings.
 | `reason.weightRange` | {column} reads as {weight}, too heavy to be right. Check the unit in the column name. | {column} {weight} पढ़ा गया, जो सही होने के लिए बहुत ज़्यादा है। कॉलम के नाम में यूनिट जांचें। |
 | `reason.alreadyImported` | This row was already imported from an earlier copy of this file. Its row number and values match, so orrn won't add it again. | यह लाइन (वही लाइन नंबर, वही वैल्यू) इस फ़ाइल की पहले की कॉपी से इम्पोर्ट हो चुकी है, इसलिए दोबारा नहीं जोड़ी गई। |
 
-### masters (257)
+### masters (259)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3076,6 +3076,8 @@ Counts: 12656 screen strings in 60 groups, 45 guides with 866 strings.
 | `streams.seed` | Add the foundry's streams | भट्टी की स्ट्रीम जोड़ें |
 | `streams.empty` | No return streams yet | अभी कोई रिटर्न स्ट्रीम नहीं है |
 | `streams.emptyBody` | Add the streams from the foundry sheet in one go, or add your own. | भट्टी की शीट वाली स्ट्रीम एक बार में जोड़ें, या अपनी जोड़ें। |
+| `streams.stockNote` | Adding a stream puts no stock in it. On hand starts at 0 and moves with melts and the press. If the plant already holds some, enter it once as the opening balance. | स्ट्रीम जोड़ने से उसमें स्टॉक नहीं आता। मात्रा 0 से शुरू होती है और मेल्ट और प्रेस के साथ बदलती है। प्लांट में पहले से माल है तो उसे एक बार ओपनिंग बैलेंस में भरें। |
+| `streams.stockLink` | Set opening balances | ओपनिंग बैलेंस डालें |
 | `streams.columns.code` | Code | कोड |
 | `streams.columns.name` | Name | नाम |
 | `streams.columns.kind` | Kind | किस्म |
@@ -4814,7 +4816,7 @@ Please check, Lalubhai:
 | `emptyBody` | Nothing matches this filter. | इस फ़िल्टर में कुछ नहीं मिला। |
 | `error` | The requests didn't load. Check the connection and try again. | रिक्वेस्ट लोड नहीं हुईं। कनेक्शन देखें और फिर से कोशिश करें। |
 
-### dieRoom (572)
+### dieRoom (571)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4927,7 +4929,6 @@ Please check, Lalubhai:
 | `bands.noCopies` | No copies on this weight range. | इस वज़न रेंज पर कोई कॉपी नहीं। |
 | `bands.liftedTo` | {code} moved to {band} on {date} | {code} को {date} को {band} में ले गए |
 | `card.makerDieNo` | Maker die no. | मेकर का die नंबर |
-| `card.makerProjectNo` | Maker project no. | मेकर का प्रोजेक्ट नंबर |
 | `card.title` | Die card | Die कार्ड |
 | `card.alloy` | Alloy | अलॉय |
 | `card.temper` | Temper | टेम्पर |

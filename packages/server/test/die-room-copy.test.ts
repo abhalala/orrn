@@ -61,6 +61,24 @@ const sectionInput = (p: Plant, over: Record<string, unknown> = {}) => ({
   id: p.sectionId, series: "Domal", sectionCode: "12170", weightMinG: 5_900, weightMaxG: 6_200, dimensions: {}, ...over,
 });
 
+describe("supplier suggestions", () => {
+  test("names already on this plant's dies, once each, and never another plant's", async () => {
+    const p = await plant();
+    const other = await plant();
+    await copy(other, { supplier: "Other plant supplier" });
+    for (const supplier of ["Sample Dies", " sample dies ", "Best Tools", "", null]) await copy(p, { supplier });
+    const names = await p.dieRoom.dieInstance.suppliers();
+    expect(names.map((n) => n.toLowerCase())).toEqual(["best tools", "sample dies"]);
+  });
+
+  test("a card saved without the maker's project number keeps the saved one", async () => {
+    const p = await plant();
+    const a = await copy(p, { makerProjectNo: "PRJ-1" });
+    await p.dieRoom.dieInstance.update({ id: a.id, makerDieNo: "M-1" });
+    expect(await row(a.id)).toMatchObject({ makerDieNo: "M-1", makerProjectNo: "PRJ-1" });
+  });
+});
+
 describe("copy status (spec §E1 state machine)", () => {
   test("create -> available; in_use and at_maker cannot be typed; a new copy cannot start at nitriding", async () => {
     const p = await plant();

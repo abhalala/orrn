@@ -29,7 +29,7 @@ import { useDieOwners } from "@/shared/lib/die-owners";
 import { trpc } from "@/shared/utils/trpc";
 import { browserOnline } from "@/shared/lib/sign-out-core";
 
-import { ErrorLines } from "./error-lines";
+import { ErrorLines, usePressError } from "./error-lines";
 import { pressErrorText, pressErrorToast, roleCan, useActionKey, useCompanyTimeZone, useHolds } from "./hooks";
 import { OutboxBanner, queuedText, useOnline, useStationSend, type SendResult } from "./outbox-hooks";
 import { BreakdownWorkOrderButton } from "@/features/maintenance/station-breakdown";
@@ -162,7 +162,7 @@ function BannerBlock({ banner, data, tz, actions }: { banner: Banner; data: RunD
   const fmt = useFmt();
   const runId = data.run.id;
   const refresh = useRunWrite(runId);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = usePressError();
   const [handover, setHandover] = useState(false);
   const [voiding, setVoiding] = useState(false);
   const startKey = useActionKey();
@@ -257,7 +257,7 @@ function BannerBlock({ banner, data, tz, actions }: { banner: Banner; data: RunD
       {data.run.purpose === "sample" ? <p className="m-0 text-[15px] font-medium">{t("press.console.sampleBanner")}</p> : null}
       {data.run.purpose === "other" ? <p className="m-0 text-[15px] font-medium">{t("press.console.otherBanner")}</p> : null}
       {error ? (
-        <ErrorLines message={error} className="m-0 text-[15px] font-medium text-destructive" />
+        <ErrorLines error={error} className="m-0 text-[15px] font-medium text-destructive" />
       ) : null}
       <FormActions sticky={false} className="max-sm:flex-col max-sm:[&>*]:flex-none sm:justify-start">
         {actions.start ? (
@@ -505,7 +505,7 @@ function VoidDialog({ data, onClose, onSaved }: { data: RunDetail; onClose: () =
   const reasons = useQuery(trpc.press.reasons.queryOptions({ kind: "void" }));
   const [reasonId, setReasonId] = useState("");
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = usePressError();
   const pick = (reasons.data ?? []).find((r) => r.id === reasonId);
   const voidRun = useMutation({
     ...trpc.press.runs.void.mutationOptions(),
@@ -554,7 +554,7 @@ function VoidDialog({ data, onClose, onSaved }: { data: RunDetail; onClose: () =
         <Field label={t("press.console.downtimeNote")}>
           <TextArea value={note} onChangeText={setNote} rows={2} maxLength={500} />
         </Field>
-        {error ? <ErrorLines message={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
+        {error ? <ErrorLines error={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
       </div>
     </Dialog>
   );
@@ -571,7 +571,7 @@ function HandoverDialog({ data, onClose, onSaved }: { data: RunDetail; onClose: 
   const [operatorId, setOperatorId] = useState(data.run.operatorId ?? NONE);
   const [reliefId, setReliefId] = useState(data.run.reliefOperatorId ?? NONE);
   const [supervisorId, setSupervisorId] = useState(data.run.supervisorId ?? NONE);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = usePressError();
   const save = useMutation({
     ...trpc.press.runs.handover.mutationOptions(),
     onSuccess: async () => {
@@ -627,7 +627,7 @@ function HandoverDialog({ data, onClose, onSaved }: { data: RunDetail; onClose: 
             <Select value={supervisorId} onValueChange={setSupervisorId} options={bosses} />
           </Field>
         </Can>
-        {error ? <ErrorLines message={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
+        {error ? <ErrorLines error={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
       </div>
     </Dialog>
   );
@@ -643,7 +643,7 @@ function DowntimeCard({ data, tz, canStart }: { data: RunDetail; tz: string; can
   const [open, setOpen] = useState(false);
   const [reasonId, setReasonId] = useState("");
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = usePressError();
   const start = useMutation({
     ...trpc.press.downtime.start.mutationOptions(),
     onSuccess: async () => {
@@ -718,7 +718,7 @@ function DowntimeCard({ data, tz, canStart }: { data: RunDetail; tz: string; can
           ))}
         </ul>
       )}
-      {error && !open ? <ErrorLines message={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
+      {error && !open ? <ErrorLines error={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
       <Sheet
         open={open}
         onOpenChange={(o) => {
@@ -757,7 +757,7 @@ function DowntimeCard({ data, tz, canStart }: { data: RunDetail; tz: string; can
           <Field label={t("press.console.downtimeNote")} hint={pick && (pick.requiresNote || pick.code === "other") ? t("press.console.noteRequired") : undefined}>
             <TextArea value={note} onChangeText={setNote} rows={3} maxLength={500} />
           </Field>
-          {error ? <ErrorLines message={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
+          {error ? <ErrorLines error={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
         </div>
       </Sheet>
     </Card>
@@ -774,7 +774,7 @@ function LoggedPanel({ data, unit }: { data: RunDetail; unit: LengthUnit }) {
   const refresh = useRunWrite(data.run.id);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = usePressError();
   const reopen = useMutation({
     ...trpc.press.runs.reopen.mutationOptions(),
     onSuccess: async () => {
@@ -867,7 +867,7 @@ function LoggedPanel({ data, unit }: { data: RunDetail; unit: LengthUnit }) {
           <Field label={t("press.console.reopenWhy")}>
             <TextArea value={reason} onChangeText={setReason} rows={3} maxLength={500} />
           </Field>
-          {error ? <ErrorLines message={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
+          {error ? <ErrorLines error={error} className="m-0 text-[14px] font-medium text-destructive" /> : null}
         </div>
       </Dialog>
     </>

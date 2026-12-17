@@ -5,6 +5,7 @@ import { PageHeader } from "@orrn/ui/components/page-header";
 import { ResponsiveList, type ResponsiveListColumn } from "@orrn/ui/components/responsive-list";
 import { Tabs } from "@orrn/ui/components/tabs";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -243,6 +244,18 @@ function StreamsTab() {
         hasRows={rows.length > 0}
         add={<AddButton label={t("masters.streams.add")} onClick={() => setSheet({ open: true })} />}
       />
+      {rows.some((r) => r.active && !r.hasOpening) ? (
+        <MasterNote
+          body={t("masters.streams.stockNote")}
+          action={
+            <Can do="masters.publish">
+              <Button asChild variant="secondary" size="sm">
+                <Link to="/foundry/stock">{t("masters.streams.stockLink")}</Link>
+              </Button>
+            </Can>
+          }
+        />
+      ) : null}
       <ResponsiveList
         rows={filterByShow(rows, show)}
         columns={columns}
