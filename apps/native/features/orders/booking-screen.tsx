@@ -1,5 +1,5 @@
 import { dieLabel, isDieCopyGone, readFloorSettings } from "@orrn/domain";
-import { useT } from "@orrn/i18n";
+import { useT, type Translate } from "@orrn/i18n";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
@@ -22,6 +22,7 @@ import { useDebounced } from "@/features/more/use-debounced";
 import { announce } from "@/lib/a11y";
 import { feedback } from "@/lib/feedback";
 import { randomId } from "@/lib/random-id";
+import { mapSentence } from "@/lib/server-refusal";
 import { useLengthUnit } from "@/utils/length";
 import { can, useMe } from "@/utils/me";
 import { queryClient, trpc } from "@/utils/trpc";
@@ -236,7 +237,7 @@ function DiePicker({ line, error, onPick, onClear }: { line: LineDraft; error: s
   );
 }
 
-/** Any copy (the die room picks), one copy, or "tier N or better" for a tier some copy holds. */
+/** Any copy (the die room picks), one copy, or a die rank some copy holds (the old hand-set rank, not a weight range). */
 function CopyChoice({ sectionId, value, onChange }: { sectionId: string; value: string; onChange: (v: string) => void }) {
   const { t } = useT();
   const { data: me } = useMe();
@@ -315,6 +316,12 @@ function QtyInputs({ line, error, onChange }: { line: LineDraft; error: string |
   );
 }
 
+/** Why the other side can't be worked out: the server's reason in the person's language, else the general line. */
+function quoteProblem(t: Translate, message: string | undefined): string {
+  const hit = message ? mapSentence(message, t) : null;
+  return hit ? t(hit.key, hit.vars) : t("orders.form.quoteFailed");
+}
+
 /** The server's other side of the line, shown while the person types. Nothing here is worked out on the phone. */
 function QuoteView({ line, onChange }: { line: LineDraft; onChange: (patch: Partial<LineDraft>) => void }) {
   const { t } = useT();
@@ -325,19 +332,25 @@ function QuoteView({ line, onChange }: { line: LineDraft; onChange: (patch: Part
   const quote = useQuery({ ...trpc.orders.quote.queryOptions(settled!), enabled: settled !== null, retry: false });
   if (!args) return null;
   if (settled === null || key !== JSON.stringify(args) || quote.isFetching) return <Text className="font-sans text-[15px] text-ink-muted">{t("orders.form.quoting")}</Text>;
-  if (quote.isError || !quote.data) return <Text accessibilityLiveRegion="polite" className="font-sans text-[15px] text-destructive">{t("orders.form.quoteFailed")}</Text>;
+  if (quote.isError || !quote.data) return <Text accessibilityLiveRegion="polite" className="font-sans text-[15px] text-destructive">{quoteProblem(t, quote.error?.message)}</Text>;
   const q = quote.data;
+  const { pcs, impliedG, basisMilli } = q;
   const typedKg = line.basis === "kg" ? orderKgText(q.kgG) : null;
-  const basisLine = q.basisNote
-    ? t("orders.form.noReading")
-    : q.weightBasis === "copy_current"
-      ? t("orders.form.basisUsingCopy", { milli: milliText(q.basisMilli), copy: q.copyCode ?? "" })
-      : t("orders.form.basisUsingBand", { milli: milliText(q.basisMilli) });
+  const basisLine =
+    basisMilli == null
+      ? t("orders.form.rangeUnknown")
+      : q.basisNote
+        ? t("orders.form.noReading")
+        : q.weightBasis === "copy_current"
+          ? t("orders.form.basisUsingCopy", { milli: milliText(basisMilli), copy: q.copyCode ?? "" })
+          : t("orders.form.basisUsingBand", { milli: milliText(basisMilli) });
   return (
     <View accessibilityLiveRegion="polite" className="gap-2 rounded-card border border-hairline bg-surface p-4">
-      <Text className="font-sans-semibold text-base text-ink">
-        {typedKg ? t("orders.form.impliedLine", { pcs: pcsText(q.pcs), implied: orderKgText(q.impliedG), kg: typedKg }) : t("orders.form.quoteLine", { pcs: pcsText(q.pcs), kg: orderKgText(q.kgG) })}
-      </Text>
+      {pcs == null || impliedG == null ? null : (
+        <Text className="font-sans-semibold text-base text-ink">
+          {typedKg ? t("orders.form.impliedLine", { pcs: pcsText(pcs), implied: orderKgText(impliedG), kg: typedKg }) : t("orders.form.quoteLine", { pcs: pcsText(pcs), kg: orderKgText(q.kgG) })}
+        </Text>
+      )}
       <Text className="font-sans text-sm text-ink-muted">{basisLine}</Text>
       {q.copyMilli != null ? (
         <SegmentedControl<WeightBasis>

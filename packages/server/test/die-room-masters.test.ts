@@ -108,7 +108,7 @@ describe("bands and the duplicate guard (FP-DR-02/03)", () => {
       .create({ sectionId: p.sectionId, wallTenthMm: 12, weightMinG: 5_900, weightMaxG: 6_200 })
       .then(() => null, (e: unknown) => e as { code: string; meta: Record<string, unknown> });
     expect(primaryClash).toMatchObject({ code: "CONFLICT" });
-    expect(primaryClash!.meta).toEqual({ existing: { sectionCode: "12170", series: "Domal", wallTenthMm: 12, weightMinG: 5_900, weightMaxG: 6_200, bandId: "primary" } });
+    expect(primaryClash!.meta).toEqual({ existing: { sectionCode: "12170", series: "Domal", wallTenthMm: 12, wallHundredthMm: 120, weightMinG: 5_900, weightMaxG: 6_200, bandId: "primary" } });
 
     const { id: heavy } = await p.manager.die.bands.create({ sectionId: p.sectionId, wallTenthMm: 14, weightMinG: 6_200, weightMaxG: 6_600, label: "6.2-6.6" });
     const dup = await p.manager.die.bands
@@ -445,14 +445,14 @@ describe("dev seed: die room demo (idempotent)", () => {
     const [m] = await env.db.select().from(membership).where(and(eq(membership.companyId, companyId), eq(membership.role, "owner")));
     const caller = env.callerForUser(m!.userId);
     const tee = (await caller.die.list({ search: "13090" })).items[0]!;
-    expect(tee.worstTone).toBe("red"); // 13090-2 amber (+9.3 %), 13090-3 red on the heavy band (+10.3 %)
+    expect(tee.worstTone).toBe("red"); // 13090-2 reads in tier 2 (no drift), 13090-3 red on the heavy range (+10.3 %)
     const card = await caller.die.get({ id: tee.id });
     expect(card.copies.map((c) => [c.code, c.tone, c.position])).toEqual([
       ["13090-1", "green", "in"],
-      ["13090-2", "amber", "above"],
+      ["13090-2", "none", "in"],
       ["13090-3", "red", "above"],
       ...["13090-4", "13090-5", "13090-6", "13090-7", "13090-8", "13090-9"].map((code) => [code, "green", "in"]),
-      ["13090-10", "amber", "above"],
+      ["13090-10", "none", "in"],
       // Nine copies on trial, no reading yet (W2-DR2).
       ...Array.from({ length: 9 }, (_, i) => [`13090-${11 + i}`, "none", null]),
     ]);

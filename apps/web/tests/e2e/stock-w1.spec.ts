@@ -139,7 +139,10 @@ test.describe("stock: Yards tab, filters in the URL, same totals on every tab", 
       seen[tab] = await line.getAttribute("data-in-stock-g");
     }
     expect(new Set(Object.values(seen))).toEqual(new Set(["96000"]));
-    // Bundles "All" lists every status apart from the in-stock figure.
+    // The Bundles tab opens on what is in stock, which needs no second line; "All" lists every status apart.
+    await expect(page.locator(`[data-serial='${s.serials[2]}']`).first()).toBeVisible();
+    await expect(page.getByTestId("stock-listed")).toHaveCount(0);
+    await page.goto(`/stock/bundles?customer=${s.cust.id}&status=all`);
     await expect(page.getByTestId("stock-listed")).toContainText("4 bundles");
     await expect(page.getByTestId("stock-listed")).toContainText("In stock 2");
     await expect(page.getByTestId("stock-listed")).toContainText("Held 1");

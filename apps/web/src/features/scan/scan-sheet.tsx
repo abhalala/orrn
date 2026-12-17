@@ -389,9 +389,7 @@ function DispatchPanel({ mode, active }: { mode: Extract<ScanMode, { kind: "disp
       )) as AddBundlesReport;
       if (report.capacity) setCapacity(report.capacity);
       const result = report.results?.[0];
-      // "Add anyway" sends the bundle's id, and its report names an added bundle by number, a refused one by the code sent.
-      const byCode = result ? resultOutcome(result) : addOutcome(report, code);
-      const outcome = byCode.kind === "notFound" && opts.serial ? addOutcome(report, opts.serial) : byCode;
+      const outcome = result ? resultOutcome(result) : addOutcome(report, code);
       switch (outcome.kind) {
         case "added": {
           countRef.current += 1;

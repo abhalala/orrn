@@ -37,8 +37,10 @@ import {
   companyFloor,
   lineQty,
   loadSection,
+  piecesUnknown,
   resolveLines,
   sectionCopies,
+  storedBasis,
 } from "../lib/orderLines";
 import { batchAbortUnless, isBatchAbort, kgText, lineBalancePage, lineTotals } from "../lib/orders";
 import { holdsOf, releaseOrderHoldsStatements } from "../lib/orderHold";
@@ -135,6 +137,7 @@ export async function orderConfirmBlockers(db: OrrnDb, companyId: string, order:
     poNumber: order.poNumber,
     dieRequired: floor.floor.dieRequiredOnSalesOrder && !floor.floor.settingUp,
     lines: lines.map((l) => ({
+      piecesUnknown: piecesUnknown(l),
       pcs: l.pcs,
       kgG: l.kgG,
       cutLengthMm: l.cutLengthMm,
@@ -256,21 +259,25 @@ async function quoteLine(
   floor: Awaited<ReturnType<typeof companyFloor>>,
 ) {
   let stored: typeof salesOrderLine.$inferSelect | null = null;
+  let rangeOnly = false;
   if (input.lineId) {
     const [row] = await ctx.db
-      .select()
+      .select({ line: salesOrderLine, source: salesOrder.source })
       .from(salesOrderLine)
+      .innerJoin(salesOrder, and(eq(salesOrder.id, salesOrderLine.salesOrderId), eq(salesOrder.companyId, ctx.companyId)))
       .where(and(eq(salesOrderLine.id, input.lineId), eq(salesOrderLine.companyId, ctx.companyId)))
       .limit(1);
     if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Order line not found" });
-    stored = row;
+    stored = row.line;
+    // Quoted as it will be saved: a party's own order never takes a copy's reading without a known range.
+    rangeOnly = row.source === "portal";
   }
   const section = await loadSection(ctx.db, ctx.companyId, input.sectionId);
   const copies = await sectionCopies(ctx.db, ctx.companyId, section, floor.floor.settingUp);
   const keepsBasis =
     stored != null &&
     stored.qtyBasis != null &&
-    stored.kgPer12ftMilli != null &&
+    storedBasis(stored.kgPer12ftMilli) !== null &&
     stored.dieId === input.sectionId &&
     (input.dieInstanceId ?? null) === (stored.dieInstanceId ?? null) &&
     (input.weightBasis === undefined || input.weightBasis === stored.weightBasis);
@@ -282,19 +289,21 @@ async function quoteLine(
       ? {
           weightBasis: stored.weightBasis ?? ("copy_current" as const),
           basisMilli: stored.kgPer12ftMilli!,
-          bandStartMilli: stored.bandStartMilli ?? section.weightMinG,
+          bandStartMilli: stored.bandStartMilli ?? (section.rangeKnown ? section.weightMinG : null),
           copyMilli: stored.copyMilli,
           readingId: stored.readingId,
           basisNote: stored.basisNote,
           copyId: stored.dieInstanceId,
           copyCode: stored.dieInstanceId ? (copies.find((c) => c.id === stored.dieInstanceId)?.code ?? null) : null,
         }
-      : chooseBasis(section, copies, { pinnedCopyId: input.dieInstanceId, weightBasis: input.weightBasis });
-  const qty = lineQty(input, basis.basisMilli, floor.unit);
+      : chooseBasis(section, copies, { pinnedCopyId: input.dieInstanceId, weightBasis: input.weightBasis, rangeOnly });
+  const qty = lineQty(input, basis.basisMilli, floor.unit, section.sectionCode);
   return {
     ...basis,
     ...qty,
     locked: keepsBasis,
+    /** False = no known weight range for this die. With no reading either, `basisMilli` and `pcs` are null. */
+    rangeKnown: section.rangeKnown,
     alloy: section.alloy ?? floor.floor.defaultAlloy,
     temper: section.temper ?? floor.floor.defaultTemper,
     lengthUnit: floor.unit,
@@ -562,7 +571,7 @@ export const orderFlowProcedures = {
         for (const t of [b, order]) {
           if (r.quote) {
             t.lines += 1;
-            t.pcs += r.quote.pcs;
+            t.pcs += r.quote.pcs ?? 0;
             t.kgG += r.quote.kgG;
           } else {
             t.failed += 1;
@@ -592,7 +601,7 @@ export const orderFlowProcedures = {
     )
     .mutation(async ({ ctx, input }) => {
       const [line] = await ctx.db
-        .select({ line: salesOrderLine, orderStatus: salesOrder.status, orderNumber: salesOrder.number })
+        .select({ line: salesOrderLine, orderStatus: salesOrder.status, orderNumber: salesOrder.number, source: salesOrder.source })
         .from(salesOrderLine)
         .innerJoin(salesOrder, and(eq(salesOrder.id, salesOrderLine.salesOrderId), eq(salesOrder.companyId, ctx.companyId)))
         .where(and(eq(salesOrderLine.id, input.lineId), eq(salesOrderLine.companyId, ctx.companyId)))
@@ -628,7 +637,7 @@ export const orderFlowProcedures = {
             temper: l.temper,
           },
         ],
-        { canPrice: false, floor },
+        { canPrice: false, floor, rangeOnly: line.source === "portal" },
       );
       const next = resolved!;
       const strip = (await lineStrips(ctx.db, ctx.companyId, [l.id])).get(l.id)!;

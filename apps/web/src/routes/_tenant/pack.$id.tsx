@@ -46,7 +46,7 @@ type SessionBundle = {
   locationId: string | null;
   /** The server's band verdict (D15): the same one `/b/$serial` and the stock lists show. */
   kgPer12ftMilli: number | null;
-  band: { position: LineVerdict["position"] };
+  band: { position: LineVerdict["position"]; fit: LineVerdict["fit"] };
 };
 
 const STATUS_ORDER: BundleStatus[] = ["available", "reserved", "dispatched", "void"];

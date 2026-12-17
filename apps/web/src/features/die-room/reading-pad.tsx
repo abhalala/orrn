@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { requestIdFor } from "@/features/dispatch/request-key";
 import { trpc } from "@/shared/utils/trpc";
 
-import { bandTitle, parseKgToMilli, refusalText } from "./die-room-model";
+import { parseKgToMilli, rangeTitle, refusalText, type RangeLike } from "./die-room-model";
 import { PLANT_SECTION_TEXT, readingWeightLabel } from "./reading-text";
 import { PlantInput } from "@/shared/components/plant-input";
 import { followsPlant, keypadStep, MASS_KG, SECTION_KG12 } from "@/shared/lib/plant-input";
@@ -39,7 +39,7 @@ export function ReadingPad({
   dieInstanceId: string;
   code: string;
   lastMilli: number | null;
-  band: { wallTenthMm: number; weightMinG: number; weightMaxG: number } | null;
+  band: RangeLike | null;
 }) {
   const fmt = useFmt();
   const { t } = useT();
@@ -134,9 +134,9 @@ export function ReadingPad({
             data-testid="reading-value"
           />
         </Field>
-        {band ? (
+        {band && band.weightMaxG > 0 ? (
           <p className="m-0 text-[13px] leading-5 text-muted-foreground">
-            {t("dieRoom.reading.bandHint", { band: bandTitle(band, t("units.mm"), sectionUnit(fmt), fmt) })}
+            {t("dieRoom.reading.bandHint", { band: rangeTitle(t, fmt, band) })}
           </p>
         ) : null}
         <p className="m-0 text-[13px] leading-5 text-muted-foreground">{t("dieRoom.reading.serverFigures")}</p>

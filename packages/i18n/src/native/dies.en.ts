@@ -9,9 +9,9 @@ export const diesEn = {
     partial: "Showing the first {count} copies. Search to find the others.",
     showMore: "Show {count} more",
     nothingTitle: "Nothing needs attention",
-    nothingBody: "Every copy is in its band and in the rack, with a reading this month.",
+    nothingBody: "Every copy is in its weight range and in the rack, with a reading this month.",
     reason: {
-      above_band: "Above band",
+      above_band: "Above range",
       at_nitriding: "At nitriding",
       at_maker: "At die maker",
       on_trial: "On trial",

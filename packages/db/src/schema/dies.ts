@@ -291,7 +291,10 @@ export const dieBand = sqliteTable(
     sectionId: text("section_id")
       .notNull()
       .references(() => die.id),
+    /** Wall in tenths of a mm, rounded (0 = the brochure prints no wall). Part of the duplicate guard. */
     wallTenthMm: integer("wall_tenth_mm").notNull(),
+    /** The exact wall in hundredths (0.65 mm = 65). Null on older rows: the wall is `wall_tenth_mm` x 10. */
+    wallHundredthMm: integer("wall_hundredth_mm"),
     weightMinG: integer("weight_min_g").notNull(),
     weightMaxG: integer("weight_max_g").notNull(),
     /** Display only (`6.2-6.6`), max 40. Not identity. */

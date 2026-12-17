@@ -17,6 +17,8 @@ import { newBundleKey, type PickedDie, type TypedBundle } from "./pack-form";
 import { draftTotals, lengthFieldsToMm, lengthToFields, parsePieces, parseWeightG, type DraftBundle, type DraftReject, type LengthFields } from "./pack-math";
 import { RejectsPanel } from "./rejects-panel";
 import { gramsToFieldText, gramsToKgText, type ScaleView } from "./scale-view";
+import { fitText } from "@/features/dies/tier-fit";
+
 import { LiveReadout, VerdictChip, DriftChip } from "./verdict-chip";
 import { useLinePreview, useLinesPreview, useScale } from "./use-pack-server";
 
@@ -117,7 +119,9 @@ export function BundlesStep(p: BundlesStepProps) {
     }
     const b = res.bundle;
     p.onBundles(editing ? p.bundles.map((x) => (x.key === editing ? b : x)) : [...p.bundles, b]);
-    const word = live.verdict && positionKey(live.verdict.position) ? t(positionKey(live.verdict.position)!) : t("status.range.noRange");
+    const key = live.verdict ? positionKey(live.verdict.position) : null;
+    const tier = live.verdict && live.verdict.fit.count > 0 ? fitText(t, live.verdict.fit) : "";
+    const word = [key ? t(key) : null, tier].filter(Boolean).join(", ") || t("status.range.noRange");
     announce(`${t("native.pack.bundleLine", { kg: formatKg(gToKg(b.weightG)), pieces: b.pieces })}, ${word}`);
     // Keep the pieces for the next bundle (a stack is usually the same count); the bundle stays on the scale a moment.
     const keep = typed.pieces;

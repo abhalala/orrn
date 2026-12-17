@@ -298,12 +298,22 @@ export type PortalOrderErrorKey =
   | "portal.orders.errors.dieClosed"
   | "portal.orders.errors.qty"
   | "portal.orders.errors.noLines"
+  | "portal.orders.errors.enterKg"
   | "portal.orders.errors.tooManyLines"
   | "portal.orders.errors.plantPicks"
   | "portal.orders.errors.range"
   | "portal.orders.errors.poUsed"
   | "portal.orders.errors.reload"
   | "portal.orders.errors.ordersOff";
+
+/** Pieces asked for a die whose weight the plant does not know yet (server `lib/orderLines.ts`). */
+const NO_WEIGHT = /^No known weight for (.+); enter the kg$/;
+
+/** The words' values: the die the refusal is about, where it names one. */
+export function portalOrderErrorVars(error: unknown): { die: string } {
+  const message = (error as { message?: unknown } | null)?.message;
+  return { die: (typeof message === "string" && NO_WEIGHT.exec(message)?.[1]) || "" };
+}
 
 /**
  * Why a booking was refused, in the party's language. The server's strict input (`portal.orders.create`)
@@ -323,6 +333,7 @@ export function portalOrderErrorKey(error: unknown): PortalOrderErrorKey {
   if (code === "BAD_REQUEST") {
     if (/enter pieces or kg/i.test(message)) return "portal.orders.errors.qty";
     if (/add at least one line/i.test(message)) return "portal.orders.errors.noLines";
+    if (NO_WEIGHT.test(message)) return "portal.orders.errors.enterKg";
     if (/at most \d+ lines/i.test(message)) return "portal.orders.errors.tooManyLines";
     if (/the plant picks this|the plant sets the rate/i.test(message)) return "portal.orders.errors.plantPicks";
     if (/too_big|too_small|too big|too small|invalid_type|expected number/i.test(message)) return "portal.orders.errors.range";
