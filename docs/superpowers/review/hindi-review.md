@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12641 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12644 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -698,7 +698,7 @@ Counts: 12641 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (265)
+### pack (267)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -957,6 +957,8 @@ Counts: 12641 screen strings in 60 groups, 45 guides with 866 strings.
 | `source.noCopy` | No copy named | कॉपी नहीं चुनी |
 | `source.noCopyHint` | The section's weight ranges judge the weight. | वज़न सेक्शन की वज़न रेंज से जांचा जाएगा। |
 | `source.copyRequired` | Pick the die copy. This die belongs to a customer. | Die की कॉपी चुनें। यह die किसी ग्राहक की है। |
+| `source.copyOwnerWaiting` | A copy of this die belongs to {name} and waits for review. You can pack, but a load for another customer will not take these bundles. | इस die की एक कॉपी {name} की है और उसकी जांच बाकी है। आप पैक कर सकते हैं, पर ये bundle किसी दूसरे ग्राहक के लोड पर नहीं जाएंगे। |
+| `source.copyOwnerWaitingNoName` | A copy of this die belongs to a customer whose name is not filled in, and waits for review. You can pack, but no load will take these bundles until the office sorts it out. | इस die की एक कॉपी एक ग्राहक की है जिसका नाम अभी भरा नहीं गया, और उसकी जांच बाकी है। आप पैक कर सकते हैं, पर ऑफिस के ठीक करने तक ये bundle किसी लोड पर नहीं जाएंगे। |
 | `source.latest` | Latest {kg} | ताज़ा {kg} |
 | `source.cast` | Cast | कास्ट |
 | `source.castHint` | The cast these billets came from. It prints on the label. | जिस कास्ट के billet से ये बने। यह लेबल पर छपता है। |
@@ -1282,7 +1284,7 @@ Counts: 12641 screen strings in 60 groups, 45 guides with 866 strings.
 | `ambiguousBody` | More than one bundle has the number {code}. Pick the right one. | {code} नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें। |
 | `byActor` | by {name} | {name} ने |
 
-### dispatch (252)
+### dispatch (253)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1506,6 +1508,7 @@ Counts: 12641 screen strings in 60 groups, 45 guides with 866 strings.
 | `errors.moved` | This dispatch has moved on. Reload to see where it is now. | यह dispatch आगे बढ़ चुका है। ताज़ा स्थिति के लिए पेज रीलोड करें। |
 | `errors.offBand` | Some bundles are off the order weight. A manager has to approve them before this dispatch can go. | कुछ bundle ऑर्डर के वज़न से हटकर हैं। यह dispatch जाने से पहले मैनेजर को मंज़ूर करना होगा। |
 | `errors.offBandRejected` | A bundle was rejected for the order weight. Take it off this dispatch, then try again. | एक bundle ऑर्डर के वज़न के लिए नामंज़ूर हुआ। उसे इस dispatch से हटाएं, फिर दोबारा करें। |
+| `errors.dieOwnedOther` | {serials}: the die belongs to another customer. Take them off this dispatch, then try again. | {serials}: यह die किसी दूसरे ग्राहक की है। इन्हें इस dispatch से हटाएं, फिर दोबारा करें। |
 | `errors.overdraw` | This load is more than the order allows. A manager has to approve it first. Your note went with the request. | यह लोड ऑर्डर की छूट से ज़्यादा है। पहले मैनेजर को मंज़ूर करना होगा। आपका नोट मांग के साथ गया। |
 | `errors.lateEntry` | A manager has to approve the time the truck left. Press Dispatch again with the same time once it is approved. | गाड़ी निकलने का समय मैनेजर को मंज़ूर करना है। मंज़ूरी के बाद उसी समय के साथ Dispatch फिर दबाएं। |
 | `errors.orderEdited` | The order was edited while you pressed Dispatch. Press Dispatch again. | Dispatch दबाते समय ऑर्डर बदला गया। Dispatch फिर दबाएं। |
