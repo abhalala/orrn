@@ -77,7 +77,16 @@ export const COMPANY_DETAILS = [
   "https://example.com/logo.png",
 ] as const;
 
-/** A v2 list with a full letterhead and branding on, for the "leave out our company details" choice. Made-up names. */
+/** What else `letterheadSnapshot` prints, by the part that takes it off. */
+export const PART_TEXT = {
+  insurance: ["POL-12345", "Sample Insurance Co", "Transit insurance"],
+  notes: ["Handle with care"],
+  transport: ["GJ01AB1234", "Test Driver", "Demo Roadlines", "Vehicle", "Driver"],
+  ourNumbers: ["DSP-000014", "SO-4", "SO-3", "INV/26-27/9", "Dispatch", "Invoice"],
+  numberPrefix: ["TM/PL", "TM-PL"],
+} as const;
+
+/** A v2 list with a full letterhead and branding on, and something to print for every part staff may leave off a copy. Made-up names. */
 export function letterheadSnapshot() {
   return {
     version: 2,
@@ -86,7 +95,7 @@ export function letterheadSnapshot() {
     items: [],
     generatedAt: "2026-10-03T06:30:00.000Z",
     header: {
-      plNumber: "PL/2026-27/14",
+      plNumber: "TM/PL/2026-27/14",
       date: "2026-10-03",
       dispatchCode: "DSP-000014",
       company: {
@@ -103,8 +112,10 @@ export function letterheadSnapshot() {
       driverPhone: null,
       transporter: "Demo Roadlines",
       poNumbers: ["PO-778"],
-      invoiceNumber: null,
-      invoiceDate: null,
+      invoiceNumber: "INV/26-27/9",
+      invoiceDate: "2026-10-03",
+      packingMode: "Loose",
+      transitInsurance: { policyNo: "POL-12345", insurer: "Sample Insurance Co", validTo: "2027-03-31" },
     },
     columns: ["sr", "bundleNo", "section", "item", "weightKg", "cutFt", "cutIn", "pcs", "kgPer12ft", "range12ft", "po"],
     groups: [
@@ -130,6 +141,7 @@ export function letterheadSnapshot() {
       dispatchCodes: ["DSP-000014"],
       branding: { show: true, tagline: "Made for tests", logoUrl: "https://example.com/logo.png" },
     },
+    rowInfo: { "26J4000": { partyNo: "26J4000", originalSo: "SO-3 / 2" } },
     print: { showBranding: true, showOriginalSo: true },
   };
 }

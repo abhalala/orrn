@@ -1,4 +1,4 @@
-import { plKgPerPiece } from "@orrn/documents/packing-list/model";
+import { plKgPerPiece, type PlPart } from "@orrn/documents/packing-list/model";
 import { formatKg, gToKg } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { breakpoints, useMediaQuery } from "@orrn/ui/hooks/use-media-query";
@@ -35,23 +35,25 @@ export function PlV2Body({ view, code, kgPerPiece = false }: { view: PlView; cod
 function PlHeader({ view, code }: { view: PlView; code: string }) {
   const { t: tUi, locale } = useT();
   const t = paperT(tUi);
-  const facts: { key: string; label: string; value: string | null; mono?: boolean }[] = [
+  // `part`: the choice that takes this fact off the copy, label and all.
+  const facts: { key: string; label: string; value: string | null; mono?: boolean; part?: PlPart }[] = [
     { key: "plNo", label: t("packingList.plNo"), value: view.revision > 1 ? `${code} (${t("packingList.v2.revisionShort", { n: view.revision })})` : code, mono: true },
     { key: "date", label: t("packingList.date"), value: formatShipDate(view.date, { locale }) ?? t("packingList.notSet") },
-    { key: "dispatch", label: t("packingList.dispatch"), value: view.dispatchCodes, mono: true },
+    { key: "dispatch", label: t("packingList.dispatch"), value: view.dispatchCodes, mono: true, part: "ourNumbers" },
     { key: "shipDate", label: t("packingList.shipDate"), value: view.shipDate ?? t("packingList.notSet") },
-    { key: "vehicle", label: t("packingList.vehicle"), value: view.vehicleNo, mono: true },
-    { key: "driver", label: t("packingList.driver"), value: [view.driverName, view.driverPhone].filter(Boolean).join(" · ") || null },
-    { key: "transporter", label: t("packingList.transporter"), value: view.transporter },
+    { key: "vehicle", label: t("packingList.vehicle"), value: view.vehicleNo, mono: true, part: "transport" },
+    { key: "driver", label: t("packingList.driver"), value: [view.driverName, view.driverPhone].filter(Boolean).join(" · ") || null, part: "transport" },
+    { key: "transporter", label: t("packingList.transporter"), value: view.transporter, part: "transport" },
     { key: "packingMode", label: t("adm.pl.packingMode"), value: view.packingMode },
     {
       key: "insurance",
       label: t("adm.pl.insurance"),
       value: view.transitInsurance ? t("adm.pl.insuranceValue", { policy: view.transitInsurance.policyNo, insurer: view.transitInsurance.insurer }) : null,
       mono: false,
+      part: "insurance",
     },
     { key: "po", label: t("packingList.po"), value: view.poNumbers.length > 0 ? view.poNumbers.join(", ") : null, mono: true },
-    { key: "invoice", label: t("packingList.invoice"), value: view.invoiceNumber ? [view.invoiceNumber, view.invoiceDate ? formatShipDate(view.invoiceDate, { locale }) : null].filter(Boolean).join(" · ") : null, mono: true },
+    { key: "invoice", label: t("packingList.invoice"), value: view.invoiceNumber ? [view.invoiceNumber, view.invoiceDate ? formatShipDate(view.invoiceDate, { locale }) : null].filter(Boolean).join(" · ") : null, mono: true, part: "ourNumbers" },
   ];
   const company = view.company;
   return (
@@ -85,7 +87,7 @@ function PlHeader({ view, code }: { view: PlView; code: string }) {
       )}
 
       <dl className="m-0 grid min-w-0 grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">
-        {facts.map((f) => (
+        {facts.filter((f) => !f.part || !view.hidden.has(f.part)).map((f) => (
           <div key={f.key} data-fact={f.key} className="flex min-w-0 flex-col">
             <dt className="text-[13px] text-muted-foreground">{f.label}</dt>
             <dd className={cn("m-0 text-[15px] font-semibold break-words", f.mono && "font-mono")}>{f.value || <span className="font-normal text-muted-foreground">-</span>}</dd>

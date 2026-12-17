@@ -20,7 +20,7 @@ export function LegacyBody({ model, code, kgPerPiece = false }: { model: Packing
   const { header, groups, totals } = model;
   const facts: { label: string; value: string; mono?: boolean }[] = [
     { label: t("packingList.plNo"), value: code, mono: true },
-    { label: t("packingList.dispatch"), value: header.dispatchCode, mono: true },
+    ...(header.dispatchCode === null ? [] : [{ label: t("packingList.dispatch"), value: header.dispatchCode, mono: true }]),
     { label: t("packingList.date"), value: formatShipDate(header.date, { locale }) ?? t("packingList.notSet") },
     { label: t("packingList.shipDate"), value: formatShipDate(header.shipDate, { locale }) ?? t("packingList.notSet") },
   ];

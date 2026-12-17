@@ -9,13 +9,14 @@
  */
 import {
   packingListModel,
+  plCopy,
+  plCopyCode,
   plKgPerPiece,
   plFooterText,
   plLockedSnapshotFooter,
   plSignatureLabels,
   plGroupPrintDetails,
   plPdfFileName,
-  withoutCompanyDetails,
   type PackingListModel,
   type PackingListModelOptions,
   type PackingListSnapshot,
@@ -92,7 +93,7 @@ function PackingListDoc({ model, code, kgPerPiece }: { model: PackingListModel; 
   const { header, groups, totals } = model;
   const meta: [string, string][] = [
     ["PL no", code],
-    ["Dispatch", header.dispatchCode],
+    ...(header.dispatchCode === null ? [] : ([["Dispatch", header.dispatchCode]] as [string, string][])),
     ["Date", header.date ?? ""],
     ["Ship date", header.shipDate ?? ""],
   ];
@@ -286,18 +287,28 @@ function PackingListDocV2({ view, code, kgPerPiece = false }: { view: PlView; co
       ))}
     </View>
   );
-  const meta: [string, string | null][] = [
+  type Fact = [string, string | null];
+  const { hidden } = view;
+  const meta: Fact[] = [
     ["PL no", view.revision > 1 ? `${view.plNumber} (Rev ${view.revision})` : view.plNumber],
     ["Date", view.date],
-    ["Dispatch", view.dispatchCodes],
+    ...(hidden.has("ourNumbers") ? [] : ([["Dispatch", view.dispatchCodes]] as Fact[])),
     ["Ship date", view.shipDate],
-    ["Vehicle", view.vehicleNo],
-    ["Driver", [view.driverName, view.driverPhone].filter(Boolean).join(" ") || null],
-    ["Transporter", view.transporter],
+    ...(hidden.has("transport")
+      ? []
+      : ([
+          ["Vehicle", view.vehicleNo],
+          ["Driver", [view.driverName, view.driverPhone].filter(Boolean).join(" ") || null],
+          ["Transporter", view.transporter],
+        ] as Fact[])),
     ["Packing", view.packingMode],
-    ["Transit insurance", view.transitInsurance ? `${view.transitInsurance.policyNo}, ${view.transitInsurance.insurer}` : null],
+    ...(hidden.has("insurance")
+      ? []
+      : ([["Transit insurance", view.transitInsurance ? `${view.transitInsurance.policyNo}, ${view.transitInsurance.insurer}` : null]] as Fact[])),
     ["PO", view.poNumbers.length ? view.poNumbers.join(", ") : null],
-    ["Invoice", view.invoiceNumber ? [view.invoiceNumber, view.invoiceDate].filter(Boolean).join(" ") : null],
+    ...(hidden.has("ourNumbers")
+      ? []
+      : ([["Invoice", view.invoiceNumber ? [view.invoiceNumber, view.invoiceDate].filter(Boolean).join(" ") : null]] as Fact[])),
   ];
   const { company } = view;
   const kindWord = { hollow: "Hollow", solid: "Solid", semi: "Semi-hollow" } as const;
@@ -401,9 +412,10 @@ function PackingListDocV2({ view, code, kgPerPiece = false }: { view: PlView; co
   );
 }
 
-export async function buildPackingListPdfBlob(stored: PackingListSnapshot, code: string, opts: PackingListModelOptions = {}): Promise<Blob> {
-  const pl = opts.companyDetails === false ? withoutCompanyDetails(stored) : stored;
-  const view = plViewOf(pl);
+export async function buildPackingListPdfBlob(stored: PackingListSnapshot, listCode: string, opts: PackingListModelOptions = {}): Promise<Blob> {
+  const pl = plCopy(stored, opts.hide);
+  const code = plCopyCode(listCode, opts.hide);
+  const view = plViewOf(pl, opts.hide);
   const kgPerPiece = opts.kgPerPiece === true;
   return pdf(
     view ? (
@@ -420,7 +432,7 @@ export async function downloadPackingListPdf(pl: PackingListSnapshot, code: stri
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = plPdfFileName(pl.header?.plNumber ?? code, pl.dispatch.customer.name);
+  a.download = plPdfFileName(plCopyCode(pl.header?.plNumber ?? code, opts.hide), pl.dispatch.customer.name);
   document.body.appendChild(a);
   a.click();
   a.remove();
