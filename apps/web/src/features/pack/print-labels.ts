@@ -10,7 +10,12 @@
  * `spool.printBundleLabel`).
  */
 
-export type PrintItem = { bundleId: string; serial: string };
+export type PrintItem = {
+  bundleId: string;
+  serial: string;
+  /** A person asks for another label of one the printer had already taken. */
+  reprint?: boolean;
+};
 
 /**
  * Bundle serials in counting order (26J9 before 26J10, 26J99 before 26J100).
@@ -51,6 +56,11 @@ export type PrintQueue = {
    * already waiting is not added twice). Resolves when the run ends.
    */
   run(items: readonly PrintItem[]): Promise<PrintState>;
+  /**
+   * One label behind the ones waiting (a bundle just saved, a label asked for again). Earlier failures
+   * stay listed until that label prints. Resolves with this label's own outcome.
+   */
+  add(item: PrintItem): Promise<{ ok: true; answer: unknown } | { ok: false; error: unknown }>;
   /** Prints the last run's failed labels again, as a new run. */
   retryFailed(): Promise<PrintState>;
 };
@@ -60,7 +70,7 @@ const IDLE: PrintState = { status: "idle", total: 0, done: 0, failed: [], curren
 export function createPrintQueue(print: (item: PrintItem) => Promise<unknown>): PrintQueue {
   let state: PrintState = IDLE;
   const listeners = new Set<() => void>();
-  let pending: PrintItem[] = [];
+  let pending: (PrintItem & { settle?: (r: { ok: true; answer: unknown } | { ok: false; error: unknown }) => void })[] = [];
   let running: Promise<PrintState> | null = null;
 
   const set = (next: PrintState) => {
@@ -70,13 +80,15 @@ export function createPrintQueue(print: (item: PrintItem) => Promise<unknown>): 
 
   async function drain(): Promise<PrintState> {
     while (pending.length > 0) {
-      const item = pending.shift()!;
+      const { settle, ...item } = pending.shift()!;
       set({ ...state, current: item });
       try {
-        await print(item);
+        const answer = await print(item);
         set({ ...state, done: state.done + 1 });
+        settle?.({ ok: true, answer });
       } catch (error) {
         set({ ...state, done: state.done + 1, failed: [...state.failed, { ...item, error }] });
+        settle?.({ ok: false, error });
       }
     }
     set({ ...state, status: "done", current: null });
@@ -106,6 +118,16 @@ export function createPrintQueue(print: (item: PrintItem) => Promise<unknown>): 
       return () => listeners.delete(listener);
     },
     run,
+    add(item) {
+      return new Promise((settle) => {
+        pending.push({ ...item, settle });
+        // The same label asked for again takes its old failure's place in the count.
+        const failed = state.failed.filter((f) => f.bundleId !== item.bundleId);
+        const retried = state.failed.length - failed.length;
+        set({ ...state, status: "running", total: state.total + 1 - retried, done: state.done - retried, failed });
+        running ??= drain();
+      });
+    },
     retryFailed() {
       if (running) return running;
       return run(state.failed.map(({ bundleId, serial }) => ({ bundleId, serial })));

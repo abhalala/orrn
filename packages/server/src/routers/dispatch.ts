@@ -2588,25 +2588,15 @@ export const dispatchRouter = router({
   /**
    * Adds bundles by serial and reports per serial instead of all-or-nothing: the valid serials
    * still go in. Same §E6 order and blocks as `dispatch.scan` (D12); every refusal is in
-   * `unavailable` with a `code` (an ambiguous code stays in `notFound`, PL-8 shape). The office (`order.manage`) may pass `allowUnassigned`
+   * `unavailable` with a `code` (an ambiguous code stays in `notFound`, PL-8 shape). Answers the whole
+   * scan report: a caller may send a bundle's id, so only `results` says what became of each code, and
+   * only `refused` says that two bundles share a number. The office (`order.manage`) may pass `allowUnassigned`
    * for legacy stock with no order line (audited `dispatch.add_unassigned`); other customers'
    * bundles stay refused (move them with `orders.reallocate`).
    */
   addBundlesBySerial: actionProcedure("dispatch.addBundle")
     .input(addInput)
-    .mutation(async ({ ctx, input }): Promise<AddBundlesReport> => {
-      // The PL-8 report shape, unchanged for its clients: an ambiguous code is in `notFound`.
-      const r = await addByCodes(ctx, input, { path: "office" });
-      return {
-        added: r.added,
-        alreadyInDispatch: r.alreadyInDispatch,
-        notFound: r.notFound,
-        unavailable: r.unavailable,
-        linked: r.linked,
-        ...(r.warnings && r.warnings.length > 0 ? { warnings: r.warnings } : {}),
-        ...(r.replayed ? { replayed: true } : {}),
-      };
-    }),
+    .mutation(({ ctx, input }) => addByCodes(ctx, input, { path: "office" })),
 
   /**
    * FP-PK-11/15: the floor scan. Same as `addBundlesBySerial`, and `allowUnassigned` is never

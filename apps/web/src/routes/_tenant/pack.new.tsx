@@ -8,7 +8,7 @@ import { usePrefersReducedMotion } from "@orrn/ui/components/motion";
 import { PageHeader } from "@orrn/ui/components/page-header";
 import { Skeleton } from "@orrn/ui/components/skeleton";
 import { Stepper } from "@orrn/ui/components/stepper";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -16,14 +16,11 @@ import { toast } from "sonner";
 import { BundlesStep } from "@/features/pack/bundles-step";
 import { DieStep, type DieOption } from "@/features/pack/die-step";
 import { lengthUnitOf, type RangeState } from "@/features/pack/pack-ui";
-import { partyRange } from "@/features/pack/party";
-import { labelRun } from "@/features/pack/print-labels";
 import { ReviewStep } from "@/features/pack/review-step";
-import { serverRefusal } from "@/features/shared/server-refusal";
-import { knownReason, ownerNameOf, pendingCopyOf, saveErrorKind, type SaveErrorKind } from "@/features/pack/save-error";
 import { dropUnpackableCopy } from "@/features/pack/source-gate";
-import { newSessionKey, reachableStep, receiptRequestKey, toReceiptInput, usePackDraft, type PackStep } from "@/features/pack/use-pack-draft";
-import { sessionPrintQueue, useCanPrintLabels } from "@/features/pack/use-print-labels";
+import { reachableStep, sessionOpen, usePackDraft, type PackStep } from "@/features/pack/use-pack-draft";
+import { usePackEach, type SaveProblem } from "@/features/pack/use-pack-each";
+import { useCanPrintLabels } from "@/features/pack/use-print-labels";
 import { useDieCopies } from "@/features/pack/use-pack-server";
 import { useYards, writeLastYard } from "@/features/pack/use-yards";
 import { can, useMe } from "@/shared/lib/me";
@@ -57,24 +54,25 @@ function NewPackSession() {
       </>
     );
   }
-  return <PackFlow companyId={me.company.id} userId={me.user.id} settings={me.company.settings} />;
+  return <PackFlow key={`${me.company.id}:${me.user.id}`} companyId={me.company.id} userId={me.user.id} settings={me.company.settings} />;
 }
 
 function PackFlow({ companyId, userId, settings }: { companyId: string; userId: string; settings: unknown }) {
   const { t } = useT();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const reduced = usePrefersReducedMotion();
   const unit = lengthUnitOf(settings);
-  const { draft, update, discard, finish, restored } = usePackDraft(companyId, userId);
-  const { canPrint } = useCanPrintLabels();
+  const { draft, update, current, discard, finish, restored } = usePackDraft(companyId, userId);
+  const { canPrint, checking } = useCanPrintLabels();
   const yards = useYards();
+  const each = usePackEach({ draft, update, current, unit, yards, canPrint, checking });
+  const open = sessionOpen(draft);
   // While the yards load, a restored draft waits on its own step (no flash of step 1 then back to the yard).
   const step: PackStep = yards.loading ? draft.step : reachableStep(draft, { yardIds: yards.yardIds });
   const yardCode = yards.yards.find((y) => y.id === draft.defaults.locationId)?.code ?? null;
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  const [saveError, setSaveError] = useState<{ kind: SaveErrorKind; ownerName?: string | null; text?: string } | null>(null);
+  const [finishProblem, setFinishProblem] = useState<SaveProblem | null>(null);
   const [popped, setPopped] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [showRestored, setShowRestored] = useState(restored);
@@ -94,19 +92,19 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
         ? "failed"
         : "loading";
 
-  const create = useMutation(trpc.bundle.createReceipt.mutationOptions());
-
   // A kept draft can open on Bundles or Review, past the Source step: a die copy that cannot be packed from
   // leaves the draft here too, so the save does not send it.
   const copies = useDieCopies(draft.dieId).data?.items;
   useEffect(() => {
+    // Saved bundles carry their copy already; the rest of the session stays on it.
+    if (open) return;
     const defaults = dropUnpackableCopy(draft.defaults, copies);
     if (defaults !== draft.defaults) update((d) => ({ ...d, defaults: dropUnpackableCopy(d.defaults, copies) }));
-  }, [copies, draft.defaults, update]);
+  }, [copies, draft.defaults, update, open]);
 
   const goTo = (next: PackStep) => {
     stepChanged.current = true;
-    setSaveError(null);
+    setFinishProblem(null);
     update((d) => ({ ...d, step: next }));
   };
 
@@ -131,54 +129,37 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
   };
 
   // A restored draft opens on its next bundle (focus there, the notice above may be off screen): say it politely.
-  const restoredText = t("pack.new.draftKept");
+  const unsaved = draft.bundles.some((b) => !b.saved);
+  const restoredText = draft.groupId && !unsaved ? t("pack.each.sessionOpen", { code: draft.code ?? "" }) : t("pack.new.draftKept");
   useEffect(() => {
     if (!restored) return;
     const id = window.setTimeout(() => setAnnouncement(restoredText), 300);
     return () => window.clearTimeout(id);
-  }, [restored, restoredText]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- said once, when the screen opens
+  }, []);
 
-  const save = async () => {
-    const input = toReceiptInput(draft, unit, { yardIds: yards.yardIds });
-    if (!input || create.isPending) return;
-    setSaveError(null);
-    // BACKLOG 50: one key per save of these bundles, kept in the draft so a retry (or a reload after a
-    // lost reply) replays the first save on the server instead of packing the bundles twice.
-    const sessionKey = draft.sessionKey ?? newSessionKey();
-    if (!draft.sessionKey) update((d) => ({ ...d, sessionKey }));
-    try {
-      const res = await create.mutateAsync({ ...input, clientRequestId: receiptRequestKey(sessionKey, input) });
-      finish();
-      if (input.locationId) writeLastYard(companyId, input.locationId);
-      setPopped(true);
-      // The customer's own bundle numbers (FP-PK-07), shown at once: the label carries them.
-      const range = partyRange(res.bundles);
-      const partyText = range ? (range.from === range.to ? t("pack.partyNo1", { number: range.from }) : t("pack.partyNos", range)) : null;
-      announce(partyText ? `${t("pack.new.saved")}. ${partyText}` : t("pack.new.saved"));
-      toast.success(t("pack.new.saved"), partyText ? { description: partyText } : undefined);
-      void queryClient.invalidateQueries({ queryKey: trpc.bundle.pathKey() });
-      void queryClient.invalidateQueries({ queryKey: trpc.dashboard.pathKey() });
-      if (canPrint) {
-        // Labels print one by one in the background; the session page shows the progress.
-        // Labels come out in packing order (26J9 before 26J10), void bundles left out.
-        void queryClient
-          .fetchQuery(trpc.bundle.getGroup.queryOptions({ id: res.groupId }))
-          .then((group) => sessionPrintQueue(res.groupId).run(labelRun(group.bundles)))
-          .catch(() => {
-            // The session page still offers "Print all labels".
-          });
-      }
-      leaveTimer.current = window.setTimeout(
-        () => navigate({ to: "/pack/$id", params: { id: res.groupId } }),
-        reduced ? 0 : POP_MS,
-      );
-    } catch (error) {
-      const kind = saveErrorKind(error);
-      // A yard retired or removed since the yards loaded: fresh yards move the packer back to step 1
-      // by themselves when the chosen yard is gone.
-      if (kind === "yard") yards.retry();
-      setSaveError({ kind, ownerName: kind === "owned" ? ownerNameOf(error) : null, ...(kind === "trolley" ? { text: serverRefusal(t, error) } : kind === "pending" ? { text: t("pack.new.saveCopyPending", { code: pendingCopyOf(error) }) } : kind === "failed" ? { text: knownReason(t, error) } : {}) });
+  // The yard is remembered for the next session as soon as a bundle is saved into it.
+  const groupId = draft.groupId;
+  const yardId = draft.defaults.locationId;
+  useEffect(() => {
+    if (groupId && yardId) writeLastYard(companyId, yardId);
+  }, [groupId, yardId, companyId]);
+
+  /** The bundles are saved already: this saves the rejects, forgets the draft and opens the session. */
+  const finishSession = async () => {
+    if (!groupId || popped) return;
+    setFinishProblem(null);
+    const res = await each.finishRejects();
+    if (!res) return;
+    if (!res.ok) {
+      setFinishProblem(res.problem);
+      return;
     }
+    finish();
+    setPopped(true);
+    announce(t("pack.each.finished"));
+    toast.success(t("pack.each.finished"));
+    leaveTimer.current = window.setTimeout(() => navigate({ to: "/pack/$id", params: { id: groupId } }), reduced ? 0 : POP_MS);
   };
 
   const steps = [t("pack.new.steps.die"), t("pack.new.steps.bundles"), t("pack.new.steps.review")];
@@ -195,17 +176,20 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
         {announcement}
       </p>
 
-      {showRestored && draft.bundles.length > 0 ? (
+      {showRestored && (draft.bundles.length > 0 || draft.groupId) ? (
         <div
           data-slot="draft-restored"
           className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-border bg-card px-4 py-2.5"
         >
           {/* A real basis: the row wraps the buttons below before it squeezes the text (long Hindi labels). */}
-          <p className="m-0 min-w-0 flex-1 basis-[14rem] text-[14px] font-medium">{t("pack.new.draftKept")}</p>
+          <p className="m-0 min-w-0 flex-1 basis-[14rem] text-[14px] font-medium">{restoredText}</p>
           <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" onClick={() => setDiscardOpen(true)}>
-              {t("pack.new.discardDraft")}
-            </Button>
+            {/* Saved bundles are stock: they are removed one by one, never discarded. */}
+            {open ? null : (
+              <Button variant="ghost" onClick={() => setDiscardOpen(true)}>
+                {t("pack.new.discardDraft")}
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => setShowRestored(false)}>
               {t("common.close")}
             </Button>
@@ -245,6 +229,12 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
             onChangeDefaults={() => goTo(0)}
             onReview={() => goTo(2)}
             announce={announce}
+            each={each}
+            canPrint={canPrint}
+            checking={checking}
+            onFinish={() => void finishSession()}
+            finishing={popped}
+            finishProblem={finishProblem}
           />
         ) : (
           <ReviewStep
@@ -253,12 +243,11 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
             die={dieOption}
             rangeState={rangeState}
             yardCode={yardCode}
-            canPrint={canPrint}
-            saving={create.isPending || popped}
-            saveError={saveError}
+            finishing={each.busy || popped}
+            problem={finishProblem}
             popped={popped}
             onBack={() => goTo(1)}
-            onSave={save}
+            onFinish={() => void finishSession()}
           />
         )}
       </section>

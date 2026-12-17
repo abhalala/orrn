@@ -318,6 +318,7 @@ on top of the new head; the SQL header of a renumbered file says what it was cal
 | 0066 | google_invite_confirm | `invite.claim_email`, `claim_at`, `claim_confirmed_at`: a different Google account that opened an invite waits for an admin (additive) |
 | 0067 | pin_login | `user_pin`: a floor member's username, PIN hash and wrong-try counters ([PIN_LOGIN.md](PIN_LOGIN.md)) (additive) |
 | 0068 | die_fields | `die_party_return`; `die_instance.die_size_id`, `die_plate`; `owner_unknown` on `die` and `die_instance`; die number and bolster lookup indexes (additive) |
+| 0069 | pin_temporary | `user_pin.temporary` (integer, default false, not null): the PIN is one a person was given and has to change (additive) |
 | 0070 | weight_classes | `die.range_declared` and `wall_hundredth_mm`, `die_band.wall_hundredth_mm`; **data step**: marks as not stated the weight ranges orrn made up itself (a die a bundle import created and nobody saved since, and the 1 to 500000 stand-in); the figures stay |
 | 0071 | dispatch_returns | Bundles back from a completed dispatch: table `dispatch_return`, `dispatch_item.return_id` and its index (additive) |
 

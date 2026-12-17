@@ -148,6 +148,8 @@ export function packRows(
   ctx: PostingCtx,
   voucher: { type: "pack" | "opening"; id: string },
   bundles: readonly { id: string; weightG: number; locationId: string | null }[],
+  /** The voucher's last line, when a packing session in progress takes more bundles. */
+  lastLine = 0,
 ): SqliteBatchItem[] {
   const out: SqliteBatchItem[] = [];
   pushChunkedInserts(
@@ -159,7 +161,7 @@ export function packRows(
       serverSeq: ctx.seq,
       voucherType: voucher.type,
       voucherId: voucher.id,
-      line: idx + 1,
+      line: lastLine + idx + 1,
       itemKind: "bundle" as const,
       itemRef: b.id,
       locationId: b.locationId,
@@ -362,6 +364,40 @@ export function restoreRows(
           eq(bundle.id, input.bundleId),
           eq(bundle.status, "available"),
           eq(bundle.serverSeq, ctx.seq),
+          bundleOnLedger(db),
+        ),
+      ),
+  );
+}
+
+/**
+ * The - row of a correction (`bundle.correct`): the kg the bundle had, reversing its pack / opening /
+ * restore row. Run BEFORE the UPDATE that writes the new weight; `restoreRows` after it posts the new kg.
+ */
+export function correctionOutRow(
+  ctx: PostingCtx,
+  input: { bundleId: string; voucherId: string; readSeq: number; reason: string },
+): SqliteBatchItem {
+  const { db } = ctx;
+  return db.insert(stockLedger).select(
+    db
+      .select(
+        bundleRowSelect(ctx, {
+          voucherType: "void",
+          voucherId: input.voucherId,
+          line: sql<number>`1`,
+          sign: -1,
+          reversalOf: latestBundleRow(["pack", "opening", "restore"], true),
+          reason: input.reason,
+        }),
+      )
+      .from(bundle)
+      .where(
+        and(
+          eq(bundle.companyId, ctx.companyId),
+          eq(bundle.id, input.bundleId),
+          eq(bundle.status, "available"),
+          eq(bundle.serverSeq, input.readSeq),
           bundleOnLedger(db),
         ),
       ),

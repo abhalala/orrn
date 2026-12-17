@@ -89,7 +89,9 @@ buddy.grant.create	mutation	deny	reversible
 buddy.grant.renew	mutation	deny	reversible
 buddy.grant.revoke	mutation	deny	irreversible
 buddy.status	query	deny	reversible
+bundle.addToReceipt	mutation	deny	reversible
 bundle.bulkImport	mutation	allow	reversible
+bundle.correct	mutation	deny	reversible
 bundle.createReceipt	mutation	allow	reversible
 bundle.getBundle	query	allow	reversible
 bundle.getBySerial	query	allow	reversible
