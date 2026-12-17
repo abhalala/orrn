@@ -130,6 +130,24 @@ describe("between the owner check and the write", () => {
     await expect(finish()).rejects.toMatchObject({ code: "CONFLICT" });
     expect(await finish()).toMatchObject({ success: true });
   }, SLOW);
+
+  test("another customer's bundle scanned on while completing: the load leaves without it, and it is free again", async () => {
+    const { p, id, header } = await loaded();
+    const other = await p.section();
+    const copy = await p.copy(other, { milli: 12_000 });
+    const late = await pack(p, other, { dieInstanceId: copy });
+    await setCopy(copy, { ownerCustomerId: p.otherCustomer });
+    await p.owner.dispatch.reserve({ id });
+    env.beforeNextBatch(async () => {
+      await env.db.insert(dispatchItem).values({ id: crypto.randomUUID(), companyId: p.companyId, dispatchId: id, bundleId: late.id });
+      await env.db.update(bundle).set({ status: "reserved", currentDispatchId: id }).where(eq(bundle.id, late.id));
+    });
+    expect(await p.owner.dispatch.complete({ id })).toMatchObject({ success: true });
+    expect(await header()).toMatchObject({ status: "completed" });
+    const [row] = await env.db.select({ status: bundle.status, on: bundle.currentDispatchId }).from(bundle).where(eq(bundle.id, late.id));
+    expect(row).toEqual({ status: "available", on: null });
+    expect(await env.db.select({ id: dispatchItem.bundleId }).from(dispatchItem).where(eq(dispatchItem.dispatchId, id))).toHaveLength(1);
+  }, SLOW);
 });
 
 describe("no copy named, and a copy of the section is a customer's", () => {
