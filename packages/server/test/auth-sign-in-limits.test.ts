@@ -220,9 +220,9 @@ describe("the password asked for again while signed in", () => {
     ["two-factor/generate-backup-codes", (password: string) => ({ password })],
     ["verify-password", (password: string) => ({ password })],
   ])("%s takes ten wrong ones, the same ten as the sign-in page", async (path, body) => {
-    const p = await person();
+    const p = await personWithCode();
     const ip = freshIp();
-    const cookie = cookies(await signIn(p.email, PASSWORD, ip));
+    const cookie = cookies(await call("two-factor/verify-totp", { body: { code: await p.code() }, cookie: await p.passwordStep(), ip }));
     for (let i = 0; i < 10; i += 1) expect([400, 401]).toContain((await call(path, { body: body(WRONG), cookie, ip })).status);
     expect((await call(path, { body: body(PASSWORD), cookie, ip })).status).toBe(429);
     expect((await signIn(p.email, PASSWORD, ip)).status).toBe(429);
@@ -251,6 +251,17 @@ test("the right password is not counted when a plant's rule refuses the change",
     expect(refused.status).not.toBe(200);
     expect(refused.status).not.toBe(429);
   }
+});
+
+test("an answer about something else than the password is not counted", async () => {
+  const p = await person();
+  const ip = freshIp();
+  const cookie = cookies(await signIn(p.email, PASSWORD, ip));
+  for (let i = 0; i < 6; i += 1) {
+    expect((await call("change-password", { body: { currentPassword: PASSWORD, newPassword: "short" }, cookie, ip })).status).toBe(400);
+    expect((await call("two-factor/get-totp-uri", { body: { password: PASSWORD }, cookie, ip })).status).toBe(400);
+  }
+  expect((await signIn(p.email, PASSWORD, ip)).status).toBe(200);
 });
 
 describe("wrong codes", () => {

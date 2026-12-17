@@ -62,7 +62,10 @@ async function passwordCounts(email: string, ip: string | null): Promise<Count[]
   return [{ key: `pw:a:${hash}:${ip ?? "none"}`, limit: PASSWORD_LIMIT }, { key: `pw:e:${hash}`, limit: ACCOUNT_LIMIT }];
 }
 
-/** Everybody whose code this request could be checked against: the person signed in, and the one whose password was just given. */
+/**
+ * Everybody whose code this request could be checked against: the person signed in, and the one whose password was just
+ * given. Better Auth checks the first when both are there; counting both means a mix of cookies never hides a guess.
+ */
 async function codeCounts(db: Db, ctx: Ctx): Promise<Count[]> {
   const cookie = await ctx.getSignedCookie(ctx.context.createAuthCookie(CODE_STEP_COOKIE).name, ctx.context.secret);
   const step = cookie ? await ctx.context.internalAdapter.findVerificationValue(cookie) : null;
@@ -131,9 +134,13 @@ export async function withSignInTries<T>(db: Db, ctx: { request?: Request }, ans
   }
 }
 
+/** Better Auth's answers given before it looks at the password or code. Any other error keeps the try. */
+const NOT_CHECKED: ReadonlySet<unknown> = new Set(["PASSWORD_TOO_SHORT", "PASSWORD_TOO_LONG", "TOTP_NOT_ENABLED", "BACKUP_CODES_NOT_ENABLED"]);
+
 /** After-hook: any answer but an error means the password or code was right. */
 export async function signInTriesAfter(db: Db, ctx: { request?: Request; context: { returned?: unknown } }): Promise<void> {
-  if (!isAPIError(ctx.context.returned)) await giveSignInTriesBack(db, ctx);
+  const { returned } = ctx.context;
+  if (!isAPIError(returned) || NOT_CHECKED.has(returned.body?.code)) await giveSignInTriesBack(db, ctx);
 }
 
 /** A new password set from the emailed link: tries at the old one no longer hold the person up. */
