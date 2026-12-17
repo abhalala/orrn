@@ -17,6 +17,7 @@ import { bandText, type LineVerdict } from "./line-preview";
 import { SaveErrorNotice } from "./save-error-notice";
 import type { DraftBundle, PackDraft } from "./use-pack-draft";
 import type { SaveProblem } from "./use-pack-each";
+import { WaysOut } from "./ways-out";
 
 /** The main button wakes up this long after the popup opens, so the tap or key that opened it can't press it. */
 const WAKE_MS = 300;
@@ -38,6 +39,7 @@ export function ConfirmBundle({
   mustRetry,
   onConfirm,
   onBack,
+  onStartNew,
 }: {
   bundle: DraftBundle;
   draft: PackDraft;
@@ -48,10 +50,11 @@ export function ConfirmBundle({
   checking: boolean;
   busy: boolean;
   problem: SaveProblem | null;
-  /** orrn did not answer, so the bundle may be saved: the only way on is the same save again. */
+  /** orrn gave no clear answer, so the bundle may be saved: the same save again, or leave the session. */
   mustRetry: boolean;
   onConfirm(): void;
   onBack(): void;
+  onStartNew(): void;
 }) {
   const { t } = useT();
   const fmt = useFmt();
@@ -100,7 +103,9 @@ export function ConfirmBundle({
       maxWidth={520}
       actions={
         <>
-          {mustRetry ? null : (
+          {mustRetry ? (
+            busy ? null : <WaysOut onStartNew={onStartNew} />
+          ) : (
             <Button variant="secondary" size="lg" onClick={onBack} disabled={busy}>
               {t("pack.each.goBack")}
             </Button>

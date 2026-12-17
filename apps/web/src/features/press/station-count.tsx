@@ -20,7 +20,7 @@ import { useMe } from "@/shared/lib/me";
 import { trpc } from "@/shared/utils/trpc";
 
 import { clearDraft, emptyBillet, emptyCut, emptyQc, serverBase, textToLength, useCountDraft } from "./count-draft";
-import { ErrorLines } from "./error-lines";
+import { ErrorLines, useReveal } from "./error-lines";
 import { gatesOf, pressErrorText, pressErrorToast, useActionKey, useHolds } from "./hooks";
 import { outboxCounts, unsentNotes, type OutboxKind } from "./outbox";
 import { queuedText, useOutbox, useStationSend, type SendResult } from "./outbox-hooks";
@@ -80,6 +80,11 @@ export function CountingPanel({ data, unit }: { data: RunDetail; unit: LengthUni
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; retry?: () => void } | null>(null);
   const [gates, setGates] = useState<string[] | null>(null);
+  // Both cards sit just above the Save bar, which is pinned over them on a phone.
+  const errorRef = useRef<HTMLDivElement>(null);
+  const gatesRef = useRef<HTMLDivElement>(null);
+  useReveal(errorRef, error);
+  useReveal(gatesRef, gates);
   const [refusedShort, setRefusedShort] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -613,8 +618,8 @@ export function CountingPanel({ data, unit }: { data: RunDetail; unit: LengthUni
       {data.run.lateEntry && !data.run.lateEntryApproved ? <p className="m-0 text-[14px] font-medium">{t("press.console.lateWaiting")}</p> : null}
 
       {error ? (
-        <div className="flex flex-col gap-2 rounded-card border border-border bg-card p-3" data-slot="save-error">
-          <ErrorLines message={error.message} className="m-0 text-[15px] font-medium text-destructive" />
+        <div className="flex flex-col gap-2 rounded-card border border-border bg-card p-3" data-slot="save-error" ref={errorRef}>
+          <ErrorLines error={error} className="m-0 text-[15px] font-medium text-destructive" />
           {error.retry ? (
             <Button variant="secondary" onClick={error.retry} disabled={busy}>
               {t("press.console.retry")}
@@ -623,7 +628,7 @@ export function CountingPanel({ data, unit }: { data: RunDetail; unit: LengthUni
         </div>
       ) : null}
       {gates && gates.length > 0 ? (
-        <div role="alert" className="flex flex-col gap-2 rounded-card border border-border bg-card p-3" data-slot="close-refused">
+        <div role="alert" className="flex flex-col gap-2 rounded-card border border-border bg-card p-3" data-slot="close-refused" ref={gatesRef}>
           <p className="m-0 text-[15px] font-semibold">{t("press.console.logFailed")}</p>
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {gateSentences(gates, t, preview.data?.gateText ?? []).map((sentence, i) => (

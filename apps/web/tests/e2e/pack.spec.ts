@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIResponse, type Locator, type Page } from "@playwright/test";
 
 import { signInViaApi, type LocalRole } from "./helpers/accounts";
 import { mockLabelPrinting } from "./helpers/mock-printing";
@@ -145,6 +145,43 @@ async function typeBundle(page: Page, weight: string, pieces: string) {
   await page.keyboard.type(pieces);
   await page.keyboard.press("Enter");
   await confirmBundle(page);
+}
+
+type SavedAnswer = { groupId: string; bundles: { id: string }[] };
+
+/** What orrn answered to a save that landed, though the page never sees it. */
+async function savedAnswer(res: APIResponse): Promise<SavedAnswer> {
+  expect(res.ok()).toBe(true);
+  const [first] = (await res.json()) as { result: { data: SavedAnswer } }[];
+  return first!.result.data;
+}
+
+/**
+ * The first save of `procedure` meets a server error for as long as it is sent; other saves go through.
+ * `lands` = orrn saved it all the same (`saved` is what it answered).
+ */
+async function stuckSave(page: Page, procedure: string, lands: boolean) {
+  const stuck = { key: "", tries: 0, saved: null as SavedAnswer | null };
+  await page.route(`**/trpc/${procedure}*`, async (route) => {
+    const key = /"clientRequestId":"([^"]+)"/.exec(route.request().postData() ?? "")?.[1];
+    if (!key) return route.continue();
+    stuck.key ||= key;
+    if (key !== stuck.key) return route.continue();
+    stuck.tries += 1;
+    if (lands && stuck.tries === 1) stuck.saved = await savedAnswer(await route.fetch());
+    return route.fulfill({ status: 500, json: [{ error: { message: "Internal error", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }] });
+  });
+  return stuck;
+}
+
+/** A new session on an empty screen, also after a reload, and one bundle packed in it. */
+async function packsAfresh(page: Page) {
+  await expect(page.getByLabel("Search die code or section")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("[data-slot='draft-restored']")).toHaveCount(0);
+  await chooseDieAndLength(page);
+  await typeBundle(page, "48.30", "20");
+  await expect(savedRows(page)).toHaveCount(1);
 }
 
 test.describe("pack", () => {
@@ -539,6 +576,161 @@ test.describe("pack", () => {
     await page.waitForURL(SESSION_URL);
     const group = await trpcQuery<{ bundles: unknown[] }>(page, "bundle.getGroup", { id: new URL(page.url()).pathname.split("/").pop()! });
     expect(group.bundles).toHaveLength(1);
+  });
+
+  test("a session an older version saved whole, with no reply: it is sent whole again and nothing is packed twice", async ({ page }) => {
+    const printer = await mockLabelPrinting(page, API);
+    await open(page, "/pack/new");
+    await chooseDieAndLength(page);
+    await page.evaluate(() => {
+      const d = JSON.parse(sessionStorage.getItem("orrn.packDraft")!);
+      sessionStorage.setItem(
+        "orrn.packDraft",
+        JSON.stringify({ ...d, step: 2, sessionKey: crypto.randomUUID(), bundles: [{ weightG: 47_900, pieces: 20 }, { weightG: 48_100, pieces: 20 }], rejects: [{ pcs: 2, reasonCode: "bend" }] }),
+      );
+    });
+    // It lands, its answer is lost, and the next try meets a server error.
+    let tries = 0;
+    let first: SavedAnswer | null = null;
+    await page.route("**/trpc/bundle.createReceipt*", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      tries += 1;
+      if (tries === 1) {
+        first = await savedAnswer(await route.fetch());
+        return route.abort("failed");
+      }
+      return route.fulfill({ status: 500, json: [{ error: { message: "Internal error", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }] });
+    });
+    await page.reload();
+    const panel = page.locator("[data-slot='whole-save']");
+    await expect(panel.getByRole("alert")).toContainText("orrn didn't answer");
+    await expect(weightField(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Discard unsaved bundles" })).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+    expect(printer.attempts()).toBe(0);
+
+    await page.unroute("**/trpc/bundle.createReceipt*");
+    await panel.getByRole("button", { name: "Try again" }).click();
+    await expect(savedRows(page).locator("[data-slot='bundle-serial']")).toHaveCount(2);
+    await expect(page.locator("[data-slot='label-state'][data-label='sent']")).toHaveCount(2);
+    const { groupId, bundles } = first as unknown as SavedAnswer;
+    expect([...printer.printed].sort()).toEqual(bundles.map((x) => x.id).sort());
+    await page.getByRole("button", { name: "Review", exact: true }).click();
+    await page.getByRole("button", { name: "Finish session" }).click();
+    await page.waitForURL(SESSION_URL);
+    expect(new URL(page.url()).pathname).toBe(`/pack/${groupId}`);
+    const group = await trpcQuery<{ bundles: unknown[] }>(page, "bundle.getGroup", { id: new URL(page.url()).pathname.split("/").pop()! });
+    expect(group.bundles).toHaveLength(2);
+  });
+
+  test("an older version's session whose save never clears: the packer looks, leaves it and packs on", async ({ page }) => {
+    await open(page, "/pack/new", { width: 375 });
+    await chooseDieAndLength(page);
+    await page.evaluate(() => {
+      const d = JSON.parse(sessionStorage.getItem("orrn.packDraft")!);
+      const bundles = [{ weightG: 47_900, pieces: 20 }, { weightG: 48_100, pieces: 20 }];
+      sessionStorage.setItem("orrn.packDraft", JSON.stringify({ ...d, step: 2, sessionKey: crypto.randomUUID(), bundles, rejects: [{ pcs: 2, reasonCode: "bend" }] }));
+    });
+    const stuck = await stuckSave(page, "bundle.createReceipt", false);
+    const panel = page.locator("[data-slot='whole-save']");
+    for (let i = 0; i < 2; i++) {
+      await page.reload();
+      await expect(panel.getByRole("alert")).toContainText("orrn didn't answer");
+    }
+    await panel.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => stuck.tries).toBe(6);
+    await expectNoHorizontalScroll(page);
+    expect(await axeSerious(page)).toEqual([]);
+
+    // Looking at the list keeps the draft.
+    await panel.getByRole("link", { name: "Check the bundle list" }).click();
+    await page.waitForURL("**/pack");
+    await open(page, "/pack/new", { width: 375 });
+    await panel.getByRole("button", { name: "Start a new session" }).click();
+    const warning = page.getByRole("dialog", { name: "Start a new session?" });
+    await expect(warning).toContainText("2 bundles may be saved already. Check the bundle list first, and don't pack them twice.");
+    await expect(warning).toContainText("The rejects of this session may not be recorded.");
+    await warning.getByRole("button", { name: "Cancel" }).click();
+    await expect(panel).toBeVisible();
+    await panel.getByRole("button", { name: "Start a new session" }).click();
+    await warning.getByRole("button", { name: "Start a new session" }).click();
+    await expect(panel).toHaveCount(0);
+    await packsAfresh(page);
+  });
+
+  test("a bundle whose save never clears: the packer leaves it, what orrn saved stays, and packs on", async ({ page }) => {
+    await open(page, "/pack/new", { width: 375 });
+    await chooseDieAndLength(page);
+    const stuck = await stuckSave(page, "bundle.createReceipt", true);
+    await page.keyboard.type("47.90");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("20");
+    await page.keyboard.press("Enter");
+    await confirmButton(page).click();
+    const popup = confirmPopup(page);
+    await expect(popup.getByRole("alert").filter({ hasText: "orrn didn't answer" })).toBeVisible();
+    await page.reload();
+    await expect(popup.getByRole("alert").filter({ hasText: "orrn didn't answer" })).toBeVisible();
+    await confirmButton(page).click();
+    await expect.poll(() => stuck.tries).toBe(6);
+    await expect(popup.getByRole("link", { name: "Check the bundle list" })).toBeVisible();
+    await expect(popup.getByRole("button", { name: "Go back" })).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+    await expectNoClippedText(page, "[role='dialog']");
+    expect(await axeSerious(page)).toEqual([]);
+
+    await popup.getByRole("button", { name: "Start a new session" }).click();
+    const warning = page.getByRole("dialog", { name: "Start a new session?" });
+    await expect(warning).toContainText("1 bundle may be saved already. Check the bundle list first, and don't pack it twice.");
+    await warning.getByRole("button", { name: "Cancel" }).click();
+    await popup.getByRole("button", { name: "Start a new session" }).click();
+    await warning.getByRole("button", { name: "Start a new session" }).click();
+    await packsAfresh(page);
+
+    const { groupId, bundles } = stuck.saved!;
+    const kept = await trpcQuery<{ bundles: { id: string; status: string }[] }>(page, "bundle.getGroup", { id: groupId });
+    expect(kept.bundles.map(({ id, status }) => ({ id, status }))).toEqual([{ id: bundles[0]!.id, status: "available" }]);
+    // The bundle packed afterwards is in a session of its own.
+    const next = await page.evaluate(() => (JSON.parse(sessionStorage.getItem("orrn.packDraft")!) as { groupId: string }).groupId);
+    expect(next).not.toBe(groupId);
+  });
+
+  test("rejects whose save never clears: the session finishes without them after a warning", async ({ page }) => {
+    await open(page, "/pack/new", { width: 375 });
+    await chooseDieAndLength(page);
+    await typeBundle(page, "47.90", "20");
+    await expect(savedRows(page)).toHaveCount(1);
+    await page.evaluate(() => {
+      const d = JSON.parse(sessionStorage.getItem("orrn.packDraft")!);
+      sessionStorage.setItem("orrn.packDraft", JSON.stringify({ ...d, rejects: [{ pcs: 2, reasonCode: "bend" }] }));
+    });
+    await page.reload();
+    await stuckSave(page, "bundle.addToReceipt", false);
+    const finish = page.getByRole("button", { name: "Finish session" });
+    const skip = page.getByRole("button", { name: "Finish without the rejects" });
+    await page.getByRole("button", { name: "Review", exact: true }).click();
+    await finish.click();
+    await expect(skip).toBeVisible();
+    await page.reload();
+    await finish.click();
+    await expect(page.locator("[data-slot='pack-save-error']")).toContainText("the rejects may be saved already");
+    await expectNoHorizontalScroll(page);
+    expect(await axeSerious(page)).toEqual([]);
+    await skip.click();
+    const warning = page.getByRole("dialog", { name: "Finish without the rejects?" });
+    await expect(warning).toContainText("the rejects may or may not be recorded");
+    await warning.getByRole("button", { name: "Finish without the rejects" }).click();
+    await page.waitForURL(SESSION_URL);
+    const group = await trpcQuery<{ bundles: unknown[] }>(page, "bundle.getGroup", { id: new URL(page.url()).pathname.split("/").pop()! });
+    expect(group.bundles).toHaveLength(1);
+
+    // The next session starts empty and can be packed (the yard is remembered now).
+    await open(page, "/pack/new", { width: 375 });
+    await expect(page.locator("[data-slot='draft-restored']")).toHaveCount(0);
+    await chooseDieAndTypeLength(page);
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await typeBundle(page, "48.30", "20");
+    await expect(savedRows(page)).toHaveCount(1);
   });
 
   test("a failed background refresh keeps the list and the session on screen", async ({ page }) => {
