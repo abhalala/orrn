@@ -1,6 +1,7 @@
 import { formatKg, gToKg, type Fmt } from "@orrn/domain";
 import type { Locale, MessageKey } from "@orrn/i18n";
 
+import { isVoidBundle } from "@/features/pack/print-labels";
 import { rejectionMessage, type ScanMessage } from "@/features/scan/scan-outcome";
 import { bandEndText } from "@/shared/lib/fmt-text";
 
@@ -23,6 +24,7 @@ export function reprintErrorKey(error: unknown): MessageKey {
   const code = e.data?.code;
   const message = typeof e.message === "string" ? e.message : "";
   if (code === "FORBIDDEN") return "stock.noPermission";
+  if (isVoidBundle(error)) return "pack.print.errors.void";
   if (/printer profile|template is not pushed|spool deployment/i.test(message)) return "stock.reprintNoPrinter";
   return "stock.reprintFailed";
 }

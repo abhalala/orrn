@@ -6,10 +6,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { serverRefusal } from "@/features/shared/server-refusal";
 import { trpc, trpcClient } from "@/shared/utils/trpc";
 
-import { compareSerials } from "./print-labels";
+import { compareSerials, isVoidBundle } from "./print-labels";
 import { knownReason, ownerNameOf, pendingCopyOf, saveErrorKind, sendSave, type SaveErrorKind } from "./save-error";
 import {
   correctedBundle,
+  dropVoid,
   newSessionKey,
   receiptRequestKey,
   saveLanded,
@@ -93,6 +94,9 @@ export function usePackEach({ draft, update, current, unit, yards, canPrint, che
       void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
   };
 
+  /** Bundles someone made void before their label could print: said until the packer closes it. */
+  const [voided, setVoided] = useState<readonly string[]>([]);
+
   const sendLabel = useCallback(
     (groupId: string, b: { id: string; serial: string }, reprint = false) => {
       const turn = (newest.current.get(b.id) ?? 0) + 1;
@@ -105,7 +109,10 @@ export function usePackEach({ draft, update, current, unit, yards, canPrint, che
           const answer = (res.ok ? res.answer : null) as { id?: string; commandId?: string | null } | null;
           // A print computer that only took the job says later how it went: keep the job's id to ask.
           const label: LabelState = res.ok ? { state: "sent", ...(answer?.commandId && answer.id ? { logId: answer.id } : {}) } : { state: "failed", ...(reprint ? { again: true } : {}) };
-          update((d) => setLabel(d, b.id, label));
+          if (!res.ok && isVoidBundle(res.error)) {
+            update((d) => dropVoid(d, b.id));
+            setVoided((v) => [...new Set([...v, b.serial])]);
+          } else update((d) => setLabel(d, b.id, label));
           setSending((s) => {
             const next = new Set(s);
             next.delete(b.id);
@@ -207,7 +214,7 @@ export function usePackEach({ draft, update, current, unit, yards, canPrint, che
       const here = () => current().bundles.some((b) => b.saved?.id === saved.id);
       try {
         await trpcClient.bundle.transitionStatus.mutate({ id: saved.id, toStatus: "void", reason }, { signal: AbortSignal.timeout(ANSWER_MS) });
-        update((d) => syncSaved(d, [{ id: saved.id, status: "void", weightG: 0, quantity: 0, lengthMm: 0, poNumber: null, stickerStale: false }]));
+        update((d) => dropVoid(d, saved.id));
         listsChanged();
         return { ok: true, serial: saved.serial };
       } catch (error) {
@@ -290,7 +297,7 @@ export function usePackEach({ draft, update, current, unit, yards, canPrint, che
     }
   }, [settledKey, update]);
 
-  return { busy, sending, save, correct, remove, finishRejects, printAgain, sendWhole, wholeProblem, resent, clearResent: () => setResent(null) };
+  return { busy, sending, save, correct, remove, finishRejects, printAgain, sendWhole, wholeProblem, resent, clearResent: () => setResent(null), voided, clearVoided: () => setVoided([]) };
 }
 
 export type PackEach = ReturnType<typeof usePackEach>;
