@@ -47,6 +47,9 @@ describe("buildBundleLabelVariables", () => {
     const v = buildBundleLabelVariables({ ...a, dieRow: { ...a.dieRow, series: "27mm DOMAL", sectionCode: "18303" } as never, groupRow: { ...a.groupRow, unit: "legacy" } as never });
     expect(v.seriesName).toBe("27mm DOMAL 18303");
     expect(v.length).toBe("144 inch");
+    // 14.6 ft is not on a quarter inch: it stays 175.2, not 175.25.
+    const tenth = buildBundleLabelVariables({ ...args({ lengthMm: 4_450 }), groupRow: { ...a.groupRow, unit: "legacy" } as never });
+    expect(tenth.length).toBe("175.2 inch");
   });
 
   test("zero pieces gives an em dash, not NaN", () => {

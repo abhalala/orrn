@@ -12,7 +12,7 @@
  * which keeps the PL number.
  */
 import {
-  inchExactMm,
+  typedFeetMm,
   kgPer12ft,
   MM_PER_INCH,
   profileKindSummary,
@@ -416,7 +416,7 @@ export function buildPlSnapshotV2(input: PlBuildInput): PlSnapshotV2 {
         const { ft, inch } = cutFtIn(item.lengthMm);
         // Feet-and-inches plants: 12 ft is stored as 3658 mm but is 3657.6. Work from the length they typed,
         // or a bundle on a range boundary bills one step low.
-        const exactMm = inchPlant ? inchExactMm(item.lengthMm) : item.lengthMm;
+        const exactMm = inchPlant ? typedFeetMm(item.lengthMm) : item.lengthMm;
         const kg12 =
           !inchPlant && item.kgPer12ftMilli != null
             ? item.kgPer12ftMilli / 1000

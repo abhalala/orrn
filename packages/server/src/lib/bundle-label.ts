@@ -1,4 +1,4 @@
-import { inchExactMm, kgPer12ft } from "@orrn/domain";
+import { typedFeetMm, kgPer12ft } from "@orrn/domain";
 import type { bundle, bundleGroup } from "@orrn/db/schema/inventory";
 import type { die } from "@orrn/db/schema/catalog";
 
@@ -76,7 +76,7 @@ export function buildPackLabelVariables(input: {
 
 function mmToInches(mm: number): number {
   // 12 ft is stored as 3658 mm; the sticker says 144 inch, not 144.016.
-  return inchExactMm(mm) / 25.4;
+  return typedFeetMm(mm) / 25.4;
 }
 
 function labelLength(bundleRow: BundleRow, groupRow: BundleGroupRow): { value: number; unit: string } {

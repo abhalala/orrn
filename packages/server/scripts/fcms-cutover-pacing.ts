@@ -75,6 +75,11 @@ export const REQUEST_TIMEOUT_MS = 180_000;
  * answer passes through unchanged. A request with no answer after `timeoutMs` is aborted with a
  * TimeoutError, which is transient; a caller's own abort signal still works.
  */
+function isTrpcFailure(body: unknown): boolean {
+  const one = (value: unknown) => !!value && typeof value === "object" && "error" in value && !!value.error && typeof value.error === "object";
+  return Array.isArray(body) ? body.length > 0 && body.every((value) => value && typeof value === "object") && body.some(one) : one(body);
+}
+
 export function createStatusAwareFetch(options: { timeoutMs: number } = { timeoutMs: REQUEST_TIMEOUT_MS }) {
   return async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]): Promise<Response> => {
     const deadline = AbortSignal.timeout(options.timeoutMs);
@@ -90,7 +95,7 @@ export function createStatusAwareFetch(options: { timeoutMs: number } = { timeou
     // A JSON-typed error answer can still be cut short or broken ("{"). tRPC would then raise a bare parse
     // error with no status, so check it parses here. A caller's own abort is rethrown as it is.
     try {
-      JSON.parse(await response.clone().text());
+      if (!isTrpcFailure(JSON.parse(await response.clone().text()))) throw new Error("no tRPC error in the answer");
     } catch (error) {
       if (init?.signal?.aborted) throw error;
       await response.body?.cancel().catch(() => undefined);

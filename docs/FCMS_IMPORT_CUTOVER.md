@@ -291,7 +291,8 @@ T is the moment FCMS writes stop.
   default location setup) are not resent. If `auth.me` or the baseline reconcile fails, nothing was written on the
   server. If a yard is missing, the runner creates the default locations and records that in the receipt before it
   reads the locations again. So when a later startup request fails, the location setup may already have landed. In
-  every case, rerun the same line.
+  every case, rerun the same line. One exception: `Required active yard Y1 is unavailable` after the setup ran means that yard
+  is switched off. Turn it on in Settings first; a rerun alone stops at the same place.
 - Each request has a client deadline of 180 s. On prod, Cloudflare answers 524 after about 100 s first, and that 524 is
   resent like any 5xx. The deadline only cuts a stalled connection with nothing in front of the server, such as a local
   rehearsal or a tunnel. It is kept well above the longest batch, so a write that is still running is not resent.
@@ -380,8 +381,9 @@ Old receipts and packages stay valid:
   that folder before you run `--write`. Keep the original receipt where it is. From then on, resume only from the new
   folder.
 
-Watch the first few chunks of a prod run. If `Resending` lines appear often, stop the run with Ctrl-C. That is safe at any point. The receipt
-is saved after each confirmed step. A chunk in flight either landed, and the rerun gets `replayed`, or it rolled back. Then decide with the owner on a smaller size or a quieter
+Watch the first few chunks of a prod run. If `Resending` lines appear often, stop the run with Ctrl-C. Ctrl-C stops only the
+client: a chunk already sent can still finish on the server, and the receipt does not show it. Wait at least 2 minutes before you rerun,
+restore a bookmark or start a smaller import. After that a rerun gets `replayed` if the chunk landed, or sends it again if it did not. Then decide with the owner on a smaller size or a quieter
 hour.
 
 ## Post-cutover proof
