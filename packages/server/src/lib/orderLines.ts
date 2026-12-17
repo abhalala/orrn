@@ -88,8 +88,11 @@ export type CopyInfo = {
   bandMaxG: number;
 };
 
-/** Copies of a section (retired left out) with their latest reading and effective band. */
-export async function sectionCopies(db: OrrnDb, companyId: string, section: SectionInfo): Promise<CopyInfo[]> {
+/**
+ * Copies of a section (retired left out) with their latest reading and effective band. Copies waiting for review
+ * come too while the plant is "Setting up" (`settingUp`): a line may pin one, `chooseBasis` never suggests one.
+ */
+export async function sectionCopies(db: OrrnDb, companyId: string, section: SectionInfo, settingUp = false): Promise<CopyInfo[]> {
   const latest = (col: "id" | "kg_per_12ft_milli") =>
     sql`(select r.${sql.raw(col)} from die_weight_reading r where r.company_id = ${dieInstance.companyId} and r.die_instance_id = ${dieInstance.id} order by r.read_at desc, r.id desc limit 1)`;
   const rows = await db
@@ -110,7 +113,7 @@ export async function sectionCopies(db: OrrnDb, companyId: string, section: Sect
       and(
         eq(dieInstance.companyId, companyId),
         eq(dieInstance.sectionId, section.id),
-        notInArray(dieInstance.status, ["retired", "pending", "returned_to_party"]),
+        notInArray(dieInstance.status, settingUp ? ["retired", "returned_to_party"] : ["retired", "pending", "returned_to_party"]),
       ),
     )
     .orderBy(asc(dieInstance.seqNo));
@@ -142,7 +145,8 @@ export function chooseBasis(
   input: { pinnedCopyId?: string | null; weightBasis?: WeightBasis | null },
 ): BasisChoice {
   const pinned = input.pinnedCopyId ? (copies.find((c) => c.id === input.pinnedCopyId) ?? null) : null;
-  const copy = pinned ?? suggestFirstCopy(copies.filter((c) => c.latestMilli != null)) ?? suggestFirstCopy(copies);
+  const reviewed = copies.filter((c) => c.status !== "pending");
+  const copy = pinned ?? suggestFirstCopy(reviewed.filter((c) => c.latestMilli != null)) ?? suggestFirstCopy(reviewed);
   const bandStartMilli = section.weightMinG;
   const band = {
     weightBasis: "band_start" as const,
@@ -264,7 +268,7 @@ export async function resolveLines(
     const needCopies = Boolean(l.dieInstanceId) || Boolean(l.qtyBasis);
     let list = copies.get(l.sectionId);
     if (needCopies && !list) {
-      list = await sectionCopies(db, companyId, section);
+      list = await sectionCopies(db, companyId, section, floor.floor.settingUp);
       copies.set(l.sectionId, list);
     }
     if (l.dieInstanceId && !list!.some((c) => c.id === l.dieInstanceId)) {

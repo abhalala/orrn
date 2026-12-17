@@ -1,4 +1,4 @@
-import { dieLabel, isDieCopyGone } from "@orrn/domain";
+import { dieLabel, isDieCopyGone, readFloorSettings } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
@@ -239,6 +239,8 @@ function DiePicker({ line, error, onPick, onClear }: { line: LineDraft; error: s
 /** Any copy (the die room picks), one copy, or "tier N or better" for a tier some copy holds. */
 function CopyChoice({ sectionId, value, onChange }: { sectionId: string; value: string; onChange: (v: string) => void }) {
   const { t } = useT();
+  const { data: me } = useMe();
+  const settingUp = readFloorSettings(me?.company?.settings).settingUp;
   const copies = useQuery(trpc.dieInstance.list.queryOptions({ sectionId, limit: 100 }));
   const live = (copies.data?.items ?? []).filter((c) => !isDieCopyGone(c.status));
   const ranks = [...new Set(live.map((c) => c.tierRank).filter((r): r is number => r != null))].sort((a, b) => a - b);
@@ -248,7 +250,7 @@ function CopyChoice({ sectionId, value, onChange }: { sectionId: string; value: 
       <ChoiceRow label={t("orders.line.anyCopy")} selected={value === "any"} onPress={() => onChange("any")} />
       {copies.isPending ? <LoadingBlock /> : null}
       {live.map((c) => (
-        <ChoiceRow key={c.id} label={t("orders.line.copyCode", { code: c.code })} selected={value === `copy:${c.id}`} onPress={() => onChange(`copy:${c.id}`)} />
+        <ChoiceRow key={c.id} label={[t("orders.line.copyCode", { code: c.code }), settingUp && c.status === "pending" ? t("dieRoom.status.pending") : null].filter(Boolean).join(", ")} selected={value === `copy:${c.id}`} onPress={() => onChange(`copy:${c.id}`)} />
       ))}
       {ranks.map((r) => (
         <ChoiceRow key={`tier${r}`} label={t("orders.line.tierOrBetter", { rank: r })} selected={value === `tier:${r}`} onPress={() => onChange(`tier:${r}`)} />

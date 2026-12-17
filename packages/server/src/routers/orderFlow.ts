@@ -266,7 +266,7 @@ async function quoteLine(
     stored = row;
   }
   const section = await loadSection(ctx.db, ctx.companyId, input.sectionId);
-  const copies = await sectionCopies(ctx.db, ctx.companyId, section);
+  const copies = await sectionCopies(ctx.db, ctx.companyId, section, floor.floor.settingUp);
   const keepsBasis =
     stored != null &&
     stored.qtyBasis != null &&

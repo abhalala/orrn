@@ -4,9 +4,10 @@ import { Field } from "@orrn/ui/components/field";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef } from "react";
 
-import { isDieCopyGone } from "@orrn/domain";
+import { isDieCopyGone, readFloorSettings } from "@orrn/domain";
 
 import { dieOwnerText } from "@/shared/components/die-owner-tag";
+import { useMe } from "@/shared/lib/me";
 import { trpc, trpcClient } from "@/shared/utils/trpc";
 
 import { dieTitle } from "../view";
@@ -88,6 +89,8 @@ export type CopyChoice = {
 export function useCopyChoices(sectionId: string | null): { choices: CopyChoice[]; loading: boolean } {
   const { t } = useT();
   const fmt = useFmt();
+  const { data: me } = useMe();
+  const settingUp = readFloorSettings(me?.company?.settings).settingUp;
   const copies = useQuery({
     ...trpc.dieInstance.list.queryOptions({ sectionId: sectionId ?? "", limit: 200 }),
     enabled: sectionId != null,
@@ -104,6 +107,7 @@ export function useCopyChoices(sectionId: string | null): { choices: CopyChoice[
           c.tierRank != null ? t("orders.line.tierShort", { rank: c.tierRank }) : null,
           milli != null ? `${sectionText(fmt, milli)} ${sectionUnit(fmt)}` : null,
           dieOwnerText(t, c),
+          settingUp && c.status === "pending" ? t("dieRoom.status.pending") : null,
         ]
           .filter(Boolean)
           .join(" · "),
@@ -113,6 +117,6 @@ export function useCopyChoices(sectionId: string | null): { choices: CopyChoice[
     const ranks = [...new Set([1, ...live.map((c) => c.tierRank).filter((r): r is number => r != null)])].sort((a, b) => a - b);
     for (const rank of ranks) out.push({ value: `tier:${rank}`, label: t("orders.line.tierOrBetter", { rank }) });
     return out;
-  }, [copies.data, t]);
+  }, [copies.data, settingUp, t]);
   return { choices, loading: copies.isPending && sectionId != null };
 }

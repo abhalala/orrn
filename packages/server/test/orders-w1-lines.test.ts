@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { approval, auditLog, customer, pressPlan, salesOrder, salesOrderLine } from "@orrn/db/schema";
+import { approval, auditLog, customer, dieInstance, pressPlan, salesOrder, salesOrderLine } from "@orrn/db/schema";
 import { and, eq } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
@@ -380,5 +380,29 @@ describe("orders.update keeps W1 line fields it was not sent", () => {
     // The new section has no copy: band start 11.800, still 10 pcs -> 118 kg, audited as a weight refresh.
     expect(moved).toMatchObject({ dieId: s2, dieInstanceId: null, qtyBasis: "pcs", pcs: 10, kgG: kg(118), weightBasis: "band_start" });
     expect((await audits(p.companyId, "order.weight.refresh")).map((a) => a.subjectId)).toEqual([lineId]);
+  }, SLOW);
+});
+
+describe("an order line on a copy that waits for review", () => {
+  test("refused as today; while setting up it can be pinned, quoted and confirmed, and is never suggested", async () => {
+    const p = await opPlant();
+    const s = await p.section();
+    const c = await p.copy(s, { milli: 12_300 });
+    await env.db.update(dieInstance).set({ status: "pending" }).where(eq(dieInstance.id, c));
+    const line = { sectionId: s, cutLengthMm: FT18, qtyBasis: "pcs" as const, pcs: 30 };
+    const create = (poNumber: string) => p.owner.orders.create({ customerId: p.customerId, poNumber, lines: [{ ...line, dieInstanceId: c }] });
+    await expect(p.owner.orders.quote({ ...line, dieInstanceId: c })).rejects.toThrow(/is not a live copy/);
+    await expect(create("PO-P1")).rejects.toThrow(/Line 1: that copy is not a live copy/);
+
+    await p.owner.company.updateSettings({ settingUp: true });
+    expect(await p.owner.orders.quote({ ...line, dieInstanceId: c })).toMatchObject({ weightBasis: "copy_current", basisMilli: 12_300, kgG: 553_500 });
+    const o = await create("PO-P1");
+    await p.owner.orders.confirm({ id: o.id });
+    const [saved] = await env.db.select().from(salesOrderLine).where(eq(salesOrderLine.salesOrderId, o.id));
+    expect(saved!.dieInstanceId).toBe(c);
+    // Nobody named it: the weight range decides, as before.
+    expect(await p.owner.orders.quote(line)).toMatchObject({ weightBasis: "band_start", basisMilli: 11_800, copyCode: null });
+    await env.db.update(dieInstance).set({ status: "retired" }).where(eq(dieInstance.id, c));
+    await expect(create("PO-P2")).rejects.toThrow(/is not a live copy/);
   }, SLOW);
 });
