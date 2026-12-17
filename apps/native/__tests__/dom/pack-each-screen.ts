@@ -17,7 +17,7 @@ type Call = { proc: string; input: Record<string, any> };
 const server = {
   calls: [] as Call[],
   /** What the next call of a procedure does instead of answering; "lost" = it lands, the reply does not come. */
-  next: {} as Record<string, ("lost" | "refuse" | "fail" | "hold" | "stuck")[]>,
+  next: {} as Record<string, ("lost" | "refuse" | "fail" | "hold" | "stuck" | "signedOut" | "noAccess")[]>,
   /** Keys told "stuck": the save lands, and every try of it meets a server error. */
   stuck: new Set<string>(),
   /** Lets go of the calls that were told to "hold", each with a server error. */
@@ -47,6 +47,8 @@ const storage = {
 const trouble = {
   lost: () => new TypeError("Network request failed"),
   refuse: () => Object.assign(new Error("Pick the cast these bundles came from"), { data: { code: "BAD_REQUEST", httpStatus: 400 } }),
+  signedOut: () => Object.assign(new Error("Authentication required"), { data: { code: "UNAUTHORIZED", httpStatus: 401 } }),
+  noAccess: () => Object.assign(new Error("You don't have access to that plant"), { data: { code: "FORBIDDEN", httpStatus: 403 } }),
   fail: () => Object.assign(new Error("printer"), { data: { code: "BAD_GATEWAY", httpStatus: 502 } }),
 };
 function answer(proc: string, input: Record<string, any>): unknown {
@@ -373,6 +375,23 @@ test("a draft of the older app whose save landed: the same two bundles, not four
   // The rejects went with the old save.
   expect(sent("bundle.addToReceipt")).toEqual([]);
 }, 20_000);
+
+for (const door of ["signedOut", "noAccess"] as const)
+  test(`the older app's save landed and the resend meets ${door}: still the same save, never bundles to save again`, async () => {
+    answer("bundle.createReceipt", await oldSave());
+    disk.files.set(DRAFT, JSON.stringify(oldDraft()));
+    server.next["bundle.createReceipt"] = [door];
+    await openApp();
+    await tap(button("Continue with them"), 60);
+    await tap(byId("whole-save-go"), 200);
+    expect(text()).toContain("Not sure it saved");
+    expect(byId("whole-save")).not.toBeNull();
+    expect(box("Weight")).toBeNull();
+    await tap(byId("whole-save-go"), 200);
+    expect(server.bundles).toHaveLength(2);
+    expect(sent("bundle.createReceipt")).toEqual([await oldSave(), await oldSave()]);
+    expect(prints()).toEqual(["b1", "b2"]);
+  }, 20_000);
 
 test("the older app's save with no reply, then a closed app: still saved once; one made void gets no label", async () => {
   disk.files.set(DRAFT, JSON.stringify(oldDraft()));

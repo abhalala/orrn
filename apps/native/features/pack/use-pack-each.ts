@@ -160,7 +160,8 @@ export function usePackEach(a: {
       setWholeProblem(null);
       update((s) => ({ ...s, pending: { ...p, unsure: true } }));
       await a.persist();
-      const res = await send(p, p.unsure);
+      // The older app may have saved it: a refusal at the door (signed out, no access) says nothing about that.
+      const res = await send(p, true);
       if (!res.ok) {
         if (res.unsure) setWholeProblem(res.problem);
         return res;
