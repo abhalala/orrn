@@ -1314,7 +1314,9 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   snapshot field that names the plant, goes through them too (`parts.test.ts`, `packingListPdf.test.ts`). Screens draw the
   choices from `plPartChoices` (a part the list does not have shows "Not on this copy"). The shortened PL number is print
   only: the stored number stays, and the dispatch search finds it by any part of it. The screen previews the copy; the
-  party portal always shows the list as issued.
+  party portal always shows the list as issued. The phone offers the same choices (`packing-list-section.tsx`). Its file is
+  the simpler layout, which has never printed insurance or transport, and it prints the dispatch code as "PL no"; a copy that
+  leaves our numbers or the letters out prints the real PL number there (`plShareCode`).
 - `reports.salesRegisterCsv({ month })` (reports.read or export.accounts): one CSV row per completed
   dispatch in the company calendar month, cells guarded against spreadsheet formulas.
 - Packing list print (BACKLOG 65, done): PDF and HTML print stay English. Both carry the tax and revision footer and "Page x of y", with HTML footers in `@page` margin boxes. The grand total stays with four signature lines: Packed by, Checked by, Driver, Receiver's signature. PDF footers keep the legal company name. Print-only group headings read optional ordered kg/12ft and PO date. PDF and HTML titles use the safe PL number and customer filename.
