@@ -16,14 +16,14 @@ import { isNotFound } from "@/shared/lib/session-errors";
 import { trpc } from "@/shared/utils/trpc";
 
 import { usePortalMe } from "./hooks";
-import { portalDispatchDay } from "./model";
+import { portalDispatchDay, portalDispatchName } from "./model";
 import { PortalError, PortalSkeleton } from "./ui";
 import { useFmt } from "@/shared/lib/fmt";
 import { countText, kgGrouped3, massUnit } from "@/shared/lib/fmt-text";
 
 /**
  * `/portal/dispatches/$id`: the packing list the party received, as the plant printed it, without
- * cast numbers (Q39). PDF and print come from the same renderers the plant uses; the test
+ * cast numbers (Q39) and without the parts the plant leaves off it. PDF and print come from the same renderers the plant uses; the test
  * certificate opens next to it once the plant has issued one.
  */
 export function PortalDispatchDetailPage({ id }: { id: string }) {
@@ -34,9 +34,11 @@ export function PortalDispatchDetailPage({ id }: { id: string }) {
   const dispatch = useQuery({ ...trpc.portal.dispatches.get.queryOptions({ id }), retry: false });
   const pl = useQuery({ ...trpc.portal.packingList.get.queryOptions({ dispatchId: id }), retry: false, enabled: dispatch.data?.hasPackingList === true });
   const parsed = useMemo(() => (pl.data ? safeParsePackingListSnapshot(pl.data.snapshot) : null), [pl.data]);
-  const model = useMemo(() => (parsed?.success ? packingListModel(parsed.data, { timeZone: zone }) : null), [parsed, zone]);
+  // The server already took these parts off; the renderers need them to drop the labels as well.
+  const hide = pl.data?.hide;
+  const model = useMemo(() => (parsed?.success ? packingListModel(parsed.data, { timeZone: zone, hide }) : null), [parsed, zone, hide]);
   // The plant's v2 list (FP-PK-13) when the snapshot is one, else the legacy layout.
-  const v2 = useMemo(() => (parsed?.success ? plViewOf(parsed.data) : null), [parsed]);
+  const v2 = useMemo(() => (parsed?.success ? plViewOf(parsed.data, hide) : null), [parsed, hide]);
   const [downloading, setDownloading] = useState(false);
   const back = { to: "/portal/dispatches", label: t("portal.dispatches.title") };
 
@@ -62,7 +64,7 @@ export function PortalDispatchDetailPage({ id }: { id: string }) {
     if (!pl.data || !parsed?.success) return;
     setDownloading(true);
     try {
-      await downloadPackingListPdf(parsed.data, pl.data.code, { timeZone: zone });
+      await downloadPackingListPdf(parsed.data, pl.data.code, { timeZone: zone, hide });
     } catch {
       toast.error(t("packingList.downloadFailed"));
     } finally {
@@ -73,7 +75,7 @@ export function PortalDispatchDetailPage({ id }: { id: string }) {
   return (
     <>
       <PageHeader
-        title={d.code}
+        title={portalDispatchName(d)}
         back={back}
         subtitle={[portalDispatchDay(fmt, d), d.vehicleNo ? `${t("portal.dispatches.vehicle")}: ${d.vehicleNo}` : null, d.invoiceNumber ? `${t("portal.dispatches.invoiceNo")}: ${d.invoiceNumber}` : null].filter(Boolean).join(" · ")}
         actions={

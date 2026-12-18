@@ -267,6 +267,30 @@ describe("calls", () => {
   });
 });
 
+describe("packing list parts in the summary", () => {
+  test("an empty list, the client's default and no default never read alike, and company details name the insurance", async () => {
+    const p = await plant();
+    const { token } = await mint(p.companyId, p.users.owner.id);
+    const customerId = (await call(token, "orrn_confirm", { confirmId: (await call(token, "customer_create", { name: "Parts Party" })).data.confirmId, path: "customer.create", input: { name: "Parts Party" } })).data.id as string;
+    const summary = async (path: string, input: Record<string, unknown>) => {
+      const asked = await call(token, path.replace(/\./g, "_"), input);
+      expect(asked.status).toBe("needs_confirm");
+      return (asked.data.summary as { label: string; value: string }[]).find((r) => r.label === "Leave off")?.value;
+    };
+    expect(await summary("customer.setPackingListParts", { id: customerId, hide: [] })).toBe("Nothing: print every part");
+    expect(await summary("customer.setPackingListParts", { id: customerId, hide: null })).toBe("No default: print every part");
+    expect(await summary("customer.setPackingListParts", { id: customerId, hide: ["companyDetails"] })).toBe("Our company details (the transit insurance policy goes with it)");
+    const { draftCard } = await import("../src/lib/buddy/draftView");
+    const card = (input: Record<string, unknown>) => draftCard("packingList.setPrintParts", "procedure", input).fields.find((f) => f.key === "hide")!;
+    expect(card({ dispatchId: "d1", hide: null }).value).toBe("The client's default");
+    expect(card({ dispatchId: "d1", hide: [] }).value).toBe("Nothing: print every part");
+    expect(card({ dispatchId: "d1", hide: ["notes", "companyDetails"] })).toMatchObject({
+      value: "Our company details (the transit insurance policy goes with it), Notes",
+      plParts: { hide: ["companyDetails", "notes"], whenNull: "customerDefault" },
+    });
+  });
+});
+
 describe("results", () => {
   test("no read that needs no input returns a credential-like key or the wrapped spool key", async () => {
     const p = await env.seedCompany({

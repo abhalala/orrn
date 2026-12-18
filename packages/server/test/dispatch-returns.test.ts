@@ -4,7 +4,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { auditLog, bundle, bundleStatusEvent, dieInstance, dispatchItem, dispatchReturn, labelTemplate, location, packingListLine, printerProfile, printLog, salesOrderLine, stockLedger } from "@orrn/db/schema";
+import { auditLog, bundle, bundleStatusEvent, dieInstance, dispatchItem, dispatchReturn, labelTemplate, location, packingList, packingListLine, printerProfile, printLog, salesOrderLine, stockLedger } from "@orrn/db/schema";
 import { spoolDeployment } from "@orrn/db/schema/spool";
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -92,6 +92,7 @@ async function figures(p: SalesPlant, s: { id: string; lineId: string; orderId: 
   return {
     "dispatch list": list.items.find((x) => x.id === s.id)!.totalWeightG,
     "dispatch detail": detail.totals.weightG,
+    "dispatch POs": detail.pos.reduce((sum, x) => sum + x.weightG, 0),
     "Today KPI": today.dispatchedToday.weightG,
     "order line": line.dispatchedG,
     "order page": order.lines[0]!.dispatchedG,
@@ -477,6 +478,72 @@ describe("changing a bundle that left and came back", () => {
       expect(canConfirmInChat(cat.get("bundle.addToReceipt")!)).toBe(false);
       // Nor is a return recorded or undone from a chat (the same rule as the buddy).
       expect(cat.has("dispatch.returns.create") || cat.has("dispatch.returns.undo")).toBe(false);
+    } finally {
+      for (const v of ["WHATSAPP_BOT_KEY", "WHATSAPP_COMPANIES", "WHATSAPP_BOT_NUMBER"]) delete (workersEnv as Record<string, unknown>)[v];
+    }
+    await helpers.expectLedgerConsistent(p);
+  }, SLOW);
+
+  test("the WhatsApp bot's packing list calls on a dispatch with a bundle back read and write as the screens do", async () => {
+    const { p, id, b, serials } = await sent();
+    await p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [b(0)], returnedOn: DAY, reason: "Bent in transit" });
+    const pl = (await helpers.plRow(id))!;
+    const other = await p.held(await p.pack(p.dieA, [{ kg: 50 }]));
+    await p.owner.dispatch.complete({ id: other });
+    const otherPl = (await helpers.plRow(other))!;
+
+    const { company } = await import("@orrn/db/schema");
+    const { workersEnv } = await import("./env-mock");
+    const wa = await import("../src/lib/whatsapp/http");
+    const KEY = "test-bot-key-returns-pl-0123456789-012345";
+    const phone = "919800000073";
+    const slug = (await env.db.select({ slug: company.slug }).from(company).where(eq(company.id, p.companyId)).get())!.slug;
+    Object.assign(workersEnv, { WHATSAPP_BOT_KEY: KEY, WHATSAPP_COMPANIES: slug, WHATSAPP_BOT_NUMBER: "+91 98000 00000" });
+    try {
+      const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+        new Request(`https://api.test${path}`, { method: "POST", headers: { "content-type": "application/json", "x-orrn-bot-key": KEY, ...headers }, body: JSON.stringify(body) });
+      const { code } = await p.owner.whatsapp.code({ phone: `+${phone}` });
+      const linked = (await (await wa.handleWhatsappLink(post("/mcp/whatsapp/link", { code, phone, account: `7${phone}` }), { db: env.db })).json()) as {
+        linkId: string;
+        me: { userId: string };
+      };
+      const who = { "x-orrn-phone": phone, "x-orrn-account": `7${phone}`, "x-orrn-user": linked.me.userId, "x-orrn-link": linked.linkId };
+      type Answer = { status: string; message?: string; data?: Record<string, unknown> & { confirmId?: string } };
+      const tool = async (name: string, args: Record<string, unknown>) => {
+        const res = await wa.handleWhatsappMcp(post("/mcp/whatsapp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, who), { db: env.db });
+        const body = (await res.json()) as { result: { content: { text: string }[] } };
+        return JSON.parse(body.result.content[0]!.text) as Answer;
+      };
+      const askAndYes = async (path: string, input: Record<string, unknown>) => {
+        const asked = await tool("orrn_change", { path, input });
+        expect(asked).toMatchObject({ status: "needs_confirm" });
+        return tool("orrn_confirm", { confirmId: asked.data!.confirmId, path, input });
+      };
+
+      // Read: the POs leave the bundle that came back out, like the dispatch page.
+      const read = await tool("orrn_read", { path: "dispatch.getDispatch", input: { id } });
+      expect(read.status).toBe("ok");
+      const screen = await p.owner.dispatch.getDispatch({ id });
+      expect((read.data as { pos: unknown }).pos).toEqual(JSON.parse(JSON.stringify(screen.pos)));
+      expect(screen.pos.reduce((sum, x) => sum + x.weightG, 0)).toBe(kg(900));
+
+      // The list's own choice, then a regenerate: what left on the truck, with the choice carried over.
+      expect((await askAndYes("packingList.setPrintParts", { listId: pl.id, hide: ["notes"] })).status).toBe("ok");
+      expect((await p.owner.packingList.printParts({ listId: pl.id })).hide).toEqual(["notes"]);
+      const regen = await askAndYes("packingList.regenerate", { id: pl.id });
+      expect(regen.status).toBe("ok");
+      const now = regen.data as { id: string; snapshot: { summary: unknown } };
+      expect(now.id).not.toBe(pl.id);
+      expect(now.snapshot.summary).toMatchObject({ weightG: kg(1_000) });
+      expect(JSON.stringify(now.snapshot)).toContain(serials[0]!);
+      expect((await p.owner.packingList.printParts({ listId: now.id })).hide).toEqual(["notes"]);
+
+      // Combining a list with a bundle back: the screen refuses it, and a chat is never offered a combine at all.
+      expect(await refusal(p.owner.packingList.combine({ ids: [now.id, otherPl.id] }))).not.toBeNull();
+      const botNo = await tool("orrn_change", { path: "packingList.combine", input: { ids: [now.id, otherPl.id] } });
+      expect(botNo).toMatchObject({ status: "invalid", message: expect.stringContaining("own screen") });
+      const lists = await env.db.select({ id: packingList.id, combinedInto: packingList.combinedIntoId }).from(packingList).where(eq(packingList.companyId, p.companyId));
+      expect(lists.every((l) => l.combinedInto === null)).toBe(true);
     } finally {
       for (const v of ["WHATSAPP_BOT_KEY", "WHATSAPP_COMPANIES", "WHATSAPP_BOT_NUMBER"]) delete (workersEnv as Record<string, unknown>)[v];
     }

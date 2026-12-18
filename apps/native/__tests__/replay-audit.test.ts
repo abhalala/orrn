@@ -77,6 +77,8 @@ const GUARDED: Record<string, Guarded> = {
   "dispatch.update": { how: "guarded", server: "dispatch.ts", leaf: "update", guard: "BACKLOG 62: sets the vehicle number to an absolute value before Dispatch; the same value twice is the same state" },
   "dispatch.setItemGroupLabel": { how: "guarded", server: "dispatch.ts", leaf: "setItemGroupLabel", guard: "sets an absolute label; the same value twice is the same state" },
   "packingList.regenerate": { how: "guarded", server: "packingList.ts", leaf: "regenerate", guard: "builds a new revision from the dispatch; a repeat makes the next revision of the same content (a revision trail, no stock effect)" },
+  "packingList.setPrintParts": { how: "guarded", server: "packingList.ts", leaf: "setPrintParts", guard: "sets the parts one list leaves off to an absolute value; the same value twice is the same state" },
+  "customer.setPackingListParts": { how: "guarded", server: "customer.ts", leaf: "setPackingListParts", guard: "sets a client's defaults to an absolute value; the same value twice is the same state" },
   "bundle.transitionStatus": { how: "guarded", server: "bundle.ts", leaf: "transitionStatus", guard: "available <-> void move: a second call is refused by the status guard" },
   "spool.printBundleLabel": { how: "guarded", server: "spool.ts", leaf: "printBundleLabel", guard: "BACKLOG 44: the spool job key (bundle:<serial>:label:v<version>:attempt:<n>) is built on the server; this button is an explicit reprint (reprint: true = attempt + 1) and is disabled while a send is pending, so a double tap prints once" },
   "dieInstance.nitridingOut": { how: "guarded", server: "dieInstance.ts", leaf: "nitridingOut", guard: "state move: a second call is refused 'is out at nitriding' (die_instance status guard)" },

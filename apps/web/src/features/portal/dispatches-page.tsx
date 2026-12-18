@@ -8,7 +8,7 @@ import { useState } from "react";
 
 import { trpc } from "@/shared/utils/trpc";
 
-import { portalDispatchDay } from "./model";
+import { portalDispatchDay, portalDispatchName } from "./model";
 import { PortalError } from "./ui";
 import { useFmt } from "@/shared/lib/fmt";
 import { countText, kgGrouped3 } from "@/shared/lib/fmt-text";
@@ -24,7 +24,7 @@ export function PortalDispatchesPage() {
   type Row = NonNullable<typeof list.data>["items"][number];
 
   const columns: ResponsiveListColumn<Row>[] = [
-    { key: "code", header: t("portal.dispatches.code"), cell: (d) => <span className="font-mono font-semibold whitespace-nowrap">{d.code}</span> },
+    { key: "code", header: t("portal.dispatches.code"), cell: (d) => <span className="font-mono font-semibold whitespace-nowrap">{portalDispatchName(d)}</span> },
     { key: "date", header: t("portal.dispatches.date"), cell: (d) => <span className="whitespace-nowrap">{portalDispatchDay(fmt, d)}</span> },
     { key: "pl", header: t("portal.dispatches.plNo"), hideOnPhone: true, cell: (d) => <span className="font-mono">{d.plNumber ?? ""}</span> },
     { key: "invoice", header: t("portal.dispatches.invoiceNo"), hideOnPhone: true, cell: (d) => <span className="font-mono">{d.invoiceNumber ?? ""}</span> },

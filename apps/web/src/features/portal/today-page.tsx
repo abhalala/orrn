@@ -12,7 +12,7 @@ import { RouterLink } from "@/shared/components/router-link";
 import { trpc } from "@/shared/utils/trpc";
 
 import { usePortalMe } from "./hooks";
-import { isPortalOrderStatus, PORTAL_STATUS_TONE, portalDispatchDay } from "./model";
+import { isPortalOrderStatus, PORTAL_STATUS_TONE, portalDispatchDay, portalDispatchName } from "./model";
 import { bookDate, PortalError, PortalSkeleton } from "./ui";
 import { useFmt } from "@/shared/lib/fmt";
 import { kgGrouped3, massUnit } from "@/shared/lib/fmt-text";
@@ -52,7 +52,7 @@ export function PortalTodayPage() {
                 tone="green"
                 title={t("portal.today.lastDispatch")}
                 meta={portalDispatchDay(fmt, d.lastDispatch)}
-                value={d.lastDispatch.code}
+                value={portalDispatchName(d.lastDispatch)}
                 href={`/portal/dispatches/${d.lastDispatch.id}`}
               />
             ) : (

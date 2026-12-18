@@ -5,7 +5,7 @@ import { packingListModel, type PackingListModelOptions } from "./rows";
 import {
   formatPlKg,
   isPlSnapshotV2,
-  PL_COLUMN_HEADINGS,
+  plColumnHeadings,
   plGroupTitle,
   plRowCells,
   plExtraColumns,
@@ -66,6 +66,8 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
   const hidden = plHidden(opts.hide);
   const transport = !hidden.has("transport");
   const transportBox = transport || Boolean(h.packingMode || h.transitInsurance);
+  const withPo = !hidden.has("poNumbers");
+  const withOrders = !hidden.has("orderNumbers");
   const e = (v: string | null | undefined) => escapeHtml(v ?? "");
   const party = (label: string, p: { name: string; gstin: string | null; address: string | null }) => `
     <div class="box">
@@ -75,13 +77,15 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
       ${p.gstin ? `<div>GSTIN ${e(p.gstin)}</div>` : ""}
     </div>`;
   const shipDate = plShipDateText(pl.dispatch.shipDate, pl.header?.shipDate);
+  const referencesBox = withPo || withOrders || Boolean(shipDate);
   // FP-PK-13: optional Party no / Original SO columns, section subtotals, profile-kind summary.
   const extra = plExtraColumns(pl);
   const extraHeads = [...(extra.partyNo ? ["Party no"] : []), ...(extra.originalSo ? ["Original SO"] : []), ...(opts.kgPerPiece ? ["kg/pc"] : [])];
-  const span = 11 + extraHeads.length;
+  const headings = plColumnHeadings(withPo);
+  const span = headings.length + extraHeads.length;
   const tail = span - 8;
   const head = [
-    ...PL_COLUMN_HEADINGS.map((c, i) => `<th${NUMERIC_COLUMNS.has(i) ? ' class="num"' : ""}>${escapeHtml(c)}</th>`),
+    ...headings.map((c, i) => `<th${NUMERIC_COLUMNS.has(i) ? ' class="num"' : ""}>${escapeHtml(c)}</th>`),
     ...extraHeads.map((c) => `<th>${escapeHtml(c)}</th>`),
   ].join("");
   const sectionAfter = plSectionSubtotalAfter(pl);
@@ -90,7 +94,7 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
       const rows = g.rows
         .map((r) => {
           const cells = [
-            ...plRowCells(r),
+            ...plRowCells(r, withPo),
             ...(extra.partyNo ? [plRowExtras(pl, r).partyNo] : []),
             ...(extra.originalSo ? [plRowExtras(pl, r).originalSo] : []),
             ...(opts.kgPerPiece ? [plKgPerPiece(r)] : []),
@@ -134,7 +138,7 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
     .top { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #111; padding-bottom: 8px; }
     .doc { text-align: right; }
     .doc .title { font-size: 14px; font-weight: bold; letter-spacing: 1px; }
-    .grid { display: grid; grid-template-columns: repeat(${transportBox ? 4 : 3}, 1fr); gap: 8px; margin: 10px 0; }
+    .grid { display: grid; grid-template-columns: repeat(${2 + Number(transportBox) + Number(referencesBox)}, 1fr); gap: 8px; margin: 10px 0; }
     .box { border: 1px solid #ddd; padding: 6px; }
     .label { font-size: 8px; color: #666; text-transform: uppercase; margin-bottom: 2px; }
     table { width: 100%; border-collapse: collapse; }
@@ -167,7 +171,7 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
       ${companyName ? `<div class="title">PACKING LIST</div>` : ""}
       <div><strong>${e(h.plNumber)}</strong>${revision ? ` · ${escapeHtml(revision)}` : ""}</div>
       <div>${escapeHtml(ddMmmYyyy(h.date))}</div>
-      ${hidden.has("ourNumbers") ? "" : `<div class="muted">Dispatch ${e(plDispatchCodesText(pl))}</div>`}
+      ${hidden.has("dispatchNumber") ? "" : `<div class="muted">Dispatch ${e(plDispatchCodesText(pl))}</div>`}
     </div>
   </div>
   <div class="grid">
@@ -181,12 +185,12 @@ function buildPackingListHtmlV2(pl: V2Snapshot, opts: PackingListModelOptions = 
       ${h.packingMode ? `<div>Packing ${e(h.packingMode)}</div>` : ""}
       ${h.transitInsurance ? `<div>Transit insurance ${e(`${h.transitInsurance.policyNo}, ${h.transitInsurance.insurer}`)}</div>` : ""}
     </div>` : ""}
-    <div class="box">
+    ${referencesBox ? `<div class="box">
       <div class="label">References</div>
-      <div>PO ${e(h.poNumbers.length ? h.poNumbers.join(", ") : "—")}</div>
-      ${hidden.has("ourNumbers") ? "" : `<div>Invoice ${e(h.invoiceNumber ?? "—")}${h.invoiceDate ? ` · ${escapeHtml(ddMmmYyyy(h.invoiceDate))}` : ""}</div>`}
+      ${withPo ? `<div>PO ${e(h.poNumbers.length ? h.poNumbers.join(", ") : "—")}</div>` : ""}
+      ${withOrders ? `<div>Invoice ${e(h.invoiceNumber ?? "—")}${h.invoiceDate ? ` · ${escapeHtml(ddMmmYyyy(h.invoiceDate))}` : ""}</div>` : ""}
       ${shipDate ? `<div>Ship date ${e(shipDate)}</div>` : ""}
-    </div>
+    </div>` : ""}
   </div>
   ${pl.dispatch.notes ? `<div class="notes"><span class="label">Notes</span> ${e(pl.dispatch.notes)}</div>` : ""}
   <table>

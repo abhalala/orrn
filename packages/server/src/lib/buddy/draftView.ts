@@ -14,6 +14,7 @@
 import type { BuddyDraftDecidedVia, BuddyDraftKind, BuddyDraftStatus } from "@orrn/db/schema";
 
 import { now } from "../clock";
+import { PL_PARTS_LABEL, plPartsOf, plPartsText } from "../plPartsWords";
 import { describePath } from "./descriptions";
 import { draftLink } from "./links";
 import { hasBidi, irreversiblePath, isIdList, markBidi, nameKey, refEntity } from "./draftRefs";
@@ -136,6 +137,12 @@ export function draftCard(path: string, kind: BuddyDraftKind, input: unknown, na
         if ((hasBidi(label) || hasBidi(value)) && !markedKeys.includes(key)) markedKeys.push(key);
         return { label: markBidi(label), value: markBidi(value) };
       });
+      continue;
+    }
+    const parts = plPartsOf(path, key, v);
+    if (parts) {
+      // An empty list and null would both read blank, yet null may be a default that leaves parts off.
+      fields.push({ key, label: PL_PARTS_LABEL, value: plPartsText(parts), ref: null, marked: false, plParts: parts });
       continue;
     }
     const raw = valueText(v);

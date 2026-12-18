@@ -32,6 +32,8 @@ export const packingList = sqliteTable(
     /** Print choices snapshotted with the revision. */
     showBranding: integer("show_branding", { mode: "boolean" }).notNull().default(true),
     showOriginalSo: integer("show_original_so", { mode: "boolean" }).notNull().default(false),
+    /** Parts this list leaves off, kept from when it was made; null (an older list) = print everything. */
+    plHide: text("pl_hide", { mode: "json" }).$type<string[]>(),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: integer("created_at", { mode: "timestamp_ms" }).default(nowMs).notNull(),
   },

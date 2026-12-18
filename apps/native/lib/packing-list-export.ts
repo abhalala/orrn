@@ -20,16 +20,8 @@ async function shareFile(uri: string, kind: PlShareKind) {
   await Sharing.shareAsync(uri, { mimeType, UTI });
 }
 
-/** The parts left off this copy (`plPartChoices`); none for the usual file. */
-export type PlShareOptions = { hide: readonly PlPart[] };
-
-/**
- * The number the shared file carries. It has always been the dispatch code; a copy without our own numbers,
- * or without the letters before the PL number, carries the PL number itself.
- */
-export function plShareCode(dispatchCode: string, listCode: string, hide: readonly PlPart[]): string {
-  return hide.includes("ourNumbers") || hide.includes("numberPrefix") ? listCode : dispatchCode;
-}
+/** The parts left off (`plPartChoices`), and the plant's optional kg per piece column, as on the web. */
+export type PlShareOptions = { hide: readonly PlPart[]; kgPerPiece: boolean };
 
 /** Renders the packing list to a PDF in the cache and opens the share sheet. */
 export async function sharePackingListPdf(pl: PLSnapshot, code: string, lengthUnit: LengthUnit, opts: PlShareOptions) {

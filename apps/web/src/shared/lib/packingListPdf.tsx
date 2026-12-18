@@ -250,7 +250,7 @@ function columnsOf(view: PlView, kgPerPiece = false): Col[] {
     { key: "pcs", label: "Pcs", w: 5, end: true },
     { key: "k12", label: "kg/12ft", w: 7, end: true },
     { key: "range", label: "Range /12'", w: 7, end: true },
-    { key: "po", label: "PO", w: 8 },
+    ...(view.hidden.has("poNumbers") ? [] : [{ key: "po", label: "PO", w: 8 }]),
     ...(view.columns.originalSo ? [{ key: "so", label: "Original SO", w: 9 }] : []),
     // W2-OPPK-W: the plant's kg-per-piece column (Settings), weight / pieces of the row.
     ...(kgPerPiece ? [{ key: "kgpc", label: "kg/pc", w: 6, end: true }] : []),
@@ -292,7 +292,7 @@ function PackingListDocV2({ view, code, kgPerPiece = false }: { view: PlView; co
   const meta: Fact[] = [
     ["PL no", view.revision > 1 ? `${view.plNumber} (Rev ${view.revision})` : view.plNumber],
     ["Date", view.date],
-    ...(hidden.has("ourNumbers") ? [] : ([["Dispatch", view.dispatchCodes]] as Fact[])),
+    ...(hidden.has("dispatchNumber") ? [] : ([["Dispatch", view.dispatchCodes]] as Fact[])),
     ["Ship date", view.shipDate],
     ...(hidden.has("transport")
       ? []
@@ -305,8 +305,8 @@ function PackingListDocV2({ view, code, kgPerPiece = false }: { view: PlView; co
     ...(hidden.has("insurance")
       ? []
       : ([["Transit insurance", view.transitInsurance ? `${view.transitInsurance.policyNo}, ${view.transitInsurance.insurer}` : null]] as Fact[])),
-    ["PO", view.poNumbers.length ? view.poNumbers.join(", ") : null],
-    ...(hidden.has("ourNumbers")
+    ...(hidden.has("poNumbers") ? [] : ([["PO", view.poNumbers.length ? view.poNumbers.join(", ") : null]] as Fact[])),
+    ...(hidden.has("orderNumbers")
       ? []
       : ([["Invoice", view.invoiceNumber ? [view.invoiceNumber, view.invoiceDate].filter(Boolean).join(" ") : null]] as Fact[])),
   ];

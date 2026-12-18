@@ -1,16 +1,19 @@
-import { plPartChoices, type PlPart } from "@orrn/documents/packing-list";
-import { formatKg, formatKgTotal, gToKg } from "@orrn/domain";
+import { plCopyCode } from "@orrn/documents/packing-list/model";
+import { formatKg, formatKgTotal, gToKg, readFloorSettings } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { useMemo, useState } from "react";
-import { Switch, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
+import { ErrorBlock, LoadingBlock } from "@/components/ui/state";
 import { Can } from "@/components/can";
 import { useFormat } from "@/lib/use-format";
-import { plShareCode, sharePackingListPdf, sharePackingListXlsx } from "@/lib/packing-list-export";
+import { sharePackingListPdf, sharePackingListXlsx } from "@/lib/packing-list-export";
 import { useLengthUnit } from "@/utils/length";
+import { useMe } from "@/utils/me";
 
 import { kgTotal } from "./format";
+import { PrintPartsButton, useNotPrinted, type usePrintParts } from "./packing-list-parts";
 import { plTable, savedPlFigures, toPlSnapshot } from "./packing-list";
 
 type PackingListRow = { id: string; code: string; snapshot: unknown; createdAt: Date | string | number };
@@ -19,17 +22,19 @@ type PackingListRow = { id: string; code: string; snapshot: unknown; createdAt: 
  * The packing list of a dispatched dispatch, mirroring the printed one: a
  * heading with the PL number and totals, then each section with its bundles
  * (Sr, bundle no, weight; item, pieces, cut length, kg/12ft and its band) and
- * a section total. Download PDF and Download Excel open the share sheet;
+ * a section total. The three-dot button opens "What to print". Download PDF and Download Excel open the share sheet;
  * Regenerate asks the parent, which owns the save.
  */
 export function PackingListSection({
   list,
-  dispatchCode,
+  dispatchId,
+  parts,
   regenerating,
   onRegenerate,
 }: {
   list: PackingListRow;
-  dispatchCode: string;
+  dispatchId: string;
+  parts: ReturnType<typeof usePrintParts>;
   regenerating: boolean;
   onRegenerate: () => void;
 }) {
@@ -40,16 +45,18 @@ export function PackingListSection({
   const table = useMemo(() => (snapshot ? plTable(snapshot, savedPlFigures(list.snapshot)) : null), [snapshot, list.snapshot]);
   const [sharing, setSharing] = useState<"pdf" | "xlsx" | null>(null);
   const [failed, setFailed] = useState(false);
-  // Everything on by default, never stored; kept for the list it was chosen on, so a new revision starts full again.
-  const [choice, setChoice] = useState<{ listId: string; hide: PlPart[] } | null>(null);
-  const hide = choice?.listId === list.id ? choice.hide : [];
+  // The parts left off this list, the server's answer. Until it is read nothing shows or goes out.
+  const hide = parts.hide;
+  const notPrinted = useNotPrinted(hide ?? []);
+  const { data: me } = useMe();
+  const kgPerPiece = readFloorSettings(me?.company?.settings).packingList.kgPerPiece;
 
   const share = async (kind: "pdf" | "xlsx") => {
-    if (!snapshot || sharing) return;
+    if (!snapshot || !hide || sharing) return;
     setSharing(kind);
     setFailed(false);
     try {
-      await (kind === "pdf" ? sharePackingListPdf : sharePackingListXlsx)(snapshot, plShareCode(dispatchCode, list.code, hide), length.unit, { hide });
+      await (kind === "pdf" ? sharePackingListPdf : sharePackingListXlsx)(snapshot, list.code, length.unit, { hide, kgPerPiece });
     } catch {
       setFailed(true);
     } finally {
@@ -57,14 +64,36 @@ export function PackingListSection({
     }
   };
 
+  if (!hide) {
+    return parts.saved.isError ? (
+      <View className="gap-2">
+        <Text className="font-sans text-[15px] text-ink">{t("packingList.parts.loadError")}</Text>
+        <ErrorBlock error={parts.saved.error} onRetry={() => void parts.saved.refetch()} retrying={parts.saved.isFetching} />
+      </View>
+    ) : (
+      <LoadingBlock />
+    );
+  }
+  const withPo = !hide.includes("poNumbers");
+  const poNumbers = withPo ? (snapshot?.header?.poNumbers ?? []) : [];
+
   return (
     <View className="gap-3">
       <View className="gap-1">
-        <Text accessibilityRole="header" className="font-display-bold text-xl text-ink">
-          {t("packingList.title")}
-        </Text>
-        <Text className="font-mono-medium text-[15px] text-ink-muted">{`${t("packingList.plNo")} ${list.code}`}</Text>
+        <View className="flex-row items-center justify-between gap-3">
+          <Text accessibilityRole="header" className="min-w-0 flex-1 font-display-bold text-xl text-ink">
+            {t("packingList.title")}
+          </Text>
+          {snapshot ? <PrintPartsButton dispatchId={dispatchId} parts={parts} pl={snapshot} code={list.code} /> : null}
+        </View>
+        <Text className="font-mono-medium text-[15px] text-ink-muted">{`${t("packingList.plNo")} ${plCopyCode(list.code, hide)}`}</Text>
         <Text className="font-sans text-[15px] text-ink-muted">{`${t("packingList.date")} ${format.day(list.createdAt as Date | number | string) ?? ""}`}</Text>
+        {poNumbers.length > 0 ? <Text className="font-mono text-[15px] text-ink-muted">{`${t("packingList.columns.po")} ${poNumbers.join(", ")}`}</Text> : null}
+        {notPrinted ? (
+          <Text className="font-sans text-[15px] text-ink-muted" testID="pl-not-printed">
+            {notPrinted}
+          </Text>
+        ) : null}
         {table ? (
           <Text className="font-sans-semibold text-base text-ink">{t("packingList.totals", { bundles: table.totals.bundles, kg: kgTotal(table.totals.weightG) })}</Text>
         ) : null}
@@ -79,7 +108,7 @@ export function PackingListSection({
             <View
               key={row.serial}
               accessible
-              accessibilityLabel={`${t("packingList.columns.sr")} ${row.sr}, ${t("packingList.columns.bundleNo")} ${row.serial}, ${row.item}, ${t("packingList.columns.weightKg")} ${formatKg(gToKg(row.weightG))}`}
+              accessibilityLabel={`${t("packingList.columns.sr")} ${row.sr}, ${t("packingList.columns.bundleNo")} ${row.serial}, ${row.item}, ${t("packingList.columns.weightKg")} ${formatKg(gToKg(row.weightG))}${withPo && row.po ? `, ${t("packingList.columns.po")} ${row.po}` : ""}`}
               className={index > 0 ? "gap-0.5 border-t border-hairline px-4 py-2" : "gap-0.5 px-4 py-2"}
             >
               <View className="flex-row items-baseline justify-between gap-3">
@@ -93,6 +122,7 @@ export function PackingListSection({
                   kg12: row.kg12 === null ? "-" : formatKg(row.kg12),
                 })}
                 {row.band === null ? "" : ` · ${t("native.dispatch.plBand", { band: formatKgTotal(row.band) })}`}
+                {withPo && row.po ? ` · ${t("packingList.columns.po")} ${row.po}` : ""}
               </Text>
             </View>
           ))}
@@ -114,36 +144,6 @@ export function PackingListSection({
         <Text accessibilityLiveRegion="polite" className="font-sans-medium text-[15px] text-destructive">
           {t("native.dispatch.shareFailed")}
         </Text>
-      ) : null}
-      {snapshot ? (
-        <View className="gap-2" testID="pl-parts">
-          <View>
-            <Text accessibilityRole="header" className="font-sans-semibold text-base text-ink">
-              {t("packingList.parts.title")}
-            </Text>
-            <Text className="font-sans text-sm text-ink-muted">{t("packingList.parts.hint")}</Text>
-          </View>
-          {plPartChoices(snapshot, list.code, hide).map((c) => {
-            const label = t(`packingList.parts.${c.part}`);
-            const hint = c.hint ? t(`packingList.parts.${c.hint}`, c.vars) : null;
-            return (
-              <View key={c.part} className="min-h-11 flex-row items-center justify-between gap-3">
-                <View className="min-w-0 flex-1">
-                  <Text className="font-sans-semibold text-[15px] text-ink">{label}</Text>
-                  {hint ? <Text className="font-sans text-sm text-ink-muted">{hint}</Text> : null}
-                </View>
-                <Switch
-                  accessibilityLabel={label}
-                  accessibilityHint={hint ?? undefined}
-                  value={c.on}
-                  disabled={sharing !== null || c.locked}
-                  onValueChange={(on) => setChoice({ listId: list.id, hide: on ? hide.filter((p) => p !== c.part) : [...hide, c.part] })}
-                  testID={`pl-part-${c.part}`}
-                />
-              </View>
-            );
-          })}
-        </View>
       ) : null}
       <Button
         variant="secondary"
