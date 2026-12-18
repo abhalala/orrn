@@ -56,10 +56,10 @@ order), Mehta Windows.
 **Sections (12)** from the catalogue (patti 14701, angle 11250 and 11262, tee 13090 and 13072, channel 12212
 and 12230, patti 14715, flat 14730, angle 11280, tubes 15204 and 15310). Each has one to three copies
 (`14701-1`, `14701-2`; Tee 13090 has 19: each e2e width mutates its own, nine are on trial; 34 copies in all). Six sections
-have a heavier band (the ladder: Tee, patti 14701, angle 11250 and 11262, channel 12212, flat 14730). Drift is computed by the server: green (up to +8 % over the band start),
-amber (up to +10 %), red. Examples: 13090-1 green, 13090-2 amber, 13090-3 red on the heavy band, 14701-2
-red (a lift to the heavier band is waiting for a manager), 11250-2 red and **at nitriding** (with its log),
-12212-2 **at the die maker** (job DM-1 open), 12230 **owned by KD** (Tejura & Sons' exception on 12230-1 is approved; Royal is refused),
+have a heavier weight range, tier 2 (Tee, patti 14701, angle 11250 and 11262, channel 12212, flat 14730). Drift is computed by the server: green (up to +8 % over the range start),
+amber (up to +10 %), red; a die that has reached the next tier with no range picked reads "Tier 2" and no drift. Examples: 13090-1 green,
+13090-2 in tier 2, 13090-3 red past its heavy range, 14701-2 in tier 2 (a move to that range is waiting for a manager), 11250-2 red and **at nitriding** (with its log),
+12212-2 amber and **at the die maker** (job DM-1 open), 12230 **owned by KD** (Tejura & Sons' exception on 12230-1 is approved; Royal is refused),
 13090-11..19 **on trial**.
 
 **Masters:** presses P1 and P2, furnace F1 (6 t, 127 mm), alloys 6063 and 6061 with their limits, three
@@ -148,7 +148,7 @@ decides their own. The `die_owner_override` for Tejura & Sons on KD's 12230-1 is
 1. **Today** as `owner`: packed today (30 bundles), 1 dispatch, pressed today (3 runs, recovery, up to 80 min stopped: up to 18 min on P1 and 62 min on P2). Both stops are shortened to fit their runs early in the production day; sub-minute durations can display as zero whole minutes. The seed regression uses a fixed midday clock; separate boundary scenarios cover 08:00 exactly and one second after.
 2. **Orders:** SO-1 is late; open SO-7 (dispatching, baki), its pending move, then SO-8 (held, "Dispatch from order").
 3. **Press** as `supervisor`: P2 has PR-10 running; PR-9 waits for `manager`; log a run.
-4. **Die room** as `dieroom`: the Tee ladder, 11250-2 at nitriding, 12212-2 at the maker, 14701-2 proposal.
+4. **Die room** as `dieroom`: the Tee ranges, 11250-2 at nitriding, 12212-2 at the maker, 14701-2 proposal.
 5. **Pack/Dispatch** as `packer` on a phone: scan plant stock onto the Shivam draft; the held dispatch for Tejura.
 6. **Packing lists:** done-1 (two revisions), the combined Tejura list, SO-8's "original SO" column.
 7. **Stock:** yards, CNT-1 and its two phantoms.

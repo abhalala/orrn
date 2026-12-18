@@ -85,8 +85,8 @@ export const enPublic = {
       "die": {
         "eyebrow": "Die room, on a laptop",
         "title": "Each die copy keeps its own weight record.",
-        "body": "A copy such as 13090-1 has its own band and readings. orrn works out the drift on every reading and marks a copy that runs above its band.",
-        "alt": "Demo data. Tee 13090 on a laptop in the die room. A green note says run 13090-1 first at 2.760 kg per 12 ft, in band. Copy 13090-2 is above band at +9.3 %, and copy 13090-3 is above band at +10.3 %."
+        "body": "A copy such as 13090-1 has its own weight range and readings. orrn works out the drift on every reading and marks a copy that runs above its range.",
+        "alt": "Demo data. Tee 13090 on a laptop in the die room. A green note says run 13090-1 first at 2.760 kg per 12 ft, in range. Copy 13090-2 is above range at +9.3 %, and copy 13090-3 is above range at +10.3 %."
       },
       "floor": {
         "eyebrow": "Today, on the packer's phone",
@@ -128,8 +128,8 @@ export const enPublic = {
     "proof": {
       "title": "Made around the first plant's own codes.",
       "body": "The cast code is the one the foundry already writes on paper. The packing list uses the plant's own book prefix. orrn lays out labels for the plant's current 102.25 by 76.20 mm label stock.",
-      "caption": "Stock by section, with each section's band in kg per 12 ft.",
-      "alt": "Demo data. Stock by section on a laptop. 74 bundles and 3,849.6 kg in stock, 10 held. Each section shows kg, the weight band in kg per 12 ft and the bundle count, such as Angle 11250 with 21 bundles.",
+      "caption": "Stock by section, with each section's weight range in kg per 12 ft.",
+      "alt": "Demo data. Stock by section on a laptop. 74 bundles and 3,849.6 kg in stock, 10 held. Each section shows kg, the weight range in kg per 12 ft and the bundle count, such as Angle 11250 with 21 bundles.",
       "roles": "roles. The role decides the screens a person sees.",
       "actions": "plant actions. The server checks each change against the role.",
       "approvals": "kinds of change need a second person, the owner included.",

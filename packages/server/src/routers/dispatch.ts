@@ -84,6 +84,7 @@ import {
   type OffBandRow,
   type OffBandState,
 } from "../lib/dispatchOffBand";
+import { dieOwnersStampSql, refuseOtherOwnersDies } from "../lib/dispatchOwners";
 import { can } from "../lib/permissions";
 import { bundlesPendingReallocation, pendingReallocationOf } from "../lib/reallocate";
 import {
@@ -1999,6 +2000,7 @@ export const dispatchRouter = router({
           message: "This dispatch was opened from a sales order, so its customer is fixed. Start a new dispatch for another customer.",
         });
       }
+      let ownersStamp: string | null = null;
       if (input.customerId && input.customerId !== existing.customerId) {
         const newCustomer = await ctx.db.query.customer.findFirst({
           where: and(
@@ -2045,6 +2047,7 @@ export const dispatchRouter = router({
             message: "Bundles here are linked to this customer's orders. Unlink them before changing the customer.",
           });
         }
+        ownersStamp = await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: existing.id, customerId: input.customerId });
       }
 
       // A corrected customer gets the scan's suggestion for every bundle already on the dispatch
@@ -2091,6 +2094,8 @@ export const dispatchRouter = router({
               input.customerId && input.customerId !== existing.customerId
                 ? sql`not exists (select 1 from dispatch_item di where di.company_id = ${ctx.companyId} and di.dispatch_id = ${existing.id} and di.sales_order_line_id is not null)`
                 : undefined,
+              // Nor lands when a bundle, a die's owner or an exception changed after the owner check.
+              ownersStamp === null ? undefined : sql`${dieOwnersStampSql(ctx.companyId, existing.id)} = ${ownersStamp}`,
             ),
           ),
         // Nothing below lands (PL header, audit) unless that exact write did: an edit that lost a
@@ -2207,6 +2212,7 @@ export const dispatchRouter = router({
         await atomicBatch(ctx.db, statements);
       } catch (e) {
         if (!isBatchAbort(e, "packing_list_line")) throw e;
+        if (ownersStamp !== null) await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: existing.id, customerId: input.customerId! });
         throw new TRPCError({ code: "CONFLICT", message: "This dispatch changed meanwhile. Reload and try again." });
       }
       if (relink.picks.size > 0) {
@@ -2571,25 +2577,15 @@ export const dispatchRouter = router({
   /**
    * Adds bundles by serial and reports per serial instead of all-or-nothing: the valid serials
    * still go in. Same §E6 order and blocks as `dispatch.scan` (D12); every refusal is in
-   * `unavailable` with a `code` (an ambiguous code stays in `notFound`, PL-8 shape). The office (`order.manage`) may pass `allowUnassigned`
+   * `unavailable` with a `code` (an ambiguous code stays in `notFound`, PL-8 shape). Answers the whole
+   * scan report: a caller may send a bundle's id, so only `results` says what became of each code, and
+   * only `refused` says that two bundles share a number. The office (`order.manage`) may pass `allowUnassigned`
    * for legacy stock with no order line (audited `dispatch.add_unassigned`); other customers'
    * bundles stay refused (move them with `orders.reallocate`).
    */
   addBundlesBySerial: actionProcedure("dispatch.addBundle")
     .input(addInput)
-    .mutation(async ({ ctx, input }): Promise<AddBundlesReport> => {
-      // The PL-8 report shape, unchanged for its clients: an ambiguous code is in `notFound`.
-      const r = await addByCodes(ctx, input, { path: "office" });
-      return {
-        added: r.added,
-        alreadyInDispatch: r.alreadyInDispatch,
-        notFound: r.notFound,
-        unavailable: r.unavailable,
-        linked: r.linked,
-        ...(r.warnings && r.warnings.length > 0 ? { warnings: r.warnings } : {}),
-        ...(r.replayed ? { replayed: true } : {}),
-      };
-    }),
+    .mutation(({ ctx, input }) => addByCodes(ctx, input, { path: "office" })),
 
   /**
    * FP-PK-11/15: the floor scan. Same as `addBundlesBySerial`, and `allowUnassigned` is never
@@ -3022,6 +3018,8 @@ export const dispatchRouter = router({
           message: foreign.map((h) => `${h.serial}: ${heldForOrderBlock(h, d.customerId)!.reason}`).join("; "),
         });
       }
+      // The die's owner may have been filled in, or an exception closed, after the bundle was let on.
+      const ownersStamp = await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: d.id, customerId: d.customerId, load: bundles });
 
       // Spec S-2: the link is decided again now, so kg that leave for a customer with an open line
       // for the section meet the order (an order entered after the scan, a reopened order).
@@ -3112,6 +3110,8 @@ export const dispatchRouter = router({
                 ? sql`exists (select 1 from approval la where la.id = ${late.approvedId} and la.company_id = ${ctx.companyId} and la.status = 'approved' and la.decided_at >= ${clockNow().getTime() - LATE_APPROVAL_LIFE_MS})`
                 : undefined,
               sql`not ${dispatchHasForeignHoldSql(ctx.companyId, d.id, d.customerId)}`,
+              // And no die's owner or exception changed since the owner check.
+              sql`${dieOwnersStampSql(ctx.companyId, d.id, bundles)} = ${ownersStamp}`,
             ),
           ),
         batchAbortUnless(ctx.db, "packing_list_line", landed),
@@ -3260,6 +3260,8 @@ export const dispatchRouter = router({
           });
         }
         if (!now.vehicleNo?.trim()) throw new TRPCError({ code: "PRECONDITION_FAILED", message: NO_VEHICLE });
+        // A die's owner filled in, or an exception closed, while completing.
+        await refuseOtherOwnersDies(ctx.db, ctx.companyId, { dispatchId: d.id, customerId: d.customerId, load: bundles });
         await refuseOffBand(ctx, d, await offBandStates(ctx.db, ctx.companyId, await offBandRows(ctx.db, ctx.companyId, d.id)));
         const again = await dispatchOverdraw(ctx.db, ctx.companyId, d.id, toleranceBp);
         if (again.some((l) => !l.covered)) {

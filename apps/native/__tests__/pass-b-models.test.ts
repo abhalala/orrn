@@ -330,6 +330,7 @@ describe("reprint a label (E6 Native: reprint via the print service)", () => {
     expect(printErrorKey(trpc("BAD_REQUEST", "No template"))).toBe("pack.print.errors.noTemplate");
     expect(printErrorKey(trpc("BAD_GATEWAY", "x"))).toBe("pack.print.errors.offline");
     expect(printErrorKey(trpc("BAD_REQUEST", "Something else"))).toBe("pack.print.errors.generic");
+    expect(printErrorKey({ data: { code: "CONFLICT", meta: { reason: "BUNDLE_VOID" } }, message: "x" })).toBe("pack.print.errors.void");
     expect(canReprint("available")).toBe(true);
     expect(canReprint("void")).toBe(false);
     for (const k of REPRINT_KEYS) {

@@ -30,6 +30,38 @@ export type DraftBundle = {
   weightOverrideReason?: string;
   /** Why this bundle was cut shorter than its trolley line (optional; only kept for a real recut). */
   recutReason?: string;
+  /** The bundle as orrn saved it. Left out only on bundles typed before orrn saved each one at once. */
+  saved?: SavedAs;
+  /** How its label is doing; left out while it waits its turn (a reload sends it again). */
+  label?: LabelState;
+};
+
+/** `partyNo` only when the customer has its own bundle numbers (the label carries that one). */
+export type SavedAs = { id: string; serial: string; partyNo?: string };
+
+/**
+ * `sent`: the printer took it; `logId` is kept while the print computer still has to say how it went.
+ * `failed`: not printed, the row offers it again (`again` = it had reached the print computer, so it is
+ * a new print). `unknown`: the print computer can't say. `none`: saved while no printer was connected.
+ */
+export type LabelState = { state: "sent" | "printed" | "failed" | "unknown" | "none"; logId?: string; again?: boolean };
+
+/**
+ * One bundle on its way to the server. It is written to the draft before it is sent, with the exact
+ * request, so a lost reply or a reload sends the same save again and never makes a second bundle.
+ */
+export type PendingBundle = {
+  key: string;
+  bundle: DraftBundle;
+  /** The row it belongs to; null = a new one at the end. */
+  at: number | null;
+  /** The session it is added to; null = it opens the session. */
+  groupId: string | null;
+  input: ReceiptInput;
+  /** No answer yet, so it may be saved: only the same save may follow. */
+  unsure: boolean;
+  /** The save of a draft from before bundles were saved one by one: every row and the rejects in one request. */
+  whole?: true;
 };
 
 /** Pieces rejected at pack (FP-PK-14): they leave the trolley or the pile and are not a bundle. */
@@ -70,6 +102,14 @@ export type PackDraft = {
    * bundles, so the server answers with the first result instead of packing them twice.
    */
   sessionKey?: string;
+  /** The packing session on the server, once its first bundle is saved. */
+  groupId?: string;
+  code?: string;
+  /** Bundles removed (voided) from this session; they count towards its 200. */
+  removed?: number;
+  pending?: PendingBundle;
+  /** The rejects were sent and no answer came: they may be saved, so they can't change any more. */
+  rejectsSent?: boolean;
 };
 
 /**
@@ -103,6 +143,8 @@ export function isDraftEmpty(d: PackDraft): boolean {
     d.dieId === null &&
     d.bundles.length === 0 &&
     (d.rejects?.length ?? 0) === 0 &&
+    !d.groupId &&
+    !d.pending &&
     !(d.defaults.lengthMm > 0) &&
     !d.defaults.po
   );
@@ -121,7 +163,34 @@ function isDraftBundle(b: unknown): b is DraftBundle {
     (r.weightSource === undefined || r.weightSource === "scale" || r.weightSource === "manual") &&
     (r.scaleReadingG === undefined || isPosInt(r.scaleReadingG)) &&
     (r.weightOverrideReason === undefined || typeof r.weightOverrideReason === "string") &&
-    (r.recutReason === undefined || typeof r.recutReason === "string")
+    (r.recutReason === undefined || typeof r.recutReason === "string") &&
+    (r.saved === undefined || isSavedAs(r.saved)) &&
+    (r.label === undefined || isLabelState(r.label))
+  );
+}
+
+function isSavedAs(x: unknown): x is SavedAs {
+  const r = x as Record<string, unknown> | null;
+  return Boolean(r) && typeof r === "object" && typeof r!.id === "string" && typeof r!.serial === "string";
+}
+
+function isLabelState(x: unknown): x is LabelState {
+  const r = x as Record<string, unknown> | null;
+  return Boolean(r) && typeof r === "object" && ["sent", "printed", "failed", "unknown", "none"].includes(r!.state as string) && optionalString(r!.logId);
+}
+
+function isPending(x: unknown): x is PendingBundle {
+  const r = x as Record<string, unknown> | null;
+  if (!r || typeof r !== "object") return false;
+  return (
+    typeof r.key === "string" &&
+    isDraftBundle(r.bundle) &&
+    (r.at === null || (typeof r.at === "number" && r.at >= 0)) &&
+    (r.groupId === null || typeof r.groupId === "string") &&
+    Boolean(r.input) &&
+    typeof r.input === "object" &&
+    typeof r.unsure === "boolean" &&
+    (r.whole === undefined || r.whole === true)
   );
 }
 
@@ -175,6 +244,11 @@ function parseDraft(raw: string): PackDraft | null {
     d.bundles.length > MAX_BUNDLES ||
     !d.bundles.every(isDraftBundle) ||
     !(d.rejects === undefined || (Array.isArray(d.rejects) && d.rejects.length <= MAX_REJECTS && d.rejects.every(isDraftReject))) ||
+    !optionalString(d.groupId) ||
+    !optionalString(d.code) ||
+    !(d.removed === undefined || (typeof d.removed === "number" && d.removed >= 0)) ||
+    !(d.pending === undefined || isPending(d.pending)) ||
+    !(d.rejectsSent === undefined || typeof d.rejectsSent === "boolean") ||
     !(d.sessionKey === undefined || (typeof d.sessionKey === "string" && /^[A-Za-z0-9_-]{8,40}$/.test(d.sessionKey)))
   ) {
     return null;
@@ -246,6 +320,144 @@ export function replaceBundle(d: PackDraft, index: number, b: DraftBundle): Pack
 export function removeBundle(d: PackDraft, index: number): PackDraft {
   if (index < 0 || index >= d.bundles.length) return d;
   return { ...d, bundles: d.bundles.filter((_, i) => i !== index) };
+}
+
+/** A session with something on the server (or on its way): its die, yard and order stay as they are. */
+export function sessionOpen(d: PackDraft): boolean {
+  return Boolean(d.groupId || d.pending?.unsure);
+}
+
+/** The session holds its 200 bundles (void ones count too). */
+export function sessionFull(d: PackDraft): boolean {
+  return d.bundles.length + (d.removed ?? 0) >= MAX_BUNDLES;
+}
+
+/**
+ * A bundle about to be sent, with the one key it keeps until orrn answers. The same bundle sent again
+ * keeps its key. Null while the session's die or cut length is missing.
+ */
+export function startSave(d: PackDraft, bundle: DraftBundle, at: number | null, unit: LengthUnit, yards: YardContext, key: string): PendingBundle | null {
+  const was = d.pending;
+  if (was?.unsure) return was;
+  const input = toReceiptInput({ ...d, bundles: [bundle], rejects: [] }, unit, yards);
+  if (!input) return null;
+  const groupId = d.groupId ?? null;
+  const same = was && was.groupId === groupId && JSON.stringify(was.input) === JSON.stringify(input);
+  return { key: same ? was.key : key, bundle, at, groupId, input, unsure: true };
+}
+
+/**
+ * A draft from before bundles were saved one by one, whose Save was tapped (`sessionKey`) and never got a
+ * yes. orrn may hold all of it, so the same request goes first, under the same key: every row and the
+ * rejects. It is built from the draft as it was kept (no yard or die copy taken out since), or the key
+ * would differ and every bundle would be packed twice. Any other draft is returned as it is.
+ */
+export function resumeWholeSave(d: PackDraft, unit: LengthUnit): PackDraft {
+  if (!d.sessionKey || d.groupId || d.pending?.unsure || d.bundles.length === 0) return d;
+  const input = toReceiptInput(d, unit);
+  if (!input) return d;
+  return { ...d, step: 1, pending: { key: receiptRequestKey(d.sessionKey, input), bundle: d.bundles[0]!, at: 0, groupId: null, input, unsure: true, whole: true } };
+}
+
+/**
+ * The whole save has its answer: every row has its number, and the rejects went with them. Its labels stand as not
+ * printed until orrn says which bundles still count, so a reload in between never prints one made void since.
+ */
+function wholeLanded(d: PackDraft, res: { groupId: string; code: string; bundles: readonly { id: string; serial: string; partyNo?: string | null }[] }, canPrint: boolean): PackDraft {
+  const { pending: _done, sessionKey: _key, rejects: _sent, ...rest } = d;
+  return { ...rest, groupId: res.groupId, code: res.code, bundles: d.bundles.map((b, i) => (res.bundles[i] ? { ...savedRow(b, res.bundles[i], canPrint), ...(canPrint ? { label: { state: "failed" as const } } : {}) } : b)) };
+}
+
+function savedRow(bundle: DraftBundle, b: { id: string; serial: string; partyNo?: string | null }, canPrint: boolean): DraftBundle {
+  return { ...bundle, saved: { id: b.id, serial: b.serial, ...(b.partyNo && b.partyNo !== b.serial ? { partyNo: b.partyNo } : {}) }, ...(canPrint ? {} : { label: { state: "none" as const } }) };
+}
+
+/** orrn saved the pending bundle: it becomes a row of the session. */
+export function saveLanded(d: PackDraft, res: { groupId: string; code: string; bundles: readonly { id: string; serial: string; partyNo?: string | null }[] }, canPrint: boolean): PackDraft {
+  const p = d.pending;
+  const b = res.bundles[0];
+  if (!p || !b) return d;
+  if (p.whole) return wholeLanded(d, res, canPrint);
+  const { pending: _done, ...rest } = d;
+  const row = savedRow(p.bundle, b, canPrint);
+  const next: PackDraft = { ...rest, groupId: res.groupId, code: res.code };
+  return p.at === null ? { ...next, bundles: [...next.bundles, row] } : replaceBundle(next, p.at, row);
+}
+
+/** orrn answered no (`unsure` false) or did not answer (`unsure` true). */
+export function saveNotLanded(d: PackDraft, unsure: boolean): PackDraft {
+  if (d.pending?.whole && !unsure) {
+    // Nothing of the old save is in orrn: its bundles are checked and saved one by one like any other.
+    const { pending: _done, sessionKey: _key, ...rest } = d;
+    return rest;
+  }
+  return d.pending ? { ...d, pending: { ...d.pending, unsure } } : d;
+}
+
+/** New figures for a saved bundle, after orrn took them. Its label is due again. */
+export function correctedBundle(d: PackDraft, id: string, b: DraftBundle, canPrint: boolean): PackDraft {
+  return {
+    ...d,
+    bundles: d.bundles.map((x) => (x.saved?.id === id ? { ...b, saved: x.saved, ...(canPrint ? {} : { label: { state: "none" as const } }) } : x)),
+  };
+}
+
+export function setLabel(d: PackDraft, id: string, label: LabelState | undefined): PackDraft {
+  return {
+    ...d,
+    bundles: d.bundles.map((x) => {
+      if (x.saved?.id !== id) return x;
+      const { label: _old, ...rest } = x;
+      return label ? { ...rest, label } : rest;
+    }),
+  };
+}
+
+/** A bundle of the session as orrn holds it (`bundle.getGroup`). */
+export type ServerBundle = { id: string; status: string; weightG: number; quantity: number; lengthMm: number; poNumber: string | null; stickerStale: boolean };
+
+/**
+ * The saved rows brought in line with orrn: void ones leave, figures changed elsewhere (or by a change
+ * whose answer was lost) are taken over, and a label that no longer matches is due again.
+ */
+export function syncSaved(d: PackDraft, server: readonly ServerBundle[]): PackDraft {
+  const byId = new Map(server.map((b) => [b.id, b]));
+  let gone = 0;
+  let changed = false;
+  // A row typed earlier and being saved now keeps its place when rows above it go.
+  let goneAbove = 0;
+  const at = d.pending?.at ?? null;
+  const bundles = d.bundles.flatMap((b, i) => {
+    const s = b.saved ? byId.get(b.saved.id) : undefined;
+    if (!s) return [b];
+    if (s.status === "void") {
+      gone += 1;
+      if (at !== null && i < at) goneAbove += 1;
+      return [];
+    }
+    const po = s.poNumber ?? "";
+    const samePo = po === (b.po ?? d.defaults.po ?? "").trim();
+    if (s.weightG === b.weightG && s.quantity === b.pieces && s.lengthMm === (b.lengthMm ?? d.defaults.lengthMm) && samePo) return [b];
+    changed = true;
+    const { lengthMm: _l, po: _p, ...rest } = b;
+    return [
+      {
+        ...rest,
+        weightG: s.weightG,
+        pieces: s.quantity,
+        ...(s.lengthMm !== d.defaults.lengthMm ? { lengthMm: s.lengthMm } : {}),
+        ...(samePo ? (b.po !== undefined ? { po: b.po } : {}) : { po }),
+        ...(s.stickerStale ? { label: { state: "failed" as const } } : {}),
+      },
+    ];
+  });
+  if (gone === 0 && !changed) return d;
+  return { ...d, bundles, ...(d.pending && at !== null && goneAbove > 0 ? { pending: { ...d.pending, at: at - goneAbove } } : {}), ...(gone > 0 ? { removed: (d.removed ?? 0) + gone } : {}) };
+}
+
+/** A saved bundle was made void: its row goes, and it still counts towards the session's 200. */
+export function dropVoid(d: PackDraft, id: string): PackDraft {
+  return syncSaved(d, [{ id, status: "void", weightG: 0, quantity: 0, lengthMm: 0, poNumber: null, stickerStale: false }]);
 }
 
 export function addReject(d: PackDraft, r: DraftReject): PackDraft {
@@ -320,7 +532,7 @@ function sessionYard(d: PackDraft, yards: YardContext | undefined): string | und
  * given, a yard the company no longer has is left out.
  */
 export function toReceiptInput(d: PackDraft, unit: LengthUnit, yards?: YardContext): ReceiptInput | null {
-  if (!d.dieId || !(d.defaults.lengthMm > 0) || d.bundles.length === 0) return null;
+  if (!d.dieId || !(d.defaults.lengthMm > 0) || (d.bundles.length === 0 && !d.rejects?.length)) return null;
   const locationId = sessionYard(d, yards);
   const { dieInstanceId, castId, salesOrderLineId, showLogo, approvalId, overridePin, ageingRowId, trolleyCutMm } = d.defaults;
   const rejects = d.rejects ?? [];
@@ -394,6 +606,8 @@ export function receiptRequestKey(sessionKey: string, input: ReceiptInput): stri
  * Review without a bundle.
  */
 export function reachableStep(d: PackDraft, yards: YardContext): PackStep {
+  // Saved bundles fix the source: the session goes on, or is finished.
+  if (sessionOpen(d)) return d.step === 2 && d.bundles.length > 0 && !d.pending?.unsure ? 2 : 1;
   if (!d.dieId || !(d.defaults.lengthMm > 0)) return 0;
   if (yards.yardIds.length > 0 && !sessionYard(d, yards)) return 0;
   if (d.step === 2 && d.bundles.length === 0) return 1;
@@ -419,32 +633,51 @@ function sessionStore(): Storage | null {
  * `restored` is true when the screen opened onto bundles typed earlier (the
  * screen says so and offers to discard them).
  */
-export function usePackDraft(companyId: string, userId: string) {
-  const [draft, setDraft] = useState<PackDraft>(() => owned(readDraft(sessionStore(), companyId, userId), userId) ?? emptyDraft(companyId, userId));
-  const restored = useRef(draft.bundles.length > 0);
-  // Set once the session is saved: storage is cleared and stays cleared while the screen leaves.
+export function usePackDraft(companyId: string, userId: string, unit: LengthUnit) {
+  const [draft, setDraft] = useState<PackDraft>(() => resumeWholeSave(owned(readDraft(sessionStore(), companyId, userId), userId) ?? emptyDraft(companyId, userId), unit));
+  const restored = useRef(!isDraftEmpty(draft) && (draft.bundles.length > 0 || sessionOpen(draft)));
+  // Set once the session is finished: storage is cleared and stays cleared while the screen leaves.
   const finished = useRef(false);
+  // The newest draft, ahead of React: a save is in storage BEFORE it is sent, so a reload finds it.
+  const latest = useRef(draft);
+  // A reply that lands after the screen closed writes nothing: the next visit sends the save again and
+  // gets the same answer, and an old screen never writes over the new one's draft.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const put = useCallback((next: PackDraft) => {
+    latest.current = next;
+    if (!finished.current) writeDraft(sessionStore(), next);
+    setDraft(next);
+  }, []);
 
   // Another company (impersonation) or person in this tab: start fresh for them.
   useEffect(() => {
-    setDraft((d) =>
-      d.companyId === companyId && d.userId === userId
-        ? d
-        : (owned(readDraft(sessionStore(), companyId, userId), userId) ?? emptyDraft(companyId, userId)),
-    );
-  }, [companyId, userId]);
+    const d = latest.current;
+    if (d.companyId === companyId && d.userId === userId) return;
+    put(resumeWholeSave(owned(readDraft(sessionStore(), companyId, userId), userId) ?? emptyDraft(companyId, userId), unit));
+  }, [companyId, userId, unit, put]);
 
-  useEffect(() => {
-    if (!finished.current) writeDraft(sessionStore(), draft);
-  }, [draft]);
+  const update = useCallback(
+    (fn: (d: PackDraft) => PackDraft) => {
+      if (mounted.current) put(fn(latest.current));
+    },
+    [put],
+  );
 
-  const update = useCallback((fn: (d: PackDraft) => PackDraft) => setDraft(fn), []);
+  /** The draft right now, inside handlers that wait on the server. */
+  const current = useCallback(() => latest.current, []);
 
   const discard = useCallback(() => {
-    clearDraft(sessionStore());
     restored.current = false;
-    setDraft(emptyDraft(companyId, userId));
-  }, [companyId, userId]);
+    put(emptyDraft(companyId, userId));
+    clearDraft(sessionStore());
+  }, [companyId, userId, put]);
 
   /** After a successful save: forget the stored draft but keep the screen as it is while it navigates away. */
   const finish = useCallback(() => {
@@ -452,5 +685,5 @@ export function usePackDraft(companyId: string, userId: string) {
     clearDraft(sessionStore());
   }, []);
 
-  return { draft, update, discard, finish, restored: restored.current };
+  return { draft, update, current, discard, finish, restored: restored.current };
 }

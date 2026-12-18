@@ -216,7 +216,11 @@ describe("dispatch", () => {
     expect(asked.refused[0]!.choices).toHaveLength(2);
     expect(asked.results[0]!.message).toContain(SHARED);
     expect(asked.results[0]!.message).not.toContain(LIVE_ID);
-    expect((await add(SHARED)).added).toEqual([]);
+    // The office add asks the same way: the phone's bundle page and the web's Undo then send the bundle's own id.
+    const officeAsked = await add(SHARED);
+    expect(officeAsked.added).toEqual([]);
+    expect(officeAsked.results[0]).toMatchObject({ outcome: "ambiguous", candidates: [LIVE_ID, SOLD_ID] });
+    expect(officeAsked.refused[0]).toMatchObject({ serial: SHARED, code: "ambiguous" });
 
     // The sold bundle, by its QR and by its own id, also when its status reads available.
     await env.db.update(bundle).set({ status: "available" }).where(eq(bundle.id, p.soldId));

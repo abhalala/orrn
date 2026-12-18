@@ -94,7 +94,7 @@ export const rejectPieces = (rejects: readonly DraftReject[]) => rejects.reduce(
  * - `order`: the order line was closed or is of another section; `pin`: the line pins another copy.
  * - `failed`: orrn refused it; nothing was saved.
  */
-export type SaveErrorKind = "forbidden" | "yard" | "unsure" | "owned" | "cast" | "copy" | "reason" | "scale" | "order" | "pin" | "retired" | "failed";
+export type SaveErrorKind = "forbidden" | "yard" | "unsure" | "owned" | "cast" | "copy" | "reason" | "scale" | "order" | "pin" | "retired" | "pending" | "failed";
 
 type TrpcLike = { data?: { code?: string; httpStatus?: number } | null; message?: unknown };
 
@@ -125,6 +125,12 @@ export const PACK_REFUSALS: readonly PackRefusal[] = [
   { re: /a scale weight must be the reading/, kind: "scale", sample: "Row 1: a scale weight must be the reading", src: "a scale weight must be the reading" },
   { re: /^This line is pinned to /, kind: "pin", sample: "This line is pinned to 12170-2", src: "This line is pinned to" },
   { re: /^Die copy \S+ is (retired|at the die maker)$/, kind: "retired", sample: "Die copy 12170-2 is at the die maker", src: "is at the die maker" },
+  {
+    re: /^Die copy \S+ is pending catalogue review/,
+    kind: "pending",
+    sample: "Die copy 12170-2 is pending catalogue review; pack from the section without it or review it first",
+    src: "is pending catalogue review; pack from the section without it or review it first",
+  },
   { re: /pick an open order$/, kind: "order", sample: "Order 2610 is closed; pick an open order", src: "pick an open order" },
   { re: /^That order line is for another section$/, kind: "order", sample: "That order line is for another section", src: "That order line is for another section" },
   { re: /^Order line not found$/, kind: "order", sample: "Order line not found", src: "Order line not found" },
@@ -154,7 +160,7 @@ export function ownerNameOf(error: unknown): string | null {
   return m?.[1] && !/^another customer$/i.test(m[1]) ? m[1] : null;
 }
 
-const KEY: Record<Exclude<SaveErrorKind, "unsure" | "owned" | "failed" | "forbidden">, MessageKey> = {
+const KEY: Record<Exclude<SaveErrorKind, "unsure" | "owned" | "failed" | "forbidden" | "pending">, MessageKey> = {
   yard: "native.pack.yardRequired",
   cast: "pack.new.saveCast",
   copy: "pack.new.saveCopy",
@@ -176,6 +182,11 @@ export function packSaveText(t: Translate, error: unknown): { kind: SaveErrorKin
     case "owned": {
       const name = ownerNameOf(error);
       return { kind, title: t("pack.new.saveFailed"), body: name ? t("pack.dieOwned", { name }) : t("pack.dieOwnedOther") };
+    }
+    case "pending": {
+      const message = (error as TrpcLike).message;
+      const code = (typeof message === "string" ? /^Die copy (\S+) is/.exec(message)?.[1] : null) ?? "";
+      return { kind, title: t("pack.new.saveFailed"), body: t("pack.new.saveCopyPending", { code }) };
     }
     case "failed":
       return { kind, title: t("pack.new.saveFailed"), body: t("errors.generic") };

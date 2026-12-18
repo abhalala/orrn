@@ -69,7 +69,9 @@ billing.receivables.outstanding	query	read
 billing.receivables.statement	query	read
 billing.settings.get	query	read
 billing.settings.save	mutation	listed
+bundle.addToReceipt	mutation	not_reviewed
 bundle.bulkImport	mutation	not_reviewed
+bundle.correct	mutation	not_reviewed
 bundle.createReceipt	mutation	not_reviewed
 bundle.getBundle	query	read
 bundle.getBySerial	query	read
@@ -168,6 +170,7 @@ dieInstance.proposeTier	mutation	not_reviewed
 dieInstance.requestOwnerOverride	mutation	not_reviewed
 dieInstance.runs	query	read
 dieInstance.suggestFirst	query	read
+dieInstance.suppliers	query	read
 dieInstance.trialFail	mutation	irreversible
 dieInstance.trialPass	mutation	not_reviewed
 dieInstance.update	mutation	not_reviewed

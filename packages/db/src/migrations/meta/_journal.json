@@ -481,8 +481,22 @@
     {
       "idx": 69,
       "version": "6",
-      "when": 1797500841470,
-      "tag": "0069_whatsapp",
+      "when": 1797499902856,
+      "tag": "0069_pin_temporary",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "6",
+      "when": 1797504231215,
+      "tag": "0070_weight_classes",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1797565213604,
+      "tag": "0071_whatsapp",
       "breakpoints": true
     }
   ]

@@ -15,7 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { packedWhen } from "@/features/pack/format";
 import { timezoneOf } from "@/features/pack/pack-ui";
-import { readDraftFor } from "@/features/pack/use-pack-draft";
+import { readDraftFor, sessionOpen } from "@/features/pack/use-pack-draft";
 import { Can } from "@/shared/components/can";
 import { can, useMe } from "@/shared/lib/me";
 import { trpc } from "@/shared/utils/trpc";
@@ -86,7 +86,12 @@ function PackList() {
     [me?.company, me?.user, canPack],
   );
 
-  const hasDraft = Boolean(draft && draft.bundles.length > 0);
+  const hasDraft = Boolean(draft && (draft.bundles.length > 0 || sessionOpen(draft)));
+  // Its bundles are saved and only the session is still open; older drafts can hold unsaved ones.
+  const isOpen = Boolean(draft?.groupId && draft.bundles.every((b) => b.saved) && !draft.pending);
+  const draftBody = isOpen
+    ? t("pack.each.openBody", { count: draft?.bundles.length ?? 0, code: draft?.code ?? "" })
+    : t("pack.draft.body", { count: Math.max(1, draft?.bundles.filter((b) => !b.saved).length ?? 0) });
 
   const when = (at: SessionRow["createdAt"]) => {
     const w = packedWhen(fmt, at instanceof Date ? at : new Date(at), { timeZone });
@@ -153,7 +158,7 @@ function PackList() {
           <ActionTile
             tone="blue"
             title={hasDraft ? t("pack.draft.resume") : t("pack.newSession")}
-            hint={hasDraft ? t("pack.draft.body", { count: draft?.bundles.length ?? 0 }) : t("pack.newSessionHint")}
+            hint={hasDraft ? draftBody : t("pack.newSessionHint")}
             icon={<Plus />}
             to="/pack/new"
             className="min-h-[152px] animate-rise"
@@ -161,14 +166,14 @@ function PackList() {
         </div>
       </Can>
 
-      {draft && draft.bundles.length > 0 ? (
+      {hasDraft ? (
         <div
           data-slot="pack-draft"
           className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-border bg-card px-4 py-3"
         >
-          <Chip tone="amber">{t("pack.draft.chip")}</Chip>
+          <Chip tone={isOpen ? "blue" : "amber"}>{t(isOpen ? "pack.each.openChip" : "pack.draft.chip")}</Chip>
           <p className="m-0 min-w-0 flex-1 basis-[14rem] text-[14px] font-medium">
-            {t("pack.draft.body", { count: draft.bundles.length })}
+            {draftBody}
           </p>
           <Button asChild variant="secondary">
             <UiLink to="/pack/new">{t("pack.draft.resume")}</UiLink>

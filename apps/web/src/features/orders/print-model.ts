@@ -13,11 +13,11 @@ export type OrderGet = Outputs["orders"]["get"];
 export type PlanGet = Outputs["plans"]["get"];
 export type BookItem = Outputs["orders"]["list"]["items"][number];
 
-/** "12170-2", "Tier 1 or better" or "" (the die room picks); English like the rest of the paper. */
+/** "12170-2", "Die rank 1" or "" (the die room picks); English like the rest of the paper. */
 export function copyText(d: { copyCode?: string | null; dieInstanceId: string | null; tierRank: number | null } | undefined): string {
   if (!d) return "";
   if (d.dieInstanceId) return d.copyCode ?? "";
-  if (d.tierRank != null) return `Tier ${d.tierRank} or better`;
+  if (d.tierRank != null) return `Die rank ${d.tierRank}`;
   return "";
 }
 

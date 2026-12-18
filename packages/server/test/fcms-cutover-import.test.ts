@@ -637,6 +637,24 @@ describe("FCMS cutover runner pacing and retry", () => {
     expect(Object.keys(receipt.completed)).toHaveLength(manifest.steps.length + 1);
   });
 
+  for (const [reason, rangeStated] of [["brochure", true], ["declared", true], ["inferred", false], ["provisional", false]] as const) {
+    test(`a section whose range is ${reason} is imported as ${rangeStated ? "stated" : "not known"}`, async () => {
+      const { dir, manifest } = await resumable(`range-${reason}`);
+      // The package says why in its copies file; the sections file never did, so older packages work too.
+      const file = (manifest.steps as { kind: string; file?: string }[]).find((step) => step.kind === "copies")!.file!;
+      const copies = JSON.parse(await readFile(join(dir, file), "utf8")) as { rows: { reviewReason: string }[] };
+      copies.rows[0]!.reviewReason = reason;
+      const text = JSON.stringify(copies);
+      await writeFile(join(dir, file), text);
+      const digest = createHash("sha256").update(text).digest("hex");
+      const checksums = await readFile(join(dir, "checksums.sha256"), "utf8");
+      await writeFile(join(dir, "checksums.sha256"), checksums.split("\n").map((line) => (line.endsWith(`  ${file}`) ? `${digest}  ${file}` : line)).join("\n"));
+      const result = await runInProcess(dir);
+      expect(result.error).toBeNull();
+      expect(inputs["die.processImport"]).toMatchObject([{ newRows: [{ sectionCode: "A", rangeStated }] }]);
+    });
+  }
+
   test("a 4xx refusal is never resent and the receipt keeps the steps before it", async () => {
     const { dir, manifest } = await resumable("pace-refused");
     faults = { "legacy.importLive": [{ status: 409, code: "CONFLICT", message: "Serial 26I4086 already exists" }] };

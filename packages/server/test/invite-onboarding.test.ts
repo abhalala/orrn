@@ -51,6 +51,9 @@ afterEach(async () => {
 });
 
 const uid = () => crypto.randomUUID().slice(0, 8);
+/** An address no other test here uses: the limits count per address, so two tests on one would meet early. */
+let lastIp = 0;
+const ownIp = () => `203.0.113.${(lastIp += 1)}`;
 const DAY = 24 * 60 * 60 * 1000;
 
 async function sha256(text: string) {
@@ -208,7 +211,7 @@ describe("invite.status", () => {
 
   test("throttled after 30 a window per IP; another IP is fine", async () => {
     const { token } = await makeInvite(`busy.${uid()}@test.orrn`);
-    const ip = `203.0.113.${Math.floor(Math.random() * 250) + 1}`;
+    const ip = ownIp();
     for (let i = 0; i < 30; i += 1) await visitor(ip).invite.status({ token: i % 2 ? token : crypto.randomUUID() });
     await expect(visitor(ip).invite.status({ token })).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
     expect(await visitor("192.0.2.200").invite.status({ token })).toMatchObject({ live: true });
@@ -331,7 +334,7 @@ describe("invite.sendSetPasswordLink", () => {
   });
 
   test("once the IP is over its limit, a new link is not counted (no row for it), and old rows are swept on the refused call too", async () => {
-    const ip = `203.0.113.${Math.floor(Math.random() * 250) + 1}`;
+    const ip = ownIp();
     const stale = `invite:setpw:t:stale-${uid()}`;
     await env.db.insert(authThrottle).values({ key: stale, windowStart: Date.now() - 31 * 60 * 1000, hits: 1 });
     for (let i = 0; i < 5; i += 1) await visitor(ip).invite.sendSetPasswordLink({ token: crypto.randomUUID(), email: `x${i}@test.orrn` });
@@ -346,7 +349,7 @@ describe("invite.sendSetPasswordLink", () => {
     const email = `limit.${uid()}@test.orrn`;
     await makeAccount(email);
     const { token } = await makeInvite(email);
-    const ip = `203.0.113.${Math.floor(Math.random() * 250) + 1}`;
+    const ip = ownIp();
     for (let i = 0; i < 5; i += 1) await capturingMail(() => visitor(ip).invite.sendSetPasswordLink({ token, email: `w${i}.${uid()}@test.orrn` }));
     for (const typed of [email, `wrong.${uid()}@test.orrn`]) {
       await expect(visitor(ip).invite.sendSetPasswordLink({ token, email: typed })).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });

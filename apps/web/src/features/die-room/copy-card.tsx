@@ -36,12 +36,14 @@ import { TierPanel } from "./card-tier";
 import { ToolRoomBlock } from "./card-toolroom";
 import { BandPositionChip, PercentChip, StatusChip } from "./drift-chips";
 import {
-  bandTitle,
   CARD_TABS,
   kgPerMetreText,
+  rangeTitle,
   wallMmText,
+  wallTenth,
   shortDate,
   type CardTab } from "./die-room-model";
+import { TierFitText } from "./tier-fit";
 import { PrintCard, printCard } from "./print-card";
 import { ShareSheet } from "./share-sheet";
 import { TrialPanel } from "./trial-panel";
@@ -218,10 +220,11 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
             <span data-testid="current-chips" className="flex flex-wrap items-center gap-2">
               <PercentChip tone={card.tone} pctTenth={card.pctTenth} position={card.position} />
               <BandPositionChip position={card.position} />
+              <TierFitText fit={card.fit} was={card.wasTier} />
             </span>
             {band ? (
               <Badge tone="neutral" className="font-mono tabular-nums">
-                {bandTitle(band, t("units.mm"), sectionUnit(fmt), fmt)}
+                {rangeTitle(t, fmt, band)}
               </Badge>
             ) : null}
             {card.pendingTierChange ? (
@@ -262,12 +265,11 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
             <Fact label={t("dieRoom.card.dieSize")} value={card.dieSizeName} mono />
             <Fact label={t("dieRoom.card.diePlate")} value={instance.diePlate == null ? null : t(instance.diePlate ? "dieRoom.card.diePlateYes" : "dieRoom.card.diePlateNo")} />
             <BolsterFact typed={instance.bolster} item={card.bolsterItem} onOpen={setBolster} />
-            <Fact label={t("dieRoom.card.wall")} value={band && band.wallTenthMm > 0 ? `${wallMmText(band.wallTenthMm)} ${t("units.mm")}` : null} />
+            <Fact label={t("dieRoom.card.wall")} value={band && wallTenth(band) > 0 ? `${wallMmText(wallTenth(band))} ${t("units.mm")}` : null} />
             <Fact label={t("dieRoom.card.trial")} value={instance.trialKgPer12ftMilli == null ? null : `${sectionText(fmt, instance.trialKgPer12ftMilli)} ${sectionUnit(fmt)}`} mono />
             <Fact label={t("dieRoom.card.hardness")} value={instance.hardness == null ? null : String(instance.hardness)} />
             <Fact label={t("dieRoom.copies.rack")} value={instance.rackNo} mono />
             <Fact label={t("dieRoom.card.makerDieNo")} value={instance.makerDieNo} mono />
-            <Fact label={t("dieRoom.card.makerProjectNo")} value={instance.makerProjectNo} mono />
           </dl>
           <details className="rounded-card border border-border p-3">
             <summary className="min-h-11 cursor-pointer text-[15px] leading-[44px] font-semibold">{t("common.advanced")}</summary>
@@ -333,12 +335,7 @@ export function CopyCard({ copyId, tab, onTab }: CopyCardProps) {
 function BolsterFact({ typed, item, onOpen }: { typed: string | null; item: { id: string; code: string } | null; onOpen(b: { id: string; code: string }): void }) {
   const { t } = useT();
   if (!item) {
-    return (
-      <div className="min-w-0">
-        <Fact label={t("dieRoom.card.bolster")} value={typed} mono />
-        {typed ? <p className="m-0 text-[12px] leading-4 text-muted-foreground">{t("dieRoom.bolsterDies.notListed", { code: typed })}</p> : null}
-      </div>
-    );
+    return <Fact label={t("dieRoom.card.bolster")} value={typed} note={typed ? t("dieRoom.bolsterDies.notListed", { code: typed }) : undefined} mono />;
   }
   return (
     <div className="min-w-0">
@@ -359,13 +356,15 @@ function BolsterFact({ typed, item, onOpen }: { typed: string | null; item: { id
   );
 }
 
-function Fact({ label, value, mono }: { label: string; value: string | null | undefined; mono?: boolean }) {
+/** One pair of the list, always a direct child of its `dl`: a wrapper around it breaks the list for a screen reader. */
+function Fact({ label, value, note, mono }: { label: string; value: string | null | undefined; note?: string; mono?: boolean }) {
   return (
     <div className="min-w-0">
       <dt className="text-[12px] font-medium text-muted-foreground">{label}</dt>
       <dd className={mono ? "m-0 font-mono text-[14px] tabular-nums break-words" : "m-0 text-[14px] break-words tabular-nums"}>
         {value ? value : "—"}
       </dd>
+      {note ? <dd className="m-0 text-[12px] leading-4 text-muted-foreground">{note}</dd> : null}
     </div>
   );
 }

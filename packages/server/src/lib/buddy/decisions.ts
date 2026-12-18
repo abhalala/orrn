@@ -98,6 +98,9 @@ export const BUDDY_DECISIONS = {
   } satisfies Record<string, RouterDecision>,
 
   paths: {
+    // Packing one bundle at a time is the person at the scale, with the label in hand.
+    "bundle.addToReceipt": deny("A bundle is saved by the packer at the scale as its label prints."),
+    "bundle.correct": deny("A saved bundle's weight is fixed by the packer who can weigh it again."),
     // Members, roles and company settings (§4.2).
     "company.switch": deny("Changes which plant the person works in; the grant names one plant."),
     "company.updateSettings": deny("Company settings, including the secure sign-in policy (§4.2)."),

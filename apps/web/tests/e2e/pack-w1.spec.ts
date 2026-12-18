@@ -2,7 +2,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { signInViaApi, type LocalRole } from "./helpers/accounts";
+import { freshPlant, signInPlant } from "./helpers/fresh-plant";
 import { mockScale, silent, steady, type MockReading } from "./helpers/mock-scale";
+import { confirmBundle, confirmPopup } from "./helpers/pack-each";
 import { ownSection } from "./helpers/plant-stock";
 import { ownerApi } from "./helpers/owner-api";
 import { API_URL, WEB_ORIGIN } from "./helpers/ports";
@@ -59,13 +61,24 @@ async function pickYard(page: Page, code: string) {
   await expect(tile).toBeChecked();
 }
 
+/**
+ * Cut length 11 ft 6 in. The packer types the whole length in ONE box (11.5 feet, or 138 inches); the other two,
+ * mm included, must show the same length.
+ */
+async function typeLength(page: Page, box: "ft" | "in", text: string) {
+  const boxes = page.getByRole("group", { name: "Cut length" });
+  await boxes.getByLabel(box === "ft" ? "Feet" : "Inch").fill(text);
+  await expect(boxes.getByLabel("Feet")).toHaveValue("11.5");
+  await expect(boxes.getByLabel("Inch")).toHaveValue("138");
+  await expect(boxes.getByLabel("mm")).toHaveValue("3505");
+}
+
 /** Step 1: the die, 11 ft 6 in, yard Y2, and (when given) the order; then on to Bundles. */
 async function source(page: Page, opts: { orderName?: RegExp } = {}) {
   await page.getByLabel("Search die code or section").fill(DIE);
   await expect(page.locator("button[data-die]")).toHaveCount(1);
   await page.locator("button[data-die]").first().click();
-  await page.getByLabel("Feet", { exact: true }).fill("11");
-  await page.getByLabel("Inches", { exact: true }).fill("6");
+  await typeLength(page, "in", "138");
   await pickYard(page, "Y2");
   if (opts.orderName) {
     const orders = page.locator("[data-slot='order-picker']");
@@ -79,7 +92,8 @@ async function source(page: Page, opts: { orderName?: RegExp } = {}) {
 async function bundle(page: Page, kgText: string, pcs: string) {
   await weight(page).fill(kgText);
   await pieces(page).fill(pcs);
-  await page.getByRole("button", { name: "Save bundle" }).click();
+  await page.getByRole("button", { name: "Check bundle" }).click();
+  await confirmBundle(page);
 }
 
 async function axeSerious(page: Page) {
@@ -152,13 +166,11 @@ test.describe("pack: the scale and typed weights", () => {
     // No reason is asked for a weight that came from the scale.
     await expect(page.getByLabel("Why type the weight")).toHaveCount(0);
     await pieces(page).fill("20");
-    await page.getByRole("button", { name: "Save bundle" }).click();
-    await expect(savedRows(page)).toHaveCount(1);
-
-    await page.getByRole("button", { name: "Review", exact: true }).click();
-    await page.getByRole("button", { name: "Save session" }).click();
+    await page.getByRole("button", { name: "Check bundle" }).click();
+    await expect(page.getByTestId("confirm-bundle")).toBeEnabled();
+    await page.getByTestId("confirm-bundle").click();
     // The server asks the node, not the screen: no node reports a scale here, so a "scale" weight is refused in words.
-    await expect(page.locator("[data-slot='pack-save-error']")).toContainText("The scale is not connected now. Type the weights and say why.");
+    await expect(confirmPopup(page).locator("[data-slot='pack-save-error']")).toContainText("The scale is not connected now. Type the weights and say why.");
   });
 
   test("with the scale silent a typed weight asks why, saves the reason, and the session saves", async ({ page }) => {
@@ -170,17 +182,18 @@ test.describe("pack: the scale and typed weights", () => {
     await pieces(page).fill("20");
     const why = page.getByLabel("Why type the weight");
     await expect(why).toBeVisible();
-    await page.getByRole("button", { name: "Save bundle" }).click();
+    await page.getByRole("button", { name: "Check bundle" }).click();
     await expect(page.getByText("Say why you typed the weight.")).toBeVisible();
     await expect(savedRows(page)).toHaveCount(0);
     await why.fill("Indicator was off");
-    await page.getByRole("button", { name: "Save bundle" }).click();
+    await page.getByRole("button", { name: "Check bundle" }).click();
+    await confirmBundle(page);
     await expect(savedRows(page)).toHaveCount(1);
     await expect(savedRows(page).first()).toContainText("Typed");
 
     await page.getByRole("button", { name: "Review", exact: true }).click();
     await expect(page.locator("[data-slot='review-typed']")).toContainText("1 bundle was typed, not weighed");
-    await page.getByRole("button", { name: "Save session" }).click();
+    await page.getByRole("button", { name: "Finish session" }).click();
     await page.waitForURL((url) => /^\/pack\/[^/]+$/.test(url.pathname) && url.pathname !== "/pack/new");
     const groupId = new URL(page.url()).pathname.split("/").pop()!;
     const group = await trpcQuery<{ bundles: { weightSource: string; weightOverrideReason: string | null }[] }>(page, "bundle.getGroup", { id: groupId });
@@ -210,7 +223,7 @@ test.describe("pack: rejects at pack", () => {
     await page.getByRole("button", { name: "Review", exact: true }).click();
     await expect(page.locator("[data-slot='review-rejects']")).toContainText("2 pieces rejected");
     await expect(page.locator("[data-slot='review-rejects']")).toContainText("1.5 kg at plant scrap");
-    await page.getByRole("button", { name: "Save session" }).click();
+    await page.getByRole("button", { name: "Finish session" }).click();
     await page.waitForURL((url) => /^\/pack\/[^/]+$/.test(url.pathname) && url.pathname !== "/pack/new");
     const groupId = new URL(page.url()).pathname.split("/").pop()!;
     const rej = await trpcQuery<{ items: { pcs: number; weightG: number | null; reason: string; groupId: string }[] }>(page, "stock.rejections", { limit: 50 });
@@ -329,12 +342,13 @@ test.describe("pack: party number after save, one tone everywhere, labels with n
       await weight(page).fill("47.90");
       await pieces(page).fill("20");
       await expect(live(page)).toContainText("In range");
-      await page.getByRole("button", { name: "Save bundle" }).click();
+      await page.getByRole("button", { name: "Check bundle" }).click();
+      await confirmBundle(page);
+      // The row names the customer's own number at once.
+      await expect(savedRows(page).first()).toContainText("Party no.");
       await page.getByRole("button", { name: "Review", exact: true }).click();
       await expect(page.getByText(name.slice(0, 12), { exact: false }).first()).toBeVisible();
-      await page.getByRole("button", { name: "Save session" }).click();
-      // The toast names the party number at once.
-      await expect(page.locator("[data-sonner-toast]").filter({ hasText: /Party number/ })).toBeVisible();
+      await page.getByRole("button", { name: "Finish session" }).click();
       await page.waitForURL((url) => /^\/pack\/[^/]+$/.test(url.pathname) && url.pathname !== "/pack/new");
       const groupId = new URL(page.url()).pathname.split("/").pop()!;
       const group = await trpcQuery<{ bundles: { serial: string; partyNo: string | null; band: { position: string } }[] }>(page, "bundle.getGroup", { id: groupId });
@@ -484,13 +498,9 @@ async function decodeStickerQr(sticker: ReturnType<Page["locator"]>): Promise<st
 }
 
 test.describe("pack: a save whose reply is lost is sent again safely (BACKLOG 50)", () => {
-  test("the first save lands but its reply is cut; Save again replays it: one bundle set, the same serials", async ({ page }) => {
+  test("the first save lands but its reply is cut; it is sent again with the same key: one bundle, the same number", async ({ page }) => {
     await open(page, "/pack/new", { width: 820 });
     await source(page);
-    await bundle(page, "47.90", "20");
-    await bundle(page, "48.10", "20");
-    await expect(savedRows(page)).toHaveCount(2);
-    await page.getByRole("button", { name: "Review", exact: true }).click();
 
     // The first request reaches orrn and packs; the browser never hears back (yard Wi-Fi drops).
     const sent: { key: string; body: string }[] = [];
@@ -506,9 +516,12 @@ test.describe("pack: a save whose reply is lost is sent again safely (BACKLOG 50
       }
       await route.fulfill({ response });
     });
-    await page.getByRole("button", { name: "Save session" }).click();
-    await expect(page.locator("[data-slot='pack-save-error']")).toContainText("Tap Save again", { timeout: 15_000 });
-    await page.getByRole("button", { name: "Save session" }).click();
+    await bundle(page, "47.90", "20");
+    await expect(savedRows(page)).toHaveCount(1);
+    await bundle(page, "48.10", "20");
+    await expect(savedRows(page)).toHaveCount(2);
+    await page.getByRole("button", { name: "Review", exact: true }).click();
+    await page.getByRole("button", { name: "Finish session" }).click();
     await page.waitForURL((url) => /^\/pack\/[^/]+$/.test(url.pathname) && url.pathname !== "/pack/new", { timeout: 20_000 });
     await page.unroute("**/trpc/bundle.createReceipt*");
 
@@ -591,8 +604,8 @@ test.describe("pack: an order line that pins a die copy (D15)", () => {
       poNumber: null,
       lines: [{ sectionId, cutLengthMm: 3505, kgG: 500_000, pcs: null, finish: null, dieInstanceId: pin.id }],
     });
-    // A weight the pinned copy's band and the section's own band judge differently.
-    const kgG = 59_410;
+    // In tier 1 of the section, but lighter than the heavier range the pinned copy is on.
+    const kgG = 53_660;
     const onPin = await owner.query<{ position: string | null }>("bundle.previewLine", { dieId: sectionId, dieInstanceId: pin.id, lengthMm: 3505, weightG: kgG, pcs: 20 });
     const onSection = await owner.query<{ position: string | null }>("bundle.previewLine", { dieId: sectionId, lengthMm: 3505, weightG: kgG, pcs: 20 });
     expect(onPin.position).not.toBe(onSection.position);
@@ -611,12 +624,11 @@ test.describe("pack: an order line that pins a die copy (D15)", () => {
     // The operator holds no order.manage: no override.
     await expect(page.locator("[data-slot='pin-override']")).toHaveCount(0);
 
-    await page.getByLabel("Feet", { exact: true }).fill("11");
-    await page.getByLabel("Inches", { exact: true }).fill("6");
+    await typeLength(page, "ft", "11.5");
     await pickYard(page, "Y2");
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Bundles" })).toBeVisible();
-    await weight(page).fill("59.41");
+    await weight(page).fill("53.66");
     await pieces(page).fill("20");
     // The pack line's chip is the copy's band verdict (the same helper the saved bundle and /b use).
     await expect(live(page)).toHaveAttribute("data-verdict", onPin.position ?? "none", { timeout: 15_000 });
@@ -671,8 +683,10 @@ test.describe("pack: Hindi and Gujarati at 375, readable, no sideways scroll, ax
       await expectNoClippedText(page, "main");
       expect(await axeSerious(page)).toEqual([]);
 
-      await page.locator("input[inputmode='decimal']").first().fill("11");
-      await page.locator("input[inputmode='decimal']").nth(1).fill("6");
+      const length = page.locator("input[inputmode='decimal']");
+      await length.first().fill("11.5");
+      await expect(length.nth(1)).toHaveValue("138");
+      await expect(length.nth(2)).toHaveValue("3505");
       await pickYard(page, "Y2");
       await page.locator("form button[type='submit']").first().click();
       await expect(page.locator("[data-slot='bundle-card']")).toBeVisible({ timeout: 15_000 });
@@ -686,3 +700,40 @@ test.describe("pack: Hindi and Gujarati at 375, readable, no sideways scroll, ax
     });
   }
 });
+
+// In a plant of its own: the imported copies of a section waiting for review, one of them a customer's.
+for (const width of WIDTHS) {
+  test(`a customer's copy waiting for review warns at the source step and packing goes on, at ${width}`, async ({ page }) => {
+    const plant = await freshPlant("CopyOwner");
+    await signInPlant(page, plant, "owner");
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await trpcMutation(page, "stock.locations.seedDefaults", {});
+    const party = await trpcMutation<{ id: string }>(page, "customer.create", { name: "KD Extrusion" });
+    const section = await trpcMutation<{ id: string }>(page, "die.create", {
+      series: "PATTI", sectionCode: "CO100", name: "Test patti", weightMinG: 2400, weightMaxG: 2600, thicknessMm: 10, widthMm: 25, status: "active",
+    });
+    await trpcMutation(page, "legacy.importDieCopies", { clientRequestId: crypto.randomUUID(), rows: [{ dieSeries: "PATTI", dieSectionCode: "CO100", reviewReason: "brochure" }] });
+    const copies = await trpcQuery<{ items: { id: string }[] }>(page, "dieInstance.list", { sectionId: section.id });
+    await trpcMutation(page, "dieInstance.update", { id: copies.items[0]!.id, ownerCustomerId: party.id });
+
+    await page.goto("/pack/new");
+    await page.getByLabel("Search die code or section").fill("CO100");
+    await expect(page.locator("button[data-die]")).toHaveCount(1);
+    await page.locator("button[data-die]").first().click();
+    const warning = page.locator("[data-slot='copy-owner-waiting']");
+    await expect(warning).toContainText("A copy of this die belongs to KD Extrusion");
+    await warning.scrollIntoViewIfNeeded();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/copy-owner-waiting-${width}.png` });
+    await expectNoHorizontalScroll(page);
+    await expectNoClippedText(page);
+    await page.getByLabel("Feet", { exact: true }).fill("12");
+    await page.getByRole("group", { name: "Yard" }).getByRole("radio", { name: /^Y1\b/ }).check({ force: true });
+    await page.getByRole("button", { name: "Next", exact: true }).click();
+    await weight(page).fill("25");
+    await pieces(page).fill("10");
+    await page.getByRole("button", { name: "Check bundle" }).click();
+    await confirmBundle(page);
+    await expect(savedRows(page)).toHaveCount(1);
+  });
+}

@@ -87,6 +87,9 @@ export async function pinAllowed(db: Db, userId: string, companyId: string): Pro
 
 export const hashPin = async (secret: string, userId: string, pin: string) => hashPassword(await keyed(secret, userId, pin));
 
+/** Is this the PIN behind `pinHash`? For somebody already signed in with it; sign-in itself counts its tries (`personForPin`). */
+export const isSamePin = async (secret: string, userId: string, pin: string, pinHash: string) => verifyPassword({ hash: pinHash, password: await keyed(secret, userId, pin) });
+
 /** Sessions made with the old PIN end when it is replaced or the person leaves. For a batch. */
 export const endPinSessions = (db: Db, userId: string) => db.delete(session).where(and(eq(session.userId, userId), eq(session.signInMethod, "pin")));
 

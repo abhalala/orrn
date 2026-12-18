@@ -7,7 +7,7 @@ import { expectNoClippedText, expectNoHorizontalScroll } from "../helpers/layout
 
 /**
  * Die room (`/dies`, `/dies/$id`, `/dies/copies/$copyId`, `/lift`, `/dies/issues`, `/dies/makers`,
- * `/dies/$id/bands/new`) against the seeded plant: Tee 13090 with three copies (green, amber, red),
+ * `/dies/$id/bands/new`) against the seeded plant: Tee 13090 with three copies (green, in tier 2, red),
  * Channel 12230 owned by KD Extrusion, Patti 14701 with its copy out on P1. Every figure on screen
  * (percent, tone, band position, kg/m) comes from the server; these tests add readings and check
  * what the server answers.
@@ -107,10 +107,10 @@ for (const width of WIDTHS) {
     test("the board lists sections with the worst drift of their copies on the rack", async ({ page }) => {
       await open(page, "/dies", { role: "dieroom", width });
       await expect(page.getByText("13090").first()).toBeVisible();
-      // Tee: the worst of green, amber and red is red. Channel has one green copy and an owner.
-      await expect(page.getByText("Above band").first()).toBeVisible();
+      // Tee: the worst of its copies is red. Channel has one green copy and an owner.
+      await expect(page.getByText("Above range").first()).toBeVisible();
       await expect(page.getByText("KD Extrusion").first()).toBeVisible();
-      await expect(page.getByText("In band").first()).toBeVisible();
+      await expect(page.getByText("In range").first()).toBeVisible();
       await expectClean(page);
 
       // A copy code finds its section, with a slash or a hyphen.
@@ -126,15 +126,16 @@ for (const width of WIDTHS) {
       await expect(page.getByTestId("band-primary")).toContainText("2.700–2.900");
       const heavy = page.locator("[data-testid^='band-']").filter({ hasText: "2.900–3.100" });
       await expect(heavy).toHaveCount(1);
-      await expect(page.getByTestId("copy-13090-1")).toContainText("In band");
-      // Explorer W1 M3: off its band, a copy's percent carries the number only and the position
-      // chip gives the one verdict ("+9.3%" and "Above band", never "Near the edge" next to it).
-      await expect(page.getByTestId("copy-13090-2")).toContainText("+9.3%");
-      await expect(page.getByTestId("copy-13090-2")).toContainText("Above band");
-      await expect(page.getByTestId("copy-13090-2")).not.toContainText("Near the edge");
+      await expect(page.getByTestId("copy-13090-1")).toContainText("In range");
+      // A copy that reads in the next range with none picked for it is that tier, not a worn die: no drift
+      // percent and no "Above range" beside it.
+      await expect(page.getByTestId("copy-13090-2")).toContainText("Tier 2");
+      await expect(page.getByTestId("copy-13090-2")).not.toContainText("%");
+      await expect(page.getByTestId("copy-13090-2")).not.toContainText("Above range");
+      await expect(page.getByTestId("copy-13090-1")).toContainText("Tier 1");
       await expect(heavy).toContainText("13090-3");
-      await expect(heavy).toContainText("Above band");
-      await expect(heavy).not.toContainText("Over band");
+      await expect(heavy).toContainText("Above range");
+      await expect(heavy).not.toContainText("Over range");
       await expectClean(page);
     });
 
@@ -152,7 +153,7 @@ for (const width of WIDTHS) {
 
       await expect(page.getByTestId("current-weight")).toContainText(plan.reading);
       await expect(page.getByTestId("current-chips")).toContainText(plan.pct);
-      await expect(page.getByTestId("current-chips")).toContainText("In band");
+      await expect(page.getByTestId("current-chips")).toContainText("In range");
       await expect(page.getByTestId("readings-list").locator("li").first()).toContainText(plan.reading);
       await expectClean(page);
     });
@@ -161,35 +162,35 @@ for (const width of WIDTHS) {
       await open(page, "/dies", { role: "dieroom", width });
       await openTee(page);
       await openCopy(page, plan.tierCopy);
-      await page.getByRole("tab", { name: "Tier" }).click();
-      await page.getByRole("button", { name: "Change tier" }).click();
+      await page.getByRole("tab", { name: "Rank" }).click();
+      await page.getByRole("button", { name: "Change rank" }).click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByLabel("New tier").fill("3");
+      await dialog.getByLabel("New rank").fill("3");
       await dialog.getByLabel("Reason").fill("Worn after the last run");
       await dialog.getByRole("button", { name: "Ask for approval" }).click();
 
       const pending = page.getByTestId("tier-pending");
       await expect(pending).toContainText("Waiting for a manager");
-      await expect(pending).toContainText("tier 3");
+      await expect(pending).toContainText("rank 3");
       // No way to approve it from here.
       await expect(page.getByRole("button", { name: /approve/i })).toHaveCount(0);
       // One proposal at a time.
-      await expect(page.getByRole("button", { name: "Change tier" })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Change rank" })).toBeDisabled();
       await expectClean(page);
 
-      // BACKLOG 89: the manager's sheet shows the copy as it is now and what is asked (never "tier 3 to 3");
+      // BACKLOG 89: the manager's sheet shows the copy as it is now and what is asked (never "rank 3 to 3");
       // Approve is open once those facts have loaded.
       await signInViaApi(page, "manager");
       await page.goto("/approvals?kind=die_rerank");
       const card = page.getByTestId("approval-card").filter({ hasText: plan.tierCopy });
       await expect(card).toHaveCount(1);
-      await expect(card).not.toContainText("tier 3 to 3");
+      await expect(card).not.toContainText("rank 3 to 3");
       await card.getByRole("button", { name: /^Review/ }).click();
       const review = page.getByRole("dialog");
       const live = review.getByTestId("live-tier");
       await expect(live).toContainText(plan.tierCopy);
       await expect(live).toContainText("to 3");
-      await expect(live).toContainText("Band");
+      await expect(live).toContainText("Weight range");
       await expect(review.getByRole("button", { name: "Approve" })).toBeEnabled();
       await expectNoHorizontalScroll(page);
     });
@@ -291,14 +292,14 @@ test.describe("band, lift and the duplicate guard (owner)", () => {
   test("a duplicate band answers 'Already exists' with a link; a new band can take a lift that waits", async ({ page }) => {
     await open(page, "/dies", { role: "owner", width: 820 });
     await openTee(page);
-    await page.getByRole("link", { name: "Add band" }).click();
-    await expect(page.locator("main#main h1")).toHaveText("New band");
+    await page.getByRole("link", { name: "Add weight range" }).click();
+    await expect(page.locator("main#main h1")).toHaveText("New weight range");
 
     // The same wall and weights as the heavy band that is already there.
     await page.getByLabel("Wall").fill("3");
     await page.getByLabel("Min").fill("2.9");
     await page.getByLabel("Max").fill("3.1");
-    await page.getByRole("button", { name: "Save band" }).click();
+    await page.getByRole("button", { name: "Save weight range" }).click();
     const exists = page.getByRole("alert").filter({ hasText: "Already exists" });
     await expect(exists).toContainText("2.900–3.100");
     await expect(exists.getByRole("link")).toHaveAttribute("href", /\/dies\/.+/);
@@ -306,18 +307,18 @@ test.describe("band, lift and the duplicate guard (owner)", () => {
     // Channel 12230 gets a second band, then its one copy is lifted onto it.
     await page.goto("/dies");
     await page.getByRole("link", { name: /12230/ }).first().click();
-    await page.getByRole("link", { name: "Add band" }).click();
+    await page.getByRole("link", { name: "Add weight range" }).click();
     await page.getByLabel("Wall").fill("3");
     await page.getByLabel("Min").fill("3.0");
     await page.getByLabel("Max").fill("3.2");
-    await page.getByRole("button", { name: "Save band" }).click();
+    await page.getByRole("button", { name: "Save weight range" }).click();
     await expect(page.locator("main#main h1")).toContainText("12230");
     await expect(page.locator("[data-testid^='band-']")).toHaveCount(2);
 
     await openCopy(page, "12230-1");
-    await page.getByRole("tab", { name: "Tier" }).click();
-    await page.getByRole("link", { name: "Move to band" }).click();
-    await expect(page.locator("main#main h1")).toHaveText("Move to another band");
+    await page.getByRole("tab", { name: "Rank" }).click();
+    await page.getByRole("link", { name: "Move to weight range" }).click();
+    await expect(page.locator("main#main h1")).toHaveText("Move to another weight range");
     await page.getByLabel("Reason").fill("Reads heavy now");
     await page.getByRole("button", { name: "Ask for approval" }).click();
     const pending = page.getByTestId("lift-pending");
@@ -332,11 +333,12 @@ test.describe("the lift page on a phone keeps its action above the tab bar", () 
   test("375: Ask for approval sits above the tab bar", async ({ page }) => {
     await open(page, "/dies", { role: "dieroom", width: 375 });
     await openTee(page);
-    // 13090-10 reads above its band and no other test proposes on it: the lift page says by how many grams.
+    // 13090-10 reads in tier 2 and no other test proposes on it: the move page says so, and no gram is "off".
     await openCopy(page, "13090-10");
-    await page.getByRole("tab", { name: "Tier" }).click();
-    await page.getByRole("link", { name: "Move to band" }).click();
-    await expect(page.getByTestId("off-band")).toContainText("above by 50 g");
+    await page.getByRole("tab", { name: "Rank" }).click();
+    await page.getByRole("link", { name: "Move to weight range" }).click();
+    await expect(page.getByTestId("tier-fit").first()).toContainText("Tier 2");
+    await expect(page.getByTestId("off-band")).toHaveCount(0);
     const action = page.getByRole("button", { name: "Ask for approval" });
     await expect(action).toBeVisible();
     await settle(page);
@@ -349,8 +351,8 @@ test.describe("the lift page on a phone keeps its action above the tab bar", () 
   test("375: the band form's Save sits above the tab bar", async ({ page }) => {
     await open(page, "/dies", { role: "owner", width: 375 });
     await openTee(page);
-    await page.getByRole("link", { name: "Add band" }).click();
-    await expect(page.getByRole("button", { name: "Save band" })).toBeVisible();
+    await page.getByRole("link", { name: "Add weight range" }).click();
+    await expect(page.getByRole("button", { name: "Save weight range" })).toBeVisible();
     const bar = await page.locator("[data-slot='form-actions']").boundingBox();
     const tabs = await page.locator("[data-slot='tab-bar']").boundingBox();
     expect(bar && tabs && bar.y + bar.height <= tabs.y + 1, `bar ${JSON.stringify(bar)} tabs ${JSON.stringify(tabs)}`).toBe(true);
@@ -433,20 +435,20 @@ test.describe("band retire (owner)", () => {
   test("1280: an empty band on Flat 14730 is added, then retired after one question", async ({ page }) => {
     await open(page, "/dies", { role: "owner", width: 1280 });
     await page.getByRole("link", { name: /14730/ }).first().click();
-    await page.getByRole("link", { name: "Add band" }).click();
+    await page.getByRole("link", { name: "Add weight range" }).click();
     await page.getByLabel("Wall").fill("2");
     await page.getByLabel("Min").fill("3.2");
     await page.getByLabel("Max").fill("3.4");
-    await page.getByRole("button", { name: "Save band" }).click();
+    await page.getByRole("button", { name: "Save weight range" }).click();
     await expect(page.locator("main#main h1")).toContainText("14730");
     const band = page.locator("[data-testid^='band-']").filter({ hasText: "3.200–3.400 kg/12ft" });
     await expect(band).toHaveCount(1);
-    await band.getByRole("button", { name: "Retire band" }).click();
+    await band.getByRole("button", { name: "Retire weight range" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog).toContainText("Retire this band?");
-    await dialog.getByRole("button", { name: "Retire band" }).click();
+    await expect(dialog).toContainText("Retire this weight range?");
+    await dialog.getByRole("button", { name: "Retire weight range" }).click();
     await expect(band.getByText("Retired")).toBeVisible();
-    await expect(band.getByRole("button", { name: "Retire band" })).toHaveCount(0);
+    await expect(band.getByRole("button", { name: "Retire weight range" })).toHaveCount(0);
   });
 });
 
@@ -564,15 +566,15 @@ test.describe("a viewer reads the die room and changes nothing", () => {
       await expect(page.getByRole("link", { name: "New die" })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "13090" }).first()).toBeVisible();
       await openTee(page);
-      for (const name of ["Add copy", "Add band", "Edit die"]) {
+      for (const name of ["Add copy", "Add weight range", "Edit die"]) {
         await expect(page.getByRole("button", { name }).or(page.getByRole("link", { name }))).toHaveCount(0);
       }
       await expect(page.getByTestId("copy-13090-1")).toBeVisible();
       await openCopy(page, "13090-1");
       await expect(page.getByTestId("current-weight")).toBeVisible();
       await expect(page.getByRole("button", { name: "Add reading" })).toHaveCount(0);
-      await page.getByRole("tab", { name: "Tier" }).click();
-      await expect(page.getByRole("button", { name: "Change tier" })).toHaveCount(0);
+      await page.getByRole("tab", { name: "Rank" }).click();
+      await expect(page.getByRole("button", { name: "Change rank" })).toHaveCount(0);
       await page.getByRole("tab", { name: "Maker" }).click();
       await expect(page.getByRole("button", { name: "Send to maker" })).toHaveCount(0);
       await page.getByRole("tab", { name: "Nitriding" }).click();
@@ -622,7 +624,7 @@ test.describe("Hindi on a phone", () => {
 
 test.describe("screens are clean at every width", () => {
   for (const width of WIDTHS) {
-    test(`${width}: issues, makers and the six tabs of a card`, async ({ page }) => {
+    test(`${width}: issues, makers and every tab of a card`, async ({ page }) => {
       await open(page, "/dies/issues", { role: "dieroom", width });
       await expectClean(page);
       await page.goto("/dies/makers");
@@ -631,7 +633,7 @@ test.describe("screens are clean at every width", () => {
       await page.goto("/dies");
       await openTee(page);
       await openCopy(page, "13090-1");
-      for (const tab of ["Readings", "Runs", "Nitriding", "Tier", "Maker", "Files"]) {
+      for (const tab of ["Readings", "Runs", "Nitriding", "Work", "Rank", "Maker", "Files"]) {
         await page.getByRole("tab", { name: tab }).click();
         await expect(page.getByRole("tab", { name: tab, selected: true })).toBeVisible();
         await expectClean(page);

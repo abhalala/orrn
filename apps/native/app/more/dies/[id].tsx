@@ -1,3 +1,4 @@
+import { usableRange } from "@orrn/domain";
 import { useT } from "@orrn/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -12,12 +13,13 @@ import { StatusBlock } from "@/components/ui/status-block";
 import { ErrorBlock, LoadingBlock } from "@/components/ui/state";
 import { dieCode, dieMeasurements, kgText, measurementText } from "@/features/dies/die-display";
 import { DieOwnerTag } from "@/features/dies/owner-tag";
+import { rangeLine } from "@/features/dies/tier-fit";
 import { isNotFound } from "@/features/more/query-errors";
 import { useLengthUnit } from "@/utils/length";
 import { trpc } from "@/utils/trpc";
 
 /**
- * One die, read only: its weight band per 12 ft, measurements in the company's
+ * One die, read only: its weight ranges (tiers) per 12 ft, measurements in the company's
  * length unit, notes, and a way to its stock. Adding and editing dies stays on
  * the web (the die room works at a desk).
  */
@@ -59,6 +61,7 @@ export default function DieScreen() {
   const code = dieCode(die);
   const units = { mm: t("units.mm"), inch: t("units.inch") };
   const measurements = dieMeasurements(die);
+  const known = usableRange(die.weightMinG, die.weightMaxG);
 
   return (
     <Screen onRefresh={refresh} refreshing={refreshing}>
@@ -70,9 +73,17 @@ export default function DieScreen() {
         tone={die.status === "active" ? "green" : "neutral"}
         title={t("dies.detail.band")}
         meta={t(`status.die.${die.status}`)}
-        value={t("dies.detail.bandValue", { min: kgText(die.weightMinG), max: kgText(die.weightMaxG) })}
-        unit={t("units.kgPer12ft")}
+        value={known ? t("dies.detail.bandValue", { min: kgText(die.weightMinG), max: kgText(die.weightMaxG) }) : "-"}
+        unit={known ? t("units.kgPer12ft") : t("status.range.noRange")}
       />
+
+      {die.tiers.length > 1 ? (
+        <View className="gap-1 rounded-card border border-hairline bg-surface p-5">
+          {die.tiers.map((r) => (
+            <Text key={r.id ?? "section"} className="font-sans text-[15px] text-ink">{`${t("dieRoom.fit.in", { tier: r.tier })} · ${rangeLine(t, r)}`}</Text>
+          ))}
+        </View>
+      ) : null}
 
       <View className="gap-4 rounded-card border border-hairline bg-surface p-5">
         <Text accessibilityRole="header" className="font-display-bold text-[17px] text-ink">

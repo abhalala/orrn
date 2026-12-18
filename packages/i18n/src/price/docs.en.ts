@@ -181,7 +181,7 @@ export const priceDocsEn = {
       section: "Section",
       temper: "Temper",
       cutLength: "Cut length",
-      tier: "Die tier",
+      tier: "Die rank",
       note: "Note",
     },
   },
