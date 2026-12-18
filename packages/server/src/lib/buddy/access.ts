@@ -22,7 +22,7 @@ import { BUDDY_ROLES, can } from "../permissions";
 import { companyListed, hermesReady, type BuddyEnv } from "./config";
 
 export type BuddyAccessCtx = Pick<Context, "db" | "companyId" | "role" | "impersonation" | "session"> & {
-  via?: "buddy";
+  via?: "buddy" | "mcp";
 };
 
 /** The role may use the buddy: in `BUDDY_ROLES` and holding `buddy.use`. */
@@ -67,7 +67,8 @@ export function requestOriginAllowed(request: Request | null | undefined): boole
 export async function buddyAccess(ctx: BuddyAccessCtx, known: { plant?: { slug: string; status: string } } = {}): Promise<BuddyAccess> {
   const none: BuddyAccess = { person: false, listed: false, configured: false, link: null, grantId: null };
   const userId = ctx.session?.user.id;
-  if (!userId || !ctx.companyId || ctx.impersonation || ctx.via === "buddy") return none;
+  // Any tool context (the buddy's grant, the owner MCP's grant) is never a buddy person.
+  if (!userId || !ctx.companyId || ctx.impersonation || ctx.via !== undefined) return none;
   const person = roleMayUseBuddy(ctx.role);
   if (!person) return none;
   const configured = hermesReady(buddyEnv());

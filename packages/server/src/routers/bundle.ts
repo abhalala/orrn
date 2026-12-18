@@ -10,6 +10,7 @@ import {
   weightRange12ftFromMilli,
   SERIES_NEEDED_MESSAGE,
   type BundleNumberPolicy,
+  type FloorSettings,
 } from "@orrn/domain";
 import { user } from "@orrn/db/schema/auth";
 import { die } from "@orrn/db/schema/catalog";
@@ -288,7 +289,8 @@ async function receiptCast(
   db: OrrnDb,
   companyId: string,
   castId: string | undefined,
-  requireSetting: boolean | null,
+  floor: Pick<FloorSettings, "requireCastOnBundle" | "settingUp">,
+  setupSkipped: string[],
 ): Promise<string | null> {
   // A melt counts once it is locked (W2 0028: a draft melt has posted nothing and makes no billets).
   const liveMelt = (castFilter?: string) =>
@@ -315,8 +317,9 @@ async function receiptCast(
     if (!m) throw new TRPCError({ code: "BAD_REQUEST", message: `Cast ${row.number} has no melt yet; pick another cast` });
     return row.id;
   }
-  const required = castRequiredOnBundle({ requireCastOnBundle: requireSetting }, requireSetting === null ? (await liveMelt()).length > 0 : false);
-  if (required) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick the cast these bundles came from" });
+  const hasMelt = floor.requireCastOnBundle === null ? (await liveMelt()).length > 0 : false;
+  if (castRequiredOnBundle(floor, hasMelt)) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick the cast these bundles came from" });
+  if (hasMelt) setupSkipped.push("no_cast");
   return null;
 }
 
@@ -717,6 +720,15 @@ async function packReceipt(ctx: PackCtx, request: ReceiptInput, addTo: string | 
   }
   const chosenCopyId = pinOverridden ? input.dieInstanceId! : (pinnedCopyId ?? input.dieInstanceId ?? null);
 
+  const [co] = await ctx.db
+    .select({ settings: company.settings })
+    .from(company)
+    .where(eq(company.id, ctx.companyId))
+    .limit(1);
+  const floor = readFloorSettings(co?.settings);
+  // "Setting up": what this pack went ahead without, kept in the audit row for the office to finish.
+  const setupSkipped: string[] = [];
+
   // m-13: a retired copy or one away at the die maker cannot have pressed these.
   if (chosenCopyId) {
     const [copy] = await ctx.db
@@ -724,7 +736,8 @@ async function packReceipt(ctx: PackCtx, request: ReceiptInput, addTo: string | 
       .from(dieInstance)
       .where(and(eq(dieInstance.id, chosenCopyId), eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.sectionId, input.dieId)))
       .limit(1);
-    if (copy?.status === "pending") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is pending catalogue review; pack from the section without it or review it first` });
+    if (copy?.status === "pending" && floor.settingUp) setupSkipped.push("copy_pending");
+    else if (copy?.status === "pending") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is pending catalogue review; pack from the section without it or review it first` });
     if (copy?.status === "retired") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is retired` });
     if (copy?.status === "at_maker") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is at the die maker` });
   }
@@ -741,13 +754,8 @@ async function packReceipt(ctx: PackCtx, request: ReceiptInput, addTo: string | 
     purpose: "pack",
     approvalId: input.approvalId ?? null,
   });
+  if (owner.setupNotes) setupSkipped.push(...owner.setupNotes);
 
-  const [co] = await ctx.db
-    .select({ settings: company.settings })
-    .from(company)
-    .where(eq(company.id, ctx.companyId))
-    .limit(1);
-  const floor = readFloorSettings(co?.settings);
   // Setting ageing.requireForPack (spec §6): a section with released pieces still on a trolley packs
   // from that trolley row; a section with nothing released packs as before.
   if (floor.ageing.requireForPack && !ageingRow) {
@@ -758,7 +766,7 @@ async function packReceipt(ctx: PackCtx, request: ReceiptInput, addTo: string | 
     );
     if (onTrolley) throw ageingRefusal("ageing_row_required");
   }
-  const castId = await receiptCast(ctx.db, ctx.companyId, input.castId, floor.requireCastOnBundle);
+  const castId = await receiptCast(ctx.db, ctx.companyId, input.castId, floor, setupSkipped);
 
   // FP-PK-02: a typed weight needs a reason while a scale is on the node.
   const scaleOn = await scaleConfigured(ctx.db, ctx.companyId);
@@ -1009,6 +1017,7 @@ async function packReceipt(ctx: PackCtx, request: ReceiptInput, addTo: string | 
           rejectPcs: rejects.reduce((s, r) => s + r.pcs, 0),
           typedWeights: weights.filter((w) => w.weightSource === "manual").length,
           ...(owner.grantId ? { dieOwnerOverride: owner.grantId } : {}),
+          ...(setupSkipped.length > 0 ? { setupSkipped } : {}),
         },
       },
     ),
@@ -1507,6 +1516,8 @@ export const bundleRouter = router({
    * Weight, pieces or cut length typed wrong on a bundle already saved: the same bundle and number, new
    * figures. The ledger takes the old kg out and puts the new kg in (it is never edited). Only stock in
    * the yard that is on no load and in no oven; the packer corrects their own bundles, a supervisor any.
+   * A bundle that left on a completed dispatch and came back is never corrected: that dispatch, its packing
+   * list and an undo of the return all read the bundle's own figures. Void it and pack it again instead.
    * The figures it already has answer success and write nothing, so a retry is safe.
    */
   correct: actionProcedure("bundle.pack")
@@ -1529,6 +1540,12 @@ export const bundleRouter = router({
       }
       // Held for a customer's order: what that order was promised doesn't change under it (the serverSeq guard covers a hold that lands meanwhile).
       if (b.heldForLineId) throw new TRPCError({ code: "BAD_REQUEST", message: `Bundle ${b.serial} is held for an order; release the hold first` });
+      const itemOn = (status: SQL) => sql`exists (select 1 from dispatch_item di join dispatch d on d.id = di.dispatch_id and d.company_id = di.company_id where di.company_id = ${ctx.companyId} and di.bundle_id = ${b.id} and d.deleted_at is null and ${status})`;
+      const onLoad = itemOn(sql`d.status in ('draft', 'reserved')`);
+      const leftBefore = itemOn(sql`d.status = 'completed'`);
+      const standing = async () => (await ctx.db.all<{ onLoad: number; leftBefore: number }>(sql`select ${onLoad} as "onLoad", ${leftBefore} as "leftBefore"`))[0]!;
+      const cameBack = () => new TRPCError({ code: "BAD_REQUEST", message: `Bundle ${b.serial} left on a dispatch and came back. Void it and pack it again to change its figures.` });
+      if ((await standing()).leftBefore) throw cameBack();
       const [weight] = receiptWeights([input], await scaleConfigured(ctx.db, ctx.companyId));
       const aged = (await openBundleRows(ctx.db, ctx.companyId, [b.id])).get(b.id);
       if (aged) throw ageingRefusal(aged.status === "held" ? "bundle_ageing_held" : "bundle_in_ageing", { serial: b.serial, batch: aged.batchNumber });
@@ -1548,7 +1565,6 @@ export const bundleRouter = router({
       const userId = ctx.session.user.id;
       const posting: PostingCtx = { db: ctx.db, companyId: ctx.companyId, userId, seq, postedAt: at };
       const audit = { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation };
-      const onLoad = sql`exists (select 1 from dispatch_item di join dispatch d on d.id = di.dispatch_id and d.company_id = di.company_id where di.company_id = ${ctx.companyId} and di.bundle_id = ${b.id} and d.deleted_at is null and d.status in ('draft', 'reserved'))`;
       const recut = Boolean(fromLine && input.lengthMm < fromLine.lengthMm);
       try {
         await atomicBatch(ctx.db, [
@@ -1570,7 +1586,7 @@ export const bundleRouter = router({
               serverSeq: seq,
               updatedAt: at,
             })
-            .where(and(eq(bundle.id, b.id), eq(bundle.companyId, ctx.companyId), eq(bundle.status, "available"), eq(bundle.serverSeq, b.serverSeq), sql`not ${onLoad}`)),
+            .where(and(eq(bundle.id, b.id), eq(bundle.companyId, ctx.companyId), eq(bundle.status, "available"), eq(bundle.serverSeq, b.serverSeq), sql`not ${onLoad}`, sql`not ${leftBefore}`)),
           batchAbortUnlessOn(ctx.db, bundle, sql`exists (select 1 from ${bundle} cb where cb.id = ${b.id} and cb.company_id = ${ctx.companyId} and cb.server_seq = ${seq})`),
           restoreRows(posting, { bundleId: b.id, voucherId, reason: "Corrected" }),
           ...(fromLine && morePcs > 0
@@ -1590,9 +1606,11 @@ export const bundleRouter = router({
         ]);
       } catch (e) {
         if (isBatchAbortOn(e, "bundle")) {
-          const [load] = await ctx.db.all<{ one: number }>(sql`select 1 as one where ${onLoad}`);
+          const now = await standing();
+          // On a load now is the nearer reason; a load that has left and come back is the other.
+          if (now.leftBefore && !now.onLoad) throw cameBack();
           throw new TRPCError(
-            load
+            now.onLoad
               ? { code: "BAD_REQUEST", message: `Bundle ${b.serial} is on a dispatch; take it off the dispatch first` }
               : { code: "CONFLICT", message: `Bundle ${b.serial} changed meanwhile. Open it again.` },
           );

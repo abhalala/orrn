@@ -114,6 +114,8 @@ type HoldDone = {
   alreadyHeld: string[];
   kgG: number;
   warnings: { serial: string; bundleLengthMm: number; lineLengthMm: number }[];
+  /** "Setting up": the die's owner has no name filled in yet. */
+  ownerUnknown: boolean;
 };
 
 export function HoldStockSheet({ target, onClose }: { target: HoldTarget; onClose: () => void }) {
@@ -152,7 +154,7 @@ export function HoldStockSheet({ target, onClose }: { target: HoldTarget; onClos
     setErrors([]);
     try {
       const result = await hold.mutateAsync({ lineId: target.lineId, bundleIds: [...currentSelected], ...(note.trim() ? { note: note.trim() } : {}) });
-      setDone({ held: result.held, alreadyHeld: result.alreadyHeld, kgG: result.kgG, warnings: result.warnings });
+      setDone({ held: result.held, alreadyHeld: result.alreadyHeld, kgG: result.kgG, warnings: result.warnings, ownerUnknown: result.setupNotes?.includes("owner_unknown") ?? false });
       feedback.success();
       announce(t("orders.hold.heldDone", { count: result.held.length, kg: orderKgText(result.kgG) }));
       await refreshAfterHold(queryClient);
@@ -172,6 +174,7 @@ export function HoldStockSheet({ target, onClose }: { target: HoldTarget; onClos
         <View accessibilityLiveRegion="polite" className="gap-2">
           <Text className="font-sans-medium text-[15px] leading-6 text-ink">{t("orders.hold.heldDone", { count: done.held.length, kg: orderKgText(done.kgG) })}</Text>
           {done.alreadyHeld.length > 0 ? <Text className="font-sans text-sm leading-5 text-ink-muted">{t("orders.hold.alreadyList", { serials: done.alreadyHeld.join(", ") })}</Text> : null}
+          {done.ownerUnknown ? <Text className="font-sans text-sm leading-5 text-ink-muted">{t("orders.hold.ownerUnknown")}</Text> : null}
           {done.warnings.map((warning) => (
             <Text key={warning.serial} className="font-sans-medium text-sm leading-5 text-tone-amber-ink">
               {t("orders.hold.lengthWarning", { serial: warning.serial, length: formatLength(warning.bundleLengthMm), lineLength: formatLength(warning.lineLengthMm) })}

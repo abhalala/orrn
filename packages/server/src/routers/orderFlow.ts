@@ -8,7 +8,7 @@
  * Audit: order.confirm / order.close / order.cancel / order.weight.refresh / order.reallocate /
  * order.hold / order.release (FP-OP-17, `lib/orderHold.ts`).
  */
-import { confirmBlockers, holdCheck, MAX_HOLD_BUNDLES, MAX_REALLOCATE_BUNDLES, reallocationCheck, type PriceBreakup } from "@orrn/domain";
+import { confirmBlockers, holdCheck, MAX_HOLD_BUNDLES, MAX_REALLOCATE_BUNDLES, reallocationCheck, type DieOwnerSetupNote, type PriceBreakup } from "@orrn/domain";
 import { TRPCError } from "@trpc/server";
 import { and, asc, count, desc, eq, gte, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -135,7 +135,7 @@ export async function orderConfirmBlockers(db: OrrnDb, companyId: string, order:
   const lines = await orderLines(db, companyId, order.id);
   return confirmBlockers({
     poNumber: order.poNumber,
-    dieRequired: floor.floor.dieRequiredOnSalesOrder,
+    dieRequired: floor.floor.dieRequiredOnSalesOrder && !floor.floor.settingUp,
     lines: lines.map((l) => ({
       piecesUnknown: piecesUnknown(l),
       pcs: l.pcs,
@@ -273,7 +273,7 @@ async function quoteLine(
     rangeOnly = row.source === "portal";
   }
   const section = await loadSection(ctx.db, ctx.companyId, input.sectionId);
-  const copies = await sectionCopies(ctx.db, ctx.companyId, section);
+  const copies = await sectionCopies(ctx.db, ctx.companyId, section, floor.floor.settingUp);
   const keepsBasis =
     stored != null &&
     stored.qtyBasis != null &&
@@ -337,14 +337,18 @@ export async function confirmOrder(ctx: ConfirmOrderCtx, input: { id: string; se
   }
   await assertPoFree(ctx.db, ctx.companyId, { customerId: order.customerId, poNumber: order.poNumber!, exceptOrderId: order.id, closedFree: !!ctx.ingestSource });
   const lines = await orderLines(ctx.db, ctx.companyId, order.id);
+  // "Setting up": what an owner check let through for now (the screen says it, the audit keeps it).
+  const setupNotes = new Set<DieOwnerSetupNote>();
   for (const l of lines) {
     if (l.dieInstanceId) {
-      await assertDieAllowed(ctx.db, ctx.companyId, {
+      const owner = await assertDieAllowed(ctx.db, ctx.companyId, {
         dieId: l.dieId,
         dieInstanceId: l.dieInstanceId,
         customerId: order.customerId,
         purpose: "plan",
+        forOrder: true,
       });
+      owner.setupNotes?.forEach((n) => setupNotes.add(n));
     }
   }
   const at = clockNow();
@@ -387,6 +391,7 @@ export async function confirmOrder(ctx: ConfirmOrderCtx, input: { id: string; se
           lines: lines.length,
           ...(freeze.priced > 0 ? { pricedLines: freeze.priced, rateDate: freeze.rateDate } : {}),
           ...(freeze.overridesDropped > 0 ? { overridesDropped: freeze.overridesDropped } : {}),
+          ...(setupNotes.size > 0 ? { setupSkipped: [...setupNotes] } : {}),
           ...sourceMeta(ctx),
         },
       }),
@@ -395,7 +400,7 @@ export async function confirmOrder(ctx: ConfirmOrderCtx, input: { id: string; se
     if (isBatchAbort(e, "sales_order_line")) conflict();
     throw e;
   }
-  return { id: order.id, status: "confirmed" as const };
+  return { id: order.id, status: "confirmed" as const, ...(setupNotes.size > 0 ? { setupNotes: [...setupNotes] } : {}) };
 }
 
 export const orderFlowProcedures = {
@@ -710,7 +715,7 @@ export const orderFlowProcedures = {
   /**
    * Order timeline (FP-OP-06): audit rows about the order, its lines, its plans and reallocations,
    * the packs of bundles packed for its lines (`bundle.receipt.create`) and the completions of
-   * dispatches carrying them (`dispatch.complete`, `dispatch.overdraw.request`), oldest first.
+   * dispatches carrying them (`dispatch.complete`, `dispatch.overdraw.request`, and returns from them), oldest first.
    */
   timeline: companyProcedure
     .input(z.object({ id, limit: z.number().int().min(1).max(200).default(100), offset: z.number().int().min(0).default(0) }))
@@ -724,6 +729,8 @@ export const orderFlowProcedures = {
         sql`exists (select 1 from json_each(${auditLog.meta}, '$.orderIds') j where j.value = ${order.id})`,
         // Packs of bundles packed for the order's lines (moved-away bundles included) …
         sql`(${auditLog.action} = 'bundle.receipt.create' and ${auditLog.subjectType} = 'bundle_group' and ${auditLog.subjectId} in (select tb.group_id from bundle tb where tb.company_id = ${ctx.companyId} and coalesce(tb.packed_sales_order_line_id, tb.sales_order_line_id) in ${lines}))`,
+        // … returns that brought back bundles of this order (and their undo) …
+        sql`(${auditLog.subjectType} = 'dispatch' and ${auditLog.action} in ('dispatch.return', 'dispatch.return.undo') and exists (select 1 from json_each(${auditLog.meta}, '$.byOrder') r where json_extract(r.value, '$.id') = ${order.id}))`,
         // … and completions (and overdraw asks) of dispatches that carry them.
         sql`(${auditLog.subjectType} = 'dispatch' and ${auditLog.action} in ('dispatch.complete', 'dispatch.overdraw.request') and ${auditLog.subjectId} in (select tdi.dispatch_id from dispatch_item tdi where tdi.company_id = ${ctx.companyId} and tdi.sales_order_line_id in ${lines}))`,
       );
@@ -773,6 +780,12 @@ export const orderFlowProcedures = {
         for (const r of sums) moved.set(r.batchId, { count: Number(r.n), kgG: Number(r.g) });
       }
       const events = page.map((r) => {
+        if (r.action === "dispatch.return" || r.action === "dispatch.return.undo") {
+          // This order's share only: the same load may have brought back another order's bundles.
+          const { byOrder, ...m } = metaOf(r.meta);
+          const own = (Array.isArray(byOrder) ? (byOrder as { id: string; bundles: number; weightG: number }[]) : []).find((o) => o.id === order.id);
+          return { ...r, meta: { ...m, bundles: own?.bundles ?? 0, weightG: own?.weightG ?? 0 } as typeof r.meta, move: null as TimelineMove | null };
+        }
         if (r.action !== "order.reallocate") return { ...r, move: null as TimelineMove | null };
         const m = metaOf(r.meta);
         const status = typeof m.status === "string" ? m.status : "";
@@ -1002,19 +1015,21 @@ export const orderFlowProcedures = {
 
       // Owner gate for the customer the bundles go to (C47). Plant stock is checked when it is
       // allocated again (and at pack / dispatch), so a move to plant stock is never refused here.
+      const setupNotes = new Set<DieOwnerSetupNote>();
       if (target) {
         const seen = new Set<string>();
         for (const b of rows) {
           const key = `${b.dieId}|${b.dieInstanceId ?? ""}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          await assertDieAllowed(ctx.db, ctx.companyId, {
+          const owner = await assertDieAllowed(ctx.db, ctx.companyId, {
             dieId: b.dieId,
             dieInstanceId: b.dieInstanceId,
             customerId: target.customerId,
             purpose: "dispatch",
             approvalId: input.dieOwnerApprovalId ?? null,
           });
+          owner.setupNotes?.forEach((n) => setupNotes.add(n));
         }
       }
 
@@ -1082,6 +1097,7 @@ export const orderFlowProcedures = {
               subjectType: "bundle_transfer",
               subjectId: batchId,
               meta: {
+                ...(setupNotes.size > 0 ? { setupSkipped: [...setupNotes] } : {}),
                 status: "pending",
                 approvalId: req.id,
                 batchId,
@@ -1139,6 +1155,7 @@ export const orderFlowProcedures = {
           subjectType: "bundle_transfer",
           subjectId: batchId,
           meta: {
+            ...(setupNotes.size > 0 ? { setupSkipped: [...setupNotes] } : {}),
             ...(renumbers.length > 0 ? { partyNos: renumbersForAudit(renumbers) } : {}),
             status: "applied",
             batchId,
@@ -1258,16 +1275,18 @@ export const orderFlowProcedures = {
 
       // Owner gate (C47) for the customer the stock is held for, once per die / copy.
       const seen = new Set<string>();
+      const setupNotes = new Set<DieOwnerSetupNote>();
       for (const b of toHold) {
         const key = `${b.dieId}|${b.dieInstanceId ?? ""}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        await assertDieAllowed(ctx.db, ctx.companyId, {
+        const owner = await assertDieAllowed(ctx.db, ctx.companyId, {
           dieId: b.dieId,
           dieInstanceId: b.dieInstanceId,
           customerId: line.customerId,
           purpose: "dispatch",
         });
+        owner.setupNotes?.forEach((n) => setupNotes.add(n));
       }
 
       const kgG = toHold.reduce((sum, b) => sum + b.weightG, 0);
@@ -1324,6 +1343,7 @@ export const orderFlowProcedures = {
               pcs: toHold.reduce((sum, b) => sum + b.pcs, 0),
               note: blank(input.note),
               lengthMismatch: warnings.map((w) => w.serial),
+              ...(setupNotes.size > 0 ? { setupSkipped: [...setupNotes] } : {}),
             },
           }),
         );
@@ -1345,6 +1365,7 @@ export const orderFlowProcedures = {
         alreadyHeld,
         kgG,
         warnings,
+        ...(setupNotes.size > 0 ? { setupNotes: [...setupNotes] } : {}),
         strip,
       };
     }),

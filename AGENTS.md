@@ -106,7 +106,7 @@ in `docs/LOCAL_DEV.md`. Promotion to production is `docs/DEPLOY_PROMOTION.md`; a
   `purchase.receipt`, `purchase.dcnote`, `store.txn`, `order.manage`, `order.plan`, `order.reallocate`,
   `order.price`, `invoice.link`, `packingList.combine`, `portal.manage`, `masters.draft`, `masters.publish`,
   `users.manage`, `export.accounts`, `reports.read`, `analytics.view`, `audit.read`, `support.request`,
-  `qc.enter`, `ageing.view`, `ageing.enter`. Every holder of a legacy key also holds its plant equivalent, so
+  `qc.enter`, `ageing.view`, `ageing.enter`, `dispatch.return`. Every holder of a legacy key also holds its plant equivalent, so
   moving a guard to a plant key removes access from nobody (`packages/server/test/plant-roles.test.ts` pins
   this, and checks every plant action is a key of the matrix and has a procedure). One deliberate exception:
   `bundle.void` (and the legacy `bundle.transition`) is packer, supervisor, manager, admin (and owner); the floor
@@ -1141,7 +1141,9 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   is asked for only once the bundle has its id, in the order saved, and a printer problem never blocks the next bundle.
   `bundle.correct` (`bundle.pack`) changes weight, pieces or length of a bundle still free in stock, with its ledger rows,
   and marks the sticker stale; the next print of it is a new label. It takes no request key: the same figures sent twice
-  change nothing the second time. Only the person who packed it or a `bundle.restore` holder may change it. Removing one is the ordinary void (`bundle.void`).
+  change nothing the second time. Only the person who packed it or a `bundle.restore` holder may change it. A bundle that
+  left on a completed dispatch and came back is refused (read and write): its figures are what that dispatch and its
+  packing list read, so it is voided and packed again. Removing one is the ordinary void (`bundle.void`).
 - **What a failed pack save means (`sendSave`, `mayBeSaved` in `save-error.ts`).** No answer and a 5xx both leave the save
   open ("may be saved", only the same save may follow); only a refusal of the pack itself settles it, never a refusal at
   the door (signed out, no access). A draft from before saves were one by one whose Save was tapped (`sessionKey`, no
@@ -1334,6 +1336,15 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - "Add all that fit" sends ≤ 100 serials per call, one call after another, with progress
   (`addInChunks`); a failed call stops the run and says how many went on.
 - The off-band chip and the capacity fill are computed by the server on every read (`getDispatch`); the web draws them and sums nothing.
+
+## Bundles back from a completed dispatch (`dispatch.returns`, migration 0072)
+
+- `routers/dispatchReturn.ts`: `match` (read; sorts scanned codes against ONE dispatch), `create({ dispatchId, bundleIds, returnedOn, reason, locationId?, clientRequestId? })`, `undo({ returnId, bundleIds?, reason })`. Action `dispatch.return` = supervisor, manager, admin (and owner). A completed dispatch is never reopened or cancelled.
+- One `dispatch_return` row per return; the items that came back carry `dispatch_item.return_id` (the ONE fact "this bundle is no longer dispatched here"). In one batch: the bundle goes `dispatched` to `available` at its own yard (a yard is asked for when that one is retired), a `dispatch_return` ledger row (+kg, posted on the return day, never before the dispatch row), a status event with the reason, the audit row. Undo posts `dispatch_return_undo` (`reversal_of` = the return's row), clears `return_id` and stamps who undid it; it is refused once a bundle is on another load or was returned again, voided or moved on. Nothing is ever deleted. With no yard in use the bundle is put back without a place, never in a retired yard. The return's and undo's audit meta carries `byOrder` (bundles and kg per order), and an order's timeline shows only its own share.
+- **Net everywhere a figure says dispatched**: every sum over `dispatch_item` of completed dispatches adds `return_id is null`: the order strip, baki and the order book, the dispatch list and detail (`totals` is net, `sent` is what left, `returned` is what came back), Today, customer page and leaderboard, trends and volume, month and morning reports, stock of a past day, the edge snapshots, the party portal. A new query that counts dispatched kg adds the same condition (`dispatch-returns.test.ts` `figures()` compares the screens; add it there). Figures drop on the day the load LEFT; the ledger moves on the day the goods came back. The number of dispatches does not change, and a closed order stays closed.
+- **Gross on purpose** (they say what left on the truck): the packing list and its regenerated revisions, the test certificate, invoices and e-way bills, complaints, vehicle capacity. Combining a packing list whose dispatch has a live return is refused.
+- Invoices and GST never change with a return; the sheet says the credit note is made separately. The sales register adds its return columns only in a month that has a return. The buddy cannot draft a return, and the owner MCP and the WhatsApp bot cannot record or undo one (`dispatch.returns.create` and `undo` are denied in both decision lists; `match` stays a read). The bot's `bundle.correct` runs the same procedure, so a bundle that came back or is void is refused in the same words. The phone shows returns and never makes one.
+- Web: `features/dispatch/returns-section.tsx` and `return-sheet.tsx` on a completed dispatch; rules in `returns.ts` (`returns.test.ts` fails on a server refusal with no words).
 
 ## Packing list v2 (C24, FP-PK-13)
 
@@ -1560,6 +1571,26 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   (`lib/productionDay.ts`): before shift 1 starts, the time belongs to the previous day. It reads
   the settings fresh and never rewrites past rows (`press_run.shift_id` keeps its old id; you
   cannot delete a shift that a press run cites).
+- **Setting up (`company.settings.settingUp`, owner and admin, Settings > Modules, default off).** For a plant whose
+  old data is still being brought in: a block caused ONLY by missing, imported or unreviewed master data becomes a
+  note and the work goes through; off, every check is exactly as before. What was skipped is kept in the audit row
+  (`setupSkipped` on `bundle.receipt.create` and `bundle.receipt.add`: both run `packReceipt`). Let through: packing on a die copy that is `pending` (named or pinned;
+  the Pack page offers it with a chip and never picks it by itself); packing a customer's die with no copy named when
+  none is ready (`setupDieOwner` in `@orrn/domain`, after the strict gate refused; purposes `pack` and `dispatch` only).
+  A known owner's material never passes for another customer: the section or copy keeps the owner, and the dispatch
+  check reads it. A copy of another known owner must be named. An order line may pin a `pending` copy (`sectionCopies`);
+  one is never suggested. Also let through: packing a known customer's die with no order (the owner stays on the bundle's
+  die, so only that customer's dispatch takes it); order confirm with no copy or tier picked; the cast, when it is asked
+  for only because a melt is locked (a plant that set `requireCastOnBundle` itself keeps it); a bundle on no order on the
+  scan path, which stays on no order (`unlinked_by` = the person), so no order's baki moves, never under `one_so`; an
+  off-band row against an order line whose weight was a fallback guess (`guessedLines`: `band_start` with a `basis_note`).
+  A die whose owner has no name yet (`owner_unknown`) packs, holds and confirms with a note; a dispatch refuses it with
+  `confirmFor` (the customer) and takes it only with `confirmUnknownOwner: true`, one tap by anyone who may add. The same
+  goes for a bundle with no copy named on the plant's own section when another copy of it has such an owner (a copy of a
+  named other customer still refuses it). It is asked at the add, at a customer change (`dispatch.update`) and at
+  `dispatch.complete` (`meta.confirmFor`, `meta.serials`), once per bundle and customer; each yes is a
+  `dispatch.add_owner_unknown` audit row (`setupSkipped`, `askedAt` add | customer | complete) in the write's own batch.
+  The dies to name are `/dies?owner=unnamed` ("Owner to fill in"). Press planning and die issue stay strict. Tests: `setting-up.test.ts`.
 - **Releases and devices (FP-PF-11, D8).** `release.check` is public and returns no company data,
   only the gate, the latest version and the APK url. Lookups by install use `device_install_idx`.
   A build is Blocked below the effective `minBuild` (mandatory floors raise it) or when every plant
@@ -1711,6 +1742,35 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   orrn's `text | tool | draft | done | error` events; any non-2xx or non-SSE answer is `offline`. Tests use the fake
   Hermes (`lib/buddy/fakeHermes.ts`); never call a real Hermes from tests. e2e uses the `buddy-owner` dev account only.
 - **Tables** `buddy_link`, `buddy_grant`, `buddy_call`, `buddy_draft` (migration 0054) are left out of plant backups.
+
+## Owner MCP (spike, branch feat/owner-mcp)
+
+- **What.** `POST /mcp/owner` (`lib/ownerMcp/http.ts`): an owner's or plant admin's MCP client acts as that member in one
+  plant. Reads and changes run through `appRouter.createCaller` with a hand-built context (`lib/ownerMcp/grant.ts`,
+  `via: "mcp"`), so every role action, module gate, secure sign-in check and tenant scope applies. Local only for now:
+  the route sits behind the `/dev/seed` gate, and `/dev/mcp-token` mints a token for a seeded login. Spec and owner
+  questions: `.unslop-build/orrn-mcp/` (outside the repo).
+- **Decisions.** `lib/ownerMcp/decisions.ts` `OWNER_MCP_DECISIONS`, separate from `BUDDY_DECISIONS`. Every top-level
+  router has a decision; an unknown router is denied (`test/owner-mcp.test.ts`, `test/owner-mcp-security.test.ts`). Inside an allowed router every
+  procedure is a tool, new ones too, unless a path decision denies it. A denied or role-hidden procedure is absent from
+  tools/list in every mode and answers "Unknown tool" / `not_found`.
+- **Confirm.** Every change needs a confirm unless it is on the reviewed `OWNER_MCP_DECISIONS.runsAtOnce` list (empty
+  for now; security review 2026-12-11, M1). The first call answers `needs_confirm` with a `confirmId` (the `mcp_call`
+  row id) and a summary with names. Only the `orrn_confirm` tool takes a confirm id; it claims it once, within 5
+  minutes, for the same path and input. Meta mode has separate `orrn_read` and `orrn_change` tools. Queries that write
+  (`writingReads`) count as changes.
+- **Grants and log.** `mcp_grant` (migration 0071): `orrnm_` tokens with a CRC-32 checksum, SHA-256 only, 30 days,
+  owner or admin only. A grant stores its `membership_id` and `role_at_mint`; a call that finds either changed, or the
+  plant suspended, revokes the grant. The events that end buddy grants end these too: `@orrn/auth/buddy-revoke` adds an
+  `mcp_grant` update for the reasons in `MCP_EVENT_REASONS` (not for one buddy key or `replaced`). Kept apart from
+  `buddy_grant` (`buddyAccess` counts every live buddy grant). `mcp_call`: one row per JSON-RPC request with an id
+  (tools/list and unknown tools too), with IP, user agent and the input hash of every change; 120 a minute per member
+  and plant; one `rate_limited` row a minute at most; 16 MB of results a day per grant. A change writes its `mcp.call`
+  audit row before it runs and sets the outcome after. Results go through `stripOwnerSecrets` (suffix match). The
+  allowed path list is pinned by `test/owner-mcp-procedures.snapshot.tsv` (`UPDATE_OWNER_MCP_SNAPSHOT=1` to rewrite it
+  after a review). Deleting a user keeps both tables' rows (`user_id` set to null). A change too big for a summary gets
+  no confirm id. Both tables are left out of plant backups.
+- **Buddy.** `buddyProcedure` and `buddyAccess` refuse any context with `via` set, so neither tool leg reaches `buddy.*`.
 
 ## Plant masters, tool room and documents (XE ADM)
 
@@ -2012,3 +2072,32 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - Never push, deploy or merge to `main`/`prod` from a task worktree. Promotion is `docs/DEPLOY_PROMOTION.md`: green `wt/FP` shas reach `main` (dev only) through the peer session the owner named (D33), and `prod` moves only on the owner's explicit go. What only the owner can do is listed in `docs/OWNER_HANDOVER.md`; what is still to build is `TODO.md`.
 - Migrations after the head are additive and strictly consecutive; a step that changes existing data is named in the PROMOTE message and in `docs/DEPLOY_PROMOTION.md` (today `0038` retires duplicate live reason codes, `0041` rebuilds `ageing_hardness` and `0046` ends every session once, for the host-only cookie of security review 2026-11-04).
 - Accounts stay outside ORRN (O1): no accounting, GST e-invoice / e-way bill, Tally export or invoicing inside the app. Prices on orders and dispatch value are optional operational data. The XE-PRICE proforma is a print with an estimated GST line, not a tax invoice or a ledger document.
+
+## WhatsApp bot (design 2026-12-17, branch feat/whatsapp-bot)
+
+Spec: `docs/superpowers/specs/2026-12-17-whatsapp-bot-design.md`. The bot itself is a separate private repo.
+
+- **It is a channel of the owner MCP**, not a second one: `POST /mcp/whatsapp` runs `handleOwnerMcpRequest` with
+  `channel: "whatsapp"`. Decisions, confirm ids and the call log are shared. A grant works on its own channel only.
+- **One secret, the bot's.** `x-orrn-bot-key` (`WHATSAPP_BOT_KEY`) proves the bot; staff never handle a key or a token. A call
+  also names the sender's number and WhatsApp account, the orrn user and the link (`x-orrn-phone`, `-account`, `-user`,
+  `-link`), and runs only while they belong together. The first message ties a link to its account; another account on the
+  same number (a reused SIM) ends it. 403 = wrong bot key, 401 = not linked (any more). The key can act as any linked person, so it lives on the
+  bot's machine only.
+- **Every role may link** (`MCP_CHANNEL_ROLES`), and gets exactly that role's rights, because each call goes through
+  `appRouter.createCaller` as that member. Never add a right here.
+- **Linking** (`lib/whatsapp/link.ts`), once; the link has no end date and stops after 60 unused days, or on a role change,
+  removal, password reset or suspension. A holder of `users.manage` types a floor member's number (`ADMIN_LINK_ROLES`,
+  `whatsapp.links.add`). Owner, admin, manager, office and accountant link themselves: a code from Settings > WhatsApp sent
+  from that number (one use, 10 minutes, burned after 5 tries from other numbers, hash only). Keep it so: a typed number
+  proves nothing about who holds it. An admin's link never replaces one a member proved, ends when that admin may no longer
+  link, and does not count as a secure sign-in. Both need a sign-in at most 10 minutes old.
+- **Edits in changes.** An edit outside `KEEPS_WHAT_IS_NOT_SENT` (`rules.ts`) must send every field, because many clear what is
+  not sent. Add a path there only after reading its `.set()`. **Lists in changes.** Only the paths in `LISTS_IN_CHAT` (`rules.ts`) may carry a list; elsewhere a list can replace the saved
+  one and the summary would not show what goes away.
+- **Changes** answer `needs_confirm` with a summary made here (`summaryForChat`). `orrn_confirm` is not in the bot's
+  `tools/list`: the bot calls it itself after the person's own YES, so the model cannot confirm for anybody.
+- **Groups.** `_meta.openInGroup` (`lib/whatsapp/rules.ts`) says if a result may be shown in a staff group. A new read is
+  private until it is added there; the snapshot in `whatsapp.test.ts` shows the list.
+- **On** = the key is set (32+ characters) and the slug is in `WHATSAPP_COMPANIES`. Removing the slug or changing the key
+  stops every link at once.

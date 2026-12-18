@@ -328,7 +328,7 @@ async function buildOrdersSection(db: OrrnDb, companyId: string): Promise<BuiltS
         salesOrderLineId: dispatchItem.salesOrderLineId,
       })
       .from(dispatchItem)
-      .where(and(eq(dispatchItem.companyId, companyId), isNotNull(dispatchItem.salesOrderLineId))),
+      .where(and(eq(dispatchItem.companyId, companyId), isNotNull(dispatchItem.salesOrderLineId), isNull(dispatchItem.returnId))),
   ]);
 
   const customerMap = new Map(customers.map((c) => [c.id, c]));

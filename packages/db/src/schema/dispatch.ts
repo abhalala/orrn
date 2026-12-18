@@ -129,11 +129,54 @@ export const dispatchItem = sqliteTable(
      */
     unlinkedBy: text("unlinked_by"),
     addedAt: integer("added_at", { mode: "timestamp_ms" }).default(nowMs).notNull(),
+    /**
+     * Set while the bundle is back in the plant: the `dispatch_return` it came back on (migration 0071).
+     * Every figure of dispatched weight leaves such a row out; the packing list keeps it, because the
+     * bundle did leave. Undoing the return clears it.
+     */
+    returnId: text("return_id"),
   },
   (table) => [
     uniqueIndex("dispatch_item_dispatch_bundle_unique").on(table.dispatchId, table.bundleId),
     index("dispatch_item_company_dispatch_idx").on(table.companyId, table.dispatchId),
     index("dispatch_item_company_so_line_idx").on(table.companyId, table.salesOrderLineId),
+    // Where else a bundle is or was: a return looks for a later load before it is undone (0071).
+    index("dispatch_item_company_bundle_idx").on(table.companyId, table.bundleId),
+  ],
+);
+
+/**
+ * Bundles that came back after a completed dispatch (migration 0071). The packing list stays as sent;
+ * the bundles in question carry this row's id in `dispatch_item.return_id` and are available stock
+ * again. `bundles` and `weight_g` are what was recorded at the time; bundles still back = the items
+ * that point here. A wrong return is undone (whole, or bundle by bundle), never edited.
+ */
+export const dispatchReturn = sqliteTable(
+  "dispatch_return",
+  {
+    id: text("id").primaryKey(),
+    companyId: text("company_id")
+      .notNull()
+      .references(() => company.id, { onDelete: "cascade" }),
+    serverSeq: integer("server_seq").notNull().default(0),
+    dispatchId: text("dispatch_id")
+      .notNull()
+      .references(() => dispatch.id, { onDelete: "cascade" }),
+    /** The day the bundles came back, company calendar date `YYYY-MM-DD`. */
+    returnedOn: text("returned_on").notNull(),
+    reason: text("reason").notNull(),
+    bundles: integer("bundles").notNull(),
+    weightG: integer("weight_g").notNull(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).default(nowMs).notNull(),
+    /** Set when the last of its bundles was put back on the dispatch. */
+    undoneAt: integer("undone_at", { mode: "timestamp_ms" }),
+    undoneBy: text("undone_by").references(() => user.id, { onDelete: "set null" }),
+    undoReason: text("undo_reason"),
+  },
+  (table) => [
+    index("dispatch_return_company_dispatch_idx").on(table.companyId, table.dispatchId),
+    index("dispatch_return_company_server_seq_idx").on(table.companyId, table.serverSeq),
   ],
 );
 

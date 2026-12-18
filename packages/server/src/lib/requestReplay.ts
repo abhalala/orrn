@@ -31,6 +31,7 @@ export type ReplayKind =
   // One more bundle for a packing session in progress (`bundle.addToReceipt`).
   | "bundle.receipt.add"
   | "dispatch.add"
+  | "dispatch.return"
   | "stock.move"
   | "dispatch.create"
   | "die_reading.add"

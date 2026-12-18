@@ -36,6 +36,7 @@ export type ImportReplayKind =
   | "stock.move"
   // BACKLOG 47.
   | "dispatch.create"
+  | "dispatch.return"
   | "die_reading.add"
   // W2-FD-S: foundry close, lock and correction.
   | "cast.close"

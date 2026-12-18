@@ -64,6 +64,7 @@ export const buddyHi = {
     alias: "दूसरा नाम",
     aliases: "दूसरे नाम",
     allowUnassigned: "बिना ऑर्डर वाले Bundle भी चलेंगे",
+    confirmUnknownOwner: "जिस die के मालिक का नाम नहीं भरा, उसे भी भेजें",
     alloy: "अलॉय",
     alloyId: "अलॉय",
     alloyReason: "अलॉय का कारण",

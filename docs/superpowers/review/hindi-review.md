@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12780 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -698,7 +698,7 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `floor.store` | Store | स्टोर |
 | `floor.storeHint` | Chemicals, fuel and spares | केमिकल, ईंधन और स्पेयर |
 
-### pack (279)
+### pack (284)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -978,11 +978,16 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `source.castRequired` | Pick the cast. | कास्ट चुनें। |
 | `source.noCast` | No cast | कास्ट नहीं |
 | `source.noCopies` | This die belongs to a customer and has no copies yet. Ask the die room. | यह die किसी ग्राहक की है और इसकी अभी कोई कॉपी नहीं है। Die रूम से कहें। |
+| `source.setup.noCopy` | This die belongs to a customer and no copy of it is ready yet. You can pack without naming one while the plant is being set up. | यह die किसी ग्राहक की है और इसकी कोई कॉपी अभी तैयार नहीं है। प्लांट का सेटअप चलने तक आप कॉपी चुने बिना पैक कर सकते हैं। |
+| `source.setup.pendingCopy` | This die copy is not reviewed yet. You can pack on it while the plant is being set up. | इस die कॉपी की जांच अभी नहीं हुई है। प्लांट का सेटअप चलने तक आप इस पर पैक कर सकते हैं। |
+| `source.setup.copyOwnerNoName` | A copy of this die belongs to a customer whose name isn't filled in. You can pack. You'll be asked before these bundles go on a load. | इस die की एक कॉपी एक ग्राहक की है जिसका नाम अभी भरा नहीं गया। आप पैक कर सकते हैं। ये bundle लोड पर जाने से पहले आपसे पूछा जाएगा। |
+| `source.setup.noOrder` | This die belongs to {name}. Packed without an order, it can go only to {name}. | यह die {name} की है। बिना ऑर्डर के पैक होने पर यह सिर्फ {name} को जा सकता है। |
+| `source.setup.ownerUnknown` | This die belongs to a customer whose name isn't filled in. You can pack it while the plant is being set up. | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया। प्लांट का सेटअप चलने तक आप इसे पैक कर सकते हैं। |
 | `source.ownedHint` | It can only be packed for that customer's order. | इसे सिर्फ उसी ग्राहक के ऑर्डर के लिए पैक किया जा सकता है। |
 | `source.logoHint` | Off hides the logo on the label. The company name still prints. | बंद करने पर लेबल से लोगो हट जाता है। कंपनी का नाम फिर भी छपता है। |
 | `source.cannotContinue` | Fix the points above before you go on. | आगे जाने से पहले ऊपर की बातें ठीक करें। |
 
-### scan (65)
+### scan (67)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1041,6 +1046,8 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `continuous.wrongCustomer` | Packed for {name} | {name} के लिए पैक हुआ |
 | `continuous.wrongCustomerOther` | Packed for another customer | किसी दूसरे ग्राहक के लिए पैक हुआ |
 | `continuous.dieOwnedOther` | This die belongs to a customer whose name is not filled in | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया |
+| `continuous.askUnknownOwner` | This die belongs to a customer whose name isn't filled in. Send it to {customer}? | यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया। इसे {customer} को भेजें? |
+| `continuous.sendUnknownOwner` | Send to {customer} | {customer} को भेजें |
 | `continuous.ambiguous` | More than one bundle has this number: {numbers} | इस नंबर के कई bundle हैं: {numbers} |
 | `continuous.ambiguousPlain` | More than one bundle has this number. Scan its label. | इस नंबर के कई bundle हैं। उसका लेबल स्कैन करें। |
 | `continuous.addAnyway` | Add anyway (not on a sales order) | फिर भी जोड़ें (सेल्स ऑर्डर पर नहीं) |
@@ -1231,7 +1238,7 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `count.foundReason.elsewhere` | Other yard | दूसरा यार्ड |
 | `count.notFound` | This count wasn't found. | यह गिनती नहीं मिली। |
 
-### bundle (60)
+### bundle (61)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1258,6 +1265,7 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `historyHeld` | Held for a dispatch | Dispatch के लिए होल्ड हुआ |
 | `historyReleased` | Released from a dispatch | Dispatch से हटा |
 | `historyDispatched` | Dispatched | Dispatch हो गया |
+| `historyReturned` | Came back from the customer | ग्राहक से वापस आया |
 | `historyVoided` | Voided | रद्द हुआ |
 | `historyRestored` | Restored | वापस आया |
 | `openDispatch` | Open dispatch {code} | Dispatch {code} खोलें |
@@ -1296,10 +1304,66 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `ambiguousBody` | More than one bundle has the number {code}. Pick the right one. | {code} नंबर के एक से ज़्यादा bundle हैं। सही वाला चुनें। |
 | `byActor` | by {name} | {name} ने |
 
-### dispatch (253)
+### dispatch (310)
 
 | Key | English | हिंदी |
 |---|---|---|
+| `returns.button` | Record a return | वापसी दर्ज करें |
+| `returns.title` | Record a return on {code} | {code} की वापसी दर्ज करें |
+| `returns.intro` | Tick or scan the bundles that came back. They go back into stock. The packing list stays as it was printed. | जो bundle वापस आए, उन पर निशान लगाएं या स्कैन करें। वे फिर स्टॉक में आ जाएंगे। Packing list जैसी छपी थी वैसी ही रहेगी। |
+| `returns.invoiceNote` | This does not change the invoice or GST. The credit note is made separately. | इससे इनवॉइस या GST नहीं बदलता। क्रेडिट नोट अलग से बनता है। |
+| `returns.openScan` | Scan bundles | Bundle स्कैन करें |
+| `returns.closeScan` | Stop scanning | स्कैन बंद करें |
+| `returns.list` | Bundles on this dispatch | इस dispatch के bundle |
+| `returns.selectAll` | Select all | सब चुनें |
+| `returns.clearAll` | Clear | हटाएं |
+| `returns.picked` | {count} {count:bundle\|bundles} picked, {kg} {massUnit} | {count} bundle चुने, {kg} {massUnit} |
+| `returns.date` | Day they came back | किस दिन वापस आए |
+| `returns.reason` | Why did they come back? | वापस क्यों आए? |
+| `returns.reasonHint` | For example: wrong length, bent pieces, customer refused. | जैसे: गलत लंबाई, मुड़े हुए पीस, ग्राहक ने नहीं लिया। |
+| `returns.yard` | Yard they go into | किस यार्ड में रखने हैं |
+| `returns.yardSame` | Same yard as before | वही यार्ड जहां से गए थे |
+| `returns.submit` | Put back in stock | स्टॉक में वापस रखें |
+| `returns.done` | {count} {count:bundle\|bundles} back in stock | {count} bundle स्टॉक में वापस |
+| `returns.chip` | Came back | वापस आया |
+| `returns.scan.picked` | {code} ticked | {code} पर निशान लगा |
+| `returns.scan.already` | {code} came back already | {code} पहले ही वापस आ चुका है |
+| `returns.scan.notHere` | {code} is not on this dispatch | {code} इस dispatch में नहीं है |
+| `returns.scan.notFound` | {code} was not found | {code} नहीं मिला |
+| `returns.scan.ambiguous` | {code} fits more than one bundle. Tick it in the list. | {code} एक से ज़्यादा bundle से मिलता है। लिस्ट में निशान लगाएं। |
+| `returns.section.title` | Returns | वापसी |
+| `returns.section.sent` | {count} {count:bundle\|bundles}, {kg} {massUnit}, left on the truck | {count} bundle, {kg} {massUnit}, ट्रक में गए |
+| `returns.section.back` | {count} {count:bundle\|bundles}, {kg} {massUnit}, came back | {count} bundle, {kg} {massUnit}, वापस आए |
+| `returns.section.row` | {count} {count:bundle\|bundles}, {kg} {massUnit}, came back on {date} | {count} bundle, {kg} {massUnit}, {date} को वापस आए |
+| `returns.section.by` | Recorded by {name} | {name} ने दर्ज किया |
+| `returns.section.undoneBy` | Undone by {name}: {reason} | {name} ने वापसी रद्द की: {reason} |
+| `returns.section.undone` | Undone: {reason} | वापसी रद्द हुई: {reason} |
+| `returns.section.partly` | {count} of these {count:was\|were} put back on the dispatch | इनमें से {count} फिर dispatch पर रखे गए |
+| `returns.undo.button` | Undo | वापसी रद्द करें |
+| `returns.undo.title` | Undo this return? | यह वापसी रद्द करें? |
+| `returns.undo.body` | The ticked bundles go back on the dispatch as sent. If the return was wrong, undo it and record the right one. | निशान वाले bundle फिर dispatch पर भेजे हुए दिखेंगे। वापसी गलत दर्ज हुई हो तो रद्द करके सही दर्ज करें। |
+| `returns.undo.reason` | Why undo it? | रद्द क्यों करनी है? |
+| `returns.undo.submit` | Undo return | रद्द करें |
+| `returns.undo.done` | {count} {count:bundle\|bundles} back on the dispatch | {count} bundle फिर dispatch पर |
+| `returns.errors.pick` | Pick at least one bundle. | कम से कम एक bundle चुनें। |
+| `returns.errors.tooMany` | Record at most {max} bundles at a time. | एक बार में ज़्यादा से ज़्यादा {max} bundle दर्ज करें। |
+| `returns.errors.noReason` | Write why, in a few words. | कुछ शब्दों में कारण लिखें। |
+| `returns.errors.noDate` | Pick the day the bundles came back. | Bundle किस दिन वापस आए, वह दिन चुनें। |
+| `returns.errors.future` | That day is in the future. | यह दिन अभी आया नहीं है। |
+| `returns.errors.beforeLeft` | The truck left on {date}. The return can't be before that. | ट्रक {date} को निकला था। वापसी उससे पहले की नहीं हो सकती। |
+| `returns.errors.already` | Some of these bundles came back already. Check the list and try again. | इनमें से कुछ bundle पहले ही वापस आ चुके हैं। लिस्ट देखकर फिर कोशिश करें। |
+| `returns.errors.yard` | Pick the yard. The yard some of these bundles left from is not in use now. | यार्ड चुनें। कुछ bundle जिस यार्ड से गए थे, वह अब इस्तेमाल में नहीं है। |
+| `returns.errors.yardRetired` | That yard is not in use now. Pick another one. | यह यार्ड अब इस्तेमाल में नहीं है। दूसरा चुनें। |
+| `returns.errors.changed` | These bundles changed meanwhile. Check the list and try again. | इस बीच ये bundle बदल गए। लिस्ट देखकर फिर कोशिश करें। |
+| `returns.errors.undoneAlready` | This return was undone already. | यह वापसी पहले ही रद्द हो चुकी है। |
+| `returns.errors.notCompleted` | Only bundles of a completed dispatch can come back. | सिर्फ़ पूरे हो चुके dispatch के bundle वापस आ सकते हैं। |
+| `returns.blocked.void` | Can't undo. Cancelled in stock, restore first: {serials} | रद्द नहीं हो सकती। स्टॉक में रद्द हैं, पहले वापस लाएं: {serials} |
+| `returns.blocked.onDispatch` | Can't undo. On another dispatch since: {serials} | रद्द नहीं हो सकती। अब दूसरे dispatch पर हैं: {serials} |
+| `returns.blocked.held` | Can't undo. Held for an order, release first: {serials} | रद्द नहीं हो सकती। ऑर्डर के लिए होल्ड हैं, पहले होल्ड हटाएं: {serials} |
+| `returns.blocked.moved` | Can't undo. Moved to another order: {serials} | रद्द नहीं हो सकती। दूसरे ऑर्डर में जा चुके हैं: {serials} |
+| `returns.blocked.movePending` | Can't undo. Asked to move to another order: {serials} | रद्द नहीं हो सकती। दूसरे ऑर्डर में डालने की मांग बाकी है: {serials} |
+| `returns.blocked.qaHold` | Can't undo. On quality hold, release first: {serials} | रद्द नहीं हो सकती। क्वालिटी होल्ड पर हैं, पहले होल्ड हटाएं: {serials} |
+| `returns.blocked.ageing` | Can't undo. On an ageing trolley: {serials} | रद्द नहीं हो सकती। Ageing ट्रॉली पर हैं: {serials} |
 | `scope.one_so` | This plant sends one sales order per packing list. | यह प्लांट एक packing list में एक सेल्स ऑर्डर भेजता है। |
 | `scope.one_customer` | This plant sends one customer per packing list. | यह प्लांट एक packing list में एक ग्राहक भेजता है। |
 | `scope.per_truck` | This plant can put several customers on one truck, each with its own packing list. | यह प्लांट एक ट्रक में कई ग्राहक भेज सकता है, हर एक की अपनी packing list। |
@@ -1521,6 +1585,7 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `errors.offBand` | Some bundles are off the order weight. A manager has to approve them before this dispatch can go. | कुछ bundle ऑर्डर के वज़न से हटकर हैं। यह dispatch जाने से पहले मैनेजर को मंज़ूर करना होगा। |
 | `errors.offBandRejected` | A bundle was rejected for the order weight. Take it off this dispatch, then try again. | एक bundle ऑर्डर के वज़न के लिए नामंज़ूर हुआ। उसे इस dispatch से हटाएं, फिर दोबारा करें। |
 | `errors.dieOwnedOther` | {serials}: the die belongs to another customer. Take them off this dispatch, then try again. | {serials}: यह die किसी दूसरे ग्राहक की है। इन्हें इस dispatch से हटाएं, फिर दोबारा करें। |
+| `errors.askUnknownOwner` | {serials}: the die belongs to a customer whose name isn't filled in. Send it to {customer} anyway? | {serials}: यह die एक ग्राहक की है जिसका नाम अभी भरा नहीं गया। फिर भी {customer} को भेजें? |
 | `errors.overdraw` | This load is more than the order allows. A manager has to approve it first. Your note went with the request. | यह लोड ऑर्डर की छूट से ज़्यादा है। पहले मैनेजर को मंज़ूर करना होगा। आपका नोट मांग के साथ गया। |
 | `errors.lateEntry` | A manager has to approve the time the truck left. Press Dispatch again with the same time once it is approved. | गाड़ी निकलने का समय मैनेजर को मंज़ूर करना है। मंज़ूरी के बाद उसी समय के साथ Dispatch फिर दबाएं। |
 | `errors.orderEdited` | The order was edited while you pressed Dispatch. Press Dispatch again. | Dispatch दबाते समय ऑर्डर बदला गया। Dispatch फिर दबाएं। |
@@ -2379,7 +2444,7 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `collectors.backlog` | {count} waiting to send | {count} भेजने बाकी |
 | `collectors.error` | Last problem: {message} | आखिरी दिक्कत: {message} |
 
-### settings (378)
+### settings (417)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2410,6 +2475,43 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `tabs.security` | Security | सुरक्षा |
 | `tabs.signIn` | Sign-in | साइन-इन |
 | `tabs.buddy` | Buddy | Buddy |
+| `tabs.whatsapp` | WhatsApp | WhatsApp |
+| `whatsapp.title` | orrn on WhatsApp | WhatsApp पर orrn |
+| `whatsapp.intro` | Link your number to ask orrn questions and make changes from WhatsApp. The bot can do what you can do in orrn, and nothing more. What you ask and the plant data in the answer go to DeepSeek, the service that writes the replies. | अपना नंबर जोड़ें, फिर WhatsApp से orrn से सवाल पूछें और बदलाव करें. बॉट वही कर सकता है जो आप orrn में कर सकते हैं, उससे ज़्यादा नहीं. आपका सवाल और जवाब में आया प्लांट का डेटा DeepSeek को जाता है, जो जवाब लिखता है. |
+| `whatsapp.off` | The WhatsApp bot is not on for this plant. | इस प्लांट के लिए WhatsApp बॉट चालू नहीं है. |
+| `whatsapp.phone` | Your WhatsApp number | आपका WhatsApp नंबर |
+| `whatsapp.phoneHint` | With country code, or 10 digits for India. | देश के कोड के साथ, या भारत के लिए 10 अंक. |
+| `whatsapp.getCode` | Get a code | कोड लें |
+| `whatsapp.codeLabel` | Your code | आपका कोड |
+| `whatsapp.codeSteps` | From WhatsApp on {phone}, send this message to the bot at {bot}: | {phone} वाले WhatsApp से यह संदेश बॉट को {bot} पर भेजें: |
+| `whatsapp.codeStepsNoBot` | From WhatsApp on {phone}, send this message to the bot: | {phone} वाले WhatsApp से यह संदेश बॉट को भेजें: |
+| `whatsapp.codeLife` | It works once, until {time}, and only from that number. Do not share it. | यह एक बार, {time} तक, और सिर्फ़ उसी नंबर से चलता है. इसे किसी को न दें. |
+| `whatsapp.open` | Open WhatsApp | WhatsApp खोलें |
+| `whatsapp.check` | I sent it | भेज दिया |
+| `whatsapp.askAdmin` | Ask an owner or admin to link your number. | अपना नंबर जुड़वाने के लिए मालिक या एडमिन से कहें. |
+| `whatsapp.notYet` | Not linked yet. Send the message, then check again. | अभी जुड़ा नहीं. संदेश भेजें, फिर दोबारा देखें. |
+| `whatsapp.linked` | Linked to {phone}. | {phone} से जुड़ा है. |
+| `whatsapp.unlink` | Unlink | हटाएँ |
+| `whatsapp.unlinked` | WhatsApp unlinked. | WhatsApp हटा दिया. |
+| `whatsapp.failed` | That did not go through. Check the number and try again. | यह नहीं हो पाया. नंबर देखें और फिर कोशिश करें. |
+| `whatsapp.freshSignIn` | Sign in again to link WhatsApp. This stops someone else linking their phone on a computer you left signed in. | WhatsApp जोड़ने के लिए फिर से साइन इन करें. इससे कोई और आपके खुले कंप्यूटर पर अपना फ़ोन नहीं जोड़ सकता. |
+| `whatsapp.members` | Linked members | जुड़े हुए लोग |
+| `whatsapp.membersIntro` | Everyone in this plant whose WhatsApp is linked. Unlink a lost phone here. | इस प्लांट में जिनका WhatsApp जुड़ा है. खोए हुए फ़ोन को यहाँ से हटाएँ. |
+| `whatsapp.none` | Nobody has linked WhatsApp yet. | अभी किसी ने WhatsApp नहीं जोड़ा. |
+| `whatsapp.lastUsed` | Last used {time} | आख़िरी बार {time} |
+| `whatsapp.neverUsed` | Not used yet | अभी इस्तेमाल नहीं हुआ |
+| `whatsapp.unlinkOther` | Unlink {name} | {name} को हटाएँ |
+| `whatsapp.startOver` | Change the number or get a new code | नंबर बदलें या नया कोड लें |
+| `whatsapp.add` | Link a floor member | फ़्लोर के व्यक्ति को जोड़ें |
+| `whatsapp.addIntro` | Type their WhatsApp number and they can message the bot straight away. A wrong digit gives a stranger their rights, so check it. Owners, admins, managers and office link themselves with a code. | उनका WhatsApp नंबर लिखें, फिर वे सीधे बॉट को संदेश भेज सकते हैं. एक गलत अंक से उनके अधिकार किसी अजनबी को मिल जाते हैं, इसलिए नंबर जाँच लें. मालिक, एडमिन, मैनेजर और ऑफ़िस वाले कोड से खुद जोड़ते हैं. |
+| `whatsapp.person` | Member | व्यक्ति |
+| `whatsapp.pickPerson` | Choose a member | व्यक्ति चुनें |
+| `whatsapp.theirPhone` | Their WhatsApp number | उनका WhatsApp नंबर |
+| `whatsapp.addButton` | Link number | नंबर जोड़ें |
+| `whatsapp.added` | {phone} is linked to {name}. | {phone} अब {name} से जुड़ा है. |
+| `whatsapp.addFailed` | Not linked. Check the number. If the person or the number is linked already, unlink that first. | नहीं जुड़ा. नंबर देखें. अगर यह व्यक्ति या नंबर पहले से जुड़ा है, तो पहले उसे हटाएँ. |
+| `whatsapp.addSecure` | This plant asks for a secure sign-in, so each member links with a code from this page. | इस प्लांट में सुरक्षित साइन इन ज़रूरी है, इसलिए हर व्यक्ति इसी पेज से कोड लेकर जोड़े. |
+| `whatsapp.nobodyToAdd` | There are no floor members in this plant yet. Add them in Team first. | इस प्लांट में अभी फ़्लोर का कोई व्यक्ति नहीं है. पहले टीम में जोड़ें. |
 | `security.title` | Sign-in | साइन-इन |
 | `security.body` | How people in this plant sign in. | इस प्लांट के लोग कैसे साइन इन करते हैं। |
 | `security.require` | Require secure sign-in | सुरक्षित साइन-इन ज़रूरी करें |
@@ -2689,6 +2791,8 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `modules.priceOnSalesOrder` | Price on the sales order | सेल्स ऑर्डर पर कीमत |
 | `modules.priceOnSalesOrderHint` | On shows the rate per kg to staff who hold the price action. The party portal never shows a rate. | चालू हो तो कीमत वाली कार्रवाई वाले स्टाफ़ को प्रति kg रेट दिखता है। पार्टी पोर्टल पर रेट कभी नहीं दिखता। |
 | `modules.dieRequired` | Die required on order lines | ऑर्डर लाइन पर die ज़रूरी |
+| `modules.settingUp` | Setting up | सेटअप चल रहा है |
+| `modules.settingUpHint` | On while the plant's records are still being filled in: die details that are missing or not reviewed show a note and do not stop the work. Turn it off once the records are checked. | प्लांट के रिकॉर्ड भरे जाने तक चालू रखें: die की जो जानकारी अधूरी है या जांची नहीं गई, उस पर सिर्फ़ नोट दिखता है और काम नहीं रुकता। रिकॉर्ड जांच लेने के बाद बंद करें। |
 | `modules.dieRequiredHint` | On: confirming an order needs a die copy or a die rank. Off: it may go ahead on the section alone. | चालू: ऑर्डर पक्का करने के लिए die कॉपी या die रैंक चाहिए। बंद: सिर्फ़ सेक्शन पर भी आगे बढ़ सकता है। |
 | `modules.portalEnabled` | Party portal | पार्टी पोर्टल |
 | `modules.portalEnabledHint` | Parties with a login see their orders, dispatches and certificates at /portal. | लॉगिन वाली पार्टियां अपने ऑर्डर, डिस्पैच और सर्टिफ़िकेट /portal पर देखती हैं। |
@@ -3888,7 +3992,7 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `terms.sections.availability.title` | Availability and termination | उपलब्धता और समाप्ति |
 | `terms.sections.availability.body` | The service is provided without a promise of uninterrupted availability. Planned maintenance, provider faults, and network failures can affect access. You may stop using orrn, and we may suspend access for breach or risk. Provisions about records and payment survive termination. | बिना रुकावट उपलब्धता का वादा नहीं किया जाता। Maintenance, प्रदाता की खराबी और network समस्या से उपयोग प्रभावित हो सकता है। आप orrn उपयोग बंद कर सकते हैं। उल्लंघन या जोखिम पर हम एक्सेस स्थगित कर सकते हैं। रिकॉर्ड और भुगतान की शर्तें समाप्ति के बाद भी लागू रहेंगी। |
 
-### refusal (208)
+### refusal (209)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -4004,6 +4108,7 @@ Counts: 12657 screen strings in 60 groups, 45 guides with 866 strings.
 | `packSessionMoved` | This packing session was saved from another screen meanwhile. Try again. | इस बीच यह पैकिंग सेशन दूसरी स्क्रीन से सेव हुआ। फिर कोशिश करें। |
 | `correctNotYours` | Only the person who packed this bundle or a supervisor can change it. | यह bundle सिर्फ़ इसे पैक करने वाला या सुपरवाइज़र बदल सकता है। |
 | `bundleOnLoad` | {serial} is on a dispatch. Take it off the dispatch first. | {serial} एक dispatch पर है। पहले उसे dispatch से हटाएं। |
+| `bundleCameBack` | {serial} left on a dispatch and came back. Void it and pack it again to change its figures. | {serial} dispatch पर जाकर वापस आया है। वज़न, पीस या लंबाई बदलने के लिए उसे रद्द (void) करके फिर से पैक करें। |
 | `bundleHeldForOrder` | {serial} is held for an order. Release the hold first. | {serial} एक ऑर्डर के लिए रोका गया है। पहले रोक हटाएं। |
 | `bundleMoved` | {serial} changed meanwhile. Open it again. | {serial} इस बीच बदल गया। फिर से खोलें। |
 | `bundleHeldBy` | This bundle is held by {code}. | यह bundle {code} के लिए रोका गया है। |
@@ -4816,7 +4921,7 @@ Please check, Lalubhai:
 | `emptyBody` | Nothing matches this filter. | इस फ़िल्टर में कुछ नहीं मिला। |
 | `error` | The requests didn't load. Check the connection and try again. | रिक्वेस्ट लोड नहीं हुईं। कनेक्शन देखें और फिर से कोशिश करें। |
 
-### dieRoom (571)
+### dieRoom (572)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -5210,6 +5315,7 @@ Please check, Lalubhai:
 | `board.filtersLabel` | Filters | फ़िल्टर |
 | `board.filter.all` | All | सभी |
 | `board.filter.customerOwned` | Owned by a customer | ग्राहक के मालिकाना |
+| `board.filter.ownerToFill` | Owner to fill in | मालिक का नाम भरना है |
 | `board.sortLabel` | Sort by | इस क्रम में |
 | `board.sort.newest` | Newest first | नया पहले |
 | `board.sort.code` | Series and section | सीरीज़ और सेक्शन |
@@ -5392,7 +5498,7 @@ Please check, Lalubhai:
 | `makers.nameRequired` | Write the name. | नाम लिखें। |
 | `makers.added` | Die maker added | Die मेकर जुड़ गया |
 
-### orders (401)
+### orders (404)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -5543,6 +5649,7 @@ Please check, Lalubhai:
 | `hold.none` | No yard bundles of this die can be held for this line. | इस die का कोई यार्ड bundle इस लाइन के लिए होल्ड नहीं किया जा सकता। |
 | `hold.submit` | Hold {count} {count:bundle\|bundles} | {count} bundle होल्ड करें |
 | `hold.heldDone` | Held {count} {count:bundle\|bundles} ({kg} {massUnit}) | {count} bundle होल्ड किए ({kg} {massUnit}) |
+| `hold.ownerUnknown` | The die's owner has no name filled in yet. You will be asked before it goes out. | die के मालिक का नाम अभी भरा नहीं गया। बाहर भेजने से पहले आपसे पूछा जाएगा। |
 | `hold.alreadyList` | Already held: {serials} | पहले से होल्ड: {serials} |
 | `hold.lengthWarning` | {serial} is {length}; the line is {lineLength}. Held anyway. | {serial} की लंबाई {length} है; लाइन {lineLength} की है। फिर भी होल्ड किया। |
 | `hold.chip` | Held: {count} {count:bundle\|bundles} · {kg} {massUnit} | होल्ड: {count} bundle · {kg} {massUnit} |
@@ -5724,6 +5831,8 @@ Please check, Lalubhai:
 | `timeline.packed` | Bundles packed for this order | इस ऑर्डर के लिए bundle पैक हुए |
 | `timeline.dispatched` | Dispatch completed | Dispatch पूरा हुआ |
 | `timeline.overdraw` | More than ordered was asked for on a dispatch | Dispatch पर ऑर्डर से ज़्यादा मांगा गया |
+| `timeline.returned` | {count} {count:bundle\|bundles}, {kg} {massUnit}, came back from {code} | {count} bundle, {kg} {massUnit}, {code} से वापस आए |
+| `timeline.returnUndone` | Return undone: {count} {count:bundle\|bundles}, {kg} {massUnit}, back on {code} | वापसी रद्द: {count} bundle, {kg} {massUnit}, फिर {code} पर |
 | `timeline.other` | {action} | {action} |
 | `plan.view.label` | View | देखें |
 | `plan.view.die` | By die | Die के हिसाब से |
@@ -8863,7 +8972,7 @@ Please check, Lalubhai:
 | `floor.makers.noMaker` | No maker | मेकर नहीं |
 | `floor.makers.empty` | No copy has a cost yet | अभी किसी कॉपी की लागत दर्ज नहीं |
 
-### buddy (407)
+### buddy (408)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -8925,6 +9034,7 @@ Please check, Lalubhai:
 | `field.alias` | Other name | दूसरा नाम |
 | `field.aliases` | Other names | दूसरे नाम |
 | `field.allowUnassigned` | Allow bundles with no order | बिना ऑर्डर वाले Bundle भी चलेंगे |
+| `field.confirmUnknownOwner` | Send a die whose owner has no name yet | जिस die के मालिक का नाम नहीं भरा, उसे भी भेजें |
 | `field.alloy` | Alloy | अलॉय |
 | `field.alloyId` | Alloy | अलॉय |
 | `field.alloyReason` | Reason for the alloy | अलॉय का कारण |
@@ -11797,7 +11907,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (494)
+### audit (506)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -11862,6 +11972,8 @@ Please check, Lalubhai:
 | `subjectTypes.ingest_hole` | Import layout | इम्पोर्ट का लेआउट |
 | `subjectTypes.buddy_draft` | Buddy change | Buddy का बदलाव |
 | `subjectTypes.buddy_grant` | Hermes connection | Hermes कनेक्शन |
+| `subjectTypes.whatsapp_link` | WhatsApp link | WhatsApp लिंक |
+| `subjectTypes.mcp_call` | Assistant request | असिस्टेंट का काम |
 | `subjectTypes.qa_check` | Quality check | गुणवत्ता जांच |
 | `subjectTypes.qa_temper` | Temper | टेम्पर |
 | `subjectTypes.qa_station` | Inspection point | जांच स्थान |
@@ -11981,6 +12093,13 @@ Please check, Lalubhai:
 | `actions.buddy__grant__revoke` | Hermes disconnected from Buddy | Hermes को Buddy से हटाया |
 | `actions.buddy__grant__renew` | Hermes connection renewed | Hermes कनेक्शन बढ़ाया |
 | `actions.buddy__draft__report` | Buddy row check reported | Buddy की लाइन जांच का नतीजा दर्ज हुआ |
+| `actions.whatsapp__code` | WhatsApp code made | WhatsApp कोड बनाया |
+| `actions.whatsapp__link` | WhatsApp linked | WhatsApp जोड़ा |
+| `actions.whatsapp__unlink` | WhatsApp unlinked | WhatsApp हटाया |
+| `actions.whatsapp__read` | Looked up from WhatsApp | WhatsApp से देखा |
+| `actions.whatsapp__change` | Changed from WhatsApp | WhatsApp से बदला |
+| `actions.mcp__call` | Changed through an assistant | असिस्टेंट से बदला |
+| `actions.mcp__grant__create` | Assistant connected | असिस्टेंट जोड़ा |
 | `actions.bundle__import` | Bundles imported | बंडल इंपोर्ट किए |
 | `actions.bundle__correct` | Packed bundle changed | पैक किया bundle बदला |
 | `actions.bundle__receipt__add` | Bundle added to a packing session | पैकिंग सेशन में bundle जोड़ा |
@@ -12069,6 +12188,7 @@ Please check, Lalubhai:
 | `actions.die_work__trial` | Die put on trial | डाई ट्रायल पर रखी |
 | `actions.dispatch__addBundle` | Bundle added to a dispatch | बंडल dispatch में जोड़ा |
 | `actions.dispatch__add_unassigned` | Plant stock added to a dispatch | प्लांट स्टॉक dispatch में जोड़ा |
+| `actions.dispatch__add_owner_unknown` | Die with no owner name sent after asking | बिना मालिक के नाम वाली die पूछकर भेजी गई |
 | `actions.dispatch__cancel` | Dispatch cancelled | Dispatch रद्द किया |
 | `actions.dispatch__capacity_override` | Dispatch over the vehicle capacity | गाड़ी की क्षमता से ज़्यादा dispatch |
 | `actions.dispatch__complete` | Dispatch completed | Dispatch पूरा किया |
@@ -12081,6 +12201,8 @@ Please check, Lalubhai:
 | `actions.dispatch__relink` | Dispatch bundles moved to another line | Dispatch के बंडल दूसरी लाइन पर रखे |
 | `actions.dispatch__removeBundle` | Bundle taken off a dispatch | बंडल dispatch से हटाया |
 | `actions.dispatch__reserve` | Dispatch reserved | Dispatch रिज़र्व किया |
+| `actions.dispatch__return` | Bundles came back from a dispatch | Dispatch से bundle वापस आए |
+| `actions.dispatch__return__undo` | Return undone | वापसी रद्द की |
 | `actions.dispatch__setPackingGroup` | Packing list group set | पैकिंग लिस्ट ग्रुप तय किया |
 | `actions.dispatch__unreserve` | Dispatch back to draft | Dispatch फिर ड्राफ़्ट में |
 | `actions.dispatch__update` | Dispatch details changed | Dispatch की जानकारी बदली |
@@ -12296,7 +12418,7 @@ Please check, Lalubhai:
 | `actions.plant_document__update` | Document changed | दस्तावेज़ बदला |
 | `actions.plant_document__file` | Document file attached | दस्तावेज़ की फ़ाइल लगाई |
 
-### portal (188)
+### portal (189)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -12405,6 +12527,7 @@ Please check, Lalubhai:
 | `dispatches.weight` | {massUnit} | {massUnit} |
 | `dispatches.totals` | {bundles} bundles, {pcs} pcs, {kg} {massUnit} | {bundles} बंडल, {pcs} पीस, {kg} {massUnit} |
 | `dispatches.noPl` | The packing list is not ready yet. | पैकिंग लिस्ट अभी तैयार नहीं है। |
+| `dispatches.returned` | {count} {count:bundle\|bundles}, {kg} {massUnit}, came back later. The packing list shows what left. | {count} bundle, {kg} {massUnit}, बाद में वापस आए। Packing list में वही है जो गया था। |
 | `dispatches.downloadPl` | Download packing list | पैकिंग लिस्ट डाउनलोड करें |
 | `dispatches.print` | Print | प्रिंट |
 | `dispatches.viewCertificate` | Test certificate | टेस्ट सर्टिफिकेट |

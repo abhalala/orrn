@@ -48,6 +48,7 @@ export const CARD_INPUT_KEYS = [
   "city",
   "code",
   "codes",
+  "confirmUnknownOwner",
   "confirmUnscanned",
   "cr2",
   "cr4",

@@ -318,6 +318,8 @@ describe("which die copies the pack source offers (FINAL-FIXES-3 I2, Q63 A)", ()
     expect(packableCopy("retired")).toBe(false);
     expect(packableCopy("at_maker")).toBe(false);
     expect(packableCopy("pending")).toBe(false);
+    expect(packableCopy("pending", true)).toBe(true);
+    expect(packableCopy("retired", true)).toBe(false);
     expect(dropUnpackableCopy({ dieInstanceId: "c1", castId: "k1" }, [{ id: "c1", status: "pending" }])).toEqual({ castId: "k1" } as never);
     expect(packableCopy("at_nitriding")).toBe(true);
     expect(packableCopy("available")).toBe(true);

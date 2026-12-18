@@ -38,6 +38,16 @@ if (fakeHermesPort && /^\d+$/.test(fakeHermesPort)) {
   );
   console.log(`[dev:local] buddy on, fake Hermes at http://127.0.0.1:${fakeHermesPort}`);
 }
+// The WhatsApp bot (fc/orrn-whatsapp) against this worker: WHATSAPP_BOT_KEY=<32+ characters> turns it on. Local values only.
+const whatsappKey = process.env.WHATSAPP_BOT_KEY?.trim();
+if (whatsappKey) {
+  args.push(
+    "--var", `WHATSAPP_BOT_KEY:${whatsappKey}`,
+    "--var", `WHATSAPP_COMPANIES:${process.env.WHATSAPP_COMPANIES ?? "orrn-demo"}`,
+    "--var", `WHATSAPP_BOT_NUMBER:${process.env.WHATSAPP_BOT_NUMBER ?? "919800000000"}`,
+  );
+  console.log("[dev:local] WhatsApp bot endpoints on");
+}
 console.log(`[dev:local] API ${ports.apiURL}  (web origin ${ports.webURL})`);
 
 const child = spawn("wrangler", args, { cwd: serverDir, stdio: "inherit" });

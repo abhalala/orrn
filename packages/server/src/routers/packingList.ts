@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 
@@ -16,7 +16,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import type { Context } from "../context";
 import { auditInsert } from "../lib/audit";
 import { diffPackingListRevisions, type PlDiffRow } from "@orrn/domain";
-import { atomicBatch, mapInChunks, pushChunkedInserts, type OrrnDb } from "../lib/atomic";
+import { atomicBatch, chunk, mapInChunks, pushChunkedInserts, type OrrnDb } from "../lib/atomic";
 import { batchAbortUnless, isBatchAbort } from "../lib/orders";
 import { errorText, salesOrderLineCode } from "../lib/pack";
 import { now as clockNow } from "../lib/clock";
@@ -96,6 +96,8 @@ export async function loadPlInput(
           bundlePo: bundle.poNumber,
           bundleGroupId: bundle.groupId,
           partyNo: bundle.partyNo,
+          dispatchId: dispatchItem.dispatchId,
+          returnId: dispatchItem.returnId,
           groupLabel: dispatchItem.groupLabel,
           dieId: die.id,
           series: die.series,
@@ -124,6 +126,26 @@ export async function loadPlInput(
         .where(and(inArray(dispatchItem.dispatchId, ids), eq(dispatchItem.companyId, companyId))),
     ),
   ]);
+
+  // The list says what left that day, returned bundles included. A bundle that came back may have been
+  // given to another customer since, with that customer's number: print the number it was sent under.
+  const back = items.filter((i) => i.returnId).map((i) => i.bundleId);
+  if (back.length > 0) {
+    const sentAs = await mapInChunks(back, (ids) =>
+      db
+        .select({ dispatchId: dispatchItem.dispatchId, bundleId: packingListLine.bundleId, partyNo: packingListLine.partyNo })
+        .from(packingListLine)
+        .innerJoin(packingList, and(eq(packingList.id, packingListLine.packingListId), eq(packingList.companyId, companyId)))
+        .innerJoin(dispatchItem, and(eq(dispatchItem.companyId, companyId), eq(dispatchItem.dispatchId, packingList.dispatchId), eq(dispatchItem.bundleId, packingListLine.bundleId), isNotNull(dispatchItem.returnId)))
+        .where(and(eq(packingListLine.companyId, companyId), inArray(packingListLine.bundleId, ids)))
+        .orderBy(asc(packingList.createdAt)),
+    );
+    const first = new Map<string, string | null>();
+    // Per dispatch: a bundle that left twice may have left under two customers' numbers.
+    const key = (r: { dispatchId: string; bundleId: string }) => `${r.dispatchId}:${r.bundleId}`;
+    for (const l of sentAs) if (!first.has(key(l))) first.set(key(l), l.partyNo);
+    for (const i of items) if (i.returnId && first.has(key(i))) i.partyNo = first.get(key(i)) ?? i.partyNo;
+  }
 
   const tz = companyTimezone(co?.settings);
   const completed = all.map((d) => d.completedAt?.getTime() ?? 0);
@@ -691,6 +713,19 @@ export const packingListRouter = router({
       if (new Set(rows.map((r) => r.customerId)).size > 1) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Only packing lists of one customer can be combined" });
       }
+      // A bundle that came back may be on one of the other loads by now: the combined list would carry it twice.
+      const refuseReturned = async () => {
+        const withReturn = await mapInChunks(dispatchIds, (part) =>
+          ctx.db
+            .selectDistinct({ dispatchId: dispatchItem.dispatchId })
+            .from(dispatchItem)
+            .where(and(eq(dispatchItem.companyId, ctx.companyId), inArray(dispatchItem.dispatchId, part), isNotNull(dispatchItem.returnId))),
+        );
+        if (withReturn.length === 0) return;
+        const code = rows.find((r) => r.id === withReturn[0]!.dispatchId)?.code ?? "";
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Bundles of ${code} came back; keep its packing list on its own` });
+      };
+      await refuseReturned();
       rows.sort((a, b) => (a.completedAt?.getTime() ?? 0) - (b.completedAt?.getTime() ?? 0) || a.code.localeCompare(b.code));
       const primary = rows[0]!;
 
@@ -720,11 +755,20 @@ export const packingListRouter = router({
           "packing_list_line",
           sql`(select count(*) from ${packingList} pc where pc.company_id = ${ctx.companyId} and pc.combined_into_id = ${newPlId}) = ${ids.length}`,
         ),
+        // ... and nothing came back off one of these loads since the check above.
+        ...chunk(dispatchIds, 60).map((part) =>
+          batchAbortUnless(
+            ctx.db,
+            "packing_list_line",
+            sql`not exists (select 1 from dispatch_item ci where ci.company_id = ${ctx.companyId} and ci.dispatch_id in (${sql.join(part.map((d) => sql`${d}`), sql`, `)}) and ci.return_id is not null)`,
+          ),
+        ),
       );
       try {
         await atomicBatch(ctx.db, statements);
       } catch (e) {
         if (isBatchAbort(e, "packing_list_line")) {
+          await refuseReturned();
           throw new TRPCError({ code: "CONFLICT", message: "One of these lists was combined meanwhile; reload them" });
         }
         throw e;

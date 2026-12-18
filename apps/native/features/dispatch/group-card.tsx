@@ -64,6 +64,11 @@ export function GroupCard<T extends DispatchItemLike>({
           >
             <Text className="font-mono-semibold text-base text-ink">{b.serial}</Text>
             <Text className="font-sans text-sm text-ink-muted">{t("native.dispatch.bundleMeta", { pcs: b.quantity, length: length.formatLength(b.lengthMm), kg: kgBundle(b.weightG) })}</Text>
+            {b.returnId ? (
+              <View className="flex-row pt-1">
+                <Chip tone="amber" label={t("dispatch.returns.chip")} />
+              </View>
+            ) : null}
             {b.offBand || b.offBandStatus ? (
               <View className="flex-row flex-wrap gap-1 pt-1">
                 {b.offBand ? <Chip tone="amber" label={offBandChipText(t, b)!} /> : null}

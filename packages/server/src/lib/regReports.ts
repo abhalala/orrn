@@ -395,6 +395,9 @@ export const VOUCHER_ROLE: Readonly<Record<LedgerVoucherType, { role: LedgerPost
   void: { role: "adjust", group: "void" },
   restore: { role: "adjust", group: "void" },
   dispatch: { role: "flow", group: "dispatch" },
+  // Bundles back from a dispatch, and that return undone: counted under dispatch, so its figure is net.
+  dispatch_return: { role: "flow", group: "dispatch" },
+  dispatch_return_undo: { role: "flow", group: "dispatch" },
   purchase_lot: { role: "flow", group: "purchase" },
   dc_note: { role: "flow", group: "purchase" },
   purchase_lot_cancel: { role: "flow", group: "purchase" },
@@ -538,7 +541,7 @@ export async function morningFigures(db: OrrnDb, companyId: string, at: Date, da
   const [disp] = await db.all<{ n: number; g: number }>(sql`
     select count(distinct d.id) as n, coalesce(sum(b.weight_g), 0) as g
     from dispatch d
-    left join dispatch_item i on i.dispatch_id = d.id and i.company_id = d.company_id
+    left join dispatch_item i on i.dispatch_id = d.id and i.company_id = d.company_id and i.return_id is null
     left join bundle b on b.id = i.bundle_id and b.company_id = d.company_id
     where d.company_id = ${companyId} and d.status = 'completed' and d.deleted_at is null and d.completed_at >= ${startMs} and d.completed_at < ${endMs}`);
   const baki = await lineTotals(db, companyId, { openOnly: true, withBaki: true });

@@ -17,6 +17,7 @@ import { StandardsTab } from "./standards-tab";
 import { SupportTab } from "./support-tab";
 import { TeamTab } from "./team-tab";
 import { UnitsTab } from "./units-tab";
+import { WhatsappTab } from "./whatsapp-tab";
 
 /**
  * The sections of /settings, in tab order. A new section is a row here and a component file next
@@ -49,6 +50,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: "sign-in", labelKey: "settings.tabs.signIn", ownAccount: true, render: () => <SignInTab /> },
   // Buddy (design 2026-11-18 §7): owner only (`buddy.use`). The grant is the person's own, so it hides while impersonated.
   { id: "buddy", labelKey: "settings.tabs.buddy", requires: ["buddy.use"], ownAccount: true, render: () => <BuddyTab /> },
+  // WhatsApp (design 2026-12-17): every person links their own number; people with `users.manage` also see all links.
+  { id: "whatsapp", labelKey: "settings.tabs.whatsapp", ownAccount: true, render: () => <WhatsappTab /> },
   { id: "support", labelKey: "settings.tabs.support", requires: ["support.request"], render: () => <SupportTab /> },
   { id: "about", labelKey: "settings.tabs.about", render: () => <AboutTab /> },
   { id: "printing", labelKey: "settings.tabs.printing", render: () => <PrintingTab /> },

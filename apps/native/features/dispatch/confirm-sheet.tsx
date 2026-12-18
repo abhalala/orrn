@@ -16,6 +16,8 @@ export type ConfirmSheetProps = {
   loading?: boolean;
   /** What went wrong the last time, shown in the sheet so it is not hidden behind it. */
   error?: string | null;
+  /** A button that answers the error, under it ("Send to Anshu"). */
+  errorAction?: ReactNode;
   onConfirm: () => void;
   onClose: () => void;
   /** Extra content between the text and the buttons (the over-capacity reason). */
@@ -23,7 +25,7 @@ export type ConfirmSheetProps = {
 };
 
 /** A yes or no before something that cannot be taken back: what happens, then the two buttons. */
-export function ConfirmSheet({ visible, title, body, confirmLabel, keepLabel, danger, loading, error, onConfirm, onClose, children }: ConfirmSheetProps) {
+export function ConfirmSheet({ visible, title, body, confirmLabel, keepLabel, danger, loading, error, errorAction, onConfirm, onClose, children }: ConfirmSheetProps) {
   const { t } = useT();
   return (
     <Sheet visible={visible} onClose={loading ? () => undefined : onClose} title={title}>
@@ -34,6 +36,7 @@ export function ConfirmSheet({ visible, title, body, confirmLabel, keepLabel, da
           {error}
         </Text>
       ) : null}
+      {errorAction}
       <Button size="lg" variant={danger ? "danger" : "primary"} label={confirmLabel} loading={loading} onPress={onConfirm} />
       <Button variant="secondary" label={keepLabel ?? t("common.cancel")} disabled={loading} onPress={onClose} />
     </Sheet>

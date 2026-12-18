@@ -43,6 +43,7 @@ export const BUDDY_DECISIONS = {
     backup: deny("Whole-plant exports and restores (§4.2, §10 bulk export)."),
     support: deny("Support tickets go to platform staff (§4.2)."),
     buddy: deny("The buddy's own grants and drafts: browser session only, so Hermes cannot confirm its own drafts (§4.4)."),
+    whatsapp: deny("Linking a phone to a login is a browser session's act."),
     billing: deny("Tax invoices, GST, payments: money and statutory numbers stay with people (XE-BILL)."),
     einvoice: deny("IRN and e-way bills at the GST portal (XE-BILL)."),
     legacy: deny("FCMS cutover imports and their reconcile: run by an owner from the cutover runner, never through the buddy."),
@@ -152,6 +153,9 @@ export const BUDDY_DECISIONS = {
     "maint.readings.makeWorkOrder": deny("Raising a work order is a person's act on the maintenance screen."),
     "maint.settings.set": deny("The labour rate is money; a person sets it on the maintenance screen."),
     "die.share.create": deny("Mints a public share link, which would leave orrn through the chat; the person makes it on the die screen."),
+    // Bundles that come back: a person counts them in the yard and records it on the dispatch screen.
+    "dispatch.returns.create": deny("A return is recorded by the person who counted the bundles back in, on the dispatch screen."),
+    "dispatch.returns.undo": deny("Undoing a return is a person's act on the dispatch screen."),
     // XE parity lane REG: a complaint's words go to the customer; a person writes them on the complaint screen.
     "complaints.open": deny("Raising a complaint is a person's act on the bundle or complaint screen."),
     "complaints.investigate": deny("The investigation is a person's record on the complaint screen."),

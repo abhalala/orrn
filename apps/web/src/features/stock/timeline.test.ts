@@ -55,6 +55,40 @@ describe("buildTimeline", () => {
     expect(cancelled).toMatchObject({ kind: "released", note: "Customer changed the order" });
   });
 
+  test("a bundle back from the customer reads as returned, with its reason and its dispatch; undone, it reads as dispatched again", () => {
+    const entries = buildTimeline(
+      [
+        ev({ id: "4", fromStatus: "available", toStatus: "dispatched", reason: "Wrong bundle picked", dispatchId: "d1", at: "2026-10-05T10:00:00.000Z" }),
+        ev({ id: "3", fromStatus: "dispatched", toStatus: "available", reason: "Scratched", dispatchId: "d1", at: "2026-10-04T10:00:00.000Z" }),
+        ev({ id: "2", fromStatus: "reserved", toStatus: "dispatched", reason: "dispatch.complete", dispatchId: "d1", at: "2026-10-03T10:00:00.000Z" }),
+        ev({ id: "1", toStatus: "available", reason: "receipt", at: PACKED_AT }),
+      ],
+      { createdAt: PACKED_AT },
+    );
+    expect(entries.map((e) => [e.kind, e.note, e.dispatchId])).toEqual([
+      ["dispatched", "Wrong bundle picked", "d1"],
+      ["returned", "Scratched", "d1"],
+      ["dispatched", null, "d1"],
+      ["packed", null, null],
+    ]);
+  });
+
+  test.each(["receipt", "legacy-import", "dispatch.late"])("%s typed as the reason of a return is the person's note, not a system word", (reason) => {
+    const [back] = buildTimeline([ev({ id: "2", fromStatus: "dispatched", toStatus: "available", reason, dispatchId: "d1", at: "2026-10-04T10:00:00.000Z" })], { createdAt: PACKED_AT });
+    expect(back).toMatchObject({ kind: "returned", note: reason });
+  });
+
+  test("a bundle imported as sold history still reads as imported, with no note", () => {
+    const entries = buildTimeline(
+      [
+        ev({ id: "2", fromStatus: "available", toStatus: "dispatched", reason: "legacy-import", dispatchId: null, at: "2026-10-02T10:00:00.000Z" }),
+        ev({ id: "1", fromStatus: null, toStatus: "available", reason: "legacy-import", dispatchId: null, at: PACKED_AT }),
+      ],
+      { createdAt: PACKED_AT },
+    );
+    expect(entries.map((e) => [e.kind, e.note])).toEqual([["imported", null], ["imported", null]]);
+  });
+
   test("bundles without a pack event (imports, old data) still start with Packed at their creation time", () => {
     const entries = buildTimeline(
       [ev({ id: "1", fromStatus: "available", toStatus: "void", reason: "Bent", at: "2026-10-02T10:00:00.000Z" })],
@@ -81,6 +115,19 @@ describe("buildTimeline", () => {
       { createdAt: PACKED_AT },
     );
     expect(entries.map((e) => e.id)).toEqual(["b", "a", "packed"]);
+  });
+});
+
+describe("undo of a return", () => {
+  test("an undo's typed reason is shown even when it starts like a system one; a load's own reason is not", () => {
+    const note = (reason: string, fromStatus: "available" | "reserved", dispatchId: string | null) =>
+      buildTimeline([{ id: "1", fromStatus, toStatus: "dispatched", reason, dispatchId, at: "2026-10-06T05:00:00Z" }], {
+        createdAt: "2026-10-01T05:00:00Z",
+      })[0]!.note;
+    expect(note("dispatch. was right, wrong bundle picked", "available", "d1")).toBe("dispatch. was right, wrong bundle picked");
+    expect(note("legacy-import", "available", "d1")).toBe("legacy-import");
+    expect(note("dispatch.complete", "reserved", "d1")).toBeNull();
+    expect(note("legacy-import", "available", null)).toBeNull();
   });
 });
 

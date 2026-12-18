@@ -26,6 +26,18 @@ export function actionErrorText(t: Translate, error: unknown): string {
 }
 
 /**
+ * "Setting up": a customer change or Complete asks before sending bundles of a die whose owner has no name yet.
+ * Returns the customer they would go to and the bundles; null for any other failure. Saying yes sends the same
+ * call again with `confirmUnknownOwner`.
+ */
+export function unknownOwnerAsk(error: unknown): { customer: string; serials: string } | null {
+  const meta = (error as { data?: { meta?: { confirmFor?: unknown; serials?: unknown } | null } | null } | null)?.data?.meta;
+  if (typeof meta?.confirmFor !== "string" || !Array.isArray(meta.serials)) return null;
+  const more = meta.serials.length - 5;
+  return { customer: meta.confirmFor, serials: meta.serials.slice(0, 5).join(", ") + (more > 0 ? ` +${more}` : "") };
+}
+
+/**
  * What to tell someone when a dispatch action failed: what happened and how
  * to fix it, in their language. The server's English messages are only read
  * to tell an empty dispatch from one that moved on. A CONFLICT is a bundle
@@ -34,6 +46,8 @@ export function actionErrorText(t: Translate, error: unknown): string {
 export function dispatchErrorText(t: Translate, error: unknown): string {
   const e = (error && typeof error === "object" ? error : {}) as TrpcLike;
   const message = typeof e.message === "string" ? e.message : "";
+  const ask = unknownOwnerAsk(error);
+  if (ask) return t("dispatch.errors.askUnknownOwner", ask);
   // A customer change or Dispatch: the die of these bundles is another customer's.
   const serials = e.data?.code === "BAD_REQUEST" && /^(.+): the die belongs to another customer\./.exec(message)?.[1];
   if (serials) return t("dispatch.errors.dieOwnedOther", { serials: serials.replace(/ and (\d+) more$/, " +$1") });

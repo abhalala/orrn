@@ -246,7 +246,7 @@ export function supportPatch(draft: SupportDraft, saved: SupportDraft): Partial<
 }
 
 /** What an unset commercial switch means (the server's defaults), for "was … now …" lines. */
-export const SWITCH_DEFAULTS = { dieBands: true, priceOnSalesOrder: false, dieRequiredOnSalesOrder: true, portalEnabled: false } as const;
+export const SWITCH_DEFAULTS = { dieBands: true, priceOnSalesOrder: false, dieRequiredOnSalesOrder: true, portalEnabled: false, settingUp: false } as const;
 
 // ---------------------------------------------------------------------------
 // Thresholds (rank 31): drift bands, recovery bands, balance warning

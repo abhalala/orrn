@@ -17,6 +17,7 @@ import { bundle } from "@orrn/db/schema/inventory";
 import { salesOrder, salesOrderLine } from "@orrn/db/schema/sales";
 import { bundleKgPer12ftMilli, offLineBand } from "@orrn/domain";
 
+import { isSettingUp } from "./dieOwner";
 import { mapInChunks, type OrrnDb, type SqliteBatchItem } from "./atomic";
 import { requestApprovalInsert } from "./approval";
 
@@ -105,6 +106,29 @@ export async function offBandRows(db: OrrnDb, companyId: string, dispatchId: str
   });
 }
 
+/**
+ * "Setting up": order lines whose kg/12ft is a stand-in, because the die has no weight reading yet (the range
+ * start with `basis_note`; a range start somebody chose has no note). A bundle off such a weight needs nobody's approval.
+ */
+export async function guessedLines(db: OrrnDb, companyId: string, lineIds: readonly string[]): Promise<Set<string>> {
+  if (lineIds.length === 0) return new Set();
+  const rows = await mapInChunks([...new Set(lineIds)], (ids) =>
+    db
+      .select({ id: salesOrderLine.id })
+      .from(salesOrderLine)
+      .where(
+        and(
+          eq(salesOrderLine.companyId, companyId),
+          inArray(salesOrderLine.id, ids),
+          eq(salesOrderLine.weightBasis, "band_start"),
+          sql`${salesOrderLine.basisNote} is not null`,
+        ),
+      ),
+  );
+  if (rows.length === 0 || !(await isSettingUp(db, companyId))) return new Set();
+  return new Set(rows.map((r) => r.id));
+}
+
 /** An item's requests, newest first. */
 type ItemRequest = {
   id: string;
@@ -149,6 +173,8 @@ export type OffBandState = OffBandRow & {
   stalePendingId: string | null;
   /** Check N4: that waiting request was for this line with other kg/12ft (else for another line). */
   staleFigures: boolean;
+  /** "Setting up" and the line's weight is a stand-in: nothing to approve (`status` reads approved). */
+  guess: boolean;
 };
 
 export async function offBandStates(db: OrrnDb, companyId: string, rows: readonly OffBandRow[]): Promise<OffBandState[]> {
@@ -157,8 +183,16 @@ export async function offBandStates(db: OrrnDb, companyId: string, rows: readonl
     companyId,
     rows.map((r) => r.itemId),
   );
+  const guessed = await guessedLines(
+    db,
+    companyId,
+    rows.map((r) => r.lineId),
+  );
   return rows.map((r) => {
     const list = requests.get(r.itemId) ?? [];
+    if (guessed.has(r.lineId)) {
+      return { ...r, status: "approved", approvalId: null, stalePendingId: list.find((q) => q.status === "pending")?.id ?? null, staleFigures: false, guess: true };
+    }
     // Review 2 and check N4: a request decides the row only for the line AND the kg/12ft it was asked
     // with. The newest such request (approved, waiting or rejected) decides; with none the row is not
     // asked yet, and a waiting request for other figures or another line is withdrawn when it is asked.
@@ -170,13 +204,14 @@ export async function offBandStates(db: OrrnDb, companyId: string, rows: readonl
       approvalId: forLine?.id ?? null,
       stalePendingId: stale?.id ?? null,
       staleFigures: stale !== null && stale.lineId === r.lineId,
+      guess: false,
     };
   });
 }
 
 /** The counts the dispatch screen and the Complete button read: rows waiting, rows rejected, rows not asked yet. */
-export function offBandSummary(states: readonly Pick<OffBandState, "status">[]) {
-  const count = (s: OffBandStatus) => states.filter((x) => x.status === s).length;
+export function offBandSummary(states: readonly Pick<OffBandState, "status" | "guess">[]) {
+  const count = (s: OffBandStatus) => states.filter((x) => x.status === s && !x.guess).length;
   const pending = count("pending");
   const rejected = count("rejected");
   const unasked = count("none");
@@ -202,11 +237,14 @@ export function offBandRequestStatements(
   withdraw: readonly string[] = [],
   /** Check N4: waiting requests for the same line asked with other kg/12ft. */
   withdrawFigures: readonly string[] = [],
+  /** Waiting requests against a line weight that is only a stand-in ("Setting up"). */
+  withdrawGuess: readonly string[] = [],
 ): SqliteBatchItem[] {
   const statements: SqliteBatchItem[] = [];
   for (const [ids, note] of [
     [withdraw, "Withdrawn: the bundle is on another order line now."],
     [withdrawFigures, "Withdrawn: the kg/12ft changed after it was asked."],
+    [withdrawGuess, "Withdrawn: the order line has no measured weight yet."],
   ] as const) {
     if (ids.length === 0) continue;
     statements.push(
