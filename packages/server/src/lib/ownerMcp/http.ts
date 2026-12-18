@@ -104,12 +104,13 @@ export async function handleOwnerMcpRequest(request: Request, deps: OwnerMcpDeps
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
   // DNS rebinding and stray browser pages: the MCP spec asks servers to check Origin. No browser client is served.
   if (request.headers.get("origin")) return new Response(null, { status: 403 });
-  const auth =
+  const authenticate = async () =>
     deps.channel === "whatsapp"
       ? deps.person
         ? await contextFromWhatsapp(deps.db, deps.person, deps.person)
         : { ok: false as const }
       : await contextFromOwnerMcpGrant(deps.db, bearer(request));
+  const auth = await authenticate();
   if (!auth.ok) return new Response(null, { status: 401, headers: { "www-authenticate": 'Bearer realm="orrn"' } });
 
   const text = await request.text();
@@ -126,7 +127,13 @@ export async function handleOwnerMcpRequest(request: Request, deps: OwnerMcpDeps
   const mode = modeOf(request, deps);
   const origin = originOf(request);
   const out: JsonRpcResponse[] = [];
-  for (const m of messages) {
+  for (const [i, m] of messages.entries()) {
+    // A link or grant that ended while an earlier message of the batch ran does not run the rest.
+    if (i > 0 && !(await authenticate()).ok) {
+      const id = m && typeof m === "object" && "id" in m ? ((m as { id: JsonRpcId }).id ?? null) : null;
+      if (id !== null) out.push(rpcError(id, -32001, "Not linked"));
+      continue;
+    }
     const r = await handleMessage(m, auth.ctx, auth.grant.role, deps, mode, origin);
     if (r) out.push(r);
   }

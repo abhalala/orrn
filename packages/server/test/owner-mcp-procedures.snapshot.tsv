@@ -86,9 +86,7 @@ bundle.previewLines	query	read
 bundle.stockSummary	query	read
 bundle.transitionStatus	mutation	not_reviewed
 company.getSettings	query	read
-company.membersAddOperator	mutation	not_reviewed
 company.membersList	query	read
-company.membersSetPin	mutation	not_reviewed
 company.standards	query	read
 complaints.close	mutation	irreversible
 complaints.forBundle	query	read

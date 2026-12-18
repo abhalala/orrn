@@ -69,6 +69,7 @@ const nested = (v: unknown): boolean => isObject(v) || (Array.isArray(v) && v.so
 const rupees = (v: number) => `\u20b9${(v / 100).toFixed(2)}`;
 /** The unit a key ends in. A longer ending comes first: `wallTenthMm` is tenths, not millimetres. */
 const UNITS: [RegExp, (v: number) => string, string][] = [
+  [/HundredthMm$/, (v) => `${v / 100} mm`, "Length"],
   [/TenthMm$/, (v) => `${v / 10} mm`, "Length"],
   [/PaisePerKg$/i, (v) => `${rupees(v)} per kg`, "Rate"],
   [/PaisePerHour$/i, (v) => `${rupees(v)} per hour`, "Rate"],

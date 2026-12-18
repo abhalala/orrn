@@ -371,6 +371,17 @@ describe("an admin links a floor member", () => {
     expect((await whoIs(phones[1]!)).linked).toBe(false);
   });
 
+  test("the links an admin made stay ended when that admin is moved back", async () => {
+    const phone = nextPhone();
+    await add("admin", plant.users.packer.id, phone);
+    expect((await whoIs(phone)).linked).toBe(true);
+    const m = await env.db.select({ id: membership.id }).from(membership).where(and(eq(membership.companyId, plant.companyId), eq(membership.userId, plant.users.admin.id))).get();
+    const owner = env.caller({ role: "owner", companyId: plant.companyId, sessionCreatedAt: new Date() });
+    await owner.company.membersUpdateRole({ membershipId: m!.id, role: "office" });
+    await owner.company.membersUpdateRole({ membershipId: m!.id, role: "admin" });
+    expect((await whoIs(phone)).linked).toBe(false);
+  });
+
   test("a link the member proved is not replaced; a dead one does not block", async () => {
     const { setClockForTests } = await import("../src/lib/clock");
     const mine = await link("packer");
@@ -486,6 +497,7 @@ describe("what a call may do", () => {
     const { summaryForChat } = await import("../src/lib/whatsapp/rules");
     const one = (key: string, v: unknown) => summaryForChat("die.update", { [key]: v }, new Map())![0]!.value;
     expect(one("wallTenthMm", 15)).toBe("1.5 mm");
+    expect(one("wallHundredthMm", 65)).toBe("0.65 mm");
     expect(one("legMm", 25)).toBe("25 mm");
     expect(one("kgPer12ftMilli", 2345)).toBe("2.345");
     expect(one("ratePaisePerKg", 25050)).toBe("\u20b9250.50 per kg");

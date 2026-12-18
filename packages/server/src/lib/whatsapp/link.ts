@@ -13,11 +13,12 @@ import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 
 import type { Context } from "../../context";
 import { abortBatchUnlessChanged, atomicBatch, isBatchAbort } from "../atomic";
+import { batchAbortUnlessOn, isBatchAbortOn } from "../orders";
 import { auditInsert } from "../audit";
 import { hashBuddyToken } from "../buddy/token";
 import { now } from "../clock";
 import { createId } from "../id";
-import { whatsappAwake } from "../ownerMcp/grant";
+import { WHATSAPP_IDLE_MS, whatsappAwake } from "../ownerMcp/grant";
 import { whatsappOn } from "./config";
 
 type Db = ReturnType<typeof createDb>;
@@ -163,10 +164,24 @@ export async function linkForMember(
     .where(and(eq(mcpGrant.channel, "whatsapp"), isNull(mcpGrant.revokedAt), or(eq(mcpGrant.phone, input.phone), and(eq(mcpGrant.userId, input.userId), eq(mcpGrant.companyId, ctx.companyId)))))
     .all();
   if (held.some((g) => whatsappAwake(g) && (g.companyId !== ctx.companyId || g.createdBy === g.userId))) return "taken";
-  await atomicBatch(
-    ctx.db,
-    linkStatements(ctx.db, { companyId: ctx.companyId, userId: input.userId, membershipId: m.id, role: m.role, phone: input.phone, account: null, signInMethod: null, createdBy: ctx.session!.user.id }, createId(), now()) as never,
-  );
+  const at = now();
+  // The same rule again inside the batch: a code proved, or another plant's link made, after the read above wins.
+  const protectedLive = sql`exists (select 1 from ${mcpGrant} where ${and(
+    eq(mcpGrant.channel, "whatsapp"),
+    isNull(mcpGrant.revokedAt),
+    or(eq(mcpGrant.phone, input.phone), and(eq(mcpGrant.userId, input.userId), eq(mcpGrant.companyId, ctx.companyId))),
+    or(sql`${mcpGrant.companyId} <> ${ctx.companyId}`, sql`${mcpGrant.createdBy} = ${mcpGrant.userId}`),
+    sql`coalesce(${mcpGrant.lastUsedAt}, ${mcpGrant.createdAt}) > ${at.getTime() - WHATSAPP_IDLE_MS}`,
+  )})`;
+  try {
+    await atomicBatch(ctx.db, [
+      batchAbortUnlessOn(ctx.db as never, mcpGrant, sql`not ${protectedLive}`),
+      ...(linkStatements(ctx.db, { companyId: ctx.companyId, userId: input.userId, membershipId: m.id, role: m.role, phone: input.phone, account: null, signInMethod: null, createdBy: ctx.session!.user.id }, createId(), at) as never[]),
+    ] as never);
+  } catch (error) {
+    if (isBatchAbortOn(error, "mcp_grant")) return "taken";
+    throw error;
+  }
   return "ok";
 }
 
@@ -178,13 +193,27 @@ export async function endLinkCodes(db: Db, companyId: string, userId: string): P
 /** Ends one link. `actor` is the person themself or a member with `users.manage`. */
 export async function endLink(ctx: { db: Db; companyId: string } & Pick<Context, "session">, grantId: string): Promise<boolean> {
   const at = now();
-  const rows = await ctx.db
-    .update(mcpGrant)
-    .set({ revokedAt: at, revokedReason: "unlinked" })
-    .where(and(eq(mcpGrant.id, grantId), eq(mcpGrant.companyId, ctx.companyId), eq(mcpGrant.channel, "whatsapp"), isNull(mcpGrant.revokedAt)))
-    .returning({ userId: mcpGrant.userId });
-  if (rows.length === 0) return false;
-  if (rows[0]!.userId) await endLinkCodes(ctx.db, ctx.companyId, rows[0]!.userId);
-  await auditInsert(ctx as never, { action: "whatsapp.unlink", subjectType: "whatsapp_link", subjectId: grantId });
+  const live = and(eq(mcpGrant.id, grantId), eq(mcpGrant.companyId, ctx.companyId), eq(mcpGrant.channel, "whatsapp"), isNull(mcpGrant.revokedAt));
+  const row = await ctx.db.select({ userId: mcpGrant.userId }).from(mcpGrant).where(live).get();
+  if (!row) return false;
+  // One batch: the link, the person's unsent codes and the audit row end together or not at all.
+  try {
+    await atomicBatch(ctx.db, [
+      ctx.db.update(mcpGrant).set({ revokedAt: at, revokedReason: "unlinked" }).where(live),
+      abortBatchUnlessChanged(ctx.db),
+      ...(row.userId
+        ? [
+            ctx.db
+              .update(whatsappLinkCode)
+              .set({ usedAt: at })
+              .where(and(eq(whatsappLinkCode.companyId, ctx.companyId), eq(whatsappLinkCode.userId, row.userId), isNull(whatsappLinkCode.usedAt))),
+          ]
+        : []),
+      auditInsert(ctx as never, { action: "whatsapp.unlink", subjectType: "whatsapp_link", subjectId: grantId }),
+    ] as never);
+  } catch (error) {
+    if (isBatchAbort(error)) return false;
+    throw error;
+  }
   return true;
 }

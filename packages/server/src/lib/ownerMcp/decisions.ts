@@ -84,6 +84,8 @@ export const OWNER_MCP_DECISIONS = {
     "company.updateSettings": deny("Company settings hold the secure sign-in policy (owner question Q4)."),
     "company.membersUpdateRole": deny("Changes a member's role (owner question Q4)."),
     "company.membersRemove": deny("Removes a member (owner question Q4)."),
+    "company.membersAddOperator": deny("Makes a login with a PIN: a sign-in secret is set in the browser only."),
+    "company.membersSetPin": deny("Sets a sign-in secret: the browser only."),
     "masters.people.assign": deny("Changes a member's department and designation (owner question Q4)."),
 
     // Acts that record "a person looked and decided" (owner decision 2 for the buddy; owner question Q3 here).
