@@ -454,6 +454,7 @@ export const guDieRoom = {
       filter: {
         all: "બધા",
         customerOwned: "ગ્રાહકની માલિકીની",
+        ownerToFill: "માલિકનું નામ ભરવાનું છે",
       },
       sortLabel: "આ ક્રમમાં",
       sort: {

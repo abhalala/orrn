@@ -17,7 +17,7 @@ import { BundlesStep } from "@/features/pack/bundles-step";
 import { DieStep, type DieOption } from "@/features/pack/die-step";
 import { lengthUnitOf, type RangeState } from "@/features/pack/pack-ui";
 import { ReviewStep } from "@/features/pack/review-step";
-import { dropUnpackableCopy } from "@/features/pack/source-gate";
+import { dropUnpackableCopy, isSettingUp } from "@/features/pack/source-gate";
 import { VoidedNotice } from "@/features/pack/voided-notice";
 import { LeaveDialog, type Leaving } from "@/features/pack/ways-out";
 import { WholeSave } from "@/features/pack/whole-save";
@@ -65,6 +65,7 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
   const navigate = useNavigate();
   const reduced = usePrefersReducedMotion();
   const unit = lengthUnitOf(settings);
+  const settingUp = isSettingUp(settings);
   const { draft, update, current, discard, finish, restored } = usePackDraft(companyId, userId, unit);
   const { canPrint, checking } = useCanPrintLabels();
   const yards = useYards();
@@ -101,9 +102,9 @@ function PackFlow({ companyId, userId, settings }: { companyId: string; userId: 
   useEffect(() => {
     // Saved bundles carry their copy already; the rest of the session stays on it.
     if (open) return;
-    const defaults = dropUnpackableCopy(draft.defaults, copies);
-    if (defaults !== draft.defaults) update((d) => ({ ...d, defaults: dropUnpackableCopy(d.defaults, copies) }));
-  }, [copies, draft.defaults, update, open]);
+    const defaults = dropUnpackableCopy(draft.defaults, copies, settingUp);
+    if (defaults !== draft.defaults) update((d) => ({ ...d, defaults: dropUnpackableCopy(d.defaults, copies, settingUp) }));
+  }, [copies, draft.defaults, settingUp, update, open]);
 
   const goTo = (next: PackStep) => {
     stepChanged.current = true;

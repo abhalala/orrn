@@ -198,6 +198,9 @@ describe("readFloorSettings", () => {
     expect(castRequiredOnBundle({ requireCastOnBundle: null }, false)).toBe(false);
     expect(castRequiredOnBundle({ requireCastOnBundle: null }, true)).toBe(true);
     expect(castRequiredOnBundle({ requireCastOnBundle: false }, true)).toBe(false);
+    // Setting up: not asked by itself, still asked where the plant turned it on.
+    expect(castRequiredOnBundle({ requireCastOnBundle: null, settingUp: true }, true)).toBe(false);
+    expect(castRequiredOnBundle({ requireCastOnBundle: true, settingUp: true }, true)).toBe(true);
   });
 });
 

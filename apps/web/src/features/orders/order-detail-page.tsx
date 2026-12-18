@@ -102,9 +102,9 @@ export function OrderDetailPage({ id }: { id: string }) {
 
   const confirm = useMutation({
     mutationFn: (serverSeq: number) => trpcClient.orders.confirm.mutate({ id, serverSeq }),
-    onSuccess: async () => {
+    onSuccess: async (res) => {
       setErrors([]);
-      toast.success(t("orders.confirmed"));
+      toast.success(t("orders.confirmed"), res.setupNotes?.includes("owner_unknown") ? { description: t("orders.hold.ownerUnknown") } : undefined);
       await refresh();
     },
     onError: async (error) => {

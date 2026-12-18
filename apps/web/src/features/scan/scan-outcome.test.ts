@@ -104,6 +104,16 @@ describe("D12 refusals: every code in ORRN wording, in en and hi", () => {
     expect(sayBlock({ reason: "x", code: "owned_die" })).toBe("This die belongs to a customer whose name is not filled in");
   });
 
+  test("while setting up, a die with no named owner is a question with the customer it would go to", () => {
+    expect(sayBlock({ reason: "x", code: "owned_die", confirmFor: "Anshu" })).toBe("This die belongs to a customer whose name isn't filled in. Send it to Anshu?");
+    const report = {
+      added: [], alreadyInDispatch: [], notFound: [],
+      unavailable: [{ serial: "A", reason: "r", code: "owned_die" as const, status: "available" as const, heldBy: null }],
+      refused: [{ serial: "A", code: "owned_die" as const, reason: "r", heldBy: null, customerName: null, candidates: [], confirmFor: "Anshu" }],
+    };
+    expect(addOutcome(report, "A")).toMatchObject({ kind: "rejected", code: "owned_die", confirmFor: "Anshu" });
+  });
+
   test("ambiguous lists the numbers it could be", () => {
     expect(sayBlock({ reason: "x", code: "ambiguous", candidates: ["26J1", "BG-000001-B001"] })).toBe(
       "More than one bundle has this number: 26J1, BG-000001-B001",
