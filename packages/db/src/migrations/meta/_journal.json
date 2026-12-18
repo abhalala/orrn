@@ -493,10 +493,17 @@
       "breakpoints": true
     },
     {
-      "idx": 74,
+      "idx": 71,
       "version": "6",
-      "when": 1797504332680,
-      "tag": "0074_packing_list_parts",
+      "when": 1797565213604,
+      "tag": "0071_whatsapp",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "6",
+      "when": 1797565213605,
+      "tag": "0072_packing_list_parts",
       "breakpoints": true
     }
   ]

@@ -5,6 +5,7 @@ export * from "./approval";
 export * from "./audit";
 export * from "./billing";
 export * from "./buddy";
+export * from "./ownerMcp";
 export * from "./catalog";
 export * from "./collector";
 export * from "./complaint";
