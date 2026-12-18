@@ -369,6 +369,14 @@ export const buddyEn = {
       bidi: "{fields} holds hidden marks that change how the text reads, so this change cannot be confirmed here.",
       other: "This change cannot be confirmed here. Do it on its own screen.",
     },
+    // The packing list parts a change leaves off: an empty list and no choice must never read alike.
+    plParts: {
+      label: "Leave off",
+      nothing: "Nothing: print every part",
+      customerDefault: "The client's default",
+      noDefault: "No default: print every part",
+      withInsurance: "{part} (the transit insurance policy goes with it)",
+    },
     noName: "no name found",
     marked: "Hidden marks that change how text reads are shown as ⟦U+...⟧.",
     confirm: "Confirm",

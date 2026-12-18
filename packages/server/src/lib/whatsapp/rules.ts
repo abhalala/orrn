@@ -7,6 +7,7 @@ import type { CompanyRole } from "@orrn/db/schema/tenant";
 import { hasBidi, isIdKey, nameKey, refEntity } from "../buddy/draftRefs";
 import { fieldLabel, REQUEST_KEYS, valueText, type DraftNames } from "../buddy/draftView";
 import { canAny } from "../permissions";
+import { PL_PARTS_LABEL, plPartsOf, plPartsText } from "../plPartsWords";
 
 /**
  * Reads whose results a staff group may see: stock, bundles, dies, presses, ageing, foundry stock. No party contacts, GST
@@ -142,7 +143,7 @@ const KEEPS_WHAT_IS_NOT_SENT: ReadonlySet<string> = new Set([
   "foundry.furnaces.update",
   "foundry.returnStreams.update",
   "orders.update",
-  // Names a dispatch OR a packing list, never both, and writes only `hide`, which it must send.
+  // Names a dispatch OR a packing list (the server refuses both) and writes only `hide`, which it must send.
   "packingList.setPrintParts",
   "press.lines.update",
   "purchase.lots.update",
@@ -187,17 +188,6 @@ export function canConfirmInChat(p: Proc): boolean {
 }
 
 /**
- * The packing list parts left off. An empty list ("print everything") and null ("nobody chose") would both read as
- * nothing, yet null on a dispatch or a list means the client's default, which may leave parts off.
- */
-const PL_PARTS_PATHS: ReadonlySet<string> = new Set(["packingList.setPrintParts", "customer.setPackingListParts"]);
-function plPartsWords(path: string, v: unknown): string {
-  if (v === null || v === undefined) return path === "customer.setPackingListParts" ? "No default: print every part" : "The client's default";
-  if (Array.isArray(v) && v.length === 0) return "Nothing: print every part";
-  return Array.isArray(v) ? v.map((x) => fieldLabel(String(x))).join(", ") : valueText(v);
-}
-
-/**
  * The summary a person answers YES to in WhatsApp. Null (so no confirm id) when it could mislead: an id with no name in
  * this plant at any depth, direction marks, or a value too long to read in a chat. A list shows one row per entry.
  */
@@ -208,8 +198,9 @@ export function summaryForChat(path: string, input: unknown, names: DraftNames):
   const rows: Row[] = [];
   for (const [key, v] of Object.entries(input)) {
     if (isRequestKey(key)) continue;
-    if (key === "hide" && PL_PARTS_PATHS.has(path)) {
-      rows.push({ label: "Leave off", value: plPartsWords(path, v) });
+    const parts = plPartsOf(path, key, v);
+    if (parts) {
+      rows.push({ label: PL_PARTS_LABEL, value: plPartsText(parts) });
       continue;
     }
     if (!nested(v)) {
