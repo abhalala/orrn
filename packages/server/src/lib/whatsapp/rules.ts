@@ -7,6 +7,7 @@ import type { CompanyRole } from "@orrn/db/schema/tenant";
 import { hasBidi, isIdKey, nameKey, refEntity } from "../buddy/draftRefs";
 import { fieldLabel, REQUEST_KEYS, valueText, type DraftNames } from "../buddy/draftView";
 import { canAny } from "../permissions";
+import { PL_PARTS_LABEL, plPartsOf, plPartsText } from "../plPartsWords";
 
 /**
  * Reads whose results a staff group may see: stock, bundles, dies, presses, ageing, foundry stock. No party contacts, GST
@@ -142,6 +143,8 @@ const KEEPS_WHAT_IS_NOT_SENT: ReadonlySet<string> = new Set([
   "foundry.furnaces.update",
   "foundry.returnStreams.update",
   "orders.update",
+  // Names a dispatch OR a packing list (the server refuses both) and writes only `hide`, which it must send.
+  "packingList.setPrintParts",
   "press.lines.update",
   "purchase.lots.update",
   "purchase.scrapGrades.update",
@@ -195,6 +198,11 @@ export function summaryForChat(path: string, input: unknown, names: DraftNames):
   const rows: Row[] = [];
   for (const [key, v] of Object.entries(input)) {
     if (isRequestKey(key)) continue;
+    const parts = plPartsOf(path, key, v);
+    if (parts) {
+      rows.push({ label: PL_PARTS_LABEL, value: plPartsText(parts) });
+      continue;
+    }
     if (!nested(v)) {
       const row = fieldRow(path, key, v, names);
       if (!row) return null;

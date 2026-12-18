@@ -196,7 +196,7 @@ describe("masterEntries (the Masters page)", () => {
 
   test("owner and manager see every master", () => {
     for (const role of ["owner", "manager", "admin"] as const) {
-      expect(keys(role)).toEqual(["vendors", "scrap", "storeItems", "locations", "sections", "dieCopies", "reasons", "furnaces", "alloys", "ovens", "trolleys", "recipes", "plantLists", "bank", "rules", "documents", "tooling"]);
+      expect(keys(role)).toEqual(["vendors", "scrap", "storeItems", "locations", "sections", "dieCopies", "reasons", "furnaces", "alloys", "ovens", "trolleys", "recipes", "customers", "plantLists", "bank", "rules", "documents", "tooling"]);
     }
   });
 
@@ -206,9 +206,9 @@ describe("masterEntries (the Masters page)", () => {
   });
 
   test("vendors only for purchase readers, store items only for the store's people", () => {
-    expect(keys("office")).toEqual(["vendors", "scrap", "locations", "sections", "dieCopies", "reasons", "ovens", "trolleys", "recipes", "plantLists", "documents", "tooling"]);
-    expect(keys("storekeeper")).toEqual(["vendors", "scrap", "storeItems", "locations", "sections", "dieCopies", "reasons", "plantLists", "documents", "tooling"]);
-    expect(keys("packer")).toEqual(["scrap", "locations", "sections", "dieCopies", "reasons", "plantLists", "documents", "tooling"]);
+    expect(keys("office")).toEqual(["vendors", "scrap", "locations", "sections", "dieCopies", "reasons", "ovens", "trolleys", "recipes", "customers", "plantLists", "documents", "tooling"]);
+    expect(keys("storekeeper")).toEqual(["vendors", "scrap", "storeItems", "locations", "sections", "dieCopies", "reasons", "customers", "plantLists", "documents", "tooling"]);
+    expect(keys("packer")).toEqual(["scrap", "locations", "sections", "dieCopies", "reasons", "customers", "plantLists", "documents", "tooling"]);
   });
 
   test("every entry belongs to a group and points at a real path", () => {

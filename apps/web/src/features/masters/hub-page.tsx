@@ -5,7 +5,7 @@ import { Skeleton } from "@orrn/ui/components/skeleton";
 import { StatusBlock } from "@orrn/ui/components/status-block";
 import { UiLink } from "@orrn/ui/components/link";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Cylinder, Flame, FlaskConical, Layers, ListChecks, MapPin, Recycle, Store, Thermometer, Timer, Truck, Container, Landmark, FileText, Wrench, SlidersHorizontal, List, type LucideIcon } from "lucide-react";
+import { ChevronRight, Cylinder, Flame, FlaskConical, Layers, ListChecks, MapPin, Recycle, Store, Thermometer, Timer, Truck, Container, Landmark, FileText, Wrench, SlidersHorizontal, List, Users, type LucideIcon } from "lucide-react";
 
 import { useFmt } from "@/shared/lib/fmt";
 import { countText } from "@/shared/lib/fmt-text";
@@ -28,6 +28,7 @@ const ICONS: Record<MasterKey, LucideIcon> = {
   ovens: Thermometer,
   trolleys: Container,
   recipes: Timer,
+  customers: Users,
   plantLists: List,
   bank: Landmark,
   rules: SlidersHorizontal,
@@ -48,6 +49,7 @@ const NOUNS: Record<MasterKey, MessageKey> = {
   ovens: "masters.hub.ovensNoun",
   trolleys: "masters.hub.trolleysNoun",
   recipes: "masters.hub.recipesNoun",
+  customers: "masters.hub.customersNoun",
   plantLists: "adm.masters.hub.listsNoun",
   bank: "adm.masters.hub.bankNoun",
   rules: "adm.masters.hub.rulesNoun",
@@ -73,6 +75,7 @@ function useCounts(enabled: { vendors: boolean; storeItems: boolean; foundry: bo
   const ovens = useQuery({ ...trpc.ageing.ovens.list.queryOptions({}), enabled: enabled.ageing });
   const trolleys = useQuery({ ...trpc.ageing.trolleys.list.queryOptions({}), enabled: enabled.ageing });
   const recipes = useQuery({ ...trpc.ageing.recipes.list.queryOptions({}), enabled: enabled.ageing });
+  const customers = useQuery(trpc.customer.list.queryOptions({ limit: 1, offset: 0 }));
   const plantLists = useQuery(trpc.masters.lists.list.queryOptions());
   const bank = useQuery({ ...trpc.masters.bank.list.queryOptions(), enabled: enabled.bank });
   const docs = useQuery(trpc.docs.list.queryOptions());
@@ -90,6 +93,7 @@ function useCounts(enabled: { vendors: boolean; storeItems: boolean; foundry: bo
     ovens: ovens.data?.items.length,
     trolleys: trolleys.data?.items.length,
     recipes: recipes.data?.items.filter((r) => r.status === "active").length,
+    customers: customers.data?.total,
     plantLists: plantLists.data?.filter((r) => r.active).length,
     bank: bank.data?.length,
     documents: docs.data?.items.filter((d) => d.active).length,

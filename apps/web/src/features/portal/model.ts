@@ -34,6 +34,9 @@ export const pcsText = (pcs: number) => PCS.format(pcs);
 /** Grams per 12 ft as kg ("14.700"). */
 export const kgPer12ftText = (grams: number) => (grams / 1000).toFixed(3);
 
+/** What a dispatch is called here: its number, or the packing list's when the plant leaves its own number off. */
+export const portalDispatchName = (d: { code: string | null; plNumber: string | null }) => d.code ?? d.plNumber ?? "-";
+
 // ---------------------------------------------------------------------------
 // Dies
 // ---------------------------------------------------------------------------

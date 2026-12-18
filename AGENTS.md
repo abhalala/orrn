@@ -1376,19 +1376,45 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   `settings.update`) adds a "kg/pc" column to the screen, the PDF, the v2 print and the Excel
   sheet (render-time option `kgPerPiece`; stored snapshots do not change). One rounding rule:
   grams per piece half up (`kgPerPieceG`).
-- What a packing list copy prints: staff may leave parts off ONE copy ("What to print" on the packing list): company
-  details, transit insurance policy, notes, transport, our own dispatch / order / invoice numbers, and the letters
-  before the PL number. `PL_PARTS` in `@orrn/documents/packing-list` `parts.ts` is the list, the render option is `hide`
-  (default none, so the default print never changes), and the choice is never stored and never a setting. Without the
-  company details the insurance policy always goes too (owner decision 2026-12-17, `plHidden`). Every renderer works from
-  `plCopy(snapshot, hide)` and `plCopyCode(code, hide)`, the ONE place parts are taken off, so nothing is left in the
-  header, footer, title, file name or PDF metadata; a part that is gone takes its label with it. A new renderer, or a new
-  snapshot field that names the plant, goes through them too (`parts.test.ts`, `packingListPdf.test.ts`). Screens draw the
-  choices from `plPartChoices` (a part the list does not have shows "Not on this copy"). The shortened PL number is print
-  only: the stored number stays, and the dispatch search finds it by any part of it. The screen previews the copy; the
-  party portal always shows the list as issued. The phone offers the same choices (`packing-list-section.tsx`). Its file is
-  the simpler layout, which has never printed insurance or transport, and it prints the dispatch code as "PL no"; a copy that
-  leaves our numbers or the letters out prints the real PL number there (`plShareCode`).
+- What a packing list prints: staff may leave parts off (`PL_PARTS` in `packages/domain/src/packingListParts.ts`): company
+  details, transit insurance policy, notes, transport, PO numbers, our dispatch number, our order and invoice numbers,
+  and the letters before the PL number. The choice is saved as the parts left OUT, JSON text `pl_hide` (migration
+  `0073_packing_list_parts`). NULL means nobody chose; an empty list means "print everything", even over a client default.
+  - **A list keeps what applied when it was made** (owner review 2026-12-17). `packingListWriteBatch` writes
+    `packing_list.pl_hide` in the same statement as the list: the dispatch's own choice, else the client's default, else
+    `[]` (`plHideAtIssue`; `plHideFor` is the same order for the preview before there is a list). Changing a client's
+    default later never changes a list already made, on a reprint or in the portal. A list with NULL (made before this)
+    prints everything. A regenerate carries the choice over; a combined list starts with every part hidden on ANY of
+    its lists (`plHideOfAny`). Snapshots are never changed.
+  - `packingList.printParts` / `setPrintParts` (`dispatch.update`) take a `dispatchId` or a `listId`: before the list is
+    made the choice is saved on the dispatch, after that on the list (that revision only). `hide: null` on a list copies
+    the client's default of that moment. Moving a dispatch to another client drops its choice.
+    `customer.setPackingListParts` (`masters.publish`) saves a client's defaults. Both are audited. People without
+    `dispatch.update` may choose for the copy in hand, which is not saved.
+    The owner MCP and the WhatsApp bot call the same procedures (confirm first). A `dispatchId` and a `listId` together are
+    refused ("not both"). Every summary a person says yes to (WhatsApp, the owner MCP, the buddy's card) says the choice in
+    words from `lib/plPartsWords.ts` (the web card from `plPartsWords` in `features/buddy/draft-card-fields.ts`, en, hi,
+    gu): an empty list is "print every part", null on a dispatch or list is "the client's default", null on a client is
+    "no default", and our company details say the insurance policy goes with them.
+  - Without the company details the insurance policy always goes too (owner decision 2026-12-17, `plHidden`). PO numbers off
+    takes the header line, the PO column, the group heading's PO and PO date.
+  - The render option is `hide`. Every renderer works from `plCopy(snapshot, hide)` and `plCopyCode(code, hide)`, the ONE
+    place parts are taken off, so nothing is left in the header, footer, title, file name or PDF metadata; a part that is
+    gone takes its label with it. A new renderer, or a new snapshot field that names the plant or a PO, goes through them too
+    (`parts.test.ts`, `packingListPdf.test.ts`, the phone's `packing-list-parts.test.ts`).
+  - Screens draw the switches from `plPartChoices` (a part the list does not have shows "Not on this copy") and save through
+    `plSaveHide`, so an untouched popup never turns a client's default into the list's own choice. Nothing is shown, printed
+    or shared before the saved choice is read. The popup opens from the three-dot menu of the dispatch or the packing list;
+    defaults are on the client's page, which the Masters hub links to.
+  - The shortened PL number is print only: the stored number stays, and the dispatch search finds it by any part of it. The
+    party portal follows the list's choice: the server takes the parts off before it answers (`plCopy` in `@orrn/domain`,
+    `partyDispatchFigures` for the dispatch number, invoice and vehicle beside the list), so nothing hidden is in the
+    response (`portal-w3-docs.test.ts`). The party's own orders and its test certificates are separate papers and do not follow it.
+  - The phone's PDF and Excel are the web's layout, under the PL number (`toPlSnapshot` keeps the v2 blocks); a list from
+    before v2 prints the simpler layout.
+- Several POs on one load: a PO lives on the sales order, so a client's second PO is a second order, and one dispatch takes
+  bundles of both (unless `settings.packingList.scope` is `one_so`). `dispatch.getDispatch` gives `pos` (bundles and kg per
+  PO) and each item's `poNumber`; the packing list prints the PO on every row and group.
 - `reports.salesRegisterCsv({ month })` (reports.read or export.accounts): one CSV row per completed
   dispatch in the company calendar month, cells guarded against spreadsheet formulas.
 - Packing list print (BACKLOG 65, done): PDF and HTML print stay English. Both carry the tax and revision footer and "Page x of y", with HTML footers in `@page` margin boxes. The grand total stays with four signature lines: Packed by, Checked by, Driver, Receiver's signature. PDF footers keep the legal company name. Print-only group headings read optional ordered kg/12ft and PO date. PDF and HTML titles use the safe PL number and customer filename.
@@ -1995,7 +2021,7 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 
 - Other agents and the owner share the machine. Run e2e with `E2E_WORKERS=2`, never two heavy gates (server tests, build, e2e) at once in one worktree. Retain the first failure; a later isolated pass does not establish that it was only load. Wait for observable readiness, never hide a failure behind API retries, automatic reloads or a swallowed warmup. Never kill a process you did not start: port 3001 is the owner's.
 - Filter e2e with Playwright directly, after sourcing the worktree's ports: `cd apps/web && bunx playwright test --project=e2e tests/e2e/<spec>.spec.ts`. `bun run --cwd apps/web test:e2e -- <spec>` does NOT filter (bun passes the argument oddly) and runs the whole suite.
-- The full e2e suite (55 grouped spec files; `ingest-shots`, run by hand with `SHOTS=1`, and the three label specs `label-photo-import`, `label-studio` and `printing-labels` are in no group, and the script warns about them) runs in three groups A, B and C, one after another on one port pair: `bun run e2e:group A|B|C` (`apps/web/scripts/e2e-group.sh`, membership and historical durations in `apps/web/tests/e2e/GROUPS.md`). The script defaults to two workers and zero retries; diagnostic retries still fail the gate when a test is flaky. Add new specs to both places.
+- The full e2e suite (58 grouped spec files; `ingest-shots`, run by hand with `SHOTS=1`, and the three label specs `label-photo-import`, `label-studio` and `printing-labels` are in no group, and the script warns about them) runs in three groups A, B and C, one after another on one port pair: `bun run e2e:group A|B|C` (`apps/web/scripts/e2e-group.sh`, membership and historical durations in `apps/web/tests/e2e/GROUPS.md`). The script defaults to two workers and zero retries; diagnostic retries still fail the gate when a test is flaky. Add new specs to both places.
 - One bun process running many Miniflare D1 files can cascade a poisoned stub into later files. Use `bun run test:server:files` (one process and log per file, `JOBS=1`, `RETRY=0` by default, optional name filters and slowest-file summary). `RETRY=1` is diagnostic: both attempts stay in the log and FLAKY still exits non-zero; with parallel jobs the retry is not guaranteed to run alone. Timeout increases require measured work, not blanket load allowances.
 - `packages/server/test/keep-child-pipes.ts` (loaded by `env-mock.ts`) holds every child started with more than three pipes, workerd included, for the life of the test process. Bun 1.3.13 closes the extra pipe's number a second time when a dead child is collected, which cut live sockets and exit events and hung files that dispose one test database and keep working. `child-pipes.test.ts` pins it; drop both once CI's Bun passes that test without the import.
 - **Disk hygiene (rule 14).** Before finishing in a worktree delete `apps/server/.wrangler/logs`, `apps/web/test-results`, `apps/web/playwright-report` and `apps/web/dist` (wrangler logs alone reached 11 GB in the FP build and took the disk down once). A merger also retires a merged lane's worktree (`git worktree remove --force` once the branch is an ancestor of the integration branch and the tree is clean) and prunes `~/Library/Preferences/.wrangler/logs` files older than an hour. Never delete anything under the owner's `orrn/` checkout or another lane's uncommitted work.

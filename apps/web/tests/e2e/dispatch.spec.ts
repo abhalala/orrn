@@ -538,7 +538,16 @@ test.describe("dispatch: packing list exports", () => {
     await start(page, "viewer");
     await visit(page, "/dispatch/dev-dispatch-done-1");
     const list = page.locator('[data-slot="packing-list"]');
-    const parts = page.getByRole("group", { name: "What to print" });
+    // A viewer may not change the dispatch, so the choice is for the copy in hand and is never saved.
+    const parts = page.getByRole("dialog");
+    const open = async () => {
+      await list.getByRole("button", { name: "Packing list options" }).click();
+      await page.getByRole("menuitem", { name: "What to print" }).click();
+    };
+    const use = async () => {
+      await parts.getByRole("button", { name: "Use for this copy" }).click();
+      await expect(parts).toHaveCount(0);
+    };
     const choice = parts.getByRole("checkbox", { name: "Our company details" });
     const excel = async () => {
       const [download] = await Promise.all([
@@ -549,8 +558,6 @@ test.describe("dispatch: packing list exports", () => {
       return XLSX.utils.sheet_to_csv(book.Sheets[book.SheetNames[0]!]!);
     };
 
-    await expect(parts.getByRole("checkbox")).toHaveCount(6);
-    await expect(choice).toBeChecked();
     const company = (await list.getByTestId("pl-legal-name").innerText()).trim();
     const customer = (await list.getByTestId("pl-bill-to").innerText()).trim();
     expect(company).not.toBe("");
@@ -558,8 +565,14 @@ test.describe("dispatch: packing list exports", () => {
     expect(full).toContain(company);
     expect(full).toContain(customer);
 
+    await open();
+    await expect(parts).toContainText("For this copy only. It isn't saved.");
+    await expect(parts.getByRole("checkbox")).toHaveCount(8);
+    await expect(choice).toBeChecked();
     await choice.click();
     await expect(choice).not.toBeChecked();
+    await expect(parts.getByRole("checkbox", { name: "Transit insurance policy" })).toBeDisabled();
+    await use();
     await expect(list.getByTestId("pl-plain-title")).toHaveText("Packing list");
     await expect(list.locator('[data-slot="pl-header"]')).not.toContainText(company);
     await expect(list.getByTestId("pl-bill-to")).toHaveText(customer);
@@ -569,13 +582,14 @@ test.describe("dispatch: packing list exports", () => {
     expect(plain).not.toContain("Transit insurance");
     expect(plain).toContain(customer);
     await expect(list.locator('[data-fact="insurance"]')).toHaveCount(0);
-    await expect(parts.getByRole("checkbox", { name: "Transit insurance policy" })).toBeDisabled();
 
     // Our own numbers and the letters of the PL number are their own choices; the list keeps its number in orrn.
     const plNo = list.locator('[data-fact="plNo"] dd');
     const fullNo = (await plNo.innerText()).trim();
-    await parts.getByRole("checkbox", { name: "Our dispatch, order and invoice numbers" }).click();
+    await open();
+    await parts.getByRole("checkbox", { name: "Our dispatch number" }).click();
     await parts.getByRole("checkbox", { name: "Letters before the PL number" }).click();
+    await use();
     await expect(list.locator('[data-fact="dispatch"]')).toHaveCount(0);
     const shortNo = (await plNo.innerText()).trim();
     expect(shortNo).toMatch(/^\d/);
@@ -587,7 +601,6 @@ test.describe("dispatch: packing list exports", () => {
     await expectNoHorizontalScroll(page);
 
     await page.reload();
-    await expect(choice).toBeChecked();
     await expect(list.getByTestId("pl-legal-name")).toHaveText(company);
   });
 });

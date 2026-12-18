@@ -58,12 +58,13 @@ export function GroupCard<T extends DispatchItemLike>({
         <View key={b.itemId} className={index > 0 ? "flex-row items-center border-t border-hairline" : "flex-row items-center"}>
           <PressableScale
             accessibilityRole="link"
-            accessibilityLabel={`${b.serial}, ${t("native.dispatch.bundleMeta", { pcs: b.quantity, length: length.formatLength(b.lengthMm), kg: kgBundle(b.weightG) })}`}
+            accessibilityLabel={`${b.serial}, ${t("native.dispatch.bundleMeta", { pcs: b.quantity, length: length.formatLength(b.lengthMm), kg: kgBundle(b.weightG) })}${b.poNumber ? `, ${t("packingList.columns.po")} ${b.poNumber}` : ""}`}
             onPress={() => router.push({ pathname: "/b/[serial]", params: { serial: b.serial, id: b.bundleId } })}
             className="min-h-14 min-w-0 flex-1 justify-center px-4 py-2"
           >
             <Text className="font-mono-semibold text-base text-ink">{b.serial}</Text>
             <Text className="font-sans text-sm text-ink-muted">{t("native.dispatch.bundleMeta", { pcs: b.quantity, length: length.formatLength(b.lengthMm), kg: kgBundle(b.weightG) })}</Text>
+            {b.poNumber ? <Text className="font-mono text-sm text-ink-muted">{`${t("packingList.columns.po")} ${b.poNumber}`}</Text> : null}
             {b.returnId ? (
               <View className="flex-row pt-1">
                 <Chip tone="amber" label={t("dispatch.returns.chip")} />

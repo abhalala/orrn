@@ -506,6 +506,54 @@ describe("what a call may do", () => {
     expect(one("name", "\u0915\u094d\u200d\u0937")).toBe("\u0915\u094d\u200d\u0937");
   });
 
+  test("the packing list parts say in words what an empty list and no choice do", async () => {
+    const { summaryForChat } = await import("../src/lib/whatsapp/rules");
+    const hide = (path: string, ref: Record<string, string>, v: unknown) =>
+      summaryForChat(path, { ...ref, hide: v }, new Map([["dispatch:d1", "Dispatch 7"], ["packingList:l1", "PL/2026-27/5"], ["customer:c1", "Line Party"]]))!.find((r) => r.label === "Leave off")!.value;
+    expect(hide("packingList.setPrintParts", { dispatchId: "d1" }, ["companyDetails", "poNumbers"])).toBe("Our company details (the transit insurance policy goes with it), PO numbers");
+    expect(hide("packingList.setPrintParts", { dispatchId: "d1" }, ["companyDetails", "insurance"])).toBe("Our company details, Transit insurance policy");
+    expect(hide("packingList.setPrintParts", { dispatchId: "d1" }, [])).toBe("Nothing: print every part");
+    expect(hide("packingList.setPrintParts", { dispatchId: "d1" }, null)).toBe("The client's default");
+    expect(hide("packingList.setPrintParts", { listId: "l1" }, null)).toBe("The client's default");
+    expect(hide("customer.setPackingListParts", { id: "c1" }, [])).toBe("Nothing: print every part");
+    expect(hide("customer.setPackingListParts", { id: "c1" }, null)).toBe("No default: print every part");
+  });
+
+  test("a print choice naming a dispatch and another dispatch's list is refused at YES, and neither changes", async () => {
+    const owner = await link("owner");
+    const customerId = (await as("owner").customer.create({ name: "Two Names" })).id;
+    const dispatchId = (await as("owner").dispatch.create({ customerId })).id;
+    // Another dispatch's list (its row is enough here: the parts read only the row and its dispatch).
+    const otherDispatch = (await as("owner").dispatch.create({ customerId })).id;
+    const { packingList } = await import("@orrn/db/schema");
+    const listId = crypto.randomUUID();
+    await env.db.insert(packingList).values({ id: listId, companyId: plant.companyId, dispatchId: otherDispatch, code: "PL/2026-27/91", snapshot: {}, plHide: [] });
+    const input = { dispatchId, listId, hide: ["notes"] };
+    const asked = await call(owner, "orrn_change", { path: "packingList.setPrintParts", input });
+    const done = asked.status === "needs_confirm" ? await call(owner, "orrn_confirm", { confirmId: asked.data.confirmId, path: "packingList.setPrintParts", input }) : asked;
+    expect(done.status).not.toBe("ok");
+    expect(JSON.stringify(done)).toContain("not both");
+    expect((await as("owner").packingList.printParts({ dispatchId })).own).toBeNull();
+    expect((await as("owner").packingList.printParts({ listId })).own).toEqual([]);
+  });
+
+  test("a dispatch's print choice set over WhatsApp is saved like the screen's, and so is a client's default", async () => {
+    const owner = await link("owner");
+    const customerId = (await as("owner").customer.create({ name: "Print Party" })).id;
+    const dispatchId = (await as("owner").dispatch.create({ customerId })).id;
+    const change = async (path: string, input: unknown) => {
+      const asked = await call(owner, "orrn_change", { path, input });
+      expect(asked).toMatchObject({ status: "needs_confirm" });
+      return call(owner, "orrn_confirm", { confirmId: asked.data.confirmId, path, input });
+    };
+    expect((await change("customer.setPackingListParts", { id: customerId, hide: ["notes"] })).status).toBe("ok");
+    expect((await as("owner").packingList.printParts({ dispatchId })).hide).toEqual(["notes"]);
+    expect((await change("packingList.setPrintParts", { dispatchId, hide: [] })).status).toBe("ok");
+    expect((await as("owner").packingList.printParts({ dispatchId })).hide).toEqual([]);
+    expect((await change("packingList.setPrintParts", { dispatchId, hide: null })).status).toBe("ok");
+    expect((await as("owner").packingList.printParts({ dispatchId })).hide).toEqual(["notes"]);
+  });
+
   test("an unknown key inside a line is refused; a list that replaces the saved one is made on its screen", async () => {
     const owner = await link("owner");
     const customerId = (await as("owner").customer.create({ name: "Nested Party" })).id;

@@ -408,6 +408,26 @@ test.describe("certificate with a cast", () => {
   }
 });
 
+test("parts the plant leaves off a packing list are gone from the party's pages too", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const { dispatchId } = await dispatchWithCast(browser);
+  const owner = await newPage(browser);
+  await signInViaApi(owner, "owner");
+  const { dispatch: made } = await trpcQuery<{ dispatch: { code: string } }>(owner, "dispatch.getDispatch", { id: dispatchId });
+  await trpcMutate(owner, "packingList.setPrintParts", { dispatchId, hide: ["poNumbers", "dispatchNumber", "transport"] });
+  await owner.context().close();
+
+  await openPortal(page, 1280, `/portal/dispatches/${dispatchId}`);
+  await expect(main(page).getByRole("heading", { level: 1 })).toContainText("PL");
+  await expect(page.getByTestId("packing-list-table").first()).toBeVisible();
+  await expect(main(page)).not.toContainText(made.code);
+  await expect(main(page)).not.toContainText("GJ05AB1234");
+  await expect(main(page).getByRole("columnheader", { name: /^PO/ })).toHaveCount(0);
+  await page.goto("/portal/dispatches");
+  await settled(page);
+  await expect(main(page)).not.toContainText(made.code);
+});
+
 test.describe("who may open the portal", () => {
   test("a plant member hitting /portal gets Not found", async ({ page }) => {
     await openAs(page, { role: "owner", width: 1280, path: "/portal" });

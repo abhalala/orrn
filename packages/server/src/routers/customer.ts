@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 
-import { BUNDLE_NUMBER_POLICIES } from "@orrn/domain";
+import { BUNDLE_NUMBER_POLICIES, plSameParts, readPlHide } from "@orrn/domain";
 import { customer, customerAlias } from "@orrn/db/schema/customers";
 import { actionProcedure, companyProcedure, router } from "../index";
 import { atomicBatch, mapInChunks, pushChunkedInserts, type SqliteBatchItem } from "../lib/atomic";
@@ -12,6 +12,7 @@ import { liveCustomersByKey } from "../lib/ingest/merge/rowchecks";
 import { nameKey } from "../lib/purchase";
 import { clientRequestIdSchema, replayProbe, replayState, REQUEST_ID_CONFLICT, requestRowIds } from "../lib/importReplay";
 import { paginatedList, scopedFindOrThrow, withAudit } from "../lib/helpers";
+import { plHideInput } from "../lib/packingListParts";
 import { digitsOnly, likeContains, phoneDigits } from "../lib/search";
 
 const customerBaseSchema = z.object({
@@ -127,6 +128,33 @@ export const customerRouter = router({
       );
 
       return { success: true, id };
+    }),
+
+  /**
+   * The parts this client's packing lists leave off unless a dispatch has its own choice; null = none
+   * chosen, everything prints. A default is a master, so it follows masters.publish.
+   */
+  setPackingListParts: actionProcedure("masters.publish")
+    .input(z.object({ id: z.string(), hide: plHideInput }))
+    .mutation(async ({ ctx, input }) => {
+      const existing = await scopedFindOrThrow<Customer>(ctx.db, customer, input.id, ctx.companyId, {
+        softDeleteField: "deletedAt",
+        message: "Customer not found",
+      });
+      const from = readPlHide(existing.plHide);
+      if (from && input.hide ? !plSameParts(from, input.hide) : from !== input.hide) {
+        await withAudit(
+          ctx,
+          { action: "customer.packingListParts", subjectType: "customer", subjectId: input.id, meta: { from, to: input.hide } },
+          ({ serverSeq }) => [
+            ctx.db
+              .update(customer)
+              .set({ plHide: input.hide, serverSeq })
+              .where(and(eq(customer.id, input.id), eq(customer.companyId, ctx.companyId))),
+          ],
+        );
+      }
+      return { success: true };
     }),
 
   update: actionProcedure("customer.update")

@@ -365,3 +365,31 @@ describe("the new refusals read in the person's language", () => {
     expect(isConfirmBlocked(null)).toBe(false);
   });
 });
+
+describe("a packing list parts choice on the card", () => {
+  const draft = (hide: string[] | null, path = "packingList.setPrintParts", whenNull: "customerDefault" | "printAll" = "customerDefault"): BuddyDraft => ({
+    ...BASE,
+    path,
+    irreversible: false,
+    fields: [field("hide", "server English", { label: "Leave off", plParts: { hide, whenNull } })],
+  });
+  const read = async (d: BuddyDraft, locale: "en" | "hi" | "gu" = "en") => {
+    const r = await renderCard(d, { locale });
+    const out = { label: r.q("buddy-draft-fields")!.querySelector("dt")!.textContent, value: r.q("buddy-draft-value")!.textContent };
+    await r.cleanup();
+    return out;
+  };
+
+  test("an empty list, the client's default and no default never read alike", async () => {
+    expect(await read(draft([]))).toEqual({ label: "Leave off", value: "Nothing: print every part" });
+    expect((await read(draft(null))).value).toBe("The client's default");
+    expect((await read(draft(null, "customer.setPackingListParts", "printAll"))).value).toBe("No default: print every part");
+  });
+
+  test("company details say the insurance policy goes too, in en, hi and gu", async () => {
+    expect((await read(draft(["companyDetails", "poNumbers"]))).value).toBe("Our company details (the transit insurance policy goes with it), PO numbers");
+    expect((await read(draft(["companyDetails", "insurance"]))).value).toBe("Our company details, Transit insurance policy");
+    expect(await read(draft(["companyDetails"]), "hi")).toEqual({ label: hi.buddy.draft.plParts.label, value: "हमारी कंपनी की जानकारी (ट्रांजिट बीमा पॉलिसी भी साथ में हटेगी)" });
+    expect((await read(draft([]), "gu")).value).toBe(gu.buddy.draft.plParts.nothing);
+  });
+});
