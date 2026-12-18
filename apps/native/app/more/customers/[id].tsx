@@ -26,6 +26,7 @@ import {
   todayIn,
   type Period,
 } from "@/features/customers/customer-view";
+import { PackingListDefaults } from "@/features/customers/packing-list-defaults";
 import { PagedList } from "@/features/more/paged-list";
 import { customerDispatchDay } from "@/features/dispatch/ship-date";
 import { isNotFound } from "@/features/more/query-errors";
@@ -82,6 +83,7 @@ export default function CustomerScreen() {
       <PageHeader title={customer.name} subtitle={customer.taxId ? t("customers.detail.gstin", { gstin: customer.taxId }) : undefined} />
       {can(me, "analytics.view") ? <Analytics customerId={customer.id} /> : null}
       <Contact customer={customer} />
+      <PackingListDefaults customer={customer} />
       <Recent customerId={customer.id} />
     </Screen>
   );

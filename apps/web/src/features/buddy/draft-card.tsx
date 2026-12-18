@@ -7,7 +7,7 @@ import { useId, useState } from "react";
 
 import { Can } from "@/shared/components/can";
 
-import { fieldLabel } from "./draft-card-fields";
+import { fieldLabel, plPartsWords } from "./draft-card-fields";
 import { storedDryRun } from "./dry-run-drive";
 import type { BuddyDraft, ConfirmBlock, DraftField, DraftStatus } from "./types";
 
@@ -205,7 +205,7 @@ export function DraftCard({ draft, when, pending = null, error = null, onConfirm
               <dd className="m-0 flex min-w-0 flex-col gap-0.5">
                 {/* The server's value as sent: a resolved name, or the raw id; never cleaned here (joiners stay). */}
                 <span className="font-medium whitespace-pre-wrap [overflow-wrap:anywhere]" data-testid="buddy-draft-value">
-                  {preview(field.value, all)}
+                  {field.plParts ? plPartsWords(t, field.plParts) : preview(field.value, all)}
                 </span>
                 {unnamed(field) || (blockedKeys.has(field.key) && !field.ref) ? (
                   <span className="text-[13px] text-tone-amber-ink" data-testid="buddy-draft-no-name">

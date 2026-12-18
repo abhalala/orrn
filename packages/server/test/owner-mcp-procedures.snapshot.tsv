@@ -118,6 +118,7 @@ customer.delete	mutation	irreversible
 customer.get	query	read
 customer.importCsv	mutation	not_reviewed
 customer.list	query	read
+customer.setPackingListParts	mutation	not_reviewed
 customer.update	mutation	not_reviewed
 dashboard.today	query	read
 die.bands.create	mutation	not_reviewed
@@ -376,8 +377,10 @@ packingList.combine	mutation	not_reviewed
 packingList.create	mutation	not_reviewed
 packingList.get	query	read
 packingList.list	query	read
+packingList.printParts	query	read
 packingList.regenerate	mutation	not_reviewed
 packingList.revisions	query	read
+packingList.setPrintParts	mutation	not_reviewed
 plans.cancel	mutation	irreversible
 plans.candidates	query	read
 plans.close	mutation	irreversible

@@ -82,7 +82,9 @@ export const PART_TEXT = {
   insurance: ["POL-12345", "Sample Insurance Co", "Transit insurance"],
   notes: ["Handle with care"],
   transport: ["GJ01AB1234", "Test Driver", "Demo Roadlines", "Vehicle", "Driver"],
-  ourNumbers: ["DSP-000014", "SO-4", "SO-3", "INV/26-27/9", "Dispatch", "Invoice"],
+  poNumbers: ["PO-778", "PO-91", "PO date"],
+  dispatchNumber: ["DSP-000014", "Dispatch"],
+  orderNumbers: ["SO-4", "SO-3", "INV/26-27/9", "Invoice"],
   numberPrefix: ["TM/PL", "TM-PL"],
 } as const;
 
@@ -111,7 +113,7 @@ export function letterheadSnapshot() {
       driverName: "Test Driver",
       driverPhone: null,
       transporter: "Demo Roadlines",
-      poNumbers: ["PO-778"],
+      poNumbers: ["PO-778", "PO-91"],
       invoiceNumber: "INV/26-27/9",
       invoiceDate: "2026-10-03",
       packingMode: "Loose",
@@ -129,19 +131,36 @@ export function letterheadSnapshot() {
         item: "Domal",
         finish: null,
         poNumber: "PO-778",
+        poDate: "2026-09-20",
         rows: [
           { sr: 1, bundleNo: "26J4000", section: "12170", item: "Domal", weightG: 25_000, cutFt: 12, cutIn: 0, pcs: 10, kgPer12ftMilli: 2_500, range12ft: 2.5, po: "PO-778" },
         ],
         subtotal: { bundles: 1, pcs: 10, weightG: 25_000 },
       },
+      // A second PO of the same client on the same truck.
+      {
+        key: "line-2",
+        salesOrderLineId: "line-2",
+        orderNumber: "SO-5",
+        orderPeriod: "2026-27",
+        lineNo: 1,
+        sectionCode: "14701",
+        item: "Patti",
+        finish: null,
+        poNumber: "PO-91",
+        rows: [
+          { sr: 2, bundleNo: "26J4001", section: "14701", item: "Patti", weightG: 20_000, cutFt: 12, cutIn: 0, pcs: 10, kgPer12ftMilli: 2_000, range12ft: 2, po: "PO-91" },
+        ],
+        subtotal: { bundles: 1, pcs: 10, weightG: 20_000 },
+      },
     ],
-    summary: { bundles: 1, pcs: 10, weightG: 25_000, text: "1 bundle · 25.00 kg" },
+    summary: { bundles: 2, pcs: 20, weightG: 45_000, text: "2 bundles · 45.00 kg" },
     issue: {
       revision: 1,
       dispatchCodes: ["DSP-000014"],
       branding: { show: true, tagline: "Made for tests", logoUrl: "https://example.com/logo.png" },
     },
-    rowInfo: { "26J4000": { partyNo: "26J4000", originalSo: "SO-3 / 2" } },
+    rowInfo: { "26J4000": { partyNo: "26J4000", originalSo: "SO-3 / 2" }, "26J4001": { partyNo: "26J4001", originalSo: "SO-5 / 1" } },
     print: { showBranding: true, showOriginalSo: true },
   };
 }

@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { addressLines, addressToDraft, EMPTY_ADDRESS, sameDraft } from "@/features/customers/address";
 import { ChartCardSkeleton } from "@/features/customers/chart-card-skeleton";
 import { BundleNumbersCard } from "@/features/customers/bundle-numbers-card";
+import { PackingListDefaultsCard } from "@/features/customers/packing-list-defaults-card";
 import { CustomerForm, type StoredCustomer } from "@/features/customers/customer-form";
 import { formatDay, formatDispatchDay } from "@/features/customers/dates";
 import { KpiTile, KpiTileSkeleton } from "@/features/customers/kpi-tile";
@@ -206,6 +207,7 @@ function CustomerDetail({ id }: { id: string }) {
         <div className="flex min-w-0 flex-col gap-4">
           <ContactCard customer={customer} />
           <BundleNumbersCard customer={customer} />
+          <PackingListDefaultsCard customer={customer} />
         </div>
         <RecentDispatches customerId={customer.id} today={periodState.today} timeZone={periodState.timeZone} />
       </div>

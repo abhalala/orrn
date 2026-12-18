@@ -44,6 +44,8 @@ export type BuddyDraftField = {
   value: string;
   ref: { id: string; name: string | null } | null;
   marked: boolean;
+  /** A packing list parts choice (`hide` of `packingList.setPrintParts` / `customer.setPackingListParts`): the web says it in the person's language. */
+  plParts?: { hide: string[] | null; whenNull: "customerDefault" | "printAll" };
 };
 /** One entry of a list the draft runs (e.g. every answer of an "answers" draft): never cut. */
 export type BuddyDraftItem = { label: string; value: string };

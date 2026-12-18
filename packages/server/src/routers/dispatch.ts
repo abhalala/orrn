@@ -35,6 +35,7 @@ import { requestApprovalInsert } from "../lib/approval";
 import { assertDispatchAgeing, dispatchAgeingGuardStatements, isAgeingAbort } from "../lib/ageing";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { clientRequestIdSchema } from "../lib/importReplay";
+import { natural } from "../lib/packingListSnapshot";
 import { lostReplayRace, openReplay, readReplay, replayMeta, type Replay } from "../lib/requestReplay";
 import {
   atomicBatch,
@@ -390,6 +391,9 @@ async function lateLoadOf(rows: readonly { id: string; weightG: number }[]): Pro
 function sameLateLoad(meta: Record<string, unknown> | null | undefined, load: LateLoad): boolean {
   return meta?.bundles === load.bundles && meta?.weightG === load.weightG && meta?.bundlesHash === load.bundlesHash;
 }
+
+/** The PO a bundle goes out on, as its packing list prints it: the linked order's, else the bundle's own. */
+const poOnPackingList = () => sql<string | null>`coalesce(nullif(trim(${salesOrder.poNumber}), ''), nullif(trim(${bundle.poNumber}), ''))`;
 
 /** The items `getDispatch` lists (newest first); totals and the off-band counts cover all of them. */
 const ITEMS_READ = 500;
@@ -1692,7 +1696,7 @@ export const dispatchRouter = router({
           orderNumber: salesOrder.number,
           lineNo: salesOrderLine.lineNo,
           // The PO the packing list prints: the linked order's, else the bundle's own.
-          poNumber: sql<string | null>`coalesce(nullif(trim(${salesOrder.poNumber}), ''), ${bundle.poNumber})`,
+          poNumber: poOnPackingList(),
         })
         .from(dispatchItem)
         .innerJoin(
@@ -1921,6 +1925,22 @@ export const dispatchRouter = router({
       const totals = { bundles: Number(sums?.outBundles ?? 0), weightG: Number(sums?.outG ?? 0), pcs: Number(sums?.outPcs ?? 0) };
       const returned = { bundles: sent.bundles - totals.bundles, weightG: sent.weightG - totals.weightG, pcs: sent.pcs - totals.pcs };
       const returns = row.status === "completed" ? await returnsOfDispatch(ctx.db, ctx.companyId, row.id) : [];
+      // Every PO on the load with its bundles and kg (whole load), bundles without a PO last. A client can
+      // follow one PO with another and both go on the same truck; the packing list keeps them apart.
+      // Like `totals`, a bundle that came back is left out, so the POs add up to it.
+      const po = poOnPackingList();
+      const pos = (
+        await ctx.db
+          .select({ po, bundles: sql<number>`count(*)`, weightG: sql<number>`sum(${bundle.weightG})` })
+          .from(dispatchItem)
+          .innerJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, dispatchItem.companyId)))
+          .leftJoin(salesOrderLine, and(eq(salesOrderLine.id, dispatchItem.salesOrderLineId), eq(salesOrderLine.companyId, ctx.companyId)))
+          .leftJoin(salesOrder, and(eq(salesOrder.id, salesOrderLine.salesOrderId), eq(salesOrder.companyId, ctx.companyId)))
+          .where(and(eq(dispatchItem.dispatchId, row.id), eq(dispatchItem.companyId, ctx.companyId), isNull(dispatchItem.returnId)))
+          .groupBy(po)
+      )
+        .map((p) => ({ po: p.po, bundles: Number(p.bundles), weightG: Number(p.weightG) }))
+        .sort((a, b) => Number(a.po === null) - Number(b.po === null) || natural.compare(a.po ?? "", b.po ?? ""));
       // Check N7: compared with the bundles on the dispatch now (ids and grams), not only the totals.
       const loadNow = lateAsks.length > 0
         ? await lateLoadOf(
@@ -1959,7 +1979,7 @@ export const dispatchRouter = router({
         : null;
       const shipDay = dispatchShipDay({ status: row.status, completedAt: row.completedAt, shipDate: row.shipDate }, timezone);
 
-      return { dispatch: row, shipDay, totals, sent, returned, returns, customer: customerRow ?? null, items: itemsWithApproval, offBand, events, overdraw, lateEntry, capacity, salesOrder: salesOrderInfo, truck: truck.length > 0 ? { id: row.truckId!, dispatches: truck } : null, value };
+      return { dispatch: row, shipDay, totals, sent, returned, returns, pos, customer: customerRow ?? null, items: itemsWithApproval, offBand, events, overdraw, lateEntry, capacity, salesOrder: salesOrderInfo, truck: truck.length > 0 ? { id: row.truckId!, dispatches: truck } : null, value };
     }),
 
   /**
@@ -2143,6 +2163,8 @@ export const dispatchRouter = router({
               : {}),
             ...header,
             ...transport,
+            // What to print was chosen for the first client: the new one starts from its own default.
+            ...(customerChange ? { plHide: null } : {}),
             serverSeq: seq,
           })
           .where(

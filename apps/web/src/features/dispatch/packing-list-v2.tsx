@@ -39,7 +39,7 @@ function PlHeader({ view, code }: { view: PlView; code: string }) {
   const facts: { key: string; label: string; value: string | null; mono?: boolean; part?: PlPart }[] = [
     { key: "plNo", label: t("packingList.plNo"), value: view.revision > 1 ? `${code} (${t("packingList.v2.revisionShort", { n: view.revision })})` : code, mono: true },
     { key: "date", label: t("packingList.date"), value: formatShipDate(view.date, { locale }) ?? t("packingList.notSet") },
-    { key: "dispatch", label: t("packingList.dispatch"), value: view.dispatchCodes, mono: true, part: "ourNumbers" },
+    { key: "dispatch", label: t("packingList.dispatch"), value: view.dispatchCodes, mono: true, part: "dispatchNumber" },
     { key: "shipDate", label: t("packingList.shipDate"), value: view.shipDate ?? t("packingList.notSet") },
     { key: "vehicle", label: t("packingList.vehicle"), value: view.vehicleNo, mono: true, part: "transport" },
     { key: "driver", label: t("packingList.driver"), value: [view.driverName, view.driverPhone].filter(Boolean).join(" · ") || null, part: "transport" },
@@ -52,8 +52,8 @@ function PlHeader({ view, code }: { view: PlView; code: string }) {
       mono: false,
       part: "insurance",
     },
-    { key: "po", label: t("packingList.po"), value: view.poNumbers.length > 0 ? view.poNumbers.join(", ") : null, mono: true },
-    { key: "invoice", label: t("packingList.invoice"), value: view.invoiceNumber ? [view.invoiceNumber, view.invoiceDate ? formatShipDate(view.invoiceDate, { locale }) : null].filter(Boolean).join(" · ") : null, mono: true, part: "ourNumbers" },
+    { key: "po", label: t("packingList.po"), value: view.poNumbers.length > 0 ? view.poNumbers.join(", ") : null, mono: true, part: "poNumbers" },
+    { key: "invoice", label: t("packingList.invoice"), value: view.invoiceNumber ? [view.invoiceNumber, view.invoiceDate ? formatShipDate(view.invoiceDate, { locale }) : null].filter(Boolean).join(" · ") : null, mono: true, part: "orderNumbers" },
   ];
   const company = view.company;
   return (
@@ -154,6 +154,7 @@ function PlTable({ view, kgPerPiece }: { view: PlView; kgPerPiece: boolean }) {
   const { t: tUi } = useT();
   const t = paperT(tUi);
   const { partyNo, originalSo } = view.columns;
+  const po = !view.hidden.has("poNumbers");
   const cols = [
     { key: "sr", label: t("packingList.columns.sr"), end: false },
     { key: "bundle", label: t("packingList.columns.bundleNo"), end: false },
@@ -166,7 +167,7 @@ function PlTable({ view, kgPerPiece }: { view: PlView; kgPerPiece: boolean }) {
     { key: "pcs", label: t("packingList.columns.pcs"), end: true },
     { key: "k12", label: t("packingList.columns.kgPer12ft"), end: true },
     { key: "range", label: t("packingList.columns.weightRange"), end: true },
-    { key: "po", label: t("packingList.columns.po"), end: false },
+    ...(po ? [{ key: "po", label: t("packingList.columns.po"), end: false }] : []),
     ...(originalSo ? [{ key: "so", label: t("packingList.columns.originalSo"), end: false }] : []),
     ...(kgPerPiece ? [{ key: "kgpc", label: t("packingList.columns.kgPerPiece"), end: true }] : []),
   ];
@@ -186,7 +187,7 @@ function PlTable({ view, kgPerPiece }: { view: PlView; kgPerPiece: boolean }) {
             </tr>
           </thead>
           {view.groups.map((g) => (
-            <GroupBody key={g.key} g={g} span={span} cell={cell} partyNo={partyNo} originalSo={originalSo} kgPerPiece={kgPerPiece} />
+            <GroupBody key={g.key} g={g} span={span} cell={cell} partyNo={partyNo} po={po} originalSo={originalSo} kgPerPiece={kgPerPiece} />
           ))}
           <tfoot>
             <tr className="border-t-2 border-foreground text-[15px] font-bold">
@@ -203,7 +204,7 @@ function PlTable({ view, kgPerPiece }: { view: PlView; kgPerPiece: boolean }) {
               <td className={cn(cell, "text-right font-mono tabular-nums")}>{view.total.pcs}</td>
               <td className={cell} />
               <td className={cell} />
-              <td className={cell} />
+              {po ? <td className={cell} /> : null}
               {originalSo ? <td className={cell} /> : null}
               {kgPerPiece ? <td className={cell} /> : null}
             </tr>
@@ -214,7 +215,7 @@ function PlTable({ view, kgPerPiece }: { view: PlView; kgPerPiece: boolean }) {
   );
 }
 
-function GroupBody({ g, span, cell, partyNo, originalSo, kgPerPiece }: { g: PlGroupView; span: number; cell: string; partyNo: boolean; originalSo: boolean; kgPerPiece: boolean }) {
+function GroupBody({ g, span, cell, partyNo, po, originalSo, kgPerPiece }: { g: PlGroupView; span: number; cell: string; partyNo: boolean; po: boolean; originalSo: boolean; kgPerPiece: boolean }) {
   const { t: tUi } = useT();
   const t = paperT(tUi);
   const blank = (n: number) => Array.from({ length: n }, (_, i) => <td key={i} className={cell} />);
@@ -238,7 +239,7 @@ function GroupBody({ g, span, cell, partyNo, originalSo, kgPerPiece }: { g: PlGr
           <td className={cn(cell, "text-right font-mono tabular-nums")}>{r.pcs}</td>
           <td className={cn(cell, "text-right font-mono tabular-nums")}>{k12(r.kgPer12ftMilli)}</td>
           <td className={cn(cell, "text-right font-mono font-semibold tabular-nums")}>{range(r.range12ft)}</td>
-          <td className={cn(cell, "font-mono")}>{r.po ?? ""}</td>
+          {po ? <td className={cn(cell, "font-mono")}>{r.po ?? ""}</td> : null}
           {originalSo ? <td className={cn(cell, "font-mono whitespace-nowrap")}>{r.originalSo ?? ""}</td> : null}
           {kgPerPiece ? <td className={cn(cell, "text-right font-mono tabular-nums")} data-testid="packing-list-kg-per-piece">{kgPc(r)}</td> : null}
         </tr>
@@ -252,7 +253,7 @@ function GroupBody({ g, span, cell, partyNo, originalSo, kgPerPiece }: { g: PlGr
         <td className={cn(cell, "text-right font-mono tabular-nums")}>{kg(g.subtotal.weightG)}</td>
         {blank(2)}
         <td className={cn(cell, "text-right font-mono tabular-nums")}>{g.subtotal.pcs}</td>
-        {blank(3)}
+        {blank(po ? 3 : 2)}
         {originalSo ? <td className={cell} /> : null}
         {kgPerPiece ? <td className={cell} /> : null}
       </tr>
@@ -266,7 +267,7 @@ function GroupBody({ g, span, cell, partyNo, originalSo, kgPerPiece }: { g: PlGr
           <td className={cn(cell, "text-right font-mono tabular-nums")}>{kg(g.sectionAfter.weightG)}</td>
           {blank(2)}
           <td className={cn(cell, "text-right font-mono tabular-nums")}>{g.sectionAfter.pcs}</td>
-          {blank(3)}
+          {blank(po ? 3 : 2)}
           {originalSo ? <td className={cell} /> : null}
           {kgPerPiece ? <td className={cell} /> : null}
         </tr>
@@ -331,6 +332,7 @@ function StackRow({ r, originalSo, kgPerPiece }: { r: PlRowView; originalSo: boo
         <StackFact label={t("packingList.columns.pcs")} value={String(r.pcs)} />
         <StackFact label={t("packingList.columns.kgPer12ft")} value={k12(r.kgPer12ftMilli)} />
         <StackFact label={t("packingList.columns.weightRange")} value={range(r.range12ft)} strong />
+        {r.po ? <StackFact label={t("packingList.columns.po")} value={r.po} /> : null}
         {originalSo && r.originalSo ? <StackFact label={t("packingList.columns.originalSo")} value={r.originalSo} /> : null}
         {kgPerPiece ? <StackFact label={t("packingList.columns.kgPerPiece")} value={kgPc(r)} /> : null}
       </dl>

@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12830 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12862 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -1638,7 +1638,7 @@ Counts: 12830 screen strings in 60 groups, 45 guides with 866 strings.
 | `header.invoiceNumber` | Tally invoice number | Tally इनवॉइस नंबर |
 | `header.invoiceDate` | Invoice date | इनवॉइस की तारीख |
 
-### packingList (112)
+### packingList (132)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -1667,7 +1667,18 @@ Counts: 12830 screen strings in 60 groups, 45 guides with 866 strings.
 | `groupTotal` | Group total | ग्रुप का कुल |
 | `grandTotal` | Total | कुल |
 | `parts.title` | What to print | क्या प्रिंट करना है |
-| `parts.hint` | For this copy only: PDF, Excel and print. Next time everything is on again. | सिर्फ़ इस कॉपी के लिए: PDF, Excel और प्रिंट। अगली बार सब कुछ फिर चालू रहेगा। |
+| `parts.menu` | Packing list options | पैकिंग लिस्ट के विकल्प |
+| `parts.forList` | Saved for this packing list only. Other lists of this client stay as they are. | सिर्फ़ इस पैकिंग लिस्ट के लिए सेव होगा। इस पार्टी की बाकी लिस्ट वैसी ही रहेंगी। |
+| `parts.forCopy` | For this copy only. It isn't saved. | सिर्फ़ इस कॉपी के लिए। यह सेव नहीं होगा। |
+| `parts.sourceOwn` | Chosen for this packing list | इस पैकिंग लिस्ट के लिए चुना गया |
+| `parts.sourceCustomer` | From the defaults of {name} | {name} के डिफ़ॉल्ट से |
+| `parts.sourceFull` | Everything prints unless you turn it off | जो बंद न करें, वह सब प्रिंट होगा |
+| `parts.useDefaults` | Use the client's defaults | पार्टी के डिफ़ॉल्ट लगाएं |
+| `parts.printAll` | Print everything | सब कुछ प्रिंट करें |
+| `parts.useCopy` | Use for this copy | इस कॉपी के लिए लगाएं |
+| `parts.saved` | Saved what to print | क्या प्रिंट करना है, सेव हो गया |
+| `parts.notPrinted` | Not printed: {parts} | प्रिंट नहीं होगा: {parts} |
+| `parts.loadError` | Couldn't load what to print on this list. | इस लिस्ट में क्या प्रिंट करना है, यह लोड नहीं हुआ। |
 | `parts.absent` | Not on this copy | इस कॉपी में नहीं है |
 | `parts.withCompany` | Goes with our company details | हमारी कंपनी की जानकारी के साथ हट जाती है |
 | `parts.companyDetails` | Our company details | हमारी कंपनी की जानकारी |
@@ -1675,9 +1686,18 @@ Counts: 12830 screen strings in 60 groups, 45 guides with 866 strings.
 | `parts.insurance` | Transit insurance policy | ट्रांजिट बीमा पॉलिसी |
 | `parts.notes` | Notes | नोट |
 | `parts.transport` | Vehicle, driver and transporter | गाड़ी, ड्राइवर और ट्रांसपोर्टर |
-| `parts.ourNumbers` | Our dispatch, order and invoice numbers | हमारे डिस्पैच, ऑर्डर और इनवॉइस नंबर |
+| `parts.poNumbers` | PO numbers | PO नंबर |
+| `parts.dispatchNumber` | Our dispatch number | हमारा डिस्पैच नंबर |
+| `parts.orderNumbers` | Our order and invoice numbers | हमारे ऑर्डर और इनवॉइस नंबर |
 | `parts.numberPrefix` | Letters before the PL number | PL नंबर से पहले के अक्षर |
 | `parts.numberPrefixHint` | Without them {full} prints as {short} | इनके बिना {full} की जगह {short} छपेगा |
+| `parts.defaults.title` | Packing list defaults | पैकिंग लिस्ट के डिफ़ॉल्ट |
+| `parts.defaults.hint` | New packing lists for {name} start from these. Lists already made stay as they are and can be changed on their own page. | {name} की नई पैकिंग लिस्ट इन्हीं से शुरू होंगी। पहले बनी लिस्ट वैसी ही रहेंगी और उन्हें उनके पेज पर बदल सकते हैं। |
+| `parts.defaults.all` | Everything prints | सब कुछ प्रिंट होता है |
+| `parts.defaults.edit` | Change defaults | डिफ़ॉल्ट बदलें |
+| `parts.defaults.saved` | Packing list defaults saved | पैकिंग लिस्ट के डिफ़ॉल्ट सेव हो गए |
+| `parts.pos.title` | PO numbers on this dispatch | इस dispatch के PO नंबर |
+| `parts.pos.none` | No PO number | PO नंबर नहीं है |
 | `downloadPdf` | Download PDF | PDF डाउनलोड करें |
 | `downloadExcel` | Download Excel | Excel डाउनलोड करें |
 | `share` | Share | शेयर करें |
@@ -3033,7 +3053,7 @@ Counts: 12830 screen strings in 60 groups, 45 guides with 866 strings.
 | `reason.weightRange` | {column} reads as {weight}, too heavy to be right. Check the unit in the column name. | {column} {weight} पढ़ा गया, जो सही होने के लिए बहुत ज़्यादा है। कॉलम के नाम में यूनिट जांचें। |
 | `reason.alreadyImported` | This row was already imported from an earlier copy of this file. Its row number and values match, so orrn won't add it again. | यह लाइन (वही लाइन नंबर, वही वैल्यू) इस फ़ाइल की पहले की कॉपी से इम्पोर्ट हो चुकी है, इसलिए दोबारा नहीं जोड़ी गई। |
 
-### masters (259)
+### masters (262)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3067,6 +3087,9 @@ Counts: 12830 screen strings in 60 groups, 45 guides with 866 strings.
 | `hub.subtitle` | The lists every other screen picks from. | वे लिस्टें जिनसे बाकी सभी स्क्रीन चुनती हैं। |
 | `hub.buying` | Buying and melting | खरीद और भट्टी |
 | `hub.floor` | Floor and dies | फ़्लोर और die |
+| `hub.customers` | Customers | ग्राहक |
+| `hub.customersHint` | Addresses, bundle numbers and what each packing list prints | पते, bundle नंबर और हर पैकिंग लिस्ट में क्या प्रिंट हो |
+| `hub.customersNoun` | {count:customer\|customers} | {count:ग्राहक\|ग्राहक} |
 | `hub.vendors` | Vendors | पार्टियां |
 | `hub.vendorsHint` | Who sells us scrap, and the other spellings of their names | कौन हमें स्क्रैप बेचता है, और उनके नाम के दूसरे रूप |
 | `hub.vendorsNoun` | {count:vendor\|vendors} | {count:पार्टी\|पार्टियां} |
@@ -9018,7 +9041,7 @@ Please check, Lalubhai:
 | `floor.makers.noMaker` | No maker | मेकर नहीं |
 | `floor.makers.empty` | No copy has a cost yet | अभी किसी कॉपी की लागत दर्ज नहीं |
 
-### buddy (408)
+### buddy (415)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -9156,6 +9179,7 @@ Please check, Lalubhai:
 | `field.hardnessMaxX10` | Highest hardness (tenths) | सबसे ज़्यादा हार्डनेस (दसवें भाग में) (check) |
 | `field.hardnessMethod` | Hardness method | हार्डनेस का तरीका |
 | `field.hardnessMinX10` | Lowest hardness (tenths) | सबसे कम हार्डनेस (दसवें भाग में) (check) |
+| `field.hide` | Not printed | प्रिंट नहीं होगा |
 | `field.id` | Record | रिकॉर्ड |
 | `field.ids` | Records | रिकॉर्ड |
 | `field.inAt` | Time in | अंदर जाने का समय |
@@ -9183,6 +9207,7 @@ Please check, Lalubhai:
 | `field.lift` | Move to another weight range | दूसरी वज़न रेंज में ले जाना (check) |
 | `field.limits` | Limits | सीमाएं |
 | `field.lines` | Lines | लाइनें |
+| `field.listId` | Packing list | पैकिंग लिस्ट |
 | `field.locationId` | Place | जगह |
 | `field.locationIds` | Places | जगहें |
 | `field.logs` | Log entries | लॉग की एंट्री |
@@ -9367,6 +9392,11 @@ Please check, Lalubhai:
 | `draft.blocked.unnamed_id` | orrn found no name for {fields}, so this change cannot be confirmed here. | orrn को {fields} का नाम नहीं मिला, इसलिए यह बदलाव यहां पक्का नहीं हो सकता। |
 | `draft.blocked.bidi` | {fields} holds hidden marks that change how the text reads, so this change cannot be confirmed here. | {fields} में छिपे निशान हैं जो लिखावट का क्रम बदल देते हैं, इसलिए यह बदलाव यहां पक्का नहीं हो सकता। (check) |
 | `draft.blocked.other` | This change cannot be confirmed here. Do it on its own screen. | यह बदलाव यहां पक्का नहीं हो सकता। इसे इसकी अपनी स्क्रीन पर करें। |
+| `draft.plParts.label` | Leave off | प्रिंट नहीं होगा |
+| `draft.plParts.nothing` | Nothing: print every part | कुछ नहीं: हर हिस्सा प्रिंट होगा |
+| `draft.plParts.customerDefault` | The client's default | पार्टी के डिफ़ॉल्ट |
+| `draft.plParts.noDefault` | No default: print every part | कोई डिफ़ॉल्ट नहीं: हर हिस्सा प्रिंट होगा |
+| `draft.plParts.withInsurance` | {part} (the transit insurance policy goes with it) | {part} (ट्रांजिट बीमा पॉलिसी भी साथ में हटेगी) |
 | `draft.noName` | no name found | नाम नहीं मिला |
 | `draft.marked` | Hidden marks that change how text reads are shown as ⟦U+...⟧. | लिखावट का क्रम बदलने वाले छिपे निशान ⟦U+...⟧ की तरह दिखाए गए हैं। (check) |
 | `draft.confirm` | Confirm | पक्का करें |
@@ -11953,7 +11983,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (510)
+### audit (512)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -12191,6 +12221,7 @@ Please check, Lalubhai:
 | `actions.maint__settings__update` | Maintenance labour rate changed | मेंटेनेंस लेबर रेट बदला |
 | `actions.customer__delete` | Customer removed | ग्राहक हटाया |
 | `actions.customer__import` | Customers imported | ग्राहक इंपोर्ट किए |
+| `actions.customer__packingListParts` | Customer packing list defaults changed | ग्राहक की पैकिंग लिस्ट के डिफ़ॉल्ट बदले |
 | `actions.customer__update` | Customer changed | ग्राहक बदला |
 | `actions.dc_note__create` | Debit or credit note raised | डेबिट या क्रेडिट नोट बनाया |
 | `actions.device__rename` | Device renamed | डिवाइस का नाम बदला |
@@ -12338,6 +12369,7 @@ Please check, Lalubhai:
 | `actions.order__weight__refresh` | Order weights refreshed | ऑर्डर का वज़न फिर से निकाला |
 | `actions.packingList__combine` | Packing lists combined | पैकिंग लिस्ट जोड़ीं |
 | `actions.packingList__create` | Packing list issued | पैकिंग लिस्ट बनाई |
+| `actions.packingList__printParts` | What a packing list prints changed | पैकिंग लिस्ट में क्या प्रिंट हो, बदला |
 | `actions.packingList__regenerate` | Packing list revised | पैकिंग लिस्ट फिर से बनाई |
 | `actions.plan__cancel` | Press plan cancelled | प्रेस प्लान रद्द किया |
 | `actions.plan__close` | Press plan closed | प्रेस प्लान बंद किया |
@@ -13304,7 +13336,7 @@ Please check, Lalubhai:
 | Step 4 | Dispatch | Dispatch करें |
 | Step 4 text | When the bundles are ready to leave, tap "Dispatch", check the totals and confirm. After this, bundles can't be added or removed. | जब bundle निकलने के लिए तैयार हों, "Dispatch करें" दबाएं, कुल जांचें और पक्का करें। इसके बाद bundle जोड़ या हटा नहीं सकते। |
 | Step 5 | Get the packing list | पैकिंग लिस्ट लें |
-| Step 5 text | The packing list opens. Tap "Download PDF" to print it, or "Download Excel" for the office. For a generic copy, first turn off "Our company details" and anything else under "What to print". On the phone app, tap "Share" to send it. | पैकिंग लिस्ट खुल जाती है। प्रिंट के लिए "PDF डाउनलोड करें" दबाएं, या ऑफ़िस के लिए "Excel डाउनलोड करें"। सामान्य कॉपी चाहिए तो पहले "क्या प्रिंट करना है" में "हमारी कंपनी की जानकारी" और जो भी न चाहिए, बंद करें। फ़ोन ऐप में भेजने के लिए "शेयर करें" दबाएं। |
+| Step 5 text | The packing list opens. Tap "Download PDF" to print it, or "Download Excel" for the office. To leave out PO numbers or our company details, open the three-dot menu, tap "What to print", turn them off and save. That changes this list only; a client's defaults are on the client's page. On the phone app, tap "Share" to send it. | पैकिंग लिस्ट खुल जाती है। प्रिंट के लिए "PDF डाउनलोड करें" दबाएं, या ऑफ़िस के लिए "Excel डाउनलोड करें"। PO नंबर या हमारी कंपनी की जानकारी हटानी हो तो तीन बिंदु वाले मेनू में "क्या प्रिंट करना है" दबाएं, उन्हें बंद करें और सेव करें। इससे सिर्फ़ यही लिस्ट बदलती है; पार्टी के डिफ़ॉल्ट पार्टी के पेज पर हैं। फ़ोन ऐप में भेजने के लिए "शेयर करें" दबाएं। |
 | Problem 1 | I don't see "Hold stock" or "Dispatch" | "स्टॉक होल्ड करें" या "Dispatch करें" नहीं दिख रहा |
 | Fix 1 | Only managers, admins and owners can hold and dispatch. Ask one of them. | होल्ड और dispatch सिर्फ़ मैनेजर, एडमिन और मालिक कर सकते हैं। उनमें से किसी से कहें। |
 | Problem 2 | The dispatch has to be stopped | Dispatch रोकना है |

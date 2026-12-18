@@ -155,9 +155,14 @@ export function formatPlKg(weightG: number): string {
   return kg2.format(weightG / 1000);
 }
 
-/** One printed row as the 11 cell texts. */
-export function plRowCells(r: PlRow): string[] {
-  return [
+/** The headings of one copy: PO is the last column, and a copy without PO numbers has no such column. */
+export function plColumnHeadings(withPo = true): readonly string[] {
+  return withPo ? PL_COLUMN_HEADINGS : PL_COLUMN_HEADINGS.slice(0, -1);
+}
+
+/** One printed row as the 11 cell texts (10 without the PO). */
+export function plRowCells(r: PlRow, withPo = true): string[] {
+  const cells = [
     String(r.sr),
     r.bundleNo,
     r.section,
@@ -170,6 +175,7 @@ export function plRowCells(r: PlRow): string[] {
     r.range12ft == null ? "—" : r.range12ft.toFixed(1),
     r.po ?? "",
   ];
+  return withPo ? cells : cells.slice(0, -1);
 }
 
 /**

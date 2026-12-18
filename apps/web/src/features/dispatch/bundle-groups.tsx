@@ -128,6 +128,7 @@ function RemoveButton({ item, removing, onRemove, className }: { item: DispatchI
 function GroupTable({ group, unit, fresh, removable, removing, onRemove, dispatchStatus }: BundleGroupsProps & { group: ItemGroup }) {
   const fmt = useFmt();
   const { t } = useT();
+  const po = group.bundles.some((it) => it.poNumber);
   return (
     <table className="w-full border-collapse text-[14px]" aria-labelledby={`group-${cssId(group.key)}`}>
       <thead>
@@ -135,6 +136,11 @@ function GroupTable({ group, unit, fresh, removable, removing, onRemove, dispatc
           <th scope="col" className="h-10 px-4 pl-5 text-left text-[13px] font-semibold text-muted-foreground">
             {t("dispatch.build.colBundle")}
           </th>
+          {po ? (
+            <th scope="col" className="h-10 px-4 text-left text-[13px] font-semibold text-muted-foreground">
+              {t("packingList.po")}
+            </th>
+          ) : null}
           <th scope="col" className="h-10 px-4 text-right text-[13px] font-semibold text-muted-foreground">
             {t("dispatch.build.colWeight")}
           </th>
@@ -178,6 +184,7 @@ function GroupTable({ group, unit, fresh, removable, removing, onRemove, dispatc
                   {it.offBand ? <OffBandChip item={it} /> : null}
                 </div>
               </td>
+              {po ? <td className="px-4 font-mono [overflow-wrap:anywhere]">{it.poNumber ?? "-"}</td> : null}
               <td className="px-4 text-right font-mono tabular-nums whitespace-nowrap">{kgGrouped2(fmt, it.weightG)}</td>
               <td className="px-4 text-right font-mono tabular-nums">{it.quantity}</td>
               <td className="px-4 text-right font-mono whitespace-nowrap">{fmt.q("bundle.length", it.lengthMm)}</td>
@@ -268,6 +275,11 @@ function GroupRows({ group, unit, fresh, removable, removing, onRemove, dispatch
                   {kg12Text(it, fmt)} {sectionUnit(fmt)}
                 </span>
               </div>
+              {it.poNumber ? (
+                <span className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+                  {t("packingList.po")} <span className="font-mono">{it.poNumber}</span>
+                </span>
+              ) : null}
             </div>
             {removable ? <RemoveButton className="-mr-2 shrink-0" item={it} removing={removing} onRemove={onRemove} /> : null}
           </li>

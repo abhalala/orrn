@@ -509,8 +509,15 @@
     {
       "idx": 73,
       "version": "6",
-      "when": 1797627243848,
-      "tag": "0073_whatsapp_otp",
+      "when": 1797572786410,
+      "tag": "0073_packing_list_parts",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "6",
+      "when": 1797631041752,
+      "tag": "0074_whatsapp_otp",
       "breakpoints": true
     }
   ]

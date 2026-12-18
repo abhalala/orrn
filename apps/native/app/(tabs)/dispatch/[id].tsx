@@ -38,7 +38,9 @@ import { dispatchTotals, groupItems, type ItemGroup } from "@/features/dispatch/
 import { LabelSheet } from "@/features/dispatch/label-sheet";
 import { nextStep, showsActionBar, stepPerms } from "@/features/dispatch/next-step";
 import { PackingListSection } from "@/features/dispatch/packing-list-section";
+import { PrintPartsButton, usePrintParts } from "@/features/dispatch/packing-list-parts";
 import { PasteSheet } from "@/features/dispatch/paste-sheet";
+import { PoList } from "@/features/dispatch/po-list";
 import { shipDayLine } from "@/features/dispatch/ship-date";
 import { DispatchStepper } from "@/features/dispatch/stepper";
 import { randomId } from "@/lib/random-id";
@@ -73,6 +75,9 @@ export default function DispatchDetailScreen() {
   const detail = useDispatchQuery(id);
   const status = detail.data?.dispatch.status;
   const plQuery = useQuery({ ...trpc.packingList.byDispatch.queryOptions({ dispatchId: id }), enabled: status === "completed" });
+
+  // What this dispatch's packing list prints: its own choice, else the client's defaults.
+  const parts = usePrintParts(id);
 
   const reserve = useMutation(trpc.dispatch.reserve.mutationOptions());
   const unreserve = useMutation(trpc.dispatch.unreserve.mutationOptions());
@@ -397,11 +402,21 @@ export default function DispatchDetailScreen() {
     <>
       <Stack.Screen options={{ title: d.code }} />
       <View className="flex-1 bg-canvas">
-        <Screen onRefresh={() => void Promise.all([detail.refetch(), plQuery.refetch()])} refreshing={detail.isRefetching}>
+        <Screen onRefresh={() => void Promise.all([detail.refetch(), plQuery.refetch(), parts.saved.refetch()])} refreshing={detail.isRefetching}>
           <PageHeader
             title={customerName}
             subtitle={[d.code, shipDayLine(detail.data.shipDay, format.day, t)].join(" · ")}
-            right={<Chip tone={dispatchTone(d.status)} label={t(`status.dispatch.${d.status}`)} />}
+            right={
+              <View className="flex-row items-center gap-1">
+                <Chip tone={dispatchTone(d.status)} label={t(`status.dispatch.${d.status}`)} />
+                {d.status === "draft" || d.status === "reserved" ? (
+                  // Before the list is issued the choice can only be saved, so it is for people who may change the dispatch.
+                  <Can do="dispatch.update">
+                    <PrintPartsButton dispatchId={id} parts={parts} />
+                  </Can>
+                ) : null}
+              </View>
+            }
           />
           {d.notes ? <Text className="font-sans text-[15px] leading-6 text-ink-muted">{d.notes}</Text> : null}
           <DispatchStepper status={d.status} />
@@ -413,6 +428,7 @@ export default function DispatchDetailScreen() {
               {transport.driver ? <Text className="font-sans text-[15px] text-ink-muted">{`${t("dispatch.header.driverName")}: ${transport.driver}`}</Text> : null}
             </View>
           ) : null}
+          <PoList pos={detail.data.pos} />
           {d.status !== "completed" ? <CapacityBanner capacity={detail.data.capacity} /> : null}
           {d.status !== "completed" && offNote ? (
             <View accessibilityLiveRegion="polite" testID="dispatch-off-band-note" className="rounded-card bg-tone-amber-tint p-4">
@@ -511,7 +527,7 @@ export default function DispatchDetailScreen() {
             plQuery.isPending ? (
               <LoadingBlock />
             ) : pl ? (
-              <PackingListSection list={pl} dispatchCode={d.code} regenerating={busy && sheet === "regenerate"} onRegenerate={() => openSheet("regenerate")} />
+              <PackingListSection list={pl} dispatchId={id} parts={parts} regenerating={busy && sheet === "regenerate"} onRegenerate={() => openSheet("regenerate")} />
             ) : (
               <Text className="font-sans text-[15px] text-ink-muted">{t("native.dispatch.noPackingList")}</Text>
             )

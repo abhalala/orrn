@@ -19,6 +19,8 @@ export type DraftField = {
   ref: { id: string; name: string | null } | null;
   /** The raw value held text direction controls (D-L3): the card shows a warning line. */
   marked: boolean;
+  /** A packing list parts choice: the card says it in the person's language instead of `value`. */
+  plParts?: { hide: readonly string[] | null; whenNull: "customerDefault" | "printAll" };
 };
 
 /** Why Confirm is off on a change that cannot be undone (S4, D-L3): an id with no name, or text direction marks. */

@@ -199,7 +199,7 @@ describe("routes and hub", () => {
     const owner = { company: { role: "owner" }, isPlatformAdmin: false, platformRole: null } as never;
     const packer = { company: { role: "packer" }, isPlatformAdmin: false, platformRole: null } as never;
     const keys = (m: never) => masterEntries(m).filter((e) => e.group === "plant").map((e) => e.key);
-    expect(keys(owner)).toEqual(["plantLists", "bank", "rules", "documents", "tooling"]);
-    expect(keys(packer)).toEqual(["plantLists", "documents", "tooling"]);
+    expect(keys(owner)).toEqual(["customers", "plantLists", "bank", "rules", "documents", "tooling"]);
+    expect(keys(packer)).toEqual(["customers", "plantLists", "documents", "tooling"]);
   });
 });
