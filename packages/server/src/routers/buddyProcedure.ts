@@ -14,7 +14,8 @@ const NOT_ALLOWED = "You don't have permission to do that";
  */
 export const buddyProcedure = companyProcedure.use(({ ctx, next, type }) => {
   const via = (ctx as { via?: string }).via;
-  if (via === "buddy" || ctx.impersonation || !roleMayUseBuddy(ctx.role)) {
+  // Any tool context (the buddy's grant, the owner MCP's grant) is refused: buddy.* is a browser session's only.
+  if (via !== undefined || ctx.impersonation || !roleMayUseBuddy(ctx.role)) {
     throw new TRPCError({ code: "FORBIDDEN", message: NOT_ALLOWED });
   }
   if (type === "mutation" && !requestOriginAllowed(ctx.request)) {

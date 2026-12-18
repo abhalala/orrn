@@ -1712,6 +1712,35 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
   Hermes (`lib/buddy/fakeHermes.ts`); never call a real Hermes from tests. e2e uses the `buddy-owner` dev account only.
 - **Tables** `buddy_link`, `buddy_grant`, `buddy_call`, `buddy_draft` (migration 0054) are left out of plant backups.
 
+## Owner MCP (spike, branch feat/owner-mcp)
+
+- **What.** `POST /mcp/owner` (`lib/ownerMcp/http.ts`): an owner's or plant admin's MCP client acts as that member in one
+  plant. Reads and changes run through `appRouter.createCaller` with a hand-built context (`lib/ownerMcp/grant.ts`,
+  `via: "mcp"`), so every role action, module gate, secure sign-in check and tenant scope applies. Local only for now:
+  the route sits behind the `/dev/seed` gate, and `/dev/mcp-token` mints a token for a seeded login. Spec and owner
+  questions: `.unslop-build/orrn-mcp/` (outside the repo).
+- **Decisions.** `lib/ownerMcp/decisions.ts` `OWNER_MCP_DECISIONS`, separate from `BUDDY_DECISIONS`. Every top-level
+  router has a decision; an unknown router is denied (`test/owner-mcp.test.ts`, `test/owner-mcp-security.test.ts`). Inside an allowed router every
+  procedure is a tool, new ones too, unless a path decision denies it. A denied or role-hidden procedure is absent from
+  tools/list in every mode and answers "Unknown tool" / `not_found`.
+- **Confirm.** Every change needs a confirm unless it is on the reviewed `OWNER_MCP_DECISIONS.runsAtOnce` list (empty
+  for now; security review 2026-12-11, M1). The first call answers `needs_confirm` with a `confirmId` (the `mcp_call`
+  row id) and a summary with names. Only the `orrn_confirm` tool takes a confirm id; it claims it once, within 5
+  minutes, for the same path and input. Meta mode has separate `orrn_read` and `orrn_change` tools. Queries that write
+  (`writingReads`) count as changes.
+- **Grants and log.** `mcp_grant` (migration 0071): `orrnm_` tokens with a CRC-32 checksum, SHA-256 only, 30 days,
+  owner or admin only. A grant stores its `membership_id` and `role_at_mint`; a call that finds either changed, or the
+  plant suspended, revokes the grant. The events that end buddy grants end these too: `@orrn/auth/buddy-revoke` adds an
+  `mcp_grant` update for the reasons in `MCP_EVENT_REASONS` (not for one buddy key or `replaced`). Kept apart from
+  `buddy_grant` (`buddyAccess` counts every live buddy grant). `mcp_call`: one row per JSON-RPC request with an id
+  (tools/list and unknown tools too), with IP, user agent and the input hash of every change; 120 a minute per member
+  and plant; one `rate_limited` row a minute at most; 16 MB of results a day per grant. A change writes its `mcp.call`
+  audit row before it runs and sets the outcome after. Results go through `stripOwnerSecrets` (suffix match). The
+  allowed path list is pinned by `test/owner-mcp-procedures.snapshot.tsv` (`UPDATE_OWNER_MCP_SNAPSHOT=1` to rewrite it
+  after a review). Deleting a user keeps both tables' rows (`user_id` set to null). A change too big for a summary gets
+  no confirm id. Both tables are left out of plant backups.
+- **Buddy.** `buddyProcedure` and `buddyAccess` refuse any context with `via` set, so neither tool leg reaches `buddy.*`.
+
 ## Plant masters, tool room and documents (XE ADM)
 
 - The Masters area is the single home for the plant's shared lists (XE "common services" #85). The router `masters` (`routers/plantMasters.ts`) has these parts:
@@ -2012,3 +2041,32 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
 - Never push, deploy or merge to `main`/`prod` from a task worktree. Promotion is `docs/DEPLOY_PROMOTION.md`: green `wt/FP` shas reach `main` (dev only) through the peer session the owner named (D33), and `prod` moves only on the owner's explicit go. What only the owner can do is listed in `docs/OWNER_HANDOVER.md`; what is still to build is `TODO.md`.
 - Migrations after the head are additive and strictly consecutive; a step that changes existing data is named in the PROMOTE message and in `docs/DEPLOY_PROMOTION.md` (today `0038` retires duplicate live reason codes, `0041` rebuilds `ageing_hardness` and `0046` ends every session once, for the host-only cookie of security review 2026-11-04).
 - Accounts stay outside ORRN (O1): no accounting, GST e-invoice / e-way bill, Tally export or invoicing inside the app. Prices on orders and dispatch value are optional operational data. The XE-PRICE proforma is a print with an estimated GST line, not a tax invoice or a ledger document.
+
+## WhatsApp bot (design 2026-12-17, branch feat/whatsapp-bot)
+
+Spec: `docs/superpowers/specs/2026-12-17-whatsapp-bot-design.md`. The bot itself is a separate private repo.
+
+- **It is a channel of the owner MCP**, not a second one: `POST /mcp/whatsapp` runs `handleOwnerMcpRequest` with
+  `channel: "whatsapp"`. Decisions, confirm ids and the call log are shared. A grant works on its own channel only.
+- **One secret, the bot's.** `x-orrn-bot-key` (`WHATSAPP_BOT_KEY`) proves the bot; staff never handle a key or a token. A call
+  also names the sender's number and WhatsApp account, the orrn user and the link (`x-orrn-phone`, `-account`, `-user`,
+  `-link`), and runs only while they belong together. The first message ties a link to its account; another account on the
+  same number (a reused SIM) ends it. 403 = wrong bot key, 401 = not linked (any more). The key can act as any linked person, so it lives on the
+  bot's machine only.
+- **Every role may link** (`MCP_CHANNEL_ROLES`), and gets exactly that role's rights, because each call goes through
+  `appRouter.createCaller` as that member. Never add a right here.
+- **Linking** (`lib/whatsapp/link.ts`), once; the link has no end date and stops after 60 unused days, or on a role change,
+  removal, password reset or suspension. A holder of `users.manage` types a floor member's number (`ADMIN_LINK_ROLES`,
+  `whatsapp.links.add`). Owner, admin, manager, office and accountant link themselves: a code from Settings > WhatsApp sent
+  from that number (one use, 10 minutes, burned after 5 tries from other numbers, hash only). Keep it so: a typed number
+  proves nothing about who holds it. An admin's link never replaces one a member proved, ends when that admin may no longer
+  link, and does not count as a secure sign-in. Both need a sign-in at most 10 minutes old.
+- **Edits in changes.** An edit outside `KEEPS_WHAT_IS_NOT_SENT` (`rules.ts`) must send every field, because many clear what is
+  not sent. Add a path there only after reading its `.set()`. **Lists in changes.** Only the paths in `LISTS_IN_CHAT` (`rules.ts`) may carry a list; elsewhere a list can replace the saved
+  one and the summary would not show what goes away.
+- **Changes** answer `needs_confirm` with a summary made here (`summaryForChat`). `orrn_confirm` is not in the bot's
+  `tools/list`: the bot calls it itself after the person's own YES, so the model cannot confirm for anybody.
+- **Groups.** `_meta.openInGroup` (`lib/whatsapp/rules.ts`) says if a result may be shown in a staff group. A new read is
+  private until it is added there; the snapshot in `whatsapp.test.ts` shows the list.
+- **On** = the key is set (32+ characters) and the slug is in `WHATSAPP_COMPANIES`. Removing the slug or changing the key
+  stops every link at once.

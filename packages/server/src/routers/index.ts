@@ -62,6 +62,8 @@ export const appRouter = router({
   portal: lazy(() => import("./portal").then((m) => m.portalRouter)),
   ingest: lazy(() => import("./ingest/index").then((m) => m.ingestRouter)),
   buddy: lazy(() => import("./buddy").then((m) => m.buddyRouter)),
+  // The WhatsApp bot: a person links their own number (design 2026-12-17).
+  whatsapp: lazy(() => import("./whatsapp").then((m) => m.whatsappRouter)),
   // XE parity lane REG (#18, #34), module `complaints`.
   complaints: lazy(() => import("./complaint").then((m) => m.complaintRouter)),
   // XE parity lane ADM: plant masters and rules, tool room extras, the document register.

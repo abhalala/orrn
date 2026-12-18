@@ -18,7 +18,7 @@ import { drizzle } from "drizzle-orm/d1";
 
 /**
  * The buddy revoke as raw statements for the D1 HTTP query API: the same statements as `@orrn/auth/buddy-revoke`
- * (built, never run, on a database handle with no binding), in order: drafts, grants, links.
+ * (built, never run, on a database handle with no binding), in order: drafts, grants, owner MCP grants, links.
  */
 export function buddyRevokeQueries(userId: string, at: Date): { sql: string; params: unknown[] }[] {
   // Not `createDb`: it reads the Worker env (`cloudflare:workers`), which a bun script does not have.

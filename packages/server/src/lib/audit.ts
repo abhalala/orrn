@@ -36,9 +36,16 @@ export type AuditInput = {
  * `buddy.draft.confirm` audit row still names the result.
  */
 function withBuddyMeta(ctx: object, meta: Record<string, unknown> | undefined): Record<string, unknown> {
-  const draftId = (ctx as { buddyDraftId?: unknown }).buddyDraftId;
-  if (typeof draftId !== "string" || draftId === "") return meta ?? {};
-  return { ...(meta ?? {}), buddyDraftId: draftId };
+  const c = ctx as { buddyDraftId?: unknown; via?: unknown; mcpGrantId?: unknown; mcpCallId?: unknown };
+  let out = meta ?? {};
+  if (typeof c.buddyDraftId === "string" && c.buddyDraftId !== "") out = { ...out, buddyDraftId: c.buddyDraftId };
+  // Owner MCP (spike): the write came from an MCP client acting as the member. Same caveat as above: a procedure
+  // that hands a narrowed copy of the context loses it, and the call's own `mcp.call` row still names the path.
+  if (c.via === "mcp" && typeof c.mcpGrantId === "string") {
+    // Its own key: `meta.via` is taken (die trial "close", onboarding, late entry).
+    out = { ...out, mcp: { grantId: c.mcpGrantId, ...(typeof c.mcpCallId === "string" ? { callId: c.mcpCallId } : {}) } };
+  }
+  return out;
 }
 
 export function auditInsert(
