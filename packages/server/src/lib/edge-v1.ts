@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, not, or, sql, type SQL } from "drizzle-orm";
 
 import { unwrapSecret, wrapSecret } from "@orrn/crypto";
 import type { OrrnDb } from "@orrn/db";
@@ -935,9 +935,83 @@ export async function enqueueEdgeCancelCommand(
   return { commandId };
 }
 
+/** Over the outer `edge_command`: a label of a bundle that is void now. */
+const labelOfVoidBundle = sql`("edge_command"."kind" = 'print_job' and exists (
+  select 1 from print_log vl
+  inner join bundle vb on vb.id = vl.bundle_id and vb.company_id = vl.company_id
+  where vl.id = "edge_command"."print_log_id" and vl.company_id = "edge_command"."company_id" and vb.status = 'void'
+))`;
+
+/** Over the outer `edge_command`: waiting in orrn, or handed over with no answer within its lease. */
+const claimableAt = (now: Date) =>
+  or(eq(edgeCommand.state, "queued"), and(eq(edgeCommand.state, "leased"), lte(edgeCommand.leaseExpiresAt, now)));
+
+/**
+ * Takes the labels of void bundles off a node's queue, so they are never handed over. One that was handed
+ * over without an answer also has its `cancel_job` (`cancelVoidedLabels`); should it have printed after
+ * all, the node's own report still overwrites `cancelled`.
+ */
+async function withholdVoidedLabels(db: OrrnDb, node: { companyId: string; deploymentId: string }, now: Date): Promise<void> {
+  const resolutionJson = JSON.stringify({ outcome: "rejected", resolution: "cancelled", agentJobId: null, detail: "Bundle is void" });
+  const mine = and(eq(edgeCommand.companyId, node.companyId), eq(edgeCommand.deploymentId, node.deploymentId));
+  await atomicBatch(db, [
+    db
+      .update(edgeCommand)
+      .set({ state: "rejected", resolvedAt: now, resolutionJson, updatedAt: now })
+      .where(and(mine, claimableAt(now), labelOfVoidBundle)),
+    db
+      .update(printLog)
+      .set({ status: "cancelled", responseText: "Bundle is void", updatedAt: now })
+      .where(
+        and(
+          eq(printLog.companyId, node.companyId),
+          eq(printLog.deploymentId, node.deploymentId),
+          inArray(printLog.status, ["queued", "accepted"]),
+          sql`exists (
+            select 1 from edge_command wc
+            where wc.id = "print_log"."command_id" and wc.company_id = "print_log"."company_id"
+              and wc.state = 'rejected' and wc.resolution_json = ${resolutionJson}
+          )`,
+        ),
+      ),
+  ]);
+}
+
+/**
+ * Asks the print computers to drop the labels they already hold for bundles just made void. Labels still
+ * waiting in orrn need nothing: `pollEdgeCommands` never hands them over. Run it after the void landed. It
+ * never throws: the bundle is void whether or not its label can still be stopped.
+ * @param bundleIds a subquery or list for `print_log.bundle_id in (...)`.
+ */
+export async function cancelVoidedLabels(db: OrrnDb, companyId: string, bundleIds: SQL): Promise<void> {
+  try {
+    const held = await db
+      .select({ id: printLog.id, deploymentId: spoolDeployment.id, agentJobId: printLog.spoolJobId, jobKey: printLog.jobKey })
+      .from(printLog)
+      .innerJoin(bundle, and(eq(bundle.id, printLog.bundleId), eq(bundle.companyId, printLog.companyId), eq(bundle.status, "void")))
+      .innerJoin(spoolDeployment, and(eq(spoolDeployment.id, printLog.deploymentId), eq(spoolDeployment.companyId, printLog.companyId), isNotNull(spoolDeployment.installId)))
+      .leftJoin(edgeCommand, and(eq(edgeCommand.id, printLog.commandId), eq(edgeCommand.companyId, printLog.companyId)))
+      .where(
+        and(
+          eq(printLog.companyId, companyId),
+          sql`${printLog.bundleId} in (${bundleIds})`,
+          inArray(printLog.status, ["queued", "accepted"]),
+          // A label with no command was started on the print computer itself.
+          or(isNull(edgeCommand.id), gt(edgeCommand.deliveryCount, 0)),
+        ),
+      );
+    for (const job of held) {
+      await enqueueEdgeCancelCommand(db, { companyId, deploymentId: job.deploymentId, printLogId: job.id, agentJobId: job.agentJobId, jobKey: job.jobKey, reason: "Bundle is void" });
+    }
+  } catch (error) {
+    console.error("cancel labels of void bundles failed", error instanceof Error ? error.message : String(error));
+  }
+}
+
 /**
  * Polls up to `limit` (max 10) eligible commands for the node, leasing each for 60 seconds.
  * Re-leases expired `leased` rows with the same `commandId` and incremented `deliveryCount`.
+ * Labels of void bundles are cancelled instead of handed over.
  * Also updates node heartbeat, `appliedConfigVersion`, and `reportedPrinters`.
  */
 export async function pollEdgeCommands(
@@ -1004,25 +1078,22 @@ export async function pollEdgeCommands(
     .where(and(eq(spoolDeployment.id, input.deploymentId), eq(spoolDeployment.companyId, input.companyId)))
     .get();
 
-  const candidates = await db
-    .select()
-    .from(edgeCommand)
-    .where(
-      and(
-        eq(edgeCommand.deploymentId, input.deploymentId),
-        eq(edgeCommand.companyId, input.companyId),
-        or(
-          eq(edgeCommand.state, "queued"),
-          and(eq(edgeCommand.state, "leased"), lte(edgeCommand.leaseExpiresAt, now)),
-        ),
-      ),
-    )
-    .orderBy(asc(edgeCommand.createdAt), asc(edgeCommand.id))
-    .limit(limit)
-    .all();
+  const readCandidates = () =>
+    db
+      .select({ row: edgeCommand, ofVoid: sql<number>`${labelOfVoidBundle}` })
+      .from(edgeCommand)
+      .where(and(eq(edgeCommand.deploymentId, input.deploymentId), eq(edgeCommand.companyId, input.companyId), claimableAt(now)))
+      .orderBy(asc(edgeCommand.createdAt), asc(edgeCommand.id))
+      .limit(limit)
+      .all();
+  let candidates = await readCandidates();
+  if (candidates.some((c) => c.ofVoid)) {
+    await withholdVoidedLabels(db, input, now);
+    candidates = await readCandidates();
+  }
 
   const leasedCommands: EdgeLeasedCommand[] = [];
-  for (const row of candidates) {
+  for (const { row } of candidates) {
     const leaseId = crypto.randomUUID();
     const nextDeliveryCount = row.deliveryCount + 1;
     const claimed = await db
@@ -1040,6 +1111,8 @@ export async function pollEdgeCommands(
           eq(edgeCommand.deploymentId, input.deploymentId),
           eq(edgeCommand.companyId, input.companyId),
           eq(edgeCommand.deliveryCount, row.deliveryCount),
+          // Made void since the read above: the next poll takes it off the queue.
+          not(labelOfVoidBundle),
           or(
             eq(edgeCommand.state, "queued"),
             and(

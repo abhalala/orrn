@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12671 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12717 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -2387,7 +2387,7 @@ Counts: 12671 screen strings in 60 groups, 45 guides with 866 strings.
 | `collectors.backlog` | {count} waiting to send | {count} भेजने बाकी |
 | `collectors.error` | Last problem: {message} | आखिरी दिक्कत: {message} |
 
-### settings (380)
+### settings (417)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2418,6 +2418,43 @@ Counts: 12671 screen strings in 60 groups, 45 guides with 866 strings.
 | `tabs.security` | Security | सुरक्षा |
 | `tabs.signIn` | Sign-in | साइन-इन |
 | `tabs.buddy` | Buddy | Buddy |
+| `tabs.whatsapp` | WhatsApp | WhatsApp |
+| `whatsapp.title` | orrn on WhatsApp | WhatsApp पर orrn |
+| `whatsapp.intro` | Link your number to ask orrn questions and make changes from WhatsApp. The bot can do what you can do in orrn, and nothing more. What you ask and the plant data in the answer go to DeepSeek, the service that writes the replies. | अपना नंबर जोड़ें, फिर WhatsApp से orrn से सवाल पूछें और बदलाव करें. बॉट वही कर सकता है जो आप orrn में कर सकते हैं, उससे ज़्यादा नहीं. आपका सवाल और जवाब में आया प्लांट का डेटा DeepSeek को जाता है, जो जवाब लिखता है. |
+| `whatsapp.off` | The WhatsApp bot is not on for this plant. | इस प्लांट के लिए WhatsApp बॉट चालू नहीं है. |
+| `whatsapp.phone` | Your WhatsApp number | आपका WhatsApp नंबर |
+| `whatsapp.phoneHint` | With country code, or 10 digits for India. | देश के कोड के साथ, या भारत के लिए 10 अंक. |
+| `whatsapp.getCode` | Get a code | कोड लें |
+| `whatsapp.codeLabel` | Your code | आपका कोड |
+| `whatsapp.codeSteps` | From WhatsApp on {phone}, send this message to the bot at {bot}: | {phone} वाले WhatsApp से यह संदेश बॉट को {bot} पर भेजें: |
+| `whatsapp.codeStepsNoBot` | From WhatsApp on {phone}, send this message to the bot: | {phone} वाले WhatsApp से यह संदेश बॉट को भेजें: |
+| `whatsapp.codeLife` | It works once, until {time}, and only from that number. Do not share it. | यह एक बार, {time} तक, और सिर्फ़ उसी नंबर से चलता है. इसे किसी को न दें. |
+| `whatsapp.open` | Open WhatsApp | WhatsApp खोलें |
+| `whatsapp.check` | I sent it | भेज दिया |
+| `whatsapp.askAdmin` | Ask an owner or admin to link your number. | अपना नंबर जुड़वाने के लिए मालिक या एडमिन से कहें. |
+| `whatsapp.notYet` | Not linked yet. Send the message, then check again. | अभी जुड़ा नहीं. संदेश भेजें, फिर दोबारा देखें. |
+| `whatsapp.linked` | Linked to {phone}. | {phone} से जुड़ा है. |
+| `whatsapp.unlink` | Unlink | हटाएँ |
+| `whatsapp.unlinked` | WhatsApp unlinked. | WhatsApp हटा दिया. |
+| `whatsapp.failed` | That did not go through. Check the number and try again. | यह नहीं हो पाया. नंबर देखें और फिर कोशिश करें. |
+| `whatsapp.freshSignIn` | Sign in again to link WhatsApp. This stops someone else linking their phone on a computer you left signed in. | WhatsApp जोड़ने के लिए फिर से साइन इन करें. इससे कोई और आपके खुले कंप्यूटर पर अपना फ़ोन नहीं जोड़ सकता. |
+| `whatsapp.members` | Linked members | जुड़े हुए लोग |
+| `whatsapp.membersIntro` | Everyone in this plant whose WhatsApp is linked. Unlink a lost phone here. | इस प्लांट में जिनका WhatsApp जुड़ा है. खोए हुए फ़ोन को यहाँ से हटाएँ. |
+| `whatsapp.none` | Nobody has linked WhatsApp yet. | अभी किसी ने WhatsApp नहीं जोड़ा. |
+| `whatsapp.lastUsed` | Last used {time} | आख़िरी बार {time} |
+| `whatsapp.neverUsed` | Not used yet | अभी इस्तेमाल नहीं हुआ |
+| `whatsapp.unlinkOther` | Unlink {name} | {name} को हटाएँ |
+| `whatsapp.startOver` | Change the number or get a new code | नंबर बदलें या नया कोड लें |
+| `whatsapp.add` | Link a floor member | फ़्लोर के व्यक्ति को जोड़ें |
+| `whatsapp.addIntro` | Type their WhatsApp number and they can message the bot straight away. A wrong digit gives a stranger their rights, so check it. Owners, admins, managers and office link themselves with a code. | उनका WhatsApp नंबर लिखें, फिर वे सीधे बॉट को संदेश भेज सकते हैं. एक गलत अंक से उनके अधिकार किसी अजनबी को मिल जाते हैं, इसलिए नंबर जाँच लें. मालिक, एडमिन, मैनेजर और ऑफ़िस वाले कोड से खुद जोड़ते हैं. |
+| `whatsapp.person` | Member | व्यक्ति |
+| `whatsapp.pickPerson` | Choose a member | व्यक्ति चुनें |
+| `whatsapp.theirPhone` | Their WhatsApp number | उनका WhatsApp नंबर |
+| `whatsapp.addButton` | Link number | नंबर जोड़ें |
+| `whatsapp.added` | {phone} is linked to {name}. | {phone} अब {name} से जुड़ा है. |
+| `whatsapp.addFailed` | Not linked. Check the number. If the person or the number is linked already, unlink that first. | नहीं जुड़ा. नंबर देखें. अगर यह व्यक्ति या नंबर पहले से जुड़ा है, तो पहले उसे हटाएँ. |
+| `whatsapp.addSecure` | This plant asks for a secure sign-in, so each member links with a code from this page. | इस प्लांट में सुरक्षित साइन इन ज़रूरी है, इसलिए हर व्यक्ति इसी पेज से कोड लेकर जोड़े. |
+| `whatsapp.nobodyToAdd` | There are no floor members in this plant yet. Add them in Team first. | इस प्लांट में अभी फ़्लोर का कोई व्यक्ति नहीं है. पहले टीम में जोड़ें. |
 | `security.title` | Sign-in | साइन-इन |
 | `security.body` | How people in this plant sign in. | इस प्लांट के लोग कैसे साइन इन करते हैं। |
 | `security.require` | Require secure sign-in | सुरक्षित साइन-इन ज़रूरी करें |
@@ -11810,7 +11847,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (495)
+### audit (504)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -11875,6 +11912,8 @@ Please check, Lalubhai:
 | `subjectTypes.ingest_hole` | Import layout | इम्पोर्ट का लेआउट |
 | `subjectTypes.buddy_draft` | Buddy change | Buddy का बदलाव |
 | `subjectTypes.buddy_grant` | Hermes connection | Hermes कनेक्शन |
+| `subjectTypes.whatsapp_link` | WhatsApp link | WhatsApp लिंक |
+| `subjectTypes.mcp_call` | Assistant request | असिस्टेंट का काम |
 | `subjectTypes.qa_check` | Quality check | गुणवत्ता जांच |
 | `subjectTypes.qa_temper` | Temper | टेम्पर |
 | `subjectTypes.qa_station` | Inspection point | जांच स्थान |
@@ -11994,6 +12033,13 @@ Please check, Lalubhai:
 | `actions.buddy__grant__revoke` | Hermes disconnected from Buddy | Hermes को Buddy से हटाया |
 | `actions.buddy__grant__renew` | Hermes connection renewed | Hermes कनेक्शन बढ़ाया |
 | `actions.buddy__draft__report` | Buddy row check reported | Buddy की लाइन जांच का नतीजा दर्ज हुआ |
+| `actions.whatsapp__code` | WhatsApp code made | WhatsApp कोड बनाया |
+| `actions.whatsapp__link` | WhatsApp linked | WhatsApp जोड़ा |
+| `actions.whatsapp__unlink` | WhatsApp unlinked | WhatsApp हटाया |
+| `actions.whatsapp__read` | Looked up from WhatsApp | WhatsApp से देखा |
+| `actions.whatsapp__change` | Changed from WhatsApp | WhatsApp से बदला |
+| `actions.mcp__call` | Changed through an assistant | असिस्टेंट से बदला |
+| `actions.mcp__grant__create` | Assistant connected | असिस्टेंट जोड़ा |
 | `actions.bundle__import` | Bundles imported | बंडल इंपोर्ट किए |
 | `actions.bundle__correct` | Packed bundle changed | पैक किया bundle बदला |
 | `actions.bundle__receipt__add` | Bundle added to a packing session | पैकिंग सेशन में bundle जोड़ा |

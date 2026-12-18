@@ -1,0 +1,38 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`what a call may do a staff group sees floor reads of floor roles only 1`] = `
+[
+  "ageing.batches.get",
+  "ageing.batches.list",
+  "bundle.getBundle",
+  "bundle.getBySerial",
+  "bundle.getGroup",
+  "bundle.listBundles",
+  "bundle.listGroups",
+  "bundle.stockSummary",
+  "count.get",
+  "count.list",
+  "die.boardCounts",
+  "die.get",
+  "die.list",
+  "dieInstance.get",
+  "dieInstance.issues.list",
+  "dieInstance.list",
+  "dieInstance.runs",
+  "foundry.billets.stock",
+  "foundry.casts.get",
+  "foundry.casts.list",
+  "foundry.stock.billets",
+  "press.downtime.list",
+  "press.lines.list",
+  "press.queue.list",
+  "press.runs.get",
+  "press.runs.list",
+  "stock.balance",
+  "stock.byDieLength",
+  "stock.byLocation",
+  "stock.byYard",
+  "stock.locations.list",
+  "stock.rejections",
+]
+`;

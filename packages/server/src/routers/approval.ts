@@ -236,6 +236,15 @@ export const approvalRouter = router({
         await settleCancelNow(ctx.db, ctx.companyId, row.subjectId, currentIrpAdapter(), decidedAt.getTime());
       }
 
+      if (row.kind === "phantom_void" && input.decision === "approved") {
+        const { cancelVoidedLabels } = await import("../lib/edge-v1");
+        await cancelVoidedLabels(
+          ctx.db,
+          ctx.companyId,
+          sql`select cl.bundle_id from count_line cl where cl.company_id = ${ctx.companyId} and cl.approval_id = ${row.id} and cl.resolution = 'voided'`,
+        );
+      }
+
       return { id: row.id, status: input.decision, decidedAt };
     }),
 });
