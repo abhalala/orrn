@@ -29,6 +29,8 @@ export type BundleBlock = {
   choices?: BundleChoice[];
   /** `held_for_order` (FP-OP-17): the sales order it is held for (`customerName` is its customer). */
   orderNumber?: string | null;
+  /** `owned_die` while setting up, owner not named yet: the customer to ask about; sent again with `confirmUnknownOwner`. */
+  confirmFor?: string;
 };
 
 /** One refused code as `dispatch.scan` / `addBundlesBySerial` report it (D12). */
@@ -44,6 +46,7 @@ export type RefusedRow = {
   sendCode?: string;
   /** `held_for_order`: the sales order it is held for. */
   orderNumber?: string | null;
+  confirmFor?: string;
 };
 
 /** Vehicle load against capacity as the server reports it (FP-PK-12; warn only). */
@@ -124,6 +127,7 @@ export function blockOf(report: AddBundlesReport, serial: string): ({ serial: st
           candidates: refused.candidates,
           choices: refused.choices,
           orderNumber: refused.orderNumber ?? null,
+          confirmFor: refused.confirmFor,
         }
       : {}),
     serial,
@@ -155,7 +159,7 @@ export function renderScanMessage(t: Translate, message: ScanMessage): string {
 export type AddOutcome =
   | { kind: "added"; serial: string }
   | { kind: "already"; serial: string }
-  | { kind: "rejected"; serial: string; message: ScanMessage; code?: BundleBlockCode; candidates?: string[]; choices?: BundleChoice[] }
+  | { kind: "rejected"; serial: string; message: ScanMessage; code?: BundleBlockCode; candidates?: string[]; choices?: BundleChoice[]; confirmFor?: string }
   | { kind: "notFound"; serial: string };
 
 /** The outcome for one scanned serial in an add report. */
@@ -169,6 +173,7 @@ export function addOutcome(report: AddBundlesReport, serial: string): AddOutcome
       serial,
       message: blockMessage(blocked),
       ...(blocked.code ? { code: blocked.code } : {}),
+      ...(blocked.confirmFor ? { confirmFor: blocked.confirmFor } : {}),
       ...(blocked.code === "ambiguous" && blocked.candidates ? { candidates: blocked.candidates, choices: blocked.choices } : {}),
     };
   }
@@ -192,6 +197,7 @@ export type ScanResultRow = {
   orderNumber?: string | null;
   candidates: string[];
   choices?: BundleChoice[];
+  confirmFor?: string;
   /** The office let a bundle with no order line through (`allowUnassigned`). */
   note: "unassigned" | null;
 };
@@ -218,8 +224,10 @@ export function resultOutcome(r: ScanResultRow): AddOutcome {
           candidates: r.candidates,
           choices: r.choices,
           orderNumber: r.orderNumber ?? null,
+          confirmFor: r.confirmFor,
         }),
         code: r.outcome,
+        ...(r.confirmFor ? { confirmFor: r.confirmFor } : {}),
         ...(r.outcome === "ambiguous" ? { candidates: r.candidates, choices: r.choices } : {}),
       };
   }
@@ -243,6 +251,7 @@ export function blockMessage(block: BundleBlock): ScanMessage {
         ? { key: "scan.continuous.wrongCustomer", vars: { name: block.customerName } }
         : { key: "scan.continuous.wrongCustomerOther" };
     case "owned_die":
+      if (block.confirmFor) return { key: "scan.continuous.askUnknownOwner", vars: { customer: block.confirmFor } };
       return block.customerName
         ? { key: "scan.continuous.dieOwned", vars: { name: block.customerName } }
         : { key: "scan.continuous.dieOwnedOther" };

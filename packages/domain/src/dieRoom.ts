@@ -297,6 +297,42 @@ export function decideDieOwner(input: {
   return { ok: false, block: "owned", ownerCustomerId: owner };
 }
 
+/** What "Setting up" let the ownership gate pass without. `no_copy`: no die copy was named. */
+export type DieOwnerSetupNote = "no_copy" | "no_order" | "owner_unknown";
+
+/**
+ * "Setting up" (`settings.settingUp`): may a die the strict gate refused go through for now, and what is
+ * missing? Null = still refused. A known owner's material never passes for another customer, and a copy of
+ * another known owner has to be named first, so that ownership is never lost.
+ */
+export function setupDieOwner(input: {
+  /** The effective owner (`dieOwnership`), null when nobody is named. */
+  ownerId: string | null;
+  /** A customer's die with the owner's name still to fill in. */
+  ownerUnknown: boolean;
+  hasCopy: boolean;
+  /** Copies of the section that can be named today (retired and pending ones left out). */
+  readyCopies: number;
+  /** Without a copy named: some copy of the section belongs to a known customer other than this one. */
+  otherOwnerCopy: boolean;
+  customerId: string | null;
+  /** `order`: an order line that pins the die. Press plans and die issue have no setup rule. */
+  purpose: "pack" | "dispatch" | "order";
+}): DieOwnerSetupNote[] | null {
+  const { ownerId, ownerUnknown, hasCopy, customerId, purpose } = input;
+  if (ownerId === null && !ownerUnknown) return null;
+  // Only packing has no customer yet; the bundle keeps its die, so the dispatch still checks the owner.
+  if (customerId === null && purpose !== "pack") return null;
+  if (ownerId !== null && customerId !== null && customerId !== ownerId) return null;
+  // At pack a copy that can be named is named; bundles already packed without one cannot name it any more.
+  if (!hasCopy && (input.otherOwnerCopy || (purpose === "pack" && input.readyCopies > 0))) return null;
+  const notes: DieOwnerSetupNote[] = [];
+  if (!hasCopy) notes.push("no_copy");
+  if (ownerId === null) notes.push("owner_unknown");
+  else if (customerId === null) notes.push("no_order");
+  return notes.length > 0 ? notes : null;
+}
+
 // ---------------------------------------------------------------------------
 // Die issue (FP-DR-16, C6, C43)
 // ---------------------------------------------------------------------------

@@ -71,6 +71,12 @@ export function noOrderCodes(r: AddBundlesReport): string[] {
   return (r.refused ?? []).filter((x) => x.code === "unassigned").map((x) => x.sendCode ?? x.serial);
 }
 
+/** What "Send to {customer}" sends: the bundles whose die has no named owner yet ("Setting up"), and that customer. */
+export function askOwnerRows(r: AddBundlesReport): { codes: string[]; customer: string } | null {
+  const rows = (r.refused ?? []).filter((x) => x.confirmFor);
+  return rows.length > 0 ? { codes: rows.map((x) => x.sendCode ?? x.serial), customer: rows[0]!.confirmFor! } : null;
+}
+
 /** The report after `typed` was answered by adding the picked bundle: the question goes, the answer takes its place. */
 export function withPicked(r: AddBundlesReport, typed: string, picked: AddBundlesReport, sent: string): AddBundlesReport {
   const not = (s: string) => s !== typed;

@@ -194,6 +194,7 @@ export const AUDIT_ACTION_WORDS: ReadonlySet<string> = new Set([
   "die_work.trial",
   "dispatch.addBundle",
   "dispatch.add_unassigned",
+  "dispatch.add_owner_unknown",
   "dispatch.cancel",
   "dispatch.capacity_override",
   "dispatch.complete",

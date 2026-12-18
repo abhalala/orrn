@@ -16,7 +16,7 @@ import { trpcClient } from "@/shared/utils/trpc";
 
 import { CapacityBanner } from "./capacity-banner";
 import { overLineText } from "./over-tolerance";
-import { addInChunks, askedRows, noOrderCodes, withPicked, type ChunkedAddResult } from "./paste";
+import { addInChunks, askedRows, askOwnerRows, noOrderCodes, withPicked, type ChunkedAddResult } from "./paste";
 import { useFmt } from "@/shared/lib/fmt";
 
 type Props = {
@@ -69,22 +69,33 @@ export function PasteSerialsSheet({ open, onOpenChange, dispatchId, onAdded }: P
   // The office adds the refused "not on a sales order" bundles anyway (D12, order.manage): the report
   // moves them from refused to added and the screen behind refreshes.
   const [addingAnyway, setAddingAnyway] = useState(false);
-  const addAnyway = async (serials: string[]) => {
+  const addAnyway = async (serials: string[], lift: { allowUnassigned: true } | { confirmUnknownOwner: true }) => {
     if (phase.kind !== "report" || serials.length === 0) return;
     setAddingAnyway(true);
     try {
-      const r = (await sendOnce((clientRequestId) =>
-        trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials, allowUnassigned: true, clientRequestId }),
-      )) as AddBundlesReport;
+      // A long paste can hold more than one call takes.
+      const sent = await addInChunks(
+        serials,
+        (chunk) =>
+          sendOnce((clientRequestId) =>
+            "allowUnassigned" in lift
+              ? trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: chunk, ...lift, clientRequestId })
+              : trpcClient.dispatch.scan.mutate({ id: dispatchId, serials: chunk, ...lift, clientRequestId }),
+          ) as Promise<AddBundlesReport>,
+      );
+      if (sent.error && sent.report.added.length === 0) throw sent.error;
+      const r = sent.report;
       const done = new Set(r.added);
       const next: AddBundlesReport = {
         ...phase.result.report,
         added: [...phase.result.report.added, ...r.added],
         unavailable: phase.result.report.unavailable.filter((u) => !done.has(u.serial)),
         refused: (phase.result.report.refused ?? []).filter((x) => !done.has(x.serial)),
+        ...(r.overTolerance?.length ? { overTolerance: r.overTolerance } : {}),
+        ...(r.capacity ? { capacity: r.capacity } : {}),
       };
       if (r.added.length > 0) onAdded(r);
-      setPhase({ kind: "report", result: { ...phase.result, report: next }, total: phase.total });
+      setPhase({ kind: "report", result: { ...phase.result, report: next, ...(sent.error ? { error: sent.error } : {}) }, total: phase.total });
     } catch (e) {
       setPhase({ kind: "report", result: { ...phase.result, error: e }, total: phase.total });
     } finally {
@@ -169,7 +180,8 @@ export function PasteSerialsSheet({ open, onOpenChange, dispatchId, onAdded }: P
           result={phase.result}
           total={phase.total}
           headingRef={reportHeading}
-          onAddAnyway={(serials) => void addAnyway(serials)}
+          onAddAnyway={(serials) => void addAnyway(serials, { allowUnassigned: true })}
+          onSendUnknownOwner={(serials) => void addAnyway(serials, { confirmUnknownOwner: true })}
           onPick={(typed, choice) => void pick(typed, choice)}
           addingAnyway={addingAnyway}
         />
@@ -251,6 +263,7 @@ function PasteReport({
   total,
   headingRef,
   onAddAnyway,
+  onSendUnknownOwner,
   onPick,
   addingAnyway,
 }: {
@@ -258,6 +271,7 @@ function PasteReport({
   total: number;
   headingRef: React.Ref<HTMLHeadingElement>;
   onAddAnyway(serials: string[]): void;
+  onSendUnknownOwner(serials: string[]): void;
   onPick(typed: string, choice: BundleChoice): void;
   addingAnyway: boolean;
 }) {
@@ -266,6 +280,7 @@ function PasteReport({
   const lines = reportLines(t, result.report);
   const done = total - result.unsent.length;
   const noOrder = noOrderCodes(result.report);
+  const ask = askOwnerRows(result.report);
 
   return (
     <div className="flex flex-col gap-4 pt-1">
@@ -298,6 +313,14 @@ function PasteReport({
             <p className="m-0 text-[13px] leading-5 text-muted-foreground">{t("scan.continuous.addAnywayHint")}</p>
           </div>
         </Can>
+      ) : null}
+      {ask ? (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <p className="m-0 text-[14px] leading-5">{t("scan.continuous.askUnknownOwner", { customer: ask.customer })}</p>
+          <Button variant="secondary" size="lg" loading={addingAnyway} onClick={() => onSendUnknownOwner(ask.codes)} data-testid="send-unknown-owner">
+            {t("scan.continuous.sendUnknownOwner", { customer: ask.customer })} ({ask.codes.length})
+          </Button>
+        </div>
       ) : null}
       {lines.map((l) => (
         <section key={l.kind} aria-label={l.text} className="flex flex-col gap-2">

@@ -363,6 +363,8 @@ export const companyRouter = router({
         priceOnSalesOrder: z.boolean().optional(),
         dieRequiredOnSalesOrder: z.boolean().optional(),
         portalEnabled: z.boolean().optional(),
+        /** "Setting up": blocks caused only by missing or unreviewed master data become notes. */
+        settingUp: z.boolean().optional(),
         /** null = automatic (on after the first locked melt, FP-FD-16). */
         requireCastOnBundle: z.boolean().nullable().optional(),
         /** Die room (FP-DR-17): new copies and copies back from the maker start on trial; `naming`: how a new die gets its number. */
@@ -523,7 +525,7 @@ export const companyRouter = router({
           }
         }
       }
-      for (const key of ["dieBands", "priceOnSalesOrder", "dieRequiredOnSalesOrder", "portalEnabled", "locale"] as const) {
+      for (const key of ["dieBands", "priceOnSalesOrder", "dieRequiredOnSalesOrder", "portalEnabled", "settingUp", "locale"] as const) {
         if (input[key] !== undefined) patch[key] = input[key];
       }
       if (input.requireCastOnBundle !== undefined) patch.requireCastOnBundle = input.requireCastOnBundle;

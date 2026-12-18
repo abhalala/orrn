@@ -34,8 +34,9 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  // A refusal the office can answer here. The button sits in the sheet: a toast's button lies under the open sheet.
-  const [ask, setAsk] = useState<{ serial: string; code: string } | null>(null);
+  // A refusal that can be answered here: on no order (the office), or a die whose owner is not named yet
+  // (`customer`, "Setting up"). The button sits in the sheet: a toast's button lies under the open sheet.
+  const [ask, setAsk] = useState<{ serial: string; code: string; customer?: string } | null>(null);
   // Counts the times the sheet closed: an answer that comes after that leaves no line or button for the next open.
   const closed = useRef(0);
 
@@ -71,6 +72,7 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
         say(`${serial}: ${why}`);
         // The office may put a bundle that is not on any order on the load anyway (D12).
         if (outcome.code === "unassigned" && canAddAnyway && closed.current === opened) setAsk({ serial, code });
+        else if (outcome.confirmFor && closed.current === opened) setAsk({ serial, code, customer: outcome.confirmFor });
         else toast.error(why, { description: serial });
       } else {
         say(`${serial}: ${t("scan.notFound")}`);
@@ -84,12 +86,14 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
 
   const { data: me } = useMe();
   const canAddAnyway = can(me, "order.manage");
-  const addAnyway = async ({ serial, code }: { serial: string; code: string }) => {
+  const addAnyway = async ({ serial, code, customer }: { serial: string; code: string; customer?: string }) => {
     const opened = closed.current;
     setBusy("ask");
     try {
       const r = (await sendOnce((clientRequestId) =>
-        trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: [code], allowUnassigned: true, clientRequestId }),
+        customer
+          ? trpcClient.dispatch.scan.mutate({ id: dispatchId, serials: [code], confirmUnknownOwner: true, clientRequestId })
+          : trpcClient.dispatch.addBundlesBySerial.mutate({ id: dispatchId, serials: [code], allowUnassigned: true, clientRequestId }),
       )) as AddBundlesReport;
       if (r.added.length > 0) onAdded(r);
       const outcome = r.results?.[0] ? resultOutcome(r.results[0]) : addOutcome(r, normalizeSerial(serial));
@@ -99,7 +103,7 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
           : outcome.kind === "already"
             ? `${t("scan.continuous.already")}: ${serial}`
             : outcome.kind === "added"
-              ? t("scan.continuous.addedNoOrder", { serial })
+              ? t(customer ? "dispatch.build.added" : "scan.continuous.addedNoOrder", { serial })
               : `${serial}: ${t("scan.notFound")}`;
       if (closed.current === opened) {
         setAsk(null);
@@ -149,8 +153,8 @@ export function SearchAddSheet({ open, onOpenChange, dispatchId, inDispatch, onA
           {message}
         </p>
         {ask ? (
-          <Button variant="secondary" className="w-full" loading={busy === "ask"} disabled={busy !== null} onClick={() => void addAnyway(ask)} data-testid="add-anyway">
-            {t("scan.continuous.addAnyway")}
+          <Button variant="secondary" className="w-full" loading={busy === "ask"} disabled={busy !== null} onClick={() => void addAnyway(ask)} data-testid={ask.customer ? "send-unknown-owner" : "add-anyway"}>
+            {ask.customer ? t("scan.continuous.sendUnknownOwner", { customer: ask.customer }) : t("scan.continuous.addAnyway")}
           </Button>
         ) : null}
         {query.length < 2 ? (
