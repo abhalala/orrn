@@ -92,6 +92,13 @@ export interface CloudflareEnv {
   BUDDY_COMPANIES?: string;
   /** The buddy's own Hermes profile (owner decision 2026-11-20). Unset = `orrn-buddy`. */
   BUDDY_HERMES_PROFILE?: string;
+  /**
+   * The WhatsApp bot (design 2026-12-17). `WHATSAPP_BOT_KEY` (32+ characters, shared with the bot) and a plant's slug in
+   * `WHATSAPP_COMPANIES` turn it on; any missing = off. `WHATSAPP_BOT_NUMBER` is only shown to people who link.
+   */
+  WHATSAPP_BOT_KEY?: string;
+  WHATSAPP_COMPANIES?: string;
+  WHATSAPP_BOT_NUMBER?: string;
 }
 
 declare global {

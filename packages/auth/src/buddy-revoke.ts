@@ -10,18 +10,41 @@
  * Nothing is ever un-revoked: a grant stores no membership state that a re-invite or a re-promotion could match
  * again, and `contextFromGrant` refuses any grant with `revoked_at` set. The person connects Hermes again.
  *
+ * Owner MCP grants (`mcp_grant`, security review 2026-12-11 H1 and H2) end in the same statements for the person and
+ * plant events (`MCP_EVENT_REASONS`). The buddy-only revokes (one key cut off by `grantId`, a key `replaced`, a plant
+ * `plant_delisted`) leave them alone.
+ *
  * Lives in `@orrn/auth` because the auth hooks (password reset, sign out everywhere) need it and this package cannot
  * import `@orrn/server`; the server's routers import it from here.
  */
 import type { createDb } from "@orrn/db";
 import { atomicBatch } from "@orrn/db/atomic";
 import { buddyDraft, buddyGrant, buddyLink, type BuddyGrantRevokeReason } from "@orrn/db/schema/buddy";
-import { and, eq, inArray, isNull, notInArray, or, type SQL } from "drizzle-orm";
+import { mcpGrant, whatsappLinkCode, type McpGrantRevokeReason } from "@orrn/db/schema/ownerMcp";
+import { and, eq, inArray, isNull, ne, notInArray, or, type SQL } from "drizzle-orm";
 import { createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 
 import { sessionOfRequest, STRONG_SIGN_IN_METHODS } from "./session-method";
 
 type Db = ReturnType<typeof createDb>;
+
+/**
+ * The events that end a person's or a plant's owner MCP grants too. The same rule as the buddy: a token never outlives
+ * the trust it was made under, and nothing brings it back.
+ */
+export const MCP_EVENT_REASONS: ReadonlySet<string> = new Set<McpGrantRevokeReason>([
+  "password_reset",
+  "password_changed",
+  "signed_out_everywhere",
+  "google_linked_unverified",
+  "membership_removed",
+  "role_changed",
+  "secure_sign_in_off",
+  "plant_suspended",
+]);
+
+const mcpReason = (reason: BuddyGrantRevokeReason): McpGrantRevokeReason | null =>
+  MCP_EVENT_REASONS.has(reason) ? (reason as McpGrantRevokeReason) : null;
 
 export type BuddyRevokeScope = {
   userId: string;
@@ -37,7 +60,8 @@ export type BuddyRevokeScope = {
  * The statements, in order: expire the live grants' pending drafts, revoke the grants, end the links. Put them in the
  * caller's own `atomicBatch` so the revoke goes with the event's write (a role change, a membership delete).
  */
-export function buddyRevokeStatements(db: Db, scope: BuddyRevokeScope, reason: BuddyGrantRevokeReason, at: Date) {
+export function buddyRevokeStatements(db: Db, scope: BuddyRevokeScope, reason: BuddyGrantRevokeReason, at: Date, opts: { mcp?: boolean } = {}) {
+  const mcp = scope.grantId || opts.mcp === false ? null : mcpReason(reason);
   const live: SQL = and(
     eq(buddyGrant.userId, scope.userId),
     scope.companyId ? eq(buddyGrant.companyId, scope.companyId) : undefined,
@@ -56,6 +80,38 @@ export function buddyRevokeStatements(db: Db, scope: BuddyRevokeScope, reason: B
         ),
       ),
     db.update(buddyGrant).set({ revokedAt: at, revokedReason: reason }).where(live),
+    // Owner MCP grants of the same person (and plant), for the events in MCP_EVENT_REASONS. Not for one buddy key.
+    ...(mcp
+      ? [
+          db
+            .update(mcpGrant)
+            .set({ revokedAt: at, revokedReason: mcp })
+            .where(and(eq(mcpGrant.userId, scope.userId), scope.companyId ? eq(mcpGrant.companyId, scope.companyId) : undefined, isNull(mcpGrant.revokedAt))),
+          // A WhatsApp code made before the event must not make a new link after it.
+          db
+            .update(whatsappLinkCode)
+            .set({ usedAt: at })
+            .where(and(eq(whatsappLinkCode.userId, scope.userId), scope.companyId ? eq(whatsappLinkCode.companyId, scope.companyId) : undefined, isNull(whatsappLinkCode.usedAt))),
+        ]
+      : []),
+    // The WhatsApp links this person made for others as an admin end when they leave or change role, so a re-invite or
+    // a promotion back does not bring them back. The admin links those people again.
+    ...(mcp === "membership_removed" || mcp === "role_changed"
+      ? [
+          db
+            .update(mcpGrant)
+            .set({ revokedAt: at, revokedReason: mcp })
+            .where(
+              and(
+                eq(mcpGrant.channel, "whatsapp"),
+                eq(mcpGrant.createdBy, scope.userId),
+                ne(mcpGrant.userId, scope.userId),
+                scope.companyId ? eq(mcpGrant.companyId, scope.companyId) : undefined,
+                isNull(mcpGrant.revokedAt),
+              ),
+            ),
+        ]
+      : []),
   ];
   if (scope.link === false) return statements;
   return [
@@ -86,6 +142,7 @@ export type BuddyPlantRevokeScope = {
  * `buddyRevokeStatements`, whose `userId` stays required, so a missing argument can never end every grant.
  */
 export function buddyRevokePlantStatements(db: Db, scope: BuddyPlantRevokeScope, reason: BuddyGrantRevokeReason, at: Date) {
+  const mcp = mcpReason(reason);
   const live: SQL = and(
     eq(buddyGrant.companyId, scope.companyId),
     isNull(buddyGrant.revokedAt),
@@ -105,6 +162,23 @@ export function buddyRevokePlantStatements(db: Db, scope: BuddyPlantRevokeScope,
         ),
       ),
     db.update(buddyGrant).set({ revokedAt: at, revokedReason: reason }).where(live),
+    // Owner MCP grants of the plant (suspended; with weakOnly, the secure sign-in rule dropped). Same filters.
+    ...(mcp
+      ? [
+          db
+            .update(mcpGrant)
+            .set({ revokedAt: at, revokedReason: mcp })
+            .where(
+              and(
+                eq(mcpGrant.companyId, scope.companyId),
+                isNull(mcpGrant.revokedAt),
+                scope.weakOnly ? or(isNull(mcpGrant.signInMethod), notInArray(mcpGrant.signInMethod, [...STRONG_SIGN_IN_METHODS])) : undefined,
+                scope.when,
+              ),
+            ),
+          db.update(whatsappLinkCode).set({ usedAt: at }).where(and(eq(whatsappLinkCode.companyId, scope.companyId), isNull(whatsappLinkCode.usedAt), scope.when)),
+        ]
+      : []),
   ];
   if (scope.link === false) return statements;
   return [
@@ -124,9 +198,18 @@ export async function revokeBuddyGrants(db: Db, scope: BuddyRevokeScope, reason:
   try {
     await atomicBatch(db, buddyRevokeStatements(db, scope, reason, at) as never);
   } catch (error) {
-    if (error instanceof Error && /no such table/i.test(`${error.message} ${String((error as { cause?: unknown }).cause ?? "")}`)) return;
-    throw error;
+    if (!noSuchTable(error)) throw error;
+    // A database without `mcp_grant` (the app deployed before migration 0065) must still end the buddy grants.
+    try {
+      await atomicBatch(db, buddyRevokeStatements(db, scope, reason, at, { mcp: false }) as never);
+    } catch (again) {
+      if (!noSuchTable(again)) throw again;
+    }
   }
+}
+
+function noSuchTable(error: unknown): boolean {
+  return error instanceof Error && /no such table/i.test(`${error.message} ${String((error as { cause?: unknown }).cause ?? "")}`);
 }
 
 /** `buddyRevokePlantStatements` on its own, in one batch (the MCP leg, which may not batch writes itself). */

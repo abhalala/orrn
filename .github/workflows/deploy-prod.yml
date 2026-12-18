@@ -35,6 +35,9 @@ jobs:
       # orrn buddy (Hermes): the four HERMES_* secrets are on the deploy step only (security L6), not here.
       # Company slugs that may connect the buddy (v1: fourcubesllp). Not a secret.
       BUDDY_COMPANIES: ${{ vars.BUDDY_COMPANIES }}
+      # The WhatsApp bot: plants it serves and its own number. Not secrets; unset = off.
+      WHATSAPP_COMPANIES: ${{ vars.WHATSAPP_COMPANIES }}
+      WHATSAPP_BOT_NUMBER: ${{ vars.WHATSAPP_BOT_NUMBER }}
       # The buddy's own Hermes profile. Optional, not a secret: unset = orrn-buddy.
       BUDDY_HERMES_PROFILE: ${{ vars.BUDDY_HERMES_PROFILE }}
       # Native passkeys. Optional, not secrets (a repo variable or a secret works): without them the apps hide their passkey button.
@@ -99,6 +102,7 @@ jobs:
           HERMES_ACCESS_CLIENT_ID: ${{ secrets.HERMES_ACCESS_CLIENT_ID }}
           HERMES_ACCESS_CLIENT_SECRET: ${{ secrets.HERMES_ACCESS_CLIENT_SECRET }}
           HERMES_API_KEY: ${{ secrets.HERMES_API_KEY }}
+          WHATSAPP_BOT_KEY: ${{ secrets.WHATSAPP_BOT_KEY }}
 
       - name: Verify production database preservation
         run: bun packages/server/scripts/production-safety.ts verify

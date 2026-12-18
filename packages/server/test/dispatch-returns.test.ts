@@ -1,5 +1,5 @@
 /**
- * Bundles back from a completed dispatch (`dispatch.returns`, migration 0071): stock and ledger, every
+ * Bundles back from a completed dispatch (`dispatch.returns`, migration 0072): stock and ledger, every
  * figure of dispatched weight, the packing list left as sent, undo, races, who may, and the plant wall.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
@@ -424,6 +424,62 @@ describe("changing a bundle that left and came back", () => {
       undone: undone.weightG,
       said,
     }).toEqual({ sent: kg(1_000), returned: kg(100), list: kg(1_000), undone: kg(100), said: { code: "BAD_REQUEST", message: LEFT(serials[0]!) } });
+    await helpers.expectLedgerConsistent(p);
+  }, SLOW);
+
+  test("the WhatsApp bot's YES runs the same rule: a bundle that came back, or a void one, is refused in the screen's words", async () => {
+    const { p, id, b } = await sent();
+    await p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [b(0)], returnedOn: DAY, reason: "Bent in transit" });
+    const [voidSerial] = await p.pack(p.dieA, [{ kg: 50 }]);
+    const [gone] = await env.db.select().from(bundle).where(and(eq(bundle.companyId, p.companyId), eq(bundle.serial, voidSerial!)));
+    await p.owner.bundle.transitionStatus({ id: gone!.id, toStatus: "void", reason: "Scrapped" });
+
+    const { company } = await import("@orrn/db/schema");
+    const { workersEnv } = await import("./env-mock");
+    const wa = await import("../src/lib/whatsapp/http");
+    const KEY = "test-bot-key-returns-0123456789-0123456789";
+    const phone = "919800000072";
+    const slug = (await env.db.select({ slug: company.slug }).from(company).where(eq(company.id, p.companyId)).get())!.slug;
+    Object.assign(workersEnv, { WHATSAPP_BOT_KEY: KEY, WHATSAPP_COMPANIES: slug, WHATSAPP_BOT_NUMBER: "+91 98000 00000" });
+    try {
+      const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+        new Request(`https://api.test${path}`, { method: "POST", headers: { "content-type": "application/json", "x-orrn-bot-key": KEY, ...headers }, body: JSON.stringify(body) });
+      const { code } = await p.owner.whatsapp.code({ phone: `+${phone}` });
+      const linked = (await (await wa.handleWhatsappLink(post("/mcp/whatsapp/link", { code, phone, account: `7${phone}` }), { db: env.db })).json()) as {
+        linkId: string;
+        me: { userId: string };
+      };
+      const who = { "x-orrn-phone": phone, "x-orrn-account": `7${phone}`, "x-orrn-user": linked.me.userId, "x-orrn-link": linked.linkId };
+      const tool = async (name: string, args: Record<string, unknown>) => {
+        const res = await wa.handleWhatsappMcp(post("/mcp/whatsapp", { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, who), { db: env.db });
+        const body = (await res.json()) as { result: { content: { text: string }[] } };
+        return JSON.parse(body.result.content[0]!.text) as { status: string; message?: string; data?: { confirmId: string } };
+      };
+      /** Asked, then the person's YES: the confirm runs the procedure as them. */
+      const askAndYes = async (input: Record<string, unknown>) => {
+        const asked = await tool("orrn_change", { path: "bundle.correct", input });
+        expect(asked.status).toBe("needs_confirm");
+        return tool("orrn_confirm", { confirmId: asked.data!.confirmId, path: "bundle.correct", input });
+      };
+      for (const bundleId of [b(0), gone!.id]) {
+        const input = { id: bundleId, ...figuresOf(90) };
+        const screen = await refusal(p.owner.bundle.correct(input));
+        const bot = await askAndYes(input);
+        expect(bot.status).not.toBe("ok");
+        expect(bot.message).toBe(screen!.message);
+      }
+      expect((await row(b(0))).weightG).toBe(kg(100));
+      expect((await row(gone!.id))).toMatchObject({ status: "void", weightG: kg(50) });
+      // Adding to a packing session from a chat is not offered at all: it is made on the pack screen.
+      const { ownerCatalogue } = await import("../src/lib/ownerMcp/catalogue");
+      const { canConfirmInChat } = await import("../src/lib/whatsapp/rules");
+      const cat = await ownerCatalogue();
+      expect(canConfirmInChat(cat.get("bundle.addToReceipt")!)).toBe(false);
+      // Nor is a return recorded or undone from a chat (the same rule as the buddy).
+      expect(cat.has("dispatch.returns.create") || cat.has("dispatch.returns.undo")).toBe(false);
+    } finally {
+      for (const v of ["WHATSAPP_BOT_KEY", "WHATSAPP_COMPANIES", "WHATSAPP_BOT_NUMBER"]) delete (workersEnv as Record<string, unknown>)[v];
+    }
     await helpers.expectLedgerConsistent(p);
   }, SLOW);
 
