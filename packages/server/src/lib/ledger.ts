@@ -306,7 +306,7 @@ export function moveRows(
 }
 
 /**
- * Void: reversal of the bundle's pack (or opening / restore) row, at wherever the bundle sits now.
+ * Void: reversal of the bundle's pack (or opening / restore / return) row, at wherever the bundle sits now.
  * Run AFTER the bundle UPDATE to `void` in the same batch; lands only if that UPDATE did.
  */
 export function voidRows(
@@ -322,7 +322,7 @@ export function voidRows(
           voucherId: input.voucherId,
           line: sql<number>`1`,
           sign: -1,
-          reversalOf: latestBundleRow(["pack", "opening", "restore"], true),
+          reversalOf: latestBundleRow(["pack", "opening", "restore", "dispatch_return"], true),
           reason: input.reason,
         }),
       )
@@ -405,7 +405,7 @@ export function correctionOutRow(
 }
 
 /**
- * Phantom void (approval `phantom_void`, PL-10): reversal of the pack / opening / restore row of
+ * Phantom void (approval `phantom_void`, PL-10): reversal of the pack / opening / restore / return row of
  * every bundle this decision voided, at wherever the bundle sits. Voucher = the bundle's count
  * line (line 1), so each reversal names the count that called it a phantom. Run AFTER the bundle
  * UPDATE to `void` (stamped with the decision's seq); lands only for bundles that UPDATE voided.
@@ -421,7 +421,7 @@ export function phantomVoidRows(ctx: PostingCtx, input: { approvalId: string }):
           voucherId: sql<string>`${line("id")}`,
           line: sql<number>`1`,
           sign: -1,
-          reversalOf: latestBundleRow(["pack", "opening", "restore"], true),
+          reversalOf: latestBundleRow(["pack", "opening", "restore", "dispatch_return"], true),
           reason: sql<string>`'Phantom at count ' || coalesce((
             select cs.number from count_session cs
             where cs.id = ${line("session_id")} and cs.company_id = ${line("company_id")}
@@ -471,6 +471,70 @@ export function dispatchRows(ctx: PostingCtx, input: { dispatchId: string; guard
           eq(bundle.serverSeq, ctx.seq),
           input.guard,
           bundleOnLedger(db),
+        ),
+      ),
+  );
+}
+
+/**
+ * Return of dispatched bundles (dispatch_return): + bundle kg at the yard it was put in, for every
+ * bundle this request brought back. Run AFTER the bundle UPDATE to `available` and the item UPDATE
+ * that names the return. Reverses the bundle's dispatch row; a bundle that left before the ledger knew
+ * it has none, and is taken on by this row (no opening balance would otherwise see its place).
+ */
+export function dispatchReturnRows(ctx: PostingCtx, input: { returnId: string; reason: string }): SqliteBatchItem {
+  const { db } = ctx;
+  return db.insert(stockLedger).select(
+    db
+      .select(
+        bundleRowSelect(ctx, {
+          voucherType: "dispatch_return",
+          voucherId: input.returnId,
+          line: lineByRowNumber(0),
+          sign: 1,
+          reversalOf: latestBundleRow(["dispatch"], false),
+          reason: input.reason,
+        }),
+      )
+      .from(bundle)
+      .where(
+        and(
+          eq(bundle.companyId, ctx.companyId),
+          eq(bundle.status, "available"),
+          eq(bundle.serverSeq, ctx.seq),
+          sql`exists (select 1 from dispatch_item ri where ri.company_id = ${outerBundle("company_id")} and ri.bundle_id = ${outerBundle("id")} and ri.return_id = ${input.returnId})`,
+        ),
+      ),
+  );
+}
+
+/**
+ * A return undone: − the bundle's kg where it lies now, on the return row's own line (so undoing the
+ * bundles of one return in several goes never repeats a line). Run AFTER the bundle UPDATE back to
+ * `dispatched`, stamped with this request's seq.
+ */
+export function dispatchReturnUndoRows(ctx: PostingCtx, input: { returnId: string; dispatchId: string; reason: string }): SqliteBatchItem {
+  const { db, companyId } = ctx;
+  const back = sql`from ${stockLedger} l where l.company_id = ${companyId} and l.voucher_type = 'dispatch_return' and l.voucher_id = ${input.returnId} and l.item_kind = 'bundle' and l.item_ref = ${outerBundle("id")}`;
+  return db.insert(stockLedger).select(
+    db
+      .select(
+        bundleRowSelect(ctx, {
+          voucherType: "dispatch_return_undo",
+          voucherId: input.returnId,
+          line: sql<number>`(select l.line ${back})`,
+          sign: -1,
+          reversalOf: sql<string | null>`(select l.id ${back})`,
+          reason: input.reason,
+        }),
+      )
+      .from(bundle)
+      .where(
+        and(
+          eq(bundle.companyId, companyId),
+          eq(bundle.status, "dispatched"),
+          eq(bundle.currentDispatchId, input.dispatchId),
+          eq(bundle.serverSeq, ctx.seq),
         ),
       ),
   );

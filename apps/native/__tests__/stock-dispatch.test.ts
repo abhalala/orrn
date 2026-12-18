@@ -76,6 +76,30 @@ describe("bundle history", () => {
     ]);
   });
 
+  test("a bundle back from the customer reads as returned, with its reason", () => {
+    const [back] = buildTimeline(
+      [{ id: "1", fromStatus: "dispatched", toStatus: "available", reason: "Scratched", dispatchId: "d1", at: "2026-10-06T05:00:00Z" }],
+      { createdAt: created },
+    );
+    expect(back).toMatchObject({ kind: "returned", note: "Scratched" });
+  });
+
+  test.each(["receipt", "legacy-import"])("%s typed as the reason of a return is the person's note", (reason) => {
+    const [back] = buildTimeline([{ id: "1", fromStatus: "dispatched", toStatus: "available", reason, dispatchId: "d1", at: "2026-10-06T05:00:00Z" }], { createdAt: created });
+    expect(back).toMatchObject({ kind: "returned", note: reason });
+  });
+
+  test("an undo's typed reason is shown even when it starts like a system one; a load's own reason is not", () => {
+    const note = (reason: string, fromStatus: "available" | "reserved", dispatchId: string | null) =>
+      buildTimeline([{ id: "1", fromStatus, toStatus: "dispatched", reason, dispatchId, at: "2026-10-06T05:00:00Z" }], {
+        createdAt: "2026-10-01T05:00:00Z",
+      })[0]!.note;
+    expect(note("dispatch. was right, wrong bundle picked", "available", "d1")).toBe("dispatch. was right, wrong bundle picked");
+    expect(note("legacy-import", "available", "d1")).toBe("legacy-import");
+    expect(note("dispatch.complete", "reserved", "d1")).toBeNull();
+    expect(note("legacy-import", "available", null)).toBeNull();
+  });
+
   test("old data with no pack event still starts with Packed at creation", () => {
     const entries = buildTimeline([], { createdAt: created });
     expect(entries).toHaveLength(1);

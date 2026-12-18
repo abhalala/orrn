@@ -101,6 +101,7 @@ import {
   type ScanResult,
 } from "../lib/scan";
 import { nextCompanySeq } from "../lib/sequence";
+import { dispatchReturnRouter, returnsOfDispatch } from "./dispatchReturn";
 import { packingListWriteBatch } from "./packingList";
 
 /*
@@ -1382,6 +1383,9 @@ async function addByCodes(
 }
 
 export const dispatchRouter = router({
+  /** Bundles that came back after the dispatch completed, and undoing a wrong return (`routers/dispatchReturn.ts`). */
+  returns: dispatchReturnRouter,
+
   create: actionProcedure("dispatch.create")
     .input(createInput)
     .mutation(async ({ ctx, input: raw }) => {
@@ -1610,6 +1614,8 @@ export const dispatchRouter = router({
           and(
             eq(dispatchItem.dispatchId, dispatch.id),
             eq(dispatchItem.companyId, dispatch.companyId),
+            // A bundle that came back is not on the load any more: count, pieces and kg are what stayed out.
+            isNull(dispatchItem.returnId),
           ),
         )
         .leftJoin(
@@ -1676,6 +1682,8 @@ export const dispatchRouter = router({
           dieName: die.name,
           addedAt: dispatchItem.addedAt,
           salesOrderLineId: dispatchItem.salesOrderLineId,
+          /** The return this bundle came back on; null while it is out. */
+          returnId: dispatchItem.returnId,
           bundleMilli: bundle.kgPer12ftMilli,
           lineMilli: salesOrderLine.kgPer12ftMilli,
           // FP-OP-14: read here, returned only through `value` (never per item) and only to order.price.
@@ -1873,8 +1881,8 @@ export const dispatchRouter = router({
               plNumber: dispatch.plNumber,
               customerId: dispatch.customerId,
               customerName: customer.name,
-              bundles: sql<number>`(select count(*) from dispatch_item ti where ti.company_id = ${dispatch.companyId} and ti.dispatch_id = ${dispatch.id})`,
-              weightG: sql<number>`(select coalesce(sum(tb.weight_g), 0) from dispatch_item ti join bundle tb on tb.id = ti.bundle_id and tb.company_id = ti.company_id where ti.company_id = ${dispatch.companyId} and ti.dispatch_id = ${dispatch.id})`,
+              bundles: sql<number>`(select count(*) from dispatch_item ti where ti.company_id = ${dispatch.companyId} and ti.dispatch_id = ${dispatch.id} and ti.return_id is null)`,
+              weightG: sql<number>`(select coalesce(sum(tb.weight_g), 0) from dispatch_item ti join bundle tb on tb.id = ti.bundle_id and tb.company_id = ti.company_id where ti.company_id = ${dispatch.companyId} and ti.dispatch_id = ${dispatch.id} and ti.return_id is null)`,
             })
             .from(dispatch)
             .innerJoin(customer, and(eq(customer.id, dispatch.customerId), eq(customer.companyId, dispatch.companyId)))
@@ -1888,7 +1896,7 @@ export const dispatchRouter = router({
       if (can({ company: { role: ctx.role }, isPlatformAdmin: false, platformRole: null }, "order.price")) {
         const floor = await companyFloor(ctx.db, ctx.companyId);
         if (floor.floor.priceOnSalesOrder) {
-          const v = dispatchValue(itemRows.map((it) => ({ weightG: Number(it.weightG), ratePaise: it.lineRatePaise })));
+          const v = dispatchValue(itemRows.filter((it) => it.returnId === null).map((it) => ({ weightG: Number(it.weightG), ratePaise: it.lineRatePaise })));
           value = { ...v, complete: v.rateMissing === 0 };
         }
       }
@@ -1899,11 +1907,20 @@ export const dispatchRouter = router({
         .select({
           bundles: sql<number>`count(${dispatchItem.id})`,
           weightG: sql<number>`coalesce(sum(${bundle.weightG}), 0)`,
+          pcs: sql<number>`coalesce(sum(${bundle.quantity}), 0)`,
+          outBundles: sql<number>`coalesce(sum(case when ${dispatchItem.returnId} is null then 1 else 0 end), 0)`,
+          outG: sql<number>`coalesce(sum(case when ${dispatchItem.returnId} is null then ${bundle.weightG} else 0 end), 0)`,
+          outPcs: sql<number>`coalesce(sum(case when ${dispatchItem.returnId} is null then ${bundle.quantity} else 0 end), 0)`,
         })
         .from(dispatchItem)
         .innerJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, dispatchItem.companyId)))
         .where(and(eq(dispatchItem.dispatchId, row.id), eq(dispatchItem.companyId, ctx.companyId)));
-      const totals = { bundles: Number(sums?.bundles ?? 0), weightG: Number(sums?.weightG ?? 0) };
+      // `totals` is what stayed out (the list's figure), `sent` what left on the day (the packing list's),
+      // `returned` the difference, all read here so no screen works one out from the others.
+      const sent = { bundles: Number(sums?.bundles ?? 0), weightG: Number(sums?.weightG ?? 0), pcs: Number(sums?.pcs ?? 0) };
+      const totals = { bundles: Number(sums?.outBundles ?? 0), weightG: Number(sums?.outG ?? 0), pcs: Number(sums?.outPcs ?? 0) };
+      const returned = { bundles: sent.bundles - totals.bundles, weightG: sent.weightG - totals.weightG, pcs: sent.pcs - totals.pcs };
+      const returns = row.status === "completed" ? await returnsOfDispatch(ctx.db, ctx.companyId, row.id) : [];
       // Check N7: compared with the bundles on the dispatch now (ids and grams), not only the totals.
       const loadNow = lateAsks.length > 0
         ? await lateLoadOf(
@@ -1942,7 +1959,7 @@ export const dispatchRouter = router({
         : null;
       const shipDay = dispatchShipDay({ status: row.status, completedAt: row.completedAt, shipDate: row.shipDate }, timezone);
 
-      return { dispatch: row, shipDay, totals, customer: customerRow ?? null, items: itemsWithApproval, offBand, events, overdraw, lateEntry, capacity, salesOrder: salesOrderInfo, truck: truck.length > 0 ? { id: row.truckId!, dispatches: truck } : null, value };
+      return { dispatch: row, shipDay, totals, sent, returned, returns, customer: customerRow ?? null, items: itemsWithApproval, offBand, events, overdraw, lateEntry, capacity, salesOrder: salesOrderInfo, truck: truck.length > 0 ? { id: row.truckId!, dispatches: truck } : null, value };
     }),
 
   /**

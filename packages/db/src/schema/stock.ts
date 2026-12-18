@@ -122,6 +122,10 @@ export const ledgerVoucherTypes = [
   "billet_issue",
   /** XE FOUNDRY (#43): −kg of a rejected log or billet where it lay, +kg to a return stream; voucher = foundry_reject.id. */
   "foundry_reject",
+  /** A bundle back from a completed dispatch: + its kg at the yard it was put in, `reversal_of` the dispatch row; voucher = dispatch_return.id. */
+  "dispatch_return",
+  /** That return undone: − the bundle's kg where it lies, `reversal_of` the return row (same voucher id and line). */
+  "dispatch_return_undo",
 ] as const;
 export type LedgerVoucherType = (typeof ledgerVoucherTypes)[number];
 

@@ -313,6 +313,10 @@ export function timelineLabel(
       return { key: "orders.timeline.packed", vars: {} };
     case "dispatch.complete":
       return { key: "orders.timeline.dispatched", vars: {} };
+    case "dispatch.return":
+      return { key: "orders.timeline.returned", vars: { count: num("bundles"), kg: kg(num("weightG")), code: str("dispatchCode") } };
+    case "dispatch.return.undo":
+      return { key: "orders.timeline.returnUndone", vars: { count: num("bundles"), kg: kg(num("weightG")), code: str("dispatchCode") } };
     case "dispatch.overdraw.request":
       return { key: "orders.timeline.overdraw", vars: {} };
     default:

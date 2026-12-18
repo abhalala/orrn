@@ -12,6 +12,7 @@ const TITLE: Record<TimelineKind, MessageKey> = {
   held: "bundle.historyHeld",
   released: "bundle.historyReleased",
   dispatched: "bundle.historyDispatched",
+  returned: "bundle.historyReturned",
   voided: "bundle.historyVoided",
   restored: "bundle.historyRestored",
   changed: "bundle.historyChanged",
@@ -72,7 +73,7 @@ export function BundleTimeline({
                 {e.note ? (
                   <p className="m-0 text-[14px] leading-5 break-words">{t("bundle.reasonLine", { reason: e.note })}</p>
                 ) : null}
-                {e.dispatchId && (e.kind === "held" || e.kind === "dispatched") ? (
+                {e.dispatchId && (e.kind === "held" || e.kind === "dispatched" || e.kind === "returned") ? (
                   <Link
                     to="/dispatch/$id"
                     params={{ id: e.dispatchId }}
