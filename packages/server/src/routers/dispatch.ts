@@ -1907,7 +1907,12 @@ export const dispatchRouter = router({
 
       // BACKLOG 80: the same two figures the list shows (ship day rule, whole-load kg: not capped at the 500 rows read above).
       const { timezone } = await companyFloor(ctx.db, ctx.companyId);
-      const [sums] = await ctx.db
+      // Every PO on the load with its bundles and kg (whole load), bundles without a PO last. A client can
+      // follow one PO with another and both go on the same truck; the packing list keeps them apart.
+      // Like `totals`, a bundle that came back is left out, so the POs add up to it. Both are read in ONE
+      // batch, so a return recorded meanwhile cannot make the PO totals and the load total disagree.
+      const po = poOnPackingList();
+      const sumsQuery = ctx.db
         .select({
           bundles: sql<number>`count(${dispatchItem.id})`,
           weightG: sql<number>`coalesce(sum(${bundle.weightG}), 0)`,
@@ -1919,26 +1924,22 @@ export const dispatchRouter = router({
         .from(dispatchItem)
         .innerJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, dispatchItem.companyId)))
         .where(and(eq(dispatchItem.dispatchId, row.id), eq(dispatchItem.companyId, ctx.companyId)));
+      const posQuery = ctx.db
+        .select({ po, bundles: sql<number>`count(*)`, weightG: sql<number>`sum(${bundle.weightG})` })
+        .from(dispatchItem)
+        .innerJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, dispatchItem.companyId)))
+        .leftJoin(salesOrderLine, and(eq(salesOrderLine.id, dispatchItem.salesOrderLineId), eq(salesOrderLine.companyId, ctx.companyId)))
+        .leftJoin(salesOrder, and(eq(salesOrder.id, salesOrderLine.salesOrderId), eq(salesOrder.companyId, ctx.companyId)))
+        .where(and(eq(dispatchItem.dispatchId, row.id), eq(dispatchItem.companyId, ctx.companyId), isNull(dispatchItem.returnId)))
+        .groupBy(po);
+      const [[sums], poRows] = await ctx.db.batch([sumsQuery, posQuery]);
       // `totals` is what stayed out (the list's figure), `sent` what left on the day (the packing list's),
       // `returned` the difference, all read here so no screen works one out from the others.
       const sent = { bundles: Number(sums?.bundles ?? 0), weightG: Number(sums?.weightG ?? 0), pcs: Number(sums?.pcs ?? 0) };
       const totals = { bundles: Number(sums?.outBundles ?? 0), weightG: Number(sums?.outG ?? 0), pcs: Number(sums?.outPcs ?? 0) };
       const returned = { bundles: sent.bundles - totals.bundles, weightG: sent.weightG - totals.weightG, pcs: sent.pcs - totals.pcs };
       const returns = row.status === "completed" ? await returnsOfDispatch(ctx.db, ctx.companyId, row.id) : [];
-      // Every PO on the load with its bundles and kg (whole load), bundles without a PO last. A client can
-      // follow one PO with another and both go on the same truck; the packing list keeps them apart.
-      // Like `totals`, a bundle that came back is left out, so the POs add up to it.
-      const po = poOnPackingList();
-      const pos = (
-        await ctx.db
-          .select({ po, bundles: sql<number>`count(*)`, weightG: sql<number>`sum(${bundle.weightG})` })
-          .from(dispatchItem)
-          .innerJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, dispatchItem.companyId)))
-          .leftJoin(salesOrderLine, and(eq(salesOrderLine.id, dispatchItem.salesOrderLineId), eq(salesOrderLine.companyId, ctx.companyId)))
-          .leftJoin(salesOrder, and(eq(salesOrder.id, salesOrderLine.salesOrderId), eq(salesOrder.companyId, ctx.companyId)))
-          .where(and(eq(dispatchItem.dispatchId, row.id), eq(dispatchItem.companyId, ctx.companyId), isNull(dispatchItem.returnId)))
-          .groupBy(po)
-      )
+      const pos = poRows
         .map((p) => ({ po: p.po, bundles: Number(p.bundles), weightG: Number(p.weightG) }))
         .sort((a, b) => Number(a.po === null) - Number(b.po === null) || natural.compare(a.po ?? "", b.po ?? ""));
       // Check N7: compared with the bundles on the dispatch now (ids and grams), not only the totals.
