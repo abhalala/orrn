@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12793 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12798 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -8983,7 +8983,7 @@ Please check, Lalubhai:
 | `floor.makers.noMaker` | No maker | मेकर नहीं |
 | `floor.makers.empty` | No copy has a cost yet | अभी किसी कॉपी की लागत दर्ज नहीं |
 
-### buddy (409)
+### buddy (414)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -9333,6 +9333,11 @@ Please check, Lalubhai:
 | `draft.blocked.unnamed_id` | orrn found no name for {fields}, so this change cannot be confirmed here. | orrn को {fields} का नाम नहीं मिला, इसलिए यह बदलाव यहां पक्का नहीं हो सकता। |
 | `draft.blocked.bidi` | {fields} holds hidden marks that change how the text reads, so this change cannot be confirmed here. | {fields} में छिपे निशान हैं जो लिखावट का क्रम बदल देते हैं, इसलिए यह बदलाव यहां पक्का नहीं हो सकता। (check) |
 | `draft.blocked.other` | This change cannot be confirmed here. Do it on its own screen. | यह बदलाव यहां पक्का नहीं हो सकता। इसे इसकी अपनी स्क्रीन पर करें। |
+| `draft.plParts.label` | Leave off | प्रिंट नहीं होगा |
+| `draft.plParts.nothing` | Nothing: print every part | कुछ नहीं: हर हिस्सा प्रिंट होगा |
+| `draft.plParts.customerDefault` | The client's default | पार्टी के डिफ़ॉल्ट |
+| `draft.plParts.noDefault` | No default: print every part | कोई डिफ़ॉल्ट नहीं: हर हिस्सा प्रिंट होगा |
+| `draft.plParts.withInsurance` | {part} (the transit insurance policy goes with it) | {part} (ट्रांजिट बीमा पॉलिसी भी साथ में हटेगी) |
 | `draft.noName` | no name found | नाम नहीं मिला |
 | `draft.marked` | Hidden marks that change how text reads are shown as ⟦U+...⟧. | लिखावट का क्रम बदलने वाले छिपे निशान ⟦U+...⟧ की तरह दिखाए गए हैं। (check) |
 | `draft.confirm` | Confirm | पक्का करें |

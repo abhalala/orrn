@@ -1391,9 +1391,11 @@ D31 brought the lane back to the hub. The satellite pushed `wt/W3-AG-C-omafranky
     the client's default of that moment. Moving a dispatch to another client drops its choice.
     `customer.setPackingListParts` (`masters.publish`) saves a client's defaults. Both are audited. People without
     `dispatch.update` may choose for the copy in hand, which is not saved.
-    The owner MCP and the WhatsApp bot call the same procedures (confirm first). In a chat the summary says the choice in
-    words (`plPartsWords` in `lib/whatsapp/rules.ts`): an empty list is "print every part", null on a dispatch or list is
-    "the client's default", so the two never read alike.
+    The owner MCP and the WhatsApp bot call the same procedures (confirm first). A `dispatchId` and a `listId` together are
+    refused ("not both"). Every summary a person says yes to (WhatsApp, the owner MCP, the buddy's card) says the choice in
+    words from `lib/plPartsWords.ts` (the web card from `plPartsWords` in `features/buddy/draft-card-fields.ts`, en, hi,
+    gu): an empty list is "print every part", null on a dispatch or list is "the client's default", null on a client is
+    "no default", and our company details say the insurance policy goes with them.
   - Without the company details the insurance policy always goes too (owner decision 2026-12-17, `plHidden`). PO numbers off
     takes the header line, the PO column, the group heading's PO and PO date.
   - The render option is `hide`. Every renderer works from `plCopy(snapshot, hide)` and `plCopyCode(code, hide)`, the ONE

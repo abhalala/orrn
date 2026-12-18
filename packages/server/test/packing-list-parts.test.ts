@@ -336,6 +336,20 @@ describe("who may change it, and whose it is", () => {
     await p.owner.dispatch.cancel({ id });
     await expect(p.owner.packingList.setPrintParts({ dispatchId: id, hide: ["notes"] })).rejects.toThrow("A cancelled dispatch can't be changed");
     await expect(p.owner.packingList.printParts({})).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  }, SLOW);
+
+  test("a dispatch and a list sent together are refused, and nothing changes on either", async () => {
+    setClockForTests(NOON);
+    const p = await plant();
+    const { id } = await twoPos(p);
+    const list = (await plRow(id))!;
+    const { id: other } = await p.owner.dispatch.create({ customerId: p.customerId });
+    const both = { dispatchId: other, listId: list.id };
+    await expect(p.owner.packingList.setPrintParts({ ...both, hide: ["notes"] })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "Pick a dispatch or a packing list, not both" });
+    await expect(p.owner.packingList.printParts(both)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect((await p.owner.packingList.printParts({ listId: list.id })).own).toEqual([]);
+    expect((await p.owner.packingList.printParts({ dispatchId: other })).own).toBeNull();
+    expect(await audits(p.companyId, "packingList.printParts")).toEqual([]);
     await env.db.update(customer).set({ deletedAt: new Date() }).where(eq(customer.id, p.otherCustomer));
     await expect(p.owner.customer.setPackingListParts({ id: p.otherCustomer, hide: [] })).rejects.toMatchObject({ code: "NOT_FOUND" });
   }, SLOW);

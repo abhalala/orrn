@@ -15,7 +15,7 @@ export const plHideInput = z
   .transform((hide) => readPlHide(hide)!)
   .nullable();
 
-/** One packing list to print: by its dispatch (it may not be issued yet), or by the list. */
+/** One packing list to print: by its dispatch (it may not be issued yet), or by the list; never both (`plPartsTarget`). */
 export const plPartsRef = {
   dispatchId: z.string().min(1).max(64).optional(),
   listId: z.string().min(1).max(64).optional(),
@@ -61,6 +61,8 @@ export function plHideOfAny(companyId: string, listIds: readonly string[]): SQL 
  */
 export async function plPartsTarget(db: OrrnDb, companyId: string, ref: { dispatchId?: string; listId?: string }) {
   if (!ref.listId && !ref.dispatchId) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick a dispatch or a packing list" });
+  // Both would name two things: the summary a person said yes to could show one and change the other.
+  if (ref.listId && ref.dispatchId) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick a dispatch or a packing list, not both" });
   const byDispatch = ref.listId ? null : await dispatchOf(db, companyId, ref.dispatchId!);
   const [list] = await db
     .select({ id: packingList.id, dispatchId: packingList.dispatchId, plHide: packingList.plHide })
