@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { approval, auditLog, bundle, cast, die, dieInstance, dispatchItem, melt, salesOrderLine } from "@orrn/db/schema";
 import { and, eq } from "drizzle-orm";
 
+import { OWNER_ANSWER_ON_SCREEN } from "../src/lib/dispatchOwners";
 import { createTestEnv, type TestEnv } from "./harness";
 import { FT12, opHelpers, type OpPlant } from "./orders-w1-fixture";
 import { kg, SLOW } from "./sales-fixture";
@@ -249,6 +250,40 @@ describe("a die whose owner has no name filled in", () => {
     await expect(p.owner.dispatch.complete({ id: d.id })).rejects.toThrow(/belongs to another customer/);
     await env.db.update(dieInstance).set({ ownerUnknown: true, ownerCustomerId: null }).where(eq(dieInstance.id, c));
     expect(await p.owner.dispatch.complete({ id: d.id })).toMatchObject({ success: true });
+  }, SLOW);
+
+  test("an AI client (the WhatsApp bot, the owner MCP, a buddy draft) cannot answer the question; it is still asked", async () => {
+    const { p, s, c, line } = await unknown();
+    await setup(p, true);
+    const o = await p.owner.orders.create({ customerId: p.customerId, poNumber: "U-AI", lines: [line] });
+    await p.owner.orders.confirm({ id: o.id });
+    const lineId = (await p.owner.orders.get({ id: o.id })).lines[0]!.lineId;
+    const made = await p.owner.bundle.createReceipt({ dieId: s, dieInstanceId: c, unit: "pcs", locationId: p.yard, salesOrderLineId: lineId, rows: [row] });
+    const a = made.bundles[0]!.serial;
+    const d = await p.owner.dispatch.create({ vehicleNo: "GJ05AB1234", customerId: p.customerId });
+    const bundleId = (await env.db.select().from(bundle).where(eq(bundle.groupId, made.groupId)))[0]!.id;
+    const ais = [
+      env.callerForUser(p.users.owner.id, { extra: { via: "mcp", mcpGrantId: "grant-test" } }),
+      env.callerForUser(p.users.owner.id, { extra: { buddyDraftId: "draft-test" } }),
+      env.callerForUser(p.users.owner.id, { extra: { via: "buddy" } }),
+    ];
+    for (const ai of ais) {
+      await expect(ai.dispatch.scan({ id: d.id, serials: [a], confirmUnknownOwner: true })).rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: OWNER_ANSWER_ON_SCREEN });
+      await expect(ai.dispatch.addBundlesBySerial({ id: d.id, serials: [a], confirmUnknownOwner: true })).rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: OWNER_ANSWER_ON_SCREEN });
+      await expect(ai.dispatch.addBundle({ id: d.id, bundleId, confirmUnknownOwner: true })).rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: OWNER_ANSWER_ON_SCREEN });
+      await expect(ai.dispatch.update({ id: d.id, customerId: p.customerId, confirmUnknownOwner: true })).rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: OWNER_ANSWER_ON_SCREEN });
+      await expect(ai.dispatch.complete({ id: d.id, confirmUnknownOwner: true })).rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: OWNER_ANSWER_ON_SCREEN });
+      // Without the answer the question is asked as for anyone, and nothing goes on.
+      const asked = await ai.dispatch.scan({ id: d.id, serials: [a] });
+      expect(asked.added).toEqual([]);
+      expect(asked.refused![0]).toMatchObject({ code: "owned_die" });
+      expect(asked.refused![0]!.confirmFor).toBeTruthy();
+    }
+    expect(await audits(p.companyId, "dispatch.add_owner_unknown")).toHaveLength(0);
+    expect(await itemsOf(d.id)).toHaveLength(0);
+    // A person answers on the screen; the record is theirs.
+    expect((await p.owner.dispatch.scan({ id: d.id, serials: [a], confirmUnknownOwner: true })).added).toEqual([a]);
+    expect(await audits(p.companyId, "dispatch.add_owner_unknown")).toHaveLength(1);
   }, SLOW);
 });
 

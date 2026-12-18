@@ -86,7 +86,7 @@ import {
   type OffBandRow,
   type OffBandState,
 } from "../lib/dispatchOffBand";
-import { dieOwnersStampSql, OWNER_UNKNOWN_ACTION, refuseOtherOwnersDies, type OwnerUnknownSend } from "../lib/dispatchOwners";
+import { assertOwnerAnswerByPerson, dieOwnersStampSql, OWNER_UNKNOWN_ACTION, refuseOtherOwnersDies, type OwnerUnknownSend } from "../lib/dispatchOwners";
 import { can } from "../lib/permissions";
 import { bundlesPendingReallocation, pendingReallocationOf } from "../lib/reallocate";
 import {
@@ -1198,6 +1198,7 @@ async function addByCodes(
 ): Promise<ScanReport> {
   const allowUnassigned = opts.path === "office" && input.allowUnassigned === true;
   assertMayAddUnassigned(ctx, allowUnassigned);
+  assertOwnerAnswerByPerson(ctx, input.confirmUnknownOwner);
   const serials = Array.from(new Set(input.serials.map(normalizeSerial).filter(Boolean)));
   if (serials.length === 0) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "No serials provided" });
@@ -1973,6 +1974,7 @@ export const dispatchRouter = router({
   update: actionProcedure("dispatch.update")
     .input(updateInput)
     .mutation(async ({ ctx, input }) => {
+      assertOwnerAnswerByPerson(ctx, input.confirmUnknownOwner);
       const existing = await ctx.db.query.dispatch.findFirst({
         where: and(
           eq(dispatch.id, input.id),
@@ -2462,6 +2464,7 @@ export const dispatchRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       assertMayAddUnassigned(ctx, input.allowUnassigned);
+      assertOwnerAnswerByPerson(ctx, input.confirmUnknownOwner);
       const run = async () => {
         const d = await ctx.db.query.dispatch.findFirst({
           where: and(
@@ -2979,6 +2982,7 @@ export const dispatchRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      assertOwnerAnswerByPerson(ctx, input.confirmUnknownOwner);
       // arch 52: never in the future, checked first. The 72 hours and the reason are checked when a
       // request opens (`askLateEntry`): an approval for exactly this time stands after the 72 hours
       // run out (review finding 1).

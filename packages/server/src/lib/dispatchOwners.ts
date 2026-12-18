@@ -19,6 +19,23 @@ import { ownedDieBlocks } from "./scan";
 /** The audit action that says who sent a bundle whose die's owner has no name yet. */
 export const OWNER_UNKNOWN_ACTION = "dispatch.add_owner_unknown";
 
+/** The refusal when an AI client sends the answer to the owner question for the person. */
+export const OWNER_ANSWER_ON_SCREEN =
+  "Whether to send a die whose owner has no name is answered by a person on the dispatch in orrn, not from a chat or an AI client.";
+
+/**
+ * "Send it anyway?" is answered by a person on an orrn screen (`confirmUnknownOwner`). A call from an AI client may
+ * not send it: the owner MCP and the WhatsApp bot (`via: "mcp"`), a buddy draft (`buddyDraftId`) and the buddy's MCP
+ * context (`via: "buddy"`). One YES to a chat summary would otherwise answer it, and the summary does not say which
+ * bundles it is about. Without the flag the question is still asked, so the bot cannot skip it either.
+ */
+export function assertOwnerAnswerByPerson(ctx: object, confirmUnknownOwner: boolean | undefined): void {
+  if (confirmUnknownOwner !== true) return;
+  const c = ctx as { via?: unknown; buddyDraftId?: unknown };
+  const ai = c.via === "mcp" || c.via === "buddy" || (typeof c.buddyDraftId === "string" && c.buddyDraftId !== "");
+  if (ai) throw new TRPCError({ code: "PRECONDITION_FAILED", message: OWNER_ANSWER_ON_SCREEN });
+}
+
 type Load = { id: string; serial: string; dieId: string; dieInstanceId: string | null }[];
 
 /** The owner facts of some sections as one text: the `server_seq` of them, of their copies and of the exceptions on those, and "Setting up". */

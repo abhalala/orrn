@@ -65,7 +65,7 @@ export type TestEnv = {
    */
   callerForUser(
     userId: string,
-    opts?: { company?: string; impersonate?: string; sessionId?: string; signInMethod?: string },
+    opts?: { company?: string; impersonate?: string; sessionId?: string; signInMethod?: string; extra?: Record<string, unknown> },
   ): ReturnType<typeof appRouter.createCaller>;
   /** Insert a bare user (no membership); returns its id. */
   seedUser(name?: string): Promise<string>;
@@ -379,7 +379,7 @@ export async function createTestEnv(): Promise<TestEnv> {
     return id;
   }
 
-  function callerForUser(userId: string, opts: { company?: string; impersonate?: string; sessionId?: string; signInMethod?: string } = {}) {
+  function callerForUser(userId: string, opts: { company?: string; impersonate?: string; sessionId?: string; signInMethod?: string; extra?: Record<string, unknown> } = {}) {
     return appRouter.createCaller(async (): Promise<Context> => {
       const [u] = await db.select().from(user).where(eq(user.id, userId)).limit(1);
       if (!u) throw new Error(`No user ${userId}`);
@@ -397,7 +397,8 @@ export async function createTestEnv(): Promise<TestEnv> {
           session: { id: opts.sessionId ?? "test-session", signInMethod: opts.signInMethod ?? null, createdAt: now() },
         } as unknown as Context["session"],
         ...tenant,
-      };
+        ...opts.extra,
+      } as Context;
     });
   }
 
