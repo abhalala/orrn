@@ -116,6 +116,7 @@ export const refusalGu = {
     packSessionMoved: "આ દરમિયાન આ પૅકિંગ સેશન બીજી સ્ક્રીનથી સેવ થયું. ફરી પ્રયત્ન કરો.",
     correctNotYours: "આ bundle ફક્ત તેને પૅક કરનાર કે સુપરવાઇઝર બદલી શકે.",
     bundleOnLoad: "{serial} એક dispatch પર છે. પહેલા તેને dispatch માંથી કાઢો.",
+    bundleCameBack: "{serial} dispatch પર જઈને પાછો આવ્યો છે. વજન, પીસ કે લંબાઈ બદલવા તેને રદ (void) કરીને ફરી પૅક કરો.",
     bundleHeldForOrder: "{serial} એક ઑર્ડર માટે રોકેલો છે. પહેલા રોક હટાવો.",
     bundleMoved: "{serial} આ દરમિયાન બદલાયો. ફરી ખોલો.",
     bundleHeldBy: "આ bundle {code} માટે રોકેલો છે.",

@@ -15,6 +15,7 @@ const TITLE: Record<TimelineKind, MessageKey> = {
   held: "bundle.historyHeld",
   released: "bundle.historyReleased",
   dispatched: "bundle.historyDispatched",
+  returned: "bundle.historyReturned",
   voided: "bundle.historyVoided",
   restored: "bundle.historyRestored",
   changed: "bundle.historyChanged",
@@ -48,7 +49,7 @@ export function BundleTimeline({ entries, activeDispatch }: { entries: readonly 
           const code = e.dispatchId && activeDispatch?.id === e.dispatchId ? activeDispatch.code : null;
           const title = t(TITLE[e.kind], { status: t(`status.bundle.${e.status}`) });
           const when = [fmt.day(e.at), fmt.time(e.at)].filter(Boolean).join(", ");
-          const showLink = e.dispatchId && (e.kind === "held" || e.kind === "dispatched");
+          const showLink = e.dispatchId && (e.kind === "held" || e.kind === "dispatched" || e.kind === "returned");
           return (
             <View
               key={e.id}

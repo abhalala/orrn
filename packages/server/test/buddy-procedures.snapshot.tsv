@@ -224,6 +224,9 @@ dispatch.linkItem	mutation	allow	reversible
 dispatch.listDispatches	query	allow	reversible
 dispatch.removeBundle	mutation	allow	irreversible
 dispatch.reserve	mutation	allow	reversible
+dispatch.returns.create	mutation	deny	reversible
+dispatch.returns.match	query	allow	reversible
+dispatch.returns.undo	mutation	deny	reversible
 dispatch.scan	mutation	allow	reversible
 dispatch.setItemGroupLabel	mutation	allow	reversible
 dispatch.softDelete	mutation	allow	irreversible

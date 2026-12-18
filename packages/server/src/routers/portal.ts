@@ -865,7 +865,7 @@ export const portalRouter = router({
   }),
 
   dispatches: router({
-    /** Completed dispatches of this party (draft and held are hidden), newest first. */
+    /** Completed dispatches of this party (draft and held are hidden), newest first. Bundles that came back are not counted. */
     list: portalProcedure.input(z.object(pageInput).optional()).query(async ({ ctx, input }) => {
       const limit = input?.limit ?? 20;
       const offset = input?.offset ?? 0;
@@ -880,9 +880,9 @@ export const portalRouter = router({
           invoiceNumber: dispatch.invoiceNumber,
           invoiceDate: dispatch.invoiceDate,
           vehicleNo: dispatch.vehicleNo,
-          bundles: sql<number>`(select count(*) from dispatch_item di where di.company_id = ${DISPATCH_COMPANY} and di.dispatch_id = ${DISPATCH_ID})`,
-          weightG: sql<number>`(select coalesce(sum(b.weight_g), 0) from dispatch_item di join bundle b on b.id = di.bundle_id and b.company_id = di.company_id where di.company_id = ${DISPATCH_COMPANY} and di.dispatch_id = ${DISPATCH_ID})`,
-          pcs: sql<number>`(select coalesce(sum(b.quantity), 0) from dispatch_item di join bundle b on b.id = di.bundle_id and b.company_id = di.company_id where di.company_id = ${DISPATCH_COMPANY} and di.dispatch_id = ${DISPATCH_ID})`,
+          bundles: sql<number>`(select count(*) from dispatch_item di where di.company_id = ${DISPATCH_COMPANY} and di.dispatch_id = ${DISPATCH_ID} and di.return_id is null)`,
+          weightG: sql<number>`(select coalesce(sum(b.weight_g), 0) from dispatch_item di join bundle b on b.id = di.bundle_id and b.company_id = di.company_id where di.company_id = ${DISPATCH_COMPANY} and di.dispatch_id = ${DISPATCH_ID} and di.return_id is null)`,
+          pcs: sql<number>`(select coalesce(sum(b.quantity), 0) from dispatch_item di join bundle b on b.id = di.bundle_id and b.company_id = di.company_id where di.company_id = ${DISPATCH_COMPANY} and di.dispatch_id = ${DISPATCH_ID} and di.return_id is null)`,
           hasPackingList: sql<number>`exists (select 1 from packing_list p where p.company_id = ${DISPATCH_COMPANY} and p.dispatch_id = ${DISPATCH_ID})`,
           hasCertificate: sql<number>`exists (select 1 from test_certificate c where c.company_id = ${DISPATCH_COMPANY} and c.dispatch_id = ${DISPATCH_ID})`,
         })
@@ -930,9 +930,14 @@ export const portalRouter = router({
         .from(dispatchItem)
         .innerJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, ctx.portal.companyId)))
         .innerJoin(die, and(eq(die.id, bundle.dieId), eq(die.companyId, ctx.portal.companyId)))
-        .where(and(eq(dispatchItem.dispatchId, d.id), eq(dispatchItem.companyId, ctx.portal.companyId)))
+        .where(and(eq(dispatchItem.dispatchId, d.id), eq(dispatchItem.companyId, ctx.portal.companyId), isNull(dispatchItem.returnId)))
         .orderBy(asc(die.sectionCode), asc(bundle.serial))
         .limit(1000);
+      const [back] = await ctx.db
+        .select({ bundles: sql<number>`count(*)`, weightG: sql<number>`coalesce(sum(${bundle.weightG}), 0)` })
+        .from(dispatchItem)
+        .innerJoin(bundle, and(eq(bundle.id, dispatchItem.bundleId), eq(bundle.companyId, ctx.portal.companyId)))
+        .where(and(eq(dispatchItem.dispatchId, d.id), eq(dispatchItem.companyId, ctx.portal.companyId), isNotNull(dispatchItem.returnId)));
       const pl = await currentPackingList(ctx.db, ctx.portal.companyId, d);
       const cert = await latestCertificate(ctx.db, ctx.portal.companyId, d.id);
       return {
@@ -951,6 +956,8 @@ export const portalRouter = router({
           pcs: bundles.reduce((s, b) => s + b.pcs, 0),
           weightG: bundles.reduce((s, b) => s + b.weightG, 0),
         },
+        // Bundles this party sent back: not in the list or the totals; the packing list stays as sent.
+        returned: { bundles: Number(back?.bundles ?? 0), weightG: Number(back?.weightG ?? 0) },
         hasPackingList: Boolean(pl),
         hasCertificate: Boolean(cert),
       };

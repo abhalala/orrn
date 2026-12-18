@@ -98,6 +98,9 @@ export const OWNER_MCP_DECISIONS = {
     "ingest.merge.start": deny("The final write of an import, after a person's approve (owner question Q3)."),
     "ingest.merge.step": deny("The final write of an import, after a person's approve (owner question Q3)."),
     "ingest.merge.stop": deny("The final write of an import (owner question Q3)."),
+    // Same as the buddy: a return records "these bundles were counted back in", which only the person at the yard knows.
+    "dispatch.returns.create": deny("A return is recorded by the person who counted the bundles back in, on the dispatch screen."),
+    "dispatch.returns.undo": deny("Undoing a return is a person's act on the dispatch screen."),
 
     // Signed links and public links: a link in a chat transcript works for anyone who reads it.
     "dieInstance.files.url": deny("Mints a signed file link."),

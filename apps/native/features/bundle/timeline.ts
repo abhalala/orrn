@@ -10,7 +10,7 @@ export type StatusEvent = {
   at: string | number | Date;
 };
 
-export type TimelineKind = "packed" | "imported" | "held" | "released" | "dispatched" | "voided" | "restored" | "changed";
+export type TimelineKind = "packed" | "imported" | "held" | "released" | "dispatched" | "returned" | "voided" | "restored" | "changed";
 
 export type TimelineEntry = {
   id: string;
@@ -23,19 +23,28 @@ export type TimelineEntry = {
   dispatchId: string | null;
 };
 
-/** Reasons the server writes itself (`receipt`, `legacy-import`, `dispatch.*`). */
-function isSystemReason(reason: string | null): boolean {
-  return !reason || reason === "receipt" || reason === "legacy-import" || reason.startsWith("dispatch.");
+/**
+ * Reasons the server writes itself: `receipt` and `legacy-import` on events of no dispatch, `dispatch.*` on a
+ * load's. The same word typed for a return (or its undo), which names its dispatch, is a person's note.
+ */
+function isSystemReason({ reason, fromStatus, toStatus, dispatchId }: StatusEvent): boolean {
+  if (!reason) return true;
+  if (fromStatus === "dispatched" && toStatus === "available") return false;
+  if (dispatchId === null && (reason === "receipt" || reason === "legacy-import")) return true;
+  // Only a completed load writes its own reason here; an undone return carries what the person typed.
+  if (toStatus === "dispatched") return reason === "dispatch.complete";
+  return reason.startsWith("dispatch.");
 }
 
 function kindOf(e: StatusEvent): TimelineKind {
-  if (e.reason === "legacy-import") return "imported";
-  if (e.fromStatus === null || e.reason === "receipt") return "packed";
+  if (e.reason === "legacy-import" && e.dispatchId === null) return "imported";
+  if (e.fromStatus === null) return "packed";
   if (e.toStatus === "reserved") return "held";
   if (e.toStatus === "dispatched") return "dispatched";
   if (e.toStatus === "void") return "voided";
   if (e.fromStatus === "void" && e.toStatus === "available") return "restored";
   if (e.fromStatus === "reserved" && e.toStatus === "available") return "released";
+  if (e.fromStatus === "dispatched" && e.toStatus === "available") return "returned";
   return "changed";
 }
 
@@ -52,7 +61,7 @@ export function buildTimeline(events: readonly StatusEvent[], bundle: { createdA
       kind: kindOf(e),
       status: e.toStatus,
       at: new Date(e.at),
-      note: isSystemReason(e.reason) ? null : e.reason,
+      note: isSystemReason(e) ? null : e.reason,
       dispatchId: e.dispatchId,
     } satisfies TimelineEntry,
   }));
