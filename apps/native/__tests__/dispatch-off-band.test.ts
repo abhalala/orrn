@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createI18n } from "@orrn/i18n";
 
-import { completeRefusalText, OFF_BAND_TONE, offBandChipText, offBandNote, offBandStatusKey, offBandStops } from "../features/dispatch/off-band";
+import { completeRefusalText, OFF_BAND_TONE, offBandChipText, offBandNote, offBandStatusKey, offBandStops, unknownOwnerAsk } from "../features/dispatch/off-band";
 
 const sum = (over: Partial<{ pending: number; rejected: number; unasked: number; approved: number }>) => {
   const s = { pending: 0, rejected: 0, unasked: 0, approved: 0, ...over };
@@ -81,6 +81,14 @@ describe("pl-flow 61 tolerance at scan on the phone (parity with web)", () => {
     expect(completeRefusalText(t, { message: "Over the order balance: SO-4 line 2 by 30 kg.", data: { code: "PRECONDITION_FAILED" } })).toBe(
       "This load is more than the order allows. A manager has to approve it first. Your note went with the request.",
     );
+  });
+
+  test("a die whose owner has no name yet: the question and the customer it would go to; nothing for any other failure", () => {
+    const error = { message: "server words", data: { code: "BAD_REQUEST", meta: { confirmFor: "Anshu", serials: ["A1", "A2", "A3", "A4", "A5", "A6"] } } };
+    expect(unknownOwnerAsk(error)).toEqual({ customer: "Anshu", serials: "A1, A2, A3, A4, A5 +1" });
+    expect(completeRefusalText(t, error)).toBe("A1, A2, A3, A4, A5 +1: the die belongs to a customer whose name isn't filled in. Send it to Anshu anyway?");
+    expect(unknownOwnerAsk({ message: "x", data: { code: "BAD_REQUEST" } })).toBeNull();
+    expect(unknownOwnerAsk(new TypeError("Failed to fetch"))).toBeNull();
   });
 
   test("a die of another customer names the bundles to take off (web parity)", () => {

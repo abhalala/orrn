@@ -44,6 +44,8 @@ export function AddToDispatchSheet({
   const { t } = useT();
   const router = useRouter();
   const [failure, setFailure] = useState<string | null>(null);
+  // A die whose owner is not named yet ("Setting up"): asked here before it goes to that customer.
+  const [ask, setAsk] = useState<{ d: { id: string; code: string }; code: string; customer: string } | null>(null);
   const drafts = useQuery({ ...trpc.dispatch.listDispatches.queryOptions({ status: "draft", limit: 50 }), enabled: visible });
   const add = useMutation(trpc.dispatch.addBundlesBySerial.mutationOptions());
   // One request id per add, reused when the same add is sent again after an unsure answer (BACKLOG 50).
@@ -54,19 +56,28 @@ export function AddToDispatchSheet({
     void queryClient.invalidateQueries(trpc.bundle.pathFilter());
   };
 
-  const choose = (d: { id: string; code: string }, code: string = serial) => {
+  const choose = (d: { id: string; code: string }, code: string = serial, confirm: { confirmUnknownOwner?: true } = {}) => {
     if (add.isPending) return;
     setFailure(null);
-    const key = replayKey(attempt.current, { dispatchId: d.id, serial: code }, randomId);
+    setAsk(null);
+    const key = replayKey(attempt.current, { dispatchId: d.id, serial: code, ...confirm }, randomId);
     attempt.current = key.attempt;
     add.mutate(
-      { id: d.id, serials: [code], clientRequestId: key.id },
+      { id: d.id, serials: [code], ...confirm, clientRequestId: key.id },
       {
         onSuccess: (report) => {
           attempt.current = null;
           const outcome = addOutcome(report, code);
           // A sold bundle has the same number: nothing was added, so send this bundle's own id instead.
-          if (outcome.kind === "rejected" && outcome.code === "ambiguous" && code !== bundleId) return choose(d, bundleId);
+          if (outcome.kind === "rejected" && outcome.code === "ambiguous" && code !== bundleId) return choose(d, bundleId, confirm);
+          if (outcome.kind === "rejected" && outcome.confirmFor) {
+            const text = renderScanMessage(t, outcome.message);
+            feedback.error();
+            announce(text);
+            setFailure(text);
+            setAsk({ d, code, customer: outcome.confirmFor });
+            return;
+          }
           refresh();
           if (outcome.kind === "added") {
             const text = t("bundle.addedToDispatch", { code: d.code });
@@ -116,6 +127,7 @@ export function AddToDispatchSheet({
           {failure}
         </Text>
       ) : null}
+      {ask ? <Button testID="send-unknown-owner" label={t("scan.continuous.sendUnknownOwner", { customer: ask.customer })} onPress={() => choose(ask.d, ask.code, { confirmUnknownOwner: true })} /> : null}
       {drafts.isPending || add.isPending ? (
         <LoadingBlock />
       ) : drafts.isError ? (

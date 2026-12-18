@@ -402,6 +402,8 @@ export const reallocateDecision: ApprovalApplier = (ctx, row, decision, prepared
   const owner = sql`coalesce((select di.owner_customer_id from die_instance di where di.id = ${B("die_instance_id")} and di.company_id = ${companyId}), (select dd.owner_customer_id from die dd where dd.id = ${B("die_id")} and dd.company_id = ${companyId}))`;
   /** A customer's die with the owner still to name (the copy's mark, or its section's): nobody's without a grant. */
   const ownerUnknown = sql`(exists (select 1 from die_instance di where di.id = ${B("die_instance_id")} and di.company_id = ${companyId} and di.owner_unknown = 1) or exists (select 1 from die dd where dd.id = ${B("die_id")} and dd.company_id = ${companyId} and dd.owner_unknown = 1))`;
+  /** "Setting up": the owner can be named later; a dispatch still asks before the bundle goes out. */
+  const settingUp = sql`exists (select 1 from company sc where sc.id = ${companyId} and json_extract(sc.settings, '$.settingUp') = 1)`;
   const targetCustomer = sql`(select o.customer_id from sales_order o where o.id = l.sales_order_id and o.company_id = ${companyId})`;
   const statements: SqliteBatchItem[] = [];
   if (decision === "approved") {
@@ -438,7 +440,7 @@ export const reallocateDecision: ApprovalApplier = (ctx, row, decision, prepared
               // Review round 1 m-2: the owner gate runs again at the decision. An owned die's bundle
               // moves only to its owner, or under a live (not closed) die_owner_override for the target
               // customer (the one the requester named, when named).
-              sql`((${owner} is null and not ${ownerUnknown}) or ${owner} = ${targetCustomer} or exists (select 1 from approval g where g.company_id = ${companyId} and g.kind = 'die_owner_override' and g.status = 'approved' and g.subject_id = ${B("die_instance_id")} and json_extract(g.meta, '$.attemptedCustomerId') = ${targetCustomer} and json_extract(g.meta, '$.closedAt') is null and (json_extract(${meta}, '$.dieOwnerApprovalId') is null or g.id = json_extract(${meta}, '$.dieOwnerApprovalId'))))`,
+              sql`((${owner} is null and (not ${ownerUnknown} or ${settingUp})) or ${owner} = ${targetCustomer} or exists (select 1 from approval g where g.company_id = ${companyId} and g.kind = 'die_owner_override' and g.status = 'approved' and g.subject_id = ${B("die_instance_id")} and json_extract(g.meta, '$.attemptedCustomerId') = ${targetCustomer} and json_extract(g.meta, '$.closedAt') is null and (json_extract(${meta}, '$.dieOwnerApprovalId') is null or g.id = json_extract(${meta}, '$.dieOwnerApprovalId'))))`,
               landed,
             ),
           ),

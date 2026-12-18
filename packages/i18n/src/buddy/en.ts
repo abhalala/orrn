@@ -65,6 +65,7 @@ export const buddyEn = {
     alias: "Other name",
     aliases: "Other names",
     allowUnassigned: "Allow bundles with no order",
+    confirmUnknownOwner: "Send a die whose owner has no name yet",
     alloy: "Alloy",
     alloyId: "Alloy",
     alloyReason: "Reason for the alloy",

@@ -9,13 +9,14 @@
  * - `assertDieAllowed` throws the TRPCError the procedures surface:
  *   BAD_REQUEST "Pick the die copy" / "This section has no copies", FORBIDDEN "This die belongs to {name}".
  */
-import { decideDieOwner, dieOwnership, type DieOwnershipFacts, type DieOwnerDecision, type DieOwnerOverridePurpose } from "@orrn/domain";
+import { decideDieOwner, dieOwnership, readFloorSettings, setupDieOwner, type DieOwnershipFacts, type DieOwnerDecision, type DieOwnerOverridePurpose, type DieOwnerSetupNote } from "@orrn/domain";
 import { approval } from "@orrn/db/schema/approval";
 import { die } from "@orrn/db/schema/catalog";
+import { company } from "@orrn/db/schema/tenant";
 import { customer } from "@orrn/db/schema/customers";
 import { dieInstance, type DieInstanceStatus } from "@orrn/db/schema/dies";
 import { TRPCError } from "@trpc/server";
-import { and, eq, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, ne, notInArray, sql, type SQL } from "drizzle-orm";
 
 import type { OrrnDb } from "./atomic";
 import { otherCopyOwners, ownerNameOf } from "./copyOwners";
@@ -35,6 +36,13 @@ export function customerOwnedSql(copy: string, section: string): SQL {
 export function sectionCustomerOwnedSql(section: string): SQL {
   const d = sql.identifier(section);
   return sql`(${d}.owner_customer_id is not null or ${d}.owner_unknown = 1)`;
+}
+
+/** A customer's die with nobody named yet, as `dieOwnership` reads it (`ownerUnknown`): the copy's mark, or its section's. */
+export function copyOwnerToFillSql(copy: string, section: string): SQL {
+  const c = sql.identifier(copy);
+  const d = sql.identifier(section);
+  return sql`(${c}.owner_customer_id is null and (${c}.owner_unknown = 1 or (${d}.owner_customer_id is null and ${d}.owner_unknown = 1)))`;
 }
 
 /** What every list of dies sends about ownership; the screens turn it into the tag with `dieOwnerTag`. */
@@ -83,6 +91,8 @@ export type DieOwnerInput = {
   customerId: string | null;
   /** Where the check runs; recorded on an override request and in the audit. */
   purpose: DieOwnerOverridePurpose;
+  /** Purpose `plan` for an order line (confirm, edit), not a press plan: "Setting up" may let it through. */
+  forOrder?: boolean;
   /** Restrict the live grant to this approval (e.g. the one the screen just got approved). */
   approvalId?: string | null;
 };
@@ -97,7 +107,15 @@ export type DieOwnerCheck = DieOwnerDecision & {
   ownerUnknown: boolean;
   /** The approval that let it through, when `viaGrant`. */
   grantId: string | null;
+  /** "Setting up" let it through although the strict gate refuses it: what is missing (absent otherwise). */
+  setupNotes?: DieOwnerSetupNote[];
 };
+
+/** "Setting up": blocks caused only by missing or unreviewed master data become notes (AGENTS.md). */
+export async function isSettingUp(db: OrrnDb, companyId: string): Promise<boolean> {
+  const [co] = await db.select({ settings: company.settings }).from(company).where(eq(company.id, companyId)).limit(1);
+  return readFloorSettings(co?.settings).settingUp;
+}
 
 /** Read the rows and decide. Throws NOT_FOUND for a die or copy outside the company. */
 export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieOwnerInput): Promise<DieOwnerCheck> {
@@ -145,10 +163,15 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
 
   // No copy named, and the gate below counts no owned one: a copy waiting for review may still be a customer's.
   // Packing goes on with a warning (that copy can't be named yet); for another customer's load it is refused.
+  // "Setting up" lets a load have it when no such owner has a name yet (a reviewed copy counts the same): the
+  // dispatch asks the person first (`ownedDieBlocks`). A named other owner is refused either way.
   let unnamedCopyOwner: DieOwnerCheck["unnamedCopyOwner"];
-  if (!copy && !anyCopyOwned && section.ownerCustomerId === null && !section.ownerUnknown && (input.purpose === "pack" || input.purpose === "dispatch")) {
+  if (!copy && section.ownerCustomerId === null && !section.ownerUnknown && (input.purpose === "dispatch" || (input.purpose === "pack" && !anyCopyOwned))) {
     const ownerId = (await otherCopyOwners(db, companyId, [sectionId], input.customerId)).get(sectionId);
-    if (ownerId !== undefined) {
+    if (ownerId === null && input.purpose === "dispatch" && input.customerId !== null && (await isSettingUp(db, companyId))) {
+      return { ok: true, ownerCustomerId: null, viaGrant: false, sectionId, dieInstanceId: null, ownerName: null, ownerUnknown: true, grantId: null, setupNotes: ["no_copy", "owner_unknown"] };
+    }
+    if (ownerId !== undefined && !anyCopyOwned) {
       unnamedCopyOwner = { name: await ownerNameOf(db, companyId, ownerId) };
       if (input.purpose === "dispatch") {
         return { ok: false, block: "owned", ownerCustomerId: ownerId, sectionId, dieInstanceId: null, ownerName: unnamedCopyOwner.name, ownerUnknown: ownerId === null, grantId: null };
@@ -177,7 +200,7 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
     grantId = grant?.id ?? null;
   }
 
-  const decision = decideDieOwner({
+  let decision = decideDieOwner({
     sectionOwnerId: section.ownerCustomerId,
     sectionOwnerUnknown: section.ownerUnknown,
     sectionCopyCount,
@@ -186,6 +209,25 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
     customerId: input.customerId,
     hasLiveGrant: grantId !== null,
   });
+
+  // "Setting up": read only when the strict gate refuses, so a plant without the switch does nothing more.
+  let setupNotes: DieOwnerSetupNote[] | null = null;
+  const setupPurpose = input.purpose === "pack" || input.purpose === "dispatch" ? input.purpose : input.purpose === "plan" && input.forOrder ? "order" : null;
+  if (!decision.ok && setupPurpose && (await isSettingUp(db, companyId))) {
+    const otherOwnerCopy = !copy && (await hasOtherOwnerCopy(db, companyId, sectionId, input.customerId ?? section.ownerCustomerId));
+    setupNotes = setupDieOwner({
+      ownerId: owned.ownerId,
+      ownerUnknown: owned.ownerUnknown,
+      hasCopy: copy !== null,
+      readyCopies: sectionCopyCount,
+      otherOwnerCopy,
+      customerId: input.customerId,
+      purpose: setupPurpose,
+    });
+    if (setupNotes) decision = { ok: true, ownerCustomerId: owned.ownerId, viaGrant: false };
+    // The copies of other owners may all be waiting for review: they can be named now, so ask for the copy.
+    else if (otherOwnerCopy && decision.block === "no_copies") decision = { ...decision, block: "pick_copy" };
+  }
 
   let ownerName: string | null = null;
   if (decision.ownerCustomerId) {
@@ -206,7 +248,25 @@ export async function checkDieAllowed(db: OrrnDb, companyId: string, input: DieO
     ownerName,
     ownerUnknown: owned.ownerUnknown,
     grantId: decision.ok && decision.viaGrant ? grantId : null,
+    ...(setupNotes ? { setupNotes } : {}),
   };
+}
+
+/** Some copy of the section (retired ones left out) belongs to a known customer other than `customerId`. */
+async function hasOtherOwnerCopy(db: OrrnDb, companyId: string, sectionId: string, customerId: string | null): Promise<boolean> {
+  const [row] = await db
+    .select({ id: dieInstance.id })
+    .from(dieInstance)
+    .where(
+      and(
+        eq(dieInstance.companyId, companyId),
+        eq(dieInstance.sectionId, sectionId),
+        ne(dieInstance.status, "retired"),
+        customerId === null ? sql`${dieInstance.ownerCustomerId} is not null` : ne(dieInstance.ownerCustomerId, customerId),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 /** `checkDieAllowed`, throwing when the die may not be used. Returns the check when it may. */

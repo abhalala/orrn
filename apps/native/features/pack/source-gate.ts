@@ -42,8 +42,8 @@ export function castRequired(settings: unknown, liveCasts: number): boolean {
 }
 
 /** Copies that can still be packed from (retired copies, copies at the maker and copies waiting for review are not offered). */
-export function packableCopy(status: string): boolean {
-  return status !== "retired" && status !== "at_maker" && status !== "pending";
+export function packableCopy(status: string, settingUp = false): boolean {
+  return status !== "retired" && status !== "at_maker" && (settingUp || status !== "pending");
 }
 
 /**
@@ -51,11 +51,16 @@ export function packableCopy(status: string): boolean {
  * status changed since). A copy that is not in the loaded list stays, and so does an order line's pinned copy (the caller
  * leaves that one alone: the server packs on the pin whatever is sent).
  */
-export function dropUnpackableCopy<T extends { dieInstanceId?: string }>(choice: T, copies: readonly { id: string; status: string }[] | undefined): T {
+export function dropUnpackableCopy<T extends { dieInstanceId?: string }>(choice: T, copies: readonly { id: string; status: string }[] | undefined, settingUp = false): T {
   const copy = choice.dieInstanceId ? copies?.find((c) => c.id === choice.dieInstanceId) : undefined;
-  if (!copy || packableCopy(copy.status)) return choice;
+  if (!copy || packableCopy(copy.status, settingUp)) return choice;
   const { dieInstanceId: _drop, ...rest } = choice;
   return rest as T;
+}
+
+/** "Setting up" (a plant switch): copies waiting for review are offered too, and the screen says so. */
+export function isSettingUp(settings: unknown): boolean {
+  return readFloorSettings(settings as Record<string, unknown> | null | undefined).settingUp;
 }
 
 /** Choosing another order line may change who owns the material: a copy chosen before stays only if still valid. */

@@ -25,6 +25,7 @@ describe("board URL params", () => {
     expect(boardKindParam("hollow")).toBe("hollow");
     expect(boardKindParam("round")).toBeUndefined();
     expect(boardOwnerParam("customer")).toBe("customer");
+    expect(boardOwnerParam("unnamed")).toBe("unnamed");
     expect(boardOwnerParam("")).toBeUndefined();
   });
 });

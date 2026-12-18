@@ -47,7 +47,8 @@ export function Chip({ tone, children, className, title, truncate = true, dot = 
       {...rest}
     >
       {dot ? <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" /> : null}
-      <span className={truncate ? "truncate" : undefined}>{children}</span>
+      {/* Its own line height: at the chip's `leading-none` the cut-off also trims Hindi and Gujarati vowel marks. */}
+      <span className={truncate ? "truncate leading-5" : undefined}>{children}</span>
     </span>
   );
 }

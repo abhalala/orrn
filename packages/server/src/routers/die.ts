@@ -219,8 +219,8 @@ export const dieRouter = router({
       status: z.enum(dieStatuses).optional(),
       /** Profile kind of the section. */
       profileKind: z.enum(dieProfileKinds).optional(),
-      /** `plant`: no owner; `customer`: owned by a customer. */
-      owner: z.enum(["plant", "customer"]).optional(),
+      /** `plant`: no owner; `customer`: owned by a customer; `unnamed`: the owner's name is to fill in, on the section or a copy here. */
+      owner: z.enum(["plant", "customer", "unnamed"]).optional(),
       /** `none`: no live copies; `some`: at least one. */
       copies: z.enum(["none", "some"]).optional(),
       /** Sections that have a copy in this status (the board tiles: "On trial", "At maker", ...). */
@@ -253,6 +253,10 @@ export const dieRouter = router({
       if (input.owner === "plant") conditions.push(sql`not ${sectionCustomerOwnedSql("die")}`);
       if (input.owner === "customer") conditions.push(sectionCustomerOwnedSql("die"));
       const liveCopies = sql`select 1 from die_instance lc where lc.company_id = ${sql.identifier("die")}.${sql.identifier("company_id")} and lc.section_id = ${sql.identifier("die")}.${sql.identifier("id")} and lc.status not in ('retired', 'returned_to_party')`;
+      if (input.owner === "unnamed") {
+        const d = sql.identifier("die");
+        conditions.push(sql`((${d}.owner_customer_id is null and ${d}.owner_unknown = 1) or exists (${liveCopies} and lc.owner_customer_id is null and lc.owner_unknown = 1))`);
+      }
       if (input.copies === "none") conditions.push(sql`not exists (${liveCopies})`);
       if (input.copies === "some") conditions.push(sql`exists (${liveCopies})`);
       if (input.copyStatus) {
@@ -307,14 +311,16 @@ export const dieRouter = router({
       const sectionBands = await activeBands(ctx.db, ctx.companyId, sectionIds);
       const tiers = new Map(items.map((d) => [d.id, sectionTiers(d, sectionBands.get(d.id) ?? [])]));
       const names = await customerNames(ctx.db, ctx.companyId, items.map((d) => d.ownerCustomerId));
-      const bySection = new Map<string, { count: number; customer: number; tones: DriftTone[] }>();
+      const bySection = new Map<string, { count: number; customer: number; toFill: number; tones: DriftTone[] }>();
       const byId = new Map(items.map((d) => [d.id, d]));
       for (const c of copies) {
-        const entry = bySection.get(c.sectionId) ?? { count: 0, customer: 0, tones: [] };
+        const entry = bySection.get(c.sectionId) ?? { count: 0, customer: 0, toFill: 0, tones: [] };
         if (!isDieCopyGone(c.status)) {
           const section = byId.get(c.sectionId)!;
           entry.count += 1;
-          if (dieOwnership({ copyOwnerId: c.ownerCustomerId, copyOwnerUnknown: c.ownerUnknown, sectionOwnerId: section.ownerCustomerId, sectionOwnerUnknown: section.ownerUnknown }).customerOwned) entry.customer += 1;
+          const own = dieOwnership({ copyOwnerId: c.ownerCustomerId, copyOwnerUnknown: c.ownerUnknown, sectionOwnerId: section.ownerCustomerId, sectionOwnerUnknown: section.ownerUnknown });
+          if (own.customerOwned) entry.customer += 1;
+          if (own.ownerUnknown) entry.toFill += 1;
         }
         if (c.status === "available") {
           const section = byId.get(c.sectionId)!;
@@ -334,6 +340,8 @@ export const dieRouter = router({
           copyCount: bySection.get(d.id)?.count ?? 0,
           companyCopyCount: (bySection.get(d.id)?.count ?? 0) - (bySection.get(d.id)?.customer ?? 0),
           customerCopyCount: bySection.get(d.id)?.customer ?? 0,
+          /** Live copies of a customer whose name is still to fill in. */
+          ownerToFillCopyCount: bySection.get(d.id)?.toFill ?? 0,
           ...ownershipFields({ sectionOwnerId: d.ownerCustomerId, sectionOwnerUnknown: d.ownerUnknown }, names),
           worstTone: worstTone(bySection.get(d.id)?.tones ?? []),
         })),

@@ -24,6 +24,7 @@ export type UnavailableRow = {
   candidates?: string[];
   /** `ambiguous`: those bundles with what tells them apart (an older server sends none). */
   choices?: BundleChoice[];
+  confirmFor?: string;
 };
 
 /** One refused code as `dispatch.scan` reports it in `refused`. */
@@ -36,6 +37,8 @@ export type RefusedRow = {
   candidates: string[];
   choices?: BundleChoice[];
   orderNumber?: string | null;
+  /** `owned_die` while setting up, owner not named yet: the customer to ask about; sent again with `confirmUnknownOwner`. */
+  confirmFor?: string;
 };
 
 /** Vehicle load against capacity as the server reports it after an add (FP-PK-12; warn only). */
@@ -60,6 +63,7 @@ export type ScanResultRow = {
   orderNumber?: string | null;
   candidates: string[];
   choices?: BundleChoice[];
+  confirmFor?: string;
   /** The office let a bundle with no order line through (`allowUnassigned`). */
   note: "unassigned" | null;
 };
@@ -116,7 +120,7 @@ export function renderScanMessage(t: Translate, message: ScanMessage): string {
 export type AddOutcome =
   | { kind: "added"; serial: string; /** The office let it on with no order line. */ noOrder?: boolean }
   | { kind: "already"; serial: string }
-  | { kind: "rejected"; serial: string; message: ScanMessage; code?: ScanRefusalCode; candidates?: string[]; choices?: BundleChoice[] }
+  | { kind: "rejected"; serial: string; message: ScanMessage; code?: ScanRefusalCode; candidates?: string[]; choices?: BundleChoice[]; confirmFor?: string }
   | { kind: "notFound"; serial: string };
 
 /**
@@ -134,7 +138,7 @@ export const REFUSAL_KEYS: Record<ScanRefusalCode, readonly MessageKey[]> = {
   reallocation_pending: ["scan.continuous.reallocationPending"],
   unassigned: ["scan.continuous.unassigned"],
   wrong_customer: ["scan.continuous.wrongCustomer", "scan.continuous.wrongCustomerOther"],
-  owned_die: ["scan.continuous.dieOwned", "scan.continuous.dieOwnedOther"],
+  owned_die: ["scan.continuous.dieOwned", "scan.continuous.dieOwnedOther", "scan.continuous.askUnknownOwner", "scan.continuous.sendUnknownOwner"],
 };
 
 const isBundleStatus = (s: string | undefined | null): s is BundleStatus => !!s && (BUNDLE_STATUSES as readonly string[]).includes(s);
@@ -163,6 +167,7 @@ export function unavailableMessage(row: UnavailableRow): ScanMessage {
         ? { key: "scan.continuous.wrongCustomer", vars: { name: row.customerName } }
         : { key: "scan.continuous.wrongCustomerOther" };
     case "owned_die":
+      if (row.confirmFor) return { key: "scan.continuous.askUnknownOwner", vars: { customer: row.confirmFor } };
       return row.customerName
         ? { key: "scan.continuous.dieOwned", vars: { name: row.customerName } }
         : { key: "scan.continuous.dieOwnedOther" };
@@ -196,7 +201,7 @@ export function blockOf(report: AddBundlesReport, serial: string): UnavailableRo
   return {
     ...(row ?? { serial, reason: refused!.reason }),
     ...(refused
-      ? { code: refused.code, reason: refused.reason, heldBy: refused.heldBy, customerName: refused.customerName, candidates: refused.candidates, choices: refused.choices, orderNumber: refused.orderNumber ?? null }
+      ? { code: refused.code, reason: refused.reason, heldBy: refused.heldBy, customerName: refused.customerName, candidates: refused.candidates, choices: refused.choices, orderNumber: refused.orderNumber ?? null, confirmFor: refused.confirmFor }
       : {}),
     serial,
   };
@@ -226,7 +231,9 @@ export function resultOutcome(r: ScanResultRow): AddOutcome {
           orderNumber: r.orderNumber ?? null,
           candidates: r.candidates,
           choices: r.choices,
+          confirmFor: r.confirmFor,
         }),
+        ...(r.confirmFor ? { confirmFor: r.confirmFor } : {}),
         ...(r.outcome === "ambiguous" ? { candidates: r.candidates, choices: r.choices } : {}),
       };
   }
@@ -244,6 +251,7 @@ export function addOutcome(report: AddBundlesReport, serial: string): AddOutcome
       serial,
       message: unavailableMessage(blocked),
       ...(blocked.code && blocked.code !== "status" ? { code: blocked.code } : {}),
+      ...(blocked.confirmFor ? { confirmFor: blocked.confirmFor } : {}),
       ...(blocked.code === "ambiguous" && blocked.candidates ? { candidates: blocked.candidates, choices: blocked.choices } : {}),
     };
   }
