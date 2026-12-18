@@ -23,11 +23,12 @@ import { trpc } from "@/shared/utils/trpc";
 
 import { CustomerPicker } from "./customer-picker";
 import { changedDetails, shipDatePrefill, type DetailsFields as Fields } from "./edit-details";
-import { dispatchErrorText } from "./errors";
+import { dispatchErrorText, unknownOwnerAsk } from "./errors";
 import { useCan } from "./hooks";
 import { PrintPartsDialog, usePrintParts } from "./packing-list-parts";
 import { capacityKgText, changedTransport, parseCapacityKg, type TransportFields } from "./transport";
 import { capacityErrorText, TransportFieldset } from "./transport-fields";
+import { UnknownOwnerButton } from "./unknown-owner-button";
 
 export type EditableDispatch = {
   id: string;
@@ -247,6 +248,8 @@ export function EditDetailsSheet({
   const [fields, setFields] = useState<Fields>(fromDispatch);
   const [transport, setTransport] = useState<TransportFields>(() => transportOf(dispatch));
   const [error, setError] = useState<string | undefined>();
+  // "Setting up": the new customer a die with no named owner would go to; yes saves again.
+  const [ask, setAsk] = useState<string | null>(null);
   const [capacityError, setCapacityError] = useState<string | undefined>();
   const can = useCan();
   // Customer, date and notes change only while Building; transport until the dispatch is cancelled.
@@ -269,12 +272,12 @@ export function EditDetailsSheet({
     setTransport(tNow);
     setCapacityError(undefined);
     setError(undefined);
+    setAsk(null);
     // Only on opening: a refetch while the sheet is open must not wipe what is being typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const save = (confirmUnknownOwner = false) => {
     if (parseCapacityKg(transport.capacityKg) === undefined) {
       setCapacityError(capacityErrorText(t, transport.capacityKg));
       return;
@@ -285,17 +288,25 @@ export function EditDetailsSheet({
       onOpenChange(false);
       return;
     }
+    setAsk(null);
     update.mutate(
-      { id: dispatch.id, ...base, ...moved },
+      { id: dispatch.id, ...base, ...moved, ...(confirmUnknownOwner ? { confirmUnknownOwner } : {}) },
       {
         onSuccess: () => {
           toast.success(t("dispatch.detail.detailsSaved"));
           onOpenChange(false);
           onSaved();
         },
-        onError: (err) => setError(dispatchErrorText(t, err)),
+        onError: (err) => {
+          setError(dispatchErrorText(t, err));
+          setAsk(unknownOwnerAsk(err)?.customer ?? null);
+        },
       },
     );
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save();
   };
 
   return (
@@ -317,7 +328,14 @@ export function EditDetailsSheet({
       <form id="edit-dispatch-form" onSubmit={submit} className="flex flex-col gap-5 pt-1" noValidate>
         {baseEditable ? (
           <>
-            <CustomerPicker value={fields.customer} onChange={(customer) => setFields((f) => ({ ...f, customer }))} allowNew={false} />
+            <CustomerPicker value={fields.customer} onChange={(customer) => {
+                setFields((f) => ({ ...f, customer }));
+                // The question named the customer picked before.
+                if (ask) {
+                  setAsk(null);
+                  setError(undefined);
+                }
+              }} allowNew={false} />
             <Field label={`${t("dispatch.new.shipDate")} (${t("common.optional").toLowerCase()})`} hint={t("dispatch.new.shipDateHint")}>
               <TextInput type="date" value={fields.shipDate} onChangeText={(shipDate) => setFields((f) => ({ ...f, shipDate }))} />
             </Field>
@@ -347,6 +365,7 @@ export function EditDetailsSheet({
             {error}
           </p>
         ) : null}
+        {ask ? <UnknownOwnerButton customer={ask} loading={update.isPending} onPress={() => save(true)} /> : null}
       </form>
     </Sheet>
   );

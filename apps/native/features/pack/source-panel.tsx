@@ -12,7 +12,7 @@ import { dieOwnerText } from "@/features/dies/owner";
 
 import { ChoiceList, type Choice } from "./choice-list";
 import { kg12Text } from "./line-preview";
-import { castRequired, copyLocked, dropUnpackableCopy, packableCopy, sourceBlockers, withCast, withCopy, withPinOverride, withPinnedLine, type SourceBlocker, type SourceChoice } from "./source-gate";
+import { castRequired, copyLocked, dropUnpackableCopy, isSettingUp, packableCopy, sourceBlockers, withCast, withCopy, withPinOverride, withPinnedLine, type SourceBlocker, type SourceChoice } from "./source-gate";
 import { useCasts, useDieCopies, useOpenLines, useOwnerCheck } from "./use-pack-server";
 
 const NONE = "";
@@ -28,7 +28,11 @@ export function useSourceGate(dieId: string | null, choice: SourceChoice, settin
   const required = castRequired(settings, liveCasts.length);
   const blockers = sourceBlockers({ choice, castRequired: required, owner: owner.data });
   const loading = Boolean(dieId) && (copies.isPending || lines.isPending || casts.isPending || owner.isPending);
-  return { copies, lines, liveCasts, line, owner, castRequired: required, blockers, loading };
+  const settingUp = isSettingUp(settings);
+  // "Setting up": the chosen copy waits for review; the pack goes on and the step says so.
+  const copyPending = settingUp && copies.data?.items.find((c) => c.id === choice.dieInstanceId)?.status === "pending";
+  const setupNotes = owner.data?.setupNotes ?? [];
+  return { settingUp, setupNotes, copyPending, copies, lines, liveCasts, line, owner, castRequired: required, blockers, loading };
 }
 
 export type SourceGate = ReturnType<typeof useSourceGate>;
@@ -54,13 +58,14 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
   const copyItems = gate.copies.data?.items;
   useEffect(() => {
     if (pinnedCopyId && !choice.overridePin) return;
-    const next = dropUnpackableCopy(choice, copyItems);
+    const next = dropUnpackableCopy(choice, copyItems, gate.settingUp);
     if (next !== choice) onChange(next);
-  }, [pinnedCopyId, choice, copyItems, onChange]);
+  }, [pinnedCopyId, choice, copyItems, onChange, gate.settingUp]);
 
   const lineChoices: Choice[] = [
     // D20: a deliberate choice; the server writes these bundles as plant stock.
-    { value: NONE, label: t("pack.source.plantStock"), detail: t("pack.source.plantStockHint") },
+    // "Setting up": a customer's die goes only to that customer, so "any customer's load" would be wrong.
+    { value: NONE, label: t("pack.source.plantStock"), detail: gate.settingUp && gate.owner.data?.ownerName ? undefined : t("pack.source.plantStockHint") },
     ...(gate.lines.data ?? []).map((l, i) => ({
       value: l.lineId,
       label: `${l.orderNumber}/${l.lineNo}  ${l.customerName}`,
@@ -73,13 +78,13 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
   const copyChoices: Choice[] = [
     ...(copyNeedsPick ? [] : [{ value: NONE, label: t("pack.source.noCopy"), detail: t("pack.source.noCopyHint") }]),
     ...(gate.copies.data?.items ?? [])
-      .filter((c) => packableCopy(c.status))
+      .filter((c) => packableCopy(c.status, gate.settingUp))
       .map((c) => ({
         value: c.id,
         disabled: locked && c.id !== pinnedCopyId,
         label: c.code,
         tag:
-          c.status === "at_nitriding" || c.status === "returned_to_party" ? <Chip tone={c.status === "at_nitriding" ? "amber" : "neutral"} label={t(statusKey(c.status))} /> : undefined,
+          c.status === "at_nitriding" || c.status === "pending" || c.status === "returned_to_party" ? <Chip tone={c.status === "returned_to_party" ? "neutral" : "amber"} label={t(statusKey(c.status))} /> : undefined,
         detail: [
           c.tierRank != null ? t("dieRoom.copies.tier", { rank: c.tierRank }) : null,
           t(statusKey(c.status)),
@@ -128,7 +133,7 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
           <Text className="font-sans-medium text-[15px] leading-6 text-tone-amber-ink">
             {gate.owner.data.unnamedCopyOwner.name
               ? t("pack.source.copyOwnerWaiting", { name: gate.owner.data.unnamedCopyOwner.name })
-              : t("pack.source.copyOwnerWaitingNoName")}
+              : t(gate.settingUp ? "pack.source.setup.copyOwnerNoName" : "pack.source.copyOwnerWaitingNoName")}
           </Text>
         </View>
       ) : null}
@@ -153,6 +158,11 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
         />
       ) : null}
 
+      {gate.setupNotes.includes("no_copy") ? <SetupNote text={t("pack.source.setup.noCopy")} /> : null}
+      {gate.setupNotes.includes("no_order") ? <SetupNote text={t("pack.source.setup.noOrder", { name: gate.owner.data?.ownerName ?? "" })} /> : null}
+      {gate.setupNotes.includes("owner_unknown") ? <SetupNote text={t("pack.source.setup.ownerUnknown")} /> : null}
+      {gate.copyPending ? <SetupNote text={t("pack.source.setup.pendingCopy")} /> : null}
+
       {owned ? (
         <View accessibilityLiveRegion="polite" className="rounded-card bg-tone-amber-tint px-4 py-3">
           <Text className="font-sans-medium text-[15px] leading-6 text-tone-amber-ink">
@@ -169,6 +179,15 @@ export function SourcePanel({ choice, onChange, gate, showErrors }: { choice: So
         </View>
         <Text className="font-sans text-sm text-ink-muted">{t("pack.source.logoHint")}</Text>
       </View>
+    </View>
+  );
+}
+
+/** "Setting up": what the pack goes ahead without. A note, never a stop. */
+function SetupNote({ text }: { text: string }) {
+  return (
+    <View accessibilityLiveRegion="polite" className="rounded-card bg-tone-blue-tint px-4 py-3">
+      <Text className="font-sans-medium text-[15px] leading-6 text-tone-blue-ink">{text}</Text>
     </View>
   );
 }

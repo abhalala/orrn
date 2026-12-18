@@ -101,6 +101,7 @@ export function OrderDetail({ id }: { id: string }) {
   const { formatLength } = useLengthUnit();
   const [refreshing, setRefreshing] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
+  const [setupNote, setSetupNote] = useState<string | null>(null);
   const [holdLine, setHoldLine] = useState<HoldTarget | null>(null);
   const [heldLine, setHeldLine] = useState<HoldTarget | null>(null);
   const order = useQuery({ ...trpc.orders.get.queryOptions({ id }), enabled: !!id, retry: false });
@@ -136,9 +137,11 @@ export function OrderDetail({ id }: { id: string }) {
   async function doConfirm() {
     setProblems([]);
     try {
-      await confirm.mutateAsync({ id, serverSeq: o.serverSeq });
+      const res = await confirm.mutateAsync({ id, serverSeq: o.serverSeq });
       feedback.success();
-      announce(t("orders.confirmed"));
+      const note = res.setupNotes?.includes("owner_unknown") ? t("orders.hold.ownerUnknown") : null;
+      setSetupNote(note);
+      announce([t("orders.confirmed"), note].filter(Boolean).join(". "));
       void queryClient.invalidateQueries(trpc.orders.pathFilter());
     } catch (e) {
       feedback.error();
@@ -180,6 +183,7 @@ export function OrderDetail({ id }: { id: string }) {
           <Can do="order.manage">
             <Button size="lg" label={t("orders.confirm")} loading={confirm.isPending} loadingLabel={t("common.saving")} disabled={blockers.length > 0} onPress={() => void doConfirm()} />
           </Can>
+          {setupNote ? <Text className="font-sans text-[15px] leading-6 text-ink-muted">{setupNote}</Text> : null}
           {problems.length > 0 ? (
             <View accessibilityRole="alert" accessibilityLiveRegion="polite" className="gap-1 rounded-input bg-tone-red-tint px-4 py-3">
               {problems.map((p) => (

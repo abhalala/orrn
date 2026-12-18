@@ -1,7 +1,7 @@
 import { createI18n } from "@orrn/i18n";
 import { describe, expect, test } from "bun:test";
 
-import { actionErrorText, dispatchErrorText, failedFirstLoad, isConflict } from "./errors";
+import { actionErrorText, dispatchErrorText, failedFirstLoad, isConflict, unknownOwnerAsk } from "./errors";
 
 const { t } = createI18n("en");
 const err = (code: string, message = "") => ({ message, data: { code } });
@@ -20,6 +20,14 @@ describe("dispatchErrorText", () => {
     expect(dispatchErrorText(t, err("NOT_FOUND"))).toBe("Not found in this company");
     expect(dispatchErrorText(t, new TypeError("Failed to fetch"))).toBe("No internet connection. Check it and try again.");
     expect(dispatchErrorText(t, err("INTERNAL_SERVER_ERROR"))).toBe("Something went wrong. Try again.");
+  });
+
+  test("a die whose owner has no name yet: the question and the customer it would go to; nothing for any other failure", () => {
+    const error = { message: "server words", data: { code: "BAD_REQUEST", meta: { confirmFor: "Anshu", serials: ["A1", "A2", "A3", "A4", "A5", "A6"] } } };
+    expect(unknownOwnerAsk(error)).toEqual({ customer: "Anshu", serials: "A1, A2, A3, A4, A5 +1" });
+    expect(dispatchErrorText(t, error)).toBe("A1, A2, A3, A4, A5 +1: the die belongs to a customer whose name isn't filled in. Send it to Anshu anyway?");
+    expect(unknownOwnerAsk({ message: "x", data: { code: "BAD_REQUEST" } })).toBeNull();
+    expect(unknownOwnerAsk(new TypeError("Failed to fetch"))).toBeNull();
   });
 
   test("a die of another customer names the bundles to take off", () => {

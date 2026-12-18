@@ -5,7 +5,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { bundle, cast, customer, die, dieBand, dieInstance, melt, packReject, returnStream, stockLedger } from "@orrn/db/schema";
+import { auditLog, bundle, cast, customer, die, dieBand, dieInstance, melt, packReject, returnStream, salesOrderLine, stockLedger } from "@orrn/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 
 import { createTestEnv, type TestEnv } from "./harness";
@@ -115,6 +115,30 @@ describe("createReceipt: hand path batch", () => {
     expect(dieInstanceId).toBeUndefined();
     const res = await p.owner.bundle.createReceipt({ ...input, dieInstanceId });
     expect(res.bundleCount).toBe(2);
+  }, SLOW);
+
+  test("Setting up: a copy waiting for review packs, named or pinned by the order, and the audit says so; off again refuses", async () => {
+    setClock(NOON);
+    const p = await plant();
+    const copyId = crypto.randomUUID();
+    await env.db.insert(dieInstance).values({ id: copyId, companyId: p.companyId, sectionId: p.dieA, code: "9001-1", seqNo: 1, status: "pending" });
+    const o = await p.order([{ dieId: p.dieA, kg: 500 }]);
+    const pack = { dieId: p.dieA, unit: "pcs" as const, locationId: p.yard, rows: [row(30)] };
+    await p.owner.company.updateSettings({ settingUp: true });
+    const named = await p.owner.bundle.createReceipt({ ...pack, source: "plant_stock", dieInstanceId: copyId });
+    const [b] = await env.db.select().from(bundle).where(eq(bundle.groupId, named.groupId));
+    expect(b!.dieInstanceId).toBe(copyId);
+    const [log] = await env.db.select({ meta: auditLog.meta }).from(auditLog).where(and(eq(auditLog.subjectId, named.groupId), eq(auditLog.action, "bundle.receipt.create")));
+    expect(log!.meta).toMatchObject({ setupSkipped: ["copy_pending"] });
+    await env.db.update(salesOrderLine).set({ dieInstanceId: copyId }).where(eq(salesOrderLine.id, o.lineIds[0]!));
+    const pinned = await p.owner.bundle.createReceipt({ ...pack, salesOrderLineId: o.lineIds[0] });
+    expect(pinned.bundleCount).toBe(1);
+    // The other status checks stay.
+    await env.db.update(dieInstance).set({ status: "retired" }).where(eq(dieInstance.id, copyId));
+    await expect(p.owner.bundle.createReceipt({ ...pack, dieInstanceId: copyId })).rejects.toThrow(/is retired/);
+    await env.db.update(dieInstance).set({ status: "pending" }).where(eq(dieInstance.id, copyId));
+    await p.owner.company.updateSettings({ settingUp: false });
+    await expect(p.owner.bundle.createReceipt({ ...pack, dieInstanceId: copyId })).rejects.toThrow(/pending catalogue review/);
   }, SLOW);
 
   test("more than 200 rows is refused before any write", async () => {
@@ -303,6 +327,56 @@ describe("createReceipt: owned die (FP-PK-10)", () => {
     });
     const [b] = await env.db.select().from(bundle).where(eq(bundle.groupId, ok.groupId));
     expect(b!.dieInstanceId).toBe(copyId);
+  }, SLOW);
+});
+
+describe("createReceipt: a customer's die while setting up", () => {
+  /** Section A is the other customer's; its two copies came in with an import and wait for review. */
+  async function setupPlant(settingUp: boolean) {
+    setClock(NOON);
+    const p = await plant({ settings: { settingUp } });
+    await env.db.update(die).set({ ownerCustomerId: p.otherCustomer }).where(eq(die.id, p.dieA));
+    const copies = [1, 2].map((n) => ({ id: crypto.randomUUID(), companyId: p.companyId, sectionId: p.dieA, seqNo: n, code: `I-${n}`, status: "pending" as const }));
+    await env.db.insert(dieInstance).values(copies);
+    const mine = await p.order([{ dieId: p.dieA, kg: 100 }]);
+    const theirs = await p.order([{ dieId: p.dieA, kg: 100 }], { customerId: p.otherCustomer });
+    const pack = (over: { dieInstanceId?: string; salesOrderLineId?: string }) =>
+      p.owner.bundle.createReceipt({ dieId: p.dieA, unit: "pcs", locationId: p.yard, rows: [row(10)], ...over });
+    return { p, copies, mine: mine.lineIds[0]!, theirs: theirs.lineIds[0]!, pack };
+  }
+
+  test("off: refused as today", async () => {
+    const { pack, theirs, copies, p } = await setupPlant(false);
+    await expect(pack({ salesOrderLineId: theirs })).rejects.toThrow("This section has no copies");
+    await expect(pack({ salesOrderLineId: theirs, dieInstanceId: copies[0]!.id })).rejects.toThrow(/pending catalogue review/);
+    expect(await p.owner.dieInstance.ownerCheck({ dieId: p.dieA, customerId: p.otherCustomer, purpose: "pack" })).toMatchObject({ ok: false, block: "no_copies" });
+  }, SLOW);
+
+  test("on: packs without a copy or on a pending one for the owner; another customer's order is still refused, at pack and on a dispatch", async () => {
+    const { p, pack, mine, theirs, copies } = await setupPlant(true);
+    const none = await pack({ salesOrderLineId: theirs });
+    const [log] = await env.db.select({ meta: auditLog.meta }).from(auditLog).where(and(eq(auditLog.subjectId, none.groupId), eq(auditLog.action, "bundle.receipt.create")));
+    expect(log!.meta).toMatchObject({ setupSkipped: ["no_copy"] });
+    expect(await p.owner.dieInstance.ownerCheck({ dieId: p.dieA, customerId: p.otherCustomer, purpose: "pack" })).toMatchObject({ ok: true, setupNotes: ["no_copy"] });
+    expect((await pack({ salesOrderLineId: theirs, dieInstanceId: copies[0]!.id })).bundleCount).toBe(1);
+    await expect(pack({ salesOrderLineId: mine })).rejects.toThrow("This section has no copies");
+    await expect(pack({ salesOrderLineId: mine, dieInstanceId: copies[0]!.id })).rejects.toThrow(/This die belongs to/);
+    // A press still needs the real copy.
+    expect(await p.owner.dieInstance.ownerCheck({ dieId: p.dieA, customerId: p.otherCustomer, purpose: "press" })).toMatchObject({ ok: false });
+
+    // No order yet: packed as plant stock without a copy, the section still carries the owner.
+    const stock = await p.owner.bundle.createReceipt({ dieId: p.dieA, unit: "pcs", locationId: p.yard, source: "plant_stock", rows: [row(10)] });
+    const wrong = await p.owner.dispatch.create({ customerId: p.customerId });
+    expect((await p.owner.dispatch.scan({ id: wrong.id, serials: [stock.bundles[0]!.serial] })).results.map((r) => r.outcome)).toEqual(["owned_die"]);
+    const right = await p.owner.dispatch.create({ customerId: p.otherCustomer });
+    expect((await p.owner.dispatch.scan({ id: right.id, serials: [stock.bundles[0]!.serial] })).added).toHaveLength(1);
+  }, SLOW);
+
+  test("on: a copy of another known owner has to be named, even while it waits for review", async () => {
+    const { p, pack, theirs, copies } = await setupPlant(true);
+    await env.db.update(dieInstance).set({ ownerCustomerId: p.customerId }).where(eq(dieInstance.id, copies[1]!.id));
+    await expect(pack({ salesOrderLineId: theirs })).rejects.toThrow("Pick the die copy");
+    expect((await pack({ salesOrderLineId: theirs, dieInstanceId: copies[0]!.id })).bundleCount).toBe(1);
   }, SLOW);
 });
 

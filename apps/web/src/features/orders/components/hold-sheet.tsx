@@ -105,7 +105,7 @@ export function HoldStockSheet({
     onSuccess: async (res) => {
       setErrors([]);
       setDone({ held: res.held, alreadyHeld: res.alreadyHeld, kgG: res.kgG, warnings: res.warnings });
-      toast.success(t("orders.hold.heldDone", { massUnit: massUnit(fmt), count: res.held.length, kg: kgGrouped3(fmt, res.kgG) }));
+      toast.success(t("orders.hold.heldDone", { massUnit: massUnit(fmt), count: res.held.length, kg: kgGrouped3(fmt, res.kgG) }), res.setupNotes?.includes("owner_unknown") ? { description: t("orders.hold.ownerUnknown") } : undefined);
       await refreshAfterHold(queryClient);
     },
     onError: (error) => setErrors(orderErrorLines(t, error)),

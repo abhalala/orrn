@@ -11,7 +11,7 @@ export type BoardSort = (typeof BOARD_SORTS)[number];
 export const BOARD_KINDS = ["hollow", "solid", "semi"] as const;
 export type BoardKind = (typeof BOARD_KINDS)[number];
 
-export const BOARD_OWNERS = ["plant", "customer"] as const;
+export const BOARD_OWNERS = ["plant", "customer", "unnamed"] as const;
 export type BoardOwner = (typeof BOARD_OWNERS)[number];
 
 /** A tile: a copy status (the copies in it) or the sections that have no copies. */

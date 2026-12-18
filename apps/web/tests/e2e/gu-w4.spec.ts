@@ -54,6 +54,21 @@ test.describe("Gujarati at 375", () => {
     await expectGujarati(page);
   });
 
+  test("a status chip leaves room for the marks above and below the letters, and stays 24 px high", async ({ page }) => {
+    await open(page, "/dispatch");
+    const chip = page.locator("main [data-slot='chip']").first();
+    await expect(chip).toHaveText(/[\u0A80-\u0AFF]/);
+    const box = await chip.evaluate((el) => {
+      const text = el.lastElementChild!;
+      const css = getComputedStyle(text);
+      return { clips: css.overflowY, line: text.getBoundingClientRect().height / parseFloat(css.fontSize), chip: el.getBoundingClientRect().height };
+    });
+    // The text is cut to one line, so the line itself has to hold the vowel marks (12 px letters, 20 px line).
+    expect(box.clips).toBe("hidden");
+    expect(box.line).toBeGreaterThanOrEqual(1.6);
+    expect(box.chip).toBe(24);
+  });
+
   test("Pack: the sessions list and the new session", async ({ page }) => {
     await open(page, "/pack");
     await expect(h1(page)).toHaveText(gu.pack.title);

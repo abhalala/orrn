@@ -24,6 +24,8 @@ export type ScanRefusal = {
   choices?: BundleChoice[];
   /** `held_for_order` (FP-OP-17): the sales order it is held for (`customerName` is its customer); `outside_order`: the order the packing list is for. */
   orderNumber?: string | null;
+  /** `owned_die` while setting up, owner not named yet: the customer to ask about ("Send it to {name}?"). */
+  confirmFor?: string;
 };
 
 /**

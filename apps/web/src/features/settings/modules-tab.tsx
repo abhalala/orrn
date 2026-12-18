@@ -16,8 +16,9 @@ import { isOptInModule } from "@orrn/domain";
 import { moduleStates, SWITCH_DEFAULTS } from "./model";
 import { Note, SwitchRow, TabState, usePlantSettings, type PlantSettings } from "./ui";
 
-type SwitchKey = "dieBands" | "priceOnSalesOrder" | "dieRequiredOnSalesOrder" | "portalEnabled";
+type SwitchKey = "dieBands" | "priceOnSalesOrder" | "dieRequiredOnSalesOrder" | "portalEnabled" | "settingUp";
 const SWITCHES: { key: SwitchKey; title: MessageKey; hint: MessageKey }[] = [
+  { key: "settingUp", title: "settings.modules.settingUp", hint: "settings.modules.settingUpHint" },
   { key: "dieBands", title: "settings.modules.dieBands", hint: "settings.modules.dieBandsHint" },
   { key: "priceOnSalesOrder", title: "settings.modules.priceOnSalesOrder", hint: "settings.modules.priceOnSalesOrderHint" },
   { key: "dieRequiredOnSalesOrder", title: "settings.modules.dieRequired", hint: "settings.modules.dieRequiredHint" },

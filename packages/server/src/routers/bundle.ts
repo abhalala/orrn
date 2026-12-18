@@ -10,6 +10,7 @@ import {
   weightRange12ftFromMilli,
   SERIES_NEEDED_MESSAGE,
   type BundleNumberPolicy,
+  type FloorSettings,
 } from "@orrn/domain";
 import { user } from "@orrn/db/schema/auth";
 import { die } from "@orrn/db/schema/catalog";
@@ -288,7 +289,8 @@ async function receiptCast(
   db: OrrnDb,
   companyId: string,
   castId: string | undefined,
-  requireSetting: boolean | null,
+  floor: Pick<FloorSettings, "requireCastOnBundle" | "settingUp">,
+  setupSkipped: string[],
 ): Promise<string | null> {
   // A melt counts once it is locked (W2 0028: a draft melt has posted nothing and makes no billets).
   const liveMelt = (castFilter?: string) =>
@@ -315,8 +317,9 @@ async function receiptCast(
     if (!m) throw new TRPCError({ code: "BAD_REQUEST", message: `Cast ${row.number} has no melt yet; pick another cast` });
     return row.id;
   }
-  const required = castRequiredOnBundle({ requireCastOnBundle: requireSetting }, requireSetting === null ? (await liveMelt()).length > 0 : false);
-  if (required) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick the cast these bundles came from" });
+  const hasMelt = floor.requireCastOnBundle === null ? (await liveMelt()).length > 0 : false;
+  if (castRequiredOnBundle(floor, hasMelt)) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick the cast these bundles came from" });
+  if (hasMelt) setupSkipped.push("no_cast");
   return null;
 }
 
@@ -717,6 +720,15 @@ async function packReceipt(ctx: PackCtx, request: ReceiptInput, addTo: string | 
   }
   const chosenCopyId = pinOverridden ? input.dieInstanceId! : (pinnedCopyId ?? input.dieInstanceId ?? null);
 
+  const [co] = await ctx.db
+    .select({ settings: company.settings })
+    .from(company)
+    .where(eq(company.id, ctx.companyId))
+    .limit(1);
+  const floor = readFloorSettings(co?.settings);
+  // "Setting up": what this pack went ahead without, kept in the audit row for the office to finish.
+  const setupSkipped: string[] = [];
+
   // m-13: a retired copy or one away at the die maker cannot have pressed these.
   if (chosenCopyId) {
     const [copy] = await ctx.db
@@ -724,7 +736,8 @@ async function packReceipt(ctx: PackCtx, request: ReceiptInput, addTo: string | 
       .from(dieInstance)
       .where(and(eq(dieInstance.id, chosenCopyId), eq(dieInstance.companyId, ctx.companyId), eq(dieInstance.sectionId, input.dieId)))
       .limit(1);
-    if (copy?.status === "pending") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is pending catalogue review; pack from the section without it or review it first` });
+    if (copy?.status === "pending" && floor.settingUp) setupSkipped.push("copy_pending");
+    else if (copy?.status === "pending") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is pending catalogue review; pack from the section without it or review it first` });
     if (copy?.status === "retired") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is retired` });
     if (copy?.status === "at_maker") throw new TRPCError({ code: "BAD_REQUEST", message: `Die copy ${copy.code} is at the die maker` });
   }
@@ -741,13 +754,8 @@ async function packReceipt(ctx: PackCtx, request: ReceiptInput, addTo: string | 
     purpose: "pack",
     approvalId: input.approvalId ?? null,
   });
+  if (owner.setupNotes) setupSkipped.push(...owner.setupNotes);
 
-  const [co] = await ctx.db
-    .select({ settings: company.settings })
-    .from(company)
-    .where(eq(company.id, ctx.companyId))
-    .limit(1);
-  const floor = readFloorSettings(co?.settings);
   // Setting ageing.requireForPack (spec §6): a section with released pieces still on a trolley packs
   // from that trolley row; a section with nothing released packs as before.
   if (floor.ageing.requireForPack && !ageingRow) {
@@ -758,7 +766,7 @@ async function packReceipt(ctx: PackCtx, request: ReceiptInput, addTo: string | 
     );
     if (onTrolley) throw ageingRefusal("ageing_row_required");
   }
-  const castId = await receiptCast(ctx.db, ctx.companyId, input.castId, floor.requireCastOnBundle);
+  const castId = await receiptCast(ctx.db, ctx.companyId, input.castId, floor, setupSkipped);
 
   // FP-PK-02: a typed weight needs a reason while a scale is on the node.
   const scaleOn = await scaleConfigured(ctx.db, ctx.companyId);
@@ -1009,6 +1017,7 @@ async function packReceipt(ctx: PackCtx, request: ReceiptInput, addTo: string | 
           rejectPcs: rejects.reduce((s, r) => s + r.pcs, 0),
           typedWeights: weights.filter((w) => w.weightSource === "manual").length,
           ...(owner.grantId ? { dieOwnerOverride: owner.grantId } : {}),
+          ...(setupSkipped.length > 0 ? { setupSkipped } : {}),
         },
       },
     ),

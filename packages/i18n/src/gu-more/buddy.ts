@@ -68,6 +68,7 @@ export const guBuddy = {
       alias: "બીજું નામ",
       aliases: "બીજાં નામ",
       allowUnassigned: "ઓર્ડર વગરના Bundle પણ ચાલશે",
+      confirmUnknownOwner: "જે die ના માલિકનું નામ ભર્યું નથી તે પણ મોકલો",
       alloy: "અલૉય",
       alloyId: "અલૉય",
       alloyReason: "અલૉયનું કારણ",
