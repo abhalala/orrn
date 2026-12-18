@@ -65,6 +65,7 @@ export function CustomerPicker({ value, onChange, error, allowNew = true }: Prop
           }}
           recent={recent}
           placeholder={t("dispatch.new.customerSearch")}
+          selectOnFocus
         />
       </Field>
       {allowNew ? (
