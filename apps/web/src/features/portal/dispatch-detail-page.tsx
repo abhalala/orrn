@@ -106,6 +106,11 @@ export function PortalDispatchDetailPage({ id }: { id: string }) {
       <p className="m-0 font-display text-[22px] font-bold tabular-nums" data-testid="portal-dispatch-totals">
         {t("portal.dispatches.totals", { massUnit: massUnit(fmt), bundles: d.totals.bundles, pcs: countText(fmt, d.totals.pcs), kg: kgGrouped3(fmt, d.totals.weightG) })}
       </p>
+      {d.returned.bundles > 0 ? (
+        <p className="m-0 text-[15px] text-muted-foreground" data-testid="portal-dispatch-returned">
+          {t("portal.dispatches.returned", { massUnit: massUnit(fmt), count: d.returned.bundles, kg: kgGrouped3(fmt, d.returned.weightG) })}
+        </p>
+      ) : null}
       <section aria-labelledby="portal-pl" className="flex min-w-0 flex-col gap-3">
         <h2 id="portal-pl" className="m-0 font-display text-[22px] font-bold tracking-[-0.03em]">
           {t("packingList.title")}

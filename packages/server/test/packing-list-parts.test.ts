@@ -4,7 +4,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { auditLog, customer, dispatch, packingList } from "@orrn/db/schema";
+import { auditLog, bundle, customer, dispatch, packingList } from "@orrn/db/schema";
 import { PL_PARTS, type PlPart } from "@orrn/domain";
 import { and, eq } from "drizzle-orm";
 
@@ -65,6 +65,67 @@ describe("several POs on one dispatch", () => {
       { po: "PO-5", bundles: 1, weightG: 5_000 },
       { po: null, bundles: 1, weightG: 6_000 },
     ]);
+  }, SLOW);
+});
+
+describe("POs and bundles that came back", () => {
+  const bundleId = async (p: Plant, serial: string) =>
+    (await env.db.select({ id: bundle.id }).from(bundle).where(and(eq(bundle.companyId, p.companyId), eq(bundle.serial, serial))))[0]!.id;
+
+  test("the dispatch's PO totals leave returned bundles out and add up to its own total; undo brings them back", async () => {
+    setClockForTests(NOON);
+    const p = await plant();
+    const { id, first, second } = await twoPos(p);
+    const send = async (serial: string) =>
+      p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [await bundleId(p, serial)], returnedOn: "2026-10-03", reason: "Scratched" });
+    const before = (await p.owner.dispatch.getDispatch({ id })).pos;
+    await send(first[0]!);
+    let got = await p.owner.dispatch.getDispatch({ id });
+    expect(got.pos).toEqual([
+      { po: "PO-91", bundles: 1, weightG: 7_000 },
+      { po: "PO-778", bundles: 1, weightG: 11_000 },
+    ]);
+    expect(got.pos.reduce((n, x) => n + x.weightG, 0)).toBe(got.totals.weightG);
+    // Every bundle of a PO came back: that PO is not on the load any more.
+    await send(second[0]!);
+    got = await p.owner.dispatch.getDispatch({ id });
+    expect(got.pos).toEqual([{ po: "PO-778", bundles: 1, weightG: 11_000 }]);
+    for (const r of got.returns) await p.owner.dispatch.returns.undo({ returnId: r.id, reason: "Wrong bundle" });
+    expect((await p.owner.dispatch.getDispatch({ id })).pos).toEqual(before);
+  }, SLOW);
+
+  test("the packing list still says what left: the sent list is not touched, and made again it keeps every bundle, its PO and the parts left off", async () => {
+    setClockForTests(NOON);
+    const p = await plant();
+    await p.owner.customer.setPackingListParts({ id: p.customerId, hide: ["transport"] });
+    const { id, first } = await twoPos(p);
+    const sent = (await plRow(id))!;
+    await p.owner.dispatch.returns.create({ dispatchId: id, bundleIds: [await bundleId(p, first[0]!)], returnedOn: "2026-10-03", reason: "Scratched" });
+    expect((await plRow(id))!).toEqual(sent);
+    type Snap = { header: { poNumbers: string[] }; groups: { poNumber: string; rows: { bundleNo: string; po: string }[] }[]; summary: { weightG: number } };
+    const rev2 = await p.owner.packingList.regenerate({ id: sent.id });
+    const [was, now] = [sent.snapshot, rev2.snapshot] as unknown as [Snap, Snap];
+    expect(now.groups.map((g) => [g.poNumber, g.rows.map((r) => [r.bundleNo, r.po])])).toEqual(was.groups.map((g) => [g.poNumber, g.rows.map((r) => [r.bundleNo, r.po])]));
+    expect(now.summary.weightG).toBe(28_000);
+    expect(now.header.poNumbers).toEqual(["PO-91", "PO-778"]);
+    expect(rev2.plHide).toEqual(["transport"]);
+  }, SLOW);
+
+  test("a combined list made before the return stays as made, and made again it keeps every bundle and its parts left off", async () => {
+    setClockForTests(NOON);
+    const p = await plant();
+    const one = await twoPos(p);
+    const two = await twoPos(p, false, ["PO-92", "PO-93"]);
+    await p.owner.packingList.setPrintParts({ dispatchId: one.id, hide: ["poNumbers"] });
+    const combined = await p.owner.packingList.combine({ ids: [(await plRow(one.id))!.id, (await plRow(two.id))!.id] });
+    const made = async (id: string) => (await env.db.select().from(packingList).where(eq(packingList.id, id)))[0]!;
+    const before = await made(combined.id);
+    await p.owner.dispatch.returns.create({ dispatchId: two.id, bundleIds: [await bundleId(p, two.first[0]!)], returnedOn: "2026-10-03", reason: "Scratched" });
+    expect(await made(combined.id)).toEqual(before);
+    const again = await made((await p.owner.packingList.regenerate({ id: combined.id })).id);
+    const weight = (l: typeof before) => (l.snapshot as { summary: { weightG: number } }).summary.weightG;
+    expect([weight(before), weight(again)]).toEqual([56_000, 56_000]);
+    expect(again.plHide).toEqual(["poNumbers"]);
   }, SLOW);
 });
 

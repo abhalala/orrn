@@ -185,6 +185,7 @@ dispatch.linkItem	mutation	not_reviewed
 dispatch.listDispatches	query	read
 dispatch.removeBundle	mutation	irreversible
 dispatch.reserve	mutation	not_reviewed
+dispatch.returns.match	query	read
 dispatch.scan	mutation	not_reviewed
 dispatch.setItemGroupLabel	mutation	not_reviewed
 dispatch.softDelete	mutation	irreversible

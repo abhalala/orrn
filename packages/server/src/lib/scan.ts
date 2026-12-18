@@ -145,7 +145,7 @@ function result(code: string, outcome: ScanOutcome, extra: Partial<ScanResult> =
  * Both naming different bundles = ambiguous, and so is one serial on two bundles (a live one and sold
  * FCMS history). A code neither names goes to the resolver (old month-only number, legacy uid, bundle id).
  */
-async function lookupCodes(ctx: Ctx, codes: readonly string[]) {
+export async function lookupCodes(ctx: Ctx, codes: readonly string[]) {
   const direct = await mapInChunks([...codes], async (part) => [
     ...(await ctx.db
       .select()

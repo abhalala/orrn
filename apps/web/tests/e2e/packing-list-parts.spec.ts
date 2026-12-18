@@ -147,3 +147,33 @@ test("the choice can be made while the truck is loaded; people without masters s
     await closeOrders(page, [first.id, second.id]);
   }
 });
+
+for (const width of [375, 1280]) {
+  test(`a return takes its bundles off the dispatch's PO totals and leaves the packing list as sent, at ${width}px`, async ({ page }) => {
+    await start(page, "manager", width);
+    const { first, second, serials } = await twoPos(page);
+    const [extra] = await packFor(page, first.lineIds[0]!, [24]);
+    try {
+      const made = await dispatchNow(page, first.id, [...serials, extra!]);
+      await page.goto(`/dispatch/${made.id}`);
+      const row = (po: string) => page.getByTestId("dispatch-pos").getByRole("listitem").filter({ hasText: po });
+      await expect(row(first.po)).toContainText("2 bundles, 49.00 kg", { timeout: 30_000 });
+      await page.getByTestId("record-return").click();
+      const sheet = dialog(page);
+      await sheet.getByRole("checkbox", { name: new RegExp(extra!) }).click();
+      await sheet.getByLabel("Why did they come back?").fill("Wrong length cut");
+      await sheet.getByTestId("save-return").click();
+      await expect(sheet).toHaveCount(0);
+
+      await expect(row(first.po)).toContainText("1 bundle, 25.00 kg");
+      await expect(row(second.po)).toContainText("1 bundle, 26.00 kg");
+      await expect(list(page)).toContainText(extra!);
+      await expect(list(page)).toContainText("75.00");
+      const sheetRows = await excel(page);
+      for (const s of [...serials, extra!]) expect(sheetRows).toContain(s);
+      await clean(page);
+    } finally {
+      await closeOrders(page, [first.id, second.id]);
+    }
+  });
+}

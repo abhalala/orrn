@@ -37,6 +37,7 @@ import { IssueCertificate } from "@/features/portal/issue-certificate";
 import { PoList } from "@/features/dispatch/po-list";
 import { PasteSerialsSheet } from "@/features/dispatch/paste-serials-sheet";
 import { SearchAddSheet } from "@/features/dispatch/search-add-sheet";
+import { ReturnsSection } from "@/features/dispatch/returns-section";
 import { SuggestSheet } from "@/features/dispatch/suggest-sheet";
 import { useFreshSerials } from "@/features/dispatch/use-fresh";
 import { useScan, type AddBundlesReport } from "@/features/scan/scan-context";
@@ -125,7 +126,7 @@ function DispatchDetail({ data }: { data: DetailData }) {
   const customerName = data.customer?.name ?? "";
   // The live rows while the load is built; the server's whole-load sums (the list's own) once nothing can change.
   const rowTotals = dispatchTotals(items);
-  const totals = status === "completed" || status === "cancelled" ? { ...rowTotals, bundles: data.totals.bundles, weightG: data.totals.weightG } : rowTotals;
+  const totals = status === "completed" || status === "cancelled" ? { ...rowTotals, bundles: data.totals.bundles, weightG: data.totals.weightG, pieces: data.totals.pcs } : rowTotals;
   const actions = dispatchActions(status);
   const editable = status === "draft" || status === "reserved";
 
@@ -151,6 +152,9 @@ function DispatchDetail({ data }: { data: DetailData }) {
     void queryClient.invalidateQueries({ queryKey: trpc.stock.pathKey() });
     void queryClient.invalidateQueries({ queryKey: trpc.dashboard.pathKey() });
     void queryClient.invalidateQueries({ queryKey: trpc.analytics.pathKey() });
+    // A completed load, a return and its undo move the order's dispatched kg and baki, and the reports.
+    void queryClient.invalidateQueries({ queryKey: trpc.orders.pathKey() });
+    void queryClient.invalidateQueries({ queryKey: trpc.reports.pathKey() });
     return self;
   }, [queryClient, d.id]);
 
@@ -363,6 +367,14 @@ function DispatchDetail({ data }: { data: DetailData }) {
       {status === "completed" ? (
         <>
           <LateEntryNote dispatch={d} />
+          <ReturnsSection
+            dispatch={{ id: d.id, code: d.code, leftOn: data.shipDay?.ymd ?? null }}
+            items={items}
+            sent={data.sent}
+            returned={data.returned}
+            returns={data.returns}
+            onChanged={() => void refresh()}
+          />
           <PackingListView dispatchId={d.id} dispatch={d} customerName={customerName} focusTitle={celebrate > 0} />
           <IssueCertificate dispatchId={d.id} />
         </>

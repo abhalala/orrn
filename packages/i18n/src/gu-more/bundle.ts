@@ -24,6 +24,7 @@ export const guBundle = {
     historyHeld: "Dispatch માટે હોલ્ડ થયું",
     historyReleased: "Dispatch માંથી હટ્યું",
     historyDispatched: "Dispatch થઈ ગયું",
+    historyReturned: "ગ્રાહક પાસેથી પાછું આવ્યું",
     historyVoided: "રદ થયું",
     historyRestored: "પાછું આવ્યું",
     openDispatch: "Dispatch {code} ખોલો",

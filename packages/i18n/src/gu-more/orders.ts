@@ -237,6 +237,8 @@ export const guOrders = {
       packed: "આ ઓર્ડર માટે bundle પૅક થયા",
       dispatched: "Dispatch પૂરો થયો",
       overdraw: "Dispatch પર ઓર્ડર કરતાં વધુ માંગ્યું",
+      returned: "{count} bundle, {kg} {massUnit}, {code} માંથી પાછા આવ્યા",
+      returnUndone: "નોંધ રદ: {count} bundle, {kg} {massUnit}, ફરી {code} પર",
       other: "{action}",
     },
   },

@@ -118,6 +118,7 @@ export const refusalEn = {
     packSessionMoved: "This packing session was saved from another screen meanwhile. Try again.",
     correctNotYours: "Only the person who packed this bundle or a supervisor can change it.",
     bundleOnLoad: "{serial} is on a dispatch. Take it off the dispatch first.",
+    bundleCameBack: "{serial} left on a dispatch and came back. Void it and pack it again to change its figures.",
     bundleHeldForOrder: "{serial} is held for an order. Release the hold first.",
     bundleMoved: "{serial} changed meanwhile. Open it again.",
     bundleHeldBy: "This bundle is held by {code}.",

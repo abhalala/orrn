@@ -111,6 +111,24 @@ describe("dispatches", () => {
     }
     expect((await party.api.portal.today()).lastDispatch?.id).toBe(mine.d);
   }, SLOW);
+
+  test("a bundle the party sent back leaves the list and the totals and is said apart; the packing list stays as sent", async () => {
+    setClock(NOON);
+    const p = await h.portalPlant();
+    const party = await h.partyLogin(p);
+    const { d, serials } = await shipped(p, [10, 12]);
+    expect((await party.api.portal.dispatches.get({ id: d })).returned).toEqual({ bundles: 0, weightG: 0 });
+    const [b] = await env.db.select({ id: bundle.id }).from(bundle).where(and(eq(bundle.companyId, p.companyId), eq(bundle.serial, serials[0]!)));
+    await p.owner.dispatch.returns.create({ dispatchId: d, bundleIds: [b!.id], returnedOn: "2026-10-03", reason: "Office words about the party" });
+    const got = await party.api.portal.dispatches.get({ id: d });
+    expect(got.bundles.map((x) => x.bundleNo)).toEqual([serials[1]!]);
+    expect(got.totals).toMatchObject({ bundles: 1, weightG: kg(12) });
+    expect(got.returned).toEqual({ bundles: 1, weightG: kg(10) });
+    // The reason is the office's: the party never reads it.
+    expect(JSON.stringify(got)).not.toContain("Office words");
+    expect((await party.api.portal.dispatches.list()).items[0]).toMatchObject({ bundles: 1, weightG: kg(12) });
+    expect(JSON.stringify(await party.api.portal.packingList.get({ dispatchId: d }))).toContain(serials[0]!);
+  }, SLOW);
 });
 
 describe("packing list", () => {

@@ -20,6 +20,8 @@ export type DispatchItemLike = {
   offBand?: boolean;
   /** Q36 decided: where an off-band row's approval stands (null or absent when it is not off band). */
   offBandStatus?: "pending" | "approved" | "rejected" | "none" | null;
+  /** The return that brought it back; null while it is still out (or was never sent). */
+  returnId?: string | null;
 };
 
 export type ItemGroup<T extends DispatchItemLike> = {

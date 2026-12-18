@@ -65,6 +65,9 @@ export const SALES_REGISTER_COLUMNS = [
   "Dispatch",
 ] as const;
 
+/** Added at the end only in a month that has a return, so every other month's file reads as it always did. */
+export const SALES_REGISTER_RETURN_COLUMNS = ["Returned bundles", "Returned kg"] as const;
+
 const regDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Day as YYYY-MM-DD");
 const regId = z.string().min(1).max(64);
 /** A register covers at most a year: the period must end on or after it starts. */
@@ -161,9 +164,12 @@ export const reportsRouter = router({
         ctx.db
           .select({
             id: dispatchItem.dispatchId,
-            bundles: sql<number>`count(*)`,
-            pcs: sql<number>`coalesce(sum(${bundle.quantity}), 0)`,
-            weightG: sql<number>`coalesce(sum(${bundle.weightG}), 0)`,
+            // Bundles, pcs and kg are what stayed with the customer; what came back has its own columns.
+            bundles: sql<number>`sum(case when ${dispatchItem.returnId} is null then 1 else 0 end)`,
+            pcs: sql<number>`coalesce(sum(case when ${dispatchItem.returnId} is null then ${bundle.quantity} else 0 end), 0)`,
+            weightG: sql<number>`coalesce(sum(case when ${dispatchItem.returnId} is null then ${bundle.weightG} else 0 end), 0)`,
+            returnedBundles: sql<number>`sum(case when ${dispatchItem.returnId} is null then 0 else 1 end)`,
+            returnedG: sql<number>`coalesce(sum(case when ${dispatchItem.returnId} is null then 0 else ${bundle.weightG} end), 0)`,
           })
           .from(dispatchItem)
           .innerJoin(dispatch, and(eq(dispatch.id, dispatchItem.dispatchId), eq(dispatch.companyId, ctx.companyId)))
@@ -199,7 +205,8 @@ export const reportsRouter = router({
       }
       const natural = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
-      const lines = [SALES_REGISTER_COLUMNS.join(",")];
+      const anyReturn = totals.some((t) => Number(t.returnedBundles) > 0);
+      const lines = [[...SALES_REGISTER_COLUMNS, ...(anyReturn ? SALES_REGISTER_RETURN_COLUMNS : [])].join(",")];
       for (const r of rows) {
         const t = byId.get(r.id);
         const at = r.completedAt instanceof Date ? r.completedAt.getTime() : Number(r.completedAt);
@@ -220,6 +227,7 @@ export const reportsRouter = router({
             csvCell(kg),
             csvCell([...(poById.get(r.id) ?? [])].sort((a, b) => natural.compare(a, b)).join("; ")),
             csvCell(r.code),
+            ...(anyReturn ? [csvCell(Number(t?.returnedBundles ?? 0)), csvCell((Number(t?.returnedG ?? 0) / 1000).toFixed(3))] : []),
           ].join(","),
         );
       }

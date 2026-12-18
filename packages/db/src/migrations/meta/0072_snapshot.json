@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "f394ba95-909e-4842-8259-b2ba131e6124",
+  "id": "4a458425-85ca-4bf9-9d19-5afa3858dc00",
   "prevId": "0343c0ad-33cc-43c1-8847-46216197be75",
   "tables": {
     "die_copy_extra": {
@@ -8893,13 +8893,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "pl_hide": {
-          "name": "pl_hide",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -11539,13 +11532,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "pl_hide": {
-          "name": "pl_hide",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -11736,6 +11722,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        },
+        "return_id": {
+          "name": "return_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -11760,6 +11753,14 @@
           "columns": [
             "company_id",
             "sales_order_line_id"
+          ],
+          "isUnique": false
+        },
+        "dispatch_item_company_bundle_idx": {
+          "name": "dispatch_item_company_bundle_idx",
+          "columns": [
+            "company_id",
+            "bundle_id"
           ],
           "isUnique": false
         }
@@ -11802,6 +11803,179 @@
             "id"
           ],
           "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "dispatch_return": {
+      "name": "dispatch_return",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "server_seq": {
+          "name": "server_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "dispatch_id": {
+          "name": "dispatch_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "returned_on": {
+          "name": "returned_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bundles": {
+          "name": "bundles",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "weight_g": {
+          "name": "weight_g",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
+        },
+        "undone_at": {
+          "name": "undone_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "undone_by": {
+          "name": "undone_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "undo_reason": {
+          "name": "undo_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "dispatch_return_company_dispatch_idx": {
+          "name": "dispatch_return_company_dispatch_idx",
+          "columns": [
+            "company_id",
+            "dispatch_id"
+          ],
+          "isUnique": false
+        },
+        "dispatch_return_company_server_seq_idx": {
+          "name": "dispatch_return_company_server_seq_idx",
+          "columns": [
+            "company_id",
+            "server_seq"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "dispatch_return_company_id_company_id_fk": {
+          "name": "dispatch_return_company_id_company_id_fk",
+          "tableFrom": "dispatch_return",
+          "tableTo": "company",
+          "columnsFrom": [
+            "company_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dispatch_return_dispatch_id_dispatch_id_fk": {
+          "name": "dispatch_return_dispatch_id_dispatch_id_fk",
+          "tableFrom": "dispatch_return",
+          "tableTo": "dispatch",
+          "columnsFrom": [
+            "dispatch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dispatch_return_created_by_user_id_fk": {
+          "name": "dispatch_return_created_by_user_id_fk",
+          "tableFrom": "dispatch_return",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "dispatch_return_undone_by_user_id_fk": {
+          "name": "dispatch_return_undone_by_user_id_fk",
+          "tableFrom": "dispatch_return",
+          "tableTo": "user",
+          "columnsFrom": [
+            "undone_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -21024,13 +21198,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        },
-        "pl_hide": {
-          "name": "pl_hide",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {

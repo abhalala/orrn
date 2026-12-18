@@ -1507,6 +1507,8 @@ export const bundleRouter = router({
    * Weight, pieces or cut length typed wrong on a bundle already saved: the same bundle and number, new
    * figures. The ledger takes the old kg out and puts the new kg in (it is never edited). Only stock in
    * the yard that is on no load and in no oven; the packer corrects their own bundles, a supervisor any.
+   * A bundle that left on a completed dispatch and came back is never corrected: that dispatch, its packing
+   * list and an undo of the return all read the bundle's own figures. Void it and pack it again instead.
    * The figures it already has answer success and write nothing, so a retry is safe.
    */
   correct: actionProcedure("bundle.pack")
@@ -1529,6 +1531,12 @@ export const bundleRouter = router({
       }
       // Held for a customer's order: what that order was promised doesn't change under it (the serverSeq guard covers a hold that lands meanwhile).
       if (b.heldForLineId) throw new TRPCError({ code: "BAD_REQUEST", message: `Bundle ${b.serial} is held for an order; release the hold first` });
+      const itemOn = (status: SQL) => sql`exists (select 1 from dispatch_item di join dispatch d on d.id = di.dispatch_id and d.company_id = di.company_id where di.company_id = ${ctx.companyId} and di.bundle_id = ${b.id} and d.deleted_at is null and ${status})`;
+      const onLoad = itemOn(sql`d.status in ('draft', 'reserved')`);
+      const leftBefore = itemOn(sql`d.status = 'completed'`);
+      const standing = async () => (await ctx.db.all<{ onLoad: number; leftBefore: number }>(sql`select ${onLoad} as "onLoad", ${leftBefore} as "leftBefore"`))[0]!;
+      const cameBack = () => new TRPCError({ code: "BAD_REQUEST", message: `Bundle ${b.serial} left on a dispatch and came back. Void it and pack it again to change its figures.` });
+      if ((await standing()).leftBefore) throw cameBack();
       const [weight] = receiptWeights([input], await scaleConfigured(ctx.db, ctx.companyId));
       const aged = (await openBundleRows(ctx.db, ctx.companyId, [b.id])).get(b.id);
       if (aged) throw ageingRefusal(aged.status === "held" ? "bundle_ageing_held" : "bundle_in_ageing", { serial: b.serial, batch: aged.batchNumber });
@@ -1548,7 +1556,6 @@ export const bundleRouter = router({
       const userId = ctx.session.user.id;
       const posting: PostingCtx = { db: ctx.db, companyId: ctx.companyId, userId, seq, postedAt: at };
       const audit = { db: ctx.db, companyId: ctx.companyId, session: ctx.session, impersonation: ctx.impersonation };
-      const onLoad = sql`exists (select 1 from dispatch_item di join dispatch d on d.id = di.dispatch_id and d.company_id = di.company_id where di.company_id = ${ctx.companyId} and di.bundle_id = ${b.id} and d.deleted_at is null and d.status in ('draft', 'reserved'))`;
       const recut = Boolean(fromLine && input.lengthMm < fromLine.lengthMm);
       try {
         await atomicBatch(ctx.db, [
@@ -1570,7 +1577,7 @@ export const bundleRouter = router({
               serverSeq: seq,
               updatedAt: at,
             })
-            .where(and(eq(bundle.id, b.id), eq(bundle.companyId, ctx.companyId), eq(bundle.status, "available"), eq(bundle.serverSeq, b.serverSeq), sql`not ${onLoad}`)),
+            .where(and(eq(bundle.id, b.id), eq(bundle.companyId, ctx.companyId), eq(bundle.status, "available"), eq(bundle.serverSeq, b.serverSeq), sql`not ${onLoad}`, sql`not ${leftBefore}`)),
           batchAbortUnlessOn(ctx.db, bundle, sql`exists (select 1 from ${bundle} cb where cb.id = ${b.id} and cb.company_id = ${ctx.companyId} and cb.server_seq = ${seq})`),
           restoreRows(posting, { bundleId: b.id, voucherId, reason: "Corrected" }),
           ...(fromLine && morePcs > 0
@@ -1590,9 +1597,11 @@ export const bundleRouter = router({
         ]);
       } catch (e) {
         if (isBatchAbortOn(e, "bundle")) {
-          const [load] = await ctx.db.all<{ one: number }>(sql`select 1 as one where ${onLoad}`);
+          const now = await standing();
+          // On a load now is the nearer reason; a load that has left and come back is the other.
+          if (now.leftBefore && !now.onLoad) throw cameBack();
           throw new TRPCError(
-            load
+            now.onLoad
               ? { code: "BAD_REQUEST", message: `Bundle ${b.serial} is on a dispatch; take it off the dispatch first` }
               : { code: "CONFLICT", message: `Bundle ${b.serial} changed meanwhile. Open it again.` },
           );

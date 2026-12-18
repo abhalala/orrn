@@ -180,6 +180,8 @@ export const PLANT_ACTIONS = [
   // XE parity lane COST (module `costing`, opt-in). Rates and margins also take `order.price`.
   "cost.view", // cost per kg, capacity, forecast, dies due, the outlook page
   "cost.manage", // costing settings: stage rates, low-margin line, press hours, die fallbacks
+  // Bundles back from a completed dispatch: record the return, undo a wrong one.
+  "dispatch.return",
 ] as const;
 
 export const PLATFORM_ACTION_KEYS = [
@@ -381,6 +383,9 @@ const PLANT_ACTION_ROLES: Record<PlantAction | "dispatch.complete", readonly Com
   // Margins (rate minus cost) also need `order.price`, so admin sees cost but never a margin.
   "cost.view": ["admin", "manager", "accountant"],
   "cost.manage": ["admin", "manager"],
+  // A return puts sold kg back into stock and lowers the order's dispatched figure, so it is the people
+  // who may also restore a void bundle: not the packer who loaded the truck, not the office desk.
+  "dispatch.return": ["supervisor", "manager", "admin"],
   "support.request": [
     "admin",
     "manager",

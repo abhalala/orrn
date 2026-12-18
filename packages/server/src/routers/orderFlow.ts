@@ -710,7 +710,7 @@ export const orderFlowProcedures = {
   /**
    * Order timeline (FP-OP-06): audit rows about the order, its lines, its plans and reallocations,
    * the packs of bundles packed for its lines (`bundle.receipt.create`) and the completions of
-   * dispatches carrying them (`dispatch.complete`, `dispatch.overdraw.request`), oldest first.
+   * dispatches carrying them (`dispatch.complete`, `dispatch.overdraw.request`, and returns from them), oldest first.
    */
   timeline: companyProcedure
     .input(z.object({ id, limit: z.number().int().min(1).max(200).default(100), offset: z.number().int().min(0).default(0) }))
@@ -724,6 +724,8 @@ export const orderFlowProcedures = {
         sql`exists (select 1 from json_each(${auditLog.meta}, '$.orderIds') j where j.value = ${order.id})`,
         // Packs of bundles packed for the order's lines (moved-away bundles included) …
         sql`(${auditLog.action} = 'bundle.receipt.create' and ${auditLog.subjectType} = 'bundle_group' and ${auditLog.subjectId} in (select tb.group_id from bundle tb where tb.company_id = ${ctx.companyId} and coalesce(tb.packed_sales_order_line_id, tb.sales_order_line_id) in ${lines}))`,
+        // … returns that brought back bundles of this order (and their undo) …
+        sql`(${auditLog.subjectType} = 'dispatch' and ${auditLog.action} in ('dispatch.return', 'dispatch.return.undo') and exists (select 1 from json_each(${auditLog.meta}, '$.byOrder') r where json_extract(r.value, '$.id') = ${order.id}))`,
         // … and completions (and overdraw asks) of dispatches that carry them.
         sql`(${auditLog.subjectType} = 'dispatch' and ${auditLog.action} in ('dispatch.complete', 'dispatch.overdraw.request') and ${auditLog.subjectId} in (select tdi.dispatch_id from dispatch_item tdi where tdi.company_id = ${ctx.companyId} and tdi.sales_order_line_id in ${lines}))`,
       );
@@ -773,6 +775,12 @@ export const orderFlowProcedures = {
         for (const r of sums) moved.set(r.batchId, { count: Number(r.n), kgG: Number(r.g) });
       }
       const events = page.map((r) => {
+        if (r.action === "dispatch.return" || r.action === "dispatch.return.undo") {
+          // This order's share only: the same load may have brought back another order's bundles.
+          const { byOrder, ...m } = metaOf(r.meta);
+          const own = (Array.isArray(byOrder) ? (byOrder as { id: string; bundles: number; weightG: number }[]) : []).find((o) => o.id === order.id);
+          return { ...r, meta: { ...m, bundles: own?.bundles ?? 0, weightG: own?.weightG ?? 0 } as typeof r.meta, move: null as TimelineMove | null };
+        }
         if (r.action !== "order.reallocate") return { ...r, move: null as TimelineMove | null };
         const m = metaOf(r.meta);
         const status = typeof m.status === "string" ? m.status : "";
