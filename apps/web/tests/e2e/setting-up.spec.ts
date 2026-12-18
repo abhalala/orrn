@@ -196,7 +196,15 @@ for (const width of [375, 1280] as const) {
     await page.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Edit details" }).click();
     const edit = page.getByRole("dialog", { name: "Edit details" });
-    await edit.getByRole("combobox", { name: "Customer" }).fill("KD Extrusion");
+    // The menu gives focus back to its button once it has closed; typing before then lands nowhere.
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    const customerBox = edit.getByRole("combobox", { name: "Customer" });
+    await expect(customerBox).not.toHaveValue("");
+    // A tap selects the old name, so typing replaces it.
+    await customerBox.click();
+    await expect(customerBox).toBeFocused();
+    await page.keyboard.type("KD Extrusion");
+    await expect(customerBox).toHaveValue("KD Extrusion");
     await page.getByRole("option", { name: /KD Extrusion/ }).click();
     await edit.getByRole("button", { name: "Save details" }).click();
     await expect(edit.getByText(`${early.serial}: the die belongs to a customer whose name isn't filled in. Send it to KD Extrusion anyway?`)).toBeVisible();

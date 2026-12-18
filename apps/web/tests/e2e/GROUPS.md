@@ -1,6 +1,6 @@
 # e2e groups A / B / C
 
-The 58 grouped spec files (A 20, B 19, C 19) run in three groups, one after another on one port pair, never together. Each group starts or
+The 60 grouped spec files (A 21, B 20, C 19) run in three groups, one after another on one port pair, never together. Each group starts or
 reuses the API + web pair and seeds once through `e2e-setup`. The script defaults to two workers. Membership was
 rebalanced from the original alphabetical thirds using the saved per-spec durations: preview-redirects, redirects
 and ui-kit moved from C to A. Keep the long store, platform, press and chain flows distributed across the groups.

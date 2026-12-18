@@ -33,6 +33,11 @@ export type ComboboxProps<T> = {
   valueLabel?: string;
   /** Accessible name when the combobox isn't inside a `Field`. */
   label?: string;
+  /**
+   * Select the chosen name when the field is focused (a tap, a click or Tab), so typing replaces it
+   * instead of adding to it. Off by default; a second click inside the field places the caret.
+   */
+  selectOnFocus?: boolean;
   disabled?: boolean;
   className?: string;
 };
@@ -114,6 +119,7 @@ export function Combobox<T>({
   recentLabel,
   valueLabel,
   label,
+  selectOnFocus = false,
   disabled,
   className,
 }: ComboboxProps<T>) {
@@ -140,6 +146,8 @@ export function Combobox<T>({
   const [editing, setEditing] = useState(false);
   const [placement, setPlacement] = useState<Placement | null>(null);
   const requestRef = useRef(0);
+  // The click that focused the field: its mouse up would put the caret back, so it selects again.
+  const focusClick = useRef(false);
 
   // Keep the field showing the chosen label when the value changes from outside.
   useEffect(() => {
@@ -362,10 +370,24 @@ export function Combobox<T>({
           }}
           onFocus={(e) => {
             if (!quietFocus.has(e.currentTarget)) setOpen(true);
+            if (selectOnFocus) {
+              e.currentTarget.select();
+              focusClick.current = true;
+            }
           }}
-          onClick={() => setOpen(true)}
-          onBlur={() => close()}
-          onKeyDown={onKeyDown}
+          onClick={(e) => {
+            setOpen(true);
+            if (focusClick.current) e.currentTarget.select();
+            focusClick.current = false;
+          }}
+          onBlur={() => {
+            focusClick.current = false;
+            close();
+          }}
+          onKeyDown={(e) => {
+            focusClick.current = false;
+            onKeyDown(e);
+          }}
           className="flex h-11 w-full min-w-0 truncate rounded-input border border-input bg-card py-2 pr-10 pl-10 text-[15px] text-foreground transition-[border-color] duration-[var(--dur-fast)] placeholder:text-muted-foreground hover:border-foreground/70 focus-visible:border-foreground disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive pointer-coarse:h-12 pointer-coarse:text-base"
         />
         {loading ? (
