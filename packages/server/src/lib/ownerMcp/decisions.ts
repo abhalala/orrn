@@ -86,6 +86,7 @@ export const OWNER_MCP_DECISIONS = {
     "company.membersRemove": deny("Removes a member (owner question Q4)."),
     "company.membersAddOperator": deny("Makes a login with a PIN: a sign-in secret is set in the browser only."),
     "company.membersSetPin": deny("Sets a sign-in secret: the browser only."),
+    "company.membersSetPhone": deny("A member's WhatsApp number is personal contact data an owner or admin types in the browser."),
     "masters.people.assign": deny("Changes a member's department and designation (owner question Q4)."),
 
     // Acts that record "a person looked and decided" (owner decision 2 for the buddy; owner question Q3 here).

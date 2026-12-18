@@ -7,7 +7,7 @@
  * list, AGENTS.md D1 limits), at most `maxBatches` per run; whatever is left goes the next night.
  * Only rows whose `expires_at` is before `at` are touched, so a live link or challenge stays.
  */
-import { verification } from "@orrn/db/schema/auth";
+import { phoneOtp, verification } from "@orrn/db/schema/auth";
 import { inArray, lt } from "drizzle-orm";
 
 import type { OrrnDb } from "./atomic";
@@ -21,6 +21,8 @@ export async function purgeExpiredVerifications(
   opts: { maxBatches?: number } = {},
 ): Promise<{ removed: number; capped: boolean }> {
   const maxBatches = opts.maxBatches ?? VERIFICATION_PURGE_MAX_BATCHES;
+  // WhatsApp code rows hold a phone number; after a day the limits no longer count them (phone-otp.ts).
+  await db.delete(phoneOtp).where(lt(phoneOtp.createdAt, new Date(at.getTime() - 24 * 60 * 60 * 1000)));
   let removed = 0;
   for (let batch = 0; batch < maxBatches; batch++) {
     const victims = db.select({ id: verification.id }).from(verification).where(lt(verification.expiresAt, at)).limit(VERIFICATION_PURGE_BATCH);

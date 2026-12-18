@@ -32,7 +32,7 @@ import { customerPortalSection, customerPortalUser, testCertificate } from "@orr
 import { openSalesOrderStatuses, salesOrder, salesOrderStatuses, type SalesOrderStatus } from "@orrn/db/schema/sales";
 import { company, invite, membership } from "@orrn/db/schema/tenant";
 
-import { actionProcedure, anyActionProcedure, portalProcedure, router, t } from "../index";
+import { actionProcedure, anyActionProcedure, portalProcedure, refusePhoneSession, router, t } from "../index";
 import { hasNoEmail } from "@orrn/auth/pin-roles";
 import { isPinSession } from "../lib/tenantContext";
 import { atomicBatch, type SqliteBatchItem } from "../lib/atomic";
@@ -295,6 +295,7 @@ const usersRouter = router({
   grant: actionProcedure("portal.manage")
     .input(z.object({ customerId: id, email: z.string().trim().max(320).email() }))
     .mutation(async ({ ctx, input }) => {
+      refusePhoneSession(ctx.session);
       const email = input.email.toLowerCase();
       // An operator's placeholder address receives nothing.
       if (hasNoEmail(email)) throw new TRPCError({ code: "BAD_REQUEST", message: "Type a real email address" });

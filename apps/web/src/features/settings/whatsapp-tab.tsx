@@ -8,6 +8,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { accessErrorKey } from "@/features/auth/auth-errors";
 import { useCompanyWhen } from "@/features/stock/use-company-when";
 import { Can } from "@/shared/components/can";
 import { INLINE_ERROR_META } from "@/shared/lib/query-errors";
@@ -135,7 +136,7 @@ function MyLink({ status, refetch }: { status: Status; refetch(): Promise<string
             </Field>
             {code.isError && !freshSignIn ? (
               <p role="alert" className="m-0 text-[14px] text-destructive">
-                {t("settings.whatsapp.failed")}
+                {t(accessErrorKey(code.error, "settings.whatsapp.failed"))}
               </p>
             ) : null}
             {freshSignIn ? <SignInAgain /> : null}
@@ -219,7 +220,7 @@ function AddMember() {
                   <SignInAgain />
                 ) : (
                   <p role="alert" className="m-0 text-[14px] text-destructive">
-                    {t(add.error.data?.code === "PRECONDITION_FAILED" ? "settings.whatsapp.addSecure" : "settings.whatsapp.addFailed")}
+                    {t(add.error.data?.code === "PRECONDITION_FAILED" ? "settings.whatsapp.addSecure" : accessErrorKey(add.error, "settings.whatsapp.addFailed"))}
                   </p>
                 )
               ) : null}

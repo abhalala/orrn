@@ -15,13 +15,15 @@ import { and, eq } from "drizzle-orm";
  *   turning the authenticator app on, which remakes the session);
  * - `/sign-in/email` and `/sign-up/email` (password);
  * - `/magic-link/verify` (a sign-in link);
+ * - `/sign-in/phone-number` (a code sent over WhatsApp, phone-sign-in.ts). Not strong, and accepted only by a plant
+ *   with `settings.whatsappOtpLogin` on (`companyProcedure`).
  * - `/sign-in/pin` (a username and a PIN, pin-sign-in.ts). Not strong, and accepted only by the plant that set the PIN,
  *   with `settings.pinLogin` on, for floor roles (`companyProcedure`).
  * `/two-factor/verify-otp` is an emailed one-time code (not set up in ORRN): it is not the
  * authenticator app, so it never counts. Any other path that makes a session (two-factor off, which
  * remakes it) keeps the value Better Auth carried over from the session it replaced, else "other".
  */
-export const SIGN_IN_METHODS = ["passkey", "google", "totp", "password", "magicLink", "pin", "other"] as const;
+export const SIGN_IN_METHODS = ["passkey", "google", "totp", "password", "magicLink", "whatsapp", "pin", "other"] as const;
 export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
 
 /** The methods a plant that requires secure sign-in accepts. */
@@ -41,6 +43,7 @@ const BY_PATH: Readonly<Record<string, SignInMethod>> = {
   "/sign-in/email": "password",
   "/sign-up/email": "password",
   "/magic-link/verify": "magicLink",
+  "/sign-in/phone-number": "whatsapp",
   "/sign-in/pin": "pin",
 };
 

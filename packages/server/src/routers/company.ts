@@ -37,6 +37,7 @@ import { hasNoEmail, noEmailFor } from "@orrn/auth/pin-roles";
 import { session, user, userPin } from "@orrn/db/schema/auth";
 import { env } from "@orrn/env/server";
 import { buddyRevokePlantStatements, buddyRevokeStatements } from "@orrn/auth/buddy-revoke";
+import { toE164 } from "@orrn/auth/phone-number";
 import { atomicBatch, atomicBatchLast, type OrrnDb } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { now } from "../lib/clock";
@@ -46,9 +47,10 @@ import { companyTimezone, DEFAULT_TIMEZONE, isValidTimezone, monthStartMs, produ
 import { TRPCMetaError } from "../lib/errorMeta";
 import { ageingSettingsInput } from "../lib/ageingContracts";
 import { companyStandards, settingsPatchSql, shiftErrorMessage, shiftGapMinutes } from "../lib/companySettings";
+import { errorText } from "../lib/pack";
 import { assertPinChoice, pinInput } from "../lib/pinChoice";
 import { isPinSession, listActiveMemberships } from "../lib/tenantContext";
-import { actionProcedure, authedProcedure, companyProcedure, router } from "../index";
+import { actionProcedure, authedProcedure, companyProcedure, refusePhoneSession, router } from "../index";
 
 const THRESHOLD_MESSAGES: Record<ThresholdError, string> = {
   drift_range: "Drift limits are between 0 and 100 %",
@@ -159,6 +161,7 @@ export const companyRouter = router({
       return { companyId: target.companyId, name: target.name, role: target.role };
     }),
 
+  /** Every member, read by every role. A member's phone goes only to `users.manage` holders and the member. */
   membersList: companyProcedure.query(async ({ ctx }) => {
     const members = await ctx.db.query.membership.findMany({
       where: eq(membership.companyId, ctx.companyId),
@@ -174,10 +177,13 @@ export const companyRouter = router({
     });
     const pins = new Map((await ctx.db.select().from(userPin).where(eq(userPin.companyId, ctx.companyId)).all()).map((p) => [p.userId, p]));
     const maySetPin = can({ company: { role: ctx.role }, isPlatformAdmin: false }, "member.pin");
+    // Phone numbers are for owners and admins, and never go to the buddy's model.
+    const allPhones = ctx.via === undefined && can({ company: { role: ctx.role }, isPlatformAdmin: false }, "users.manage");
     return members.map((m) => {
       const pin = pins.get(m.userId);
       return {
         ...m,
+        phone: allPhones || (ctx.via === undefined && m.userId === ctx.session.user.id) ? m.phone : null,
         // An operator without an email reads as their username, to whoever may set it: ten wrong tries at a name stop a PIN.
         user: hasNoEmail(m.user.email) ? { ...m.user, email: maySetPin ? (pin?.username ?? "") : "" } : m.user,
         /** The person's username and PIN, for whoever may set them. */
@@ -186,11 +192,46 @@ export const companyRouter = router({
     });
   }),
 
+  /**
+   * The member's WhatsApp number in this plant, typed by an owner or admin (null clears it). A contact detail: it
+   * never signs anybody in. The person proves a number themself in Settings > Sign-in (`auth.phone.*`).
+   */
+  membersSetPhone: actionProcedure("users.manage")
+    .input(z.strictObject({ membershipId: z.string().min(1).max(64), phone: z.string().trim().max(24).nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      const phone = input.phone ? toE164(input.phone) : null;
+      if (input.phone && !phone) throw new TRPCError({ code: "BAD_REQUEST", message: "That is not a phone number" });
+      const target = await ctx.db.query.membership.findFirst({
+        where: and(eq(membership.id, input.membershipId), eq(membership.companyId, ctx.companyId)),
+      });
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "Membership not found" });
+      if (target.role === "owner" && ctx.role !== "owner") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only an owner can change an owner's number" });
+      }
+      if (target.phone === phone) return { phone };
+      try {
+        await atomicBatch(ctx.db, [
+          ctx.db.update(membership).set({ phone }).where(and(eq(membership.id, target.id), eq(membership.companyId, ctx.companyId))),
+          // The audit says a number changed, never which: the log is read by more people than the Team tab.
+          auditInsert(ctx, { action: "member.phone", subjectType: "membership", subjectId: target.id, meta: { userId: target.userId, set: phone !== null } }),
+        ]);
+      } catch (error) {
+        if (/UNIQUE constraint failed: membership/i.test(errorText(error))) {
+          throw new TRPCError({ code: "CONFLICT", message: "Another member of this plant has that number" });
+        }
+        // A database error carries the bound values, so the number: log its name only.
+        console.error("member phone not saved", error instanceof Error ? error.name : "unknown");
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "The number was not saved" });
+      }
+      return { phone };
+    }),
+
   /** A floor operator with no email or Google account: a name, a username and a PIN. */
   membersAddOperator: actionProcedure("member.invite")
     .input(z.strictObject({ name: z.string().trim().min(1).max(100), role: z.enum(PIN_ROLES), username: usernameInput, pin: pinInput, temporary: temporaryInput }))
     .mutation(async ({ ctx, input }) => {
       refuseWhileImpersonating(ctx);
+      refusePhoneSession(ctx.session);
       assertPinChoice(input.pin);
       await assertPlantTakesPins(ctx.db, ctx.companyId);
       const userId = crypto.randomUUID();
@@ -213,6 +254,7 @@ export const companyRouter = router({
     .input(z.strictObject({ membershipId: z.string(), username: usernameInput, pin: pinInput, temporary: temporaryInput }))
     .mutation(async ({ ctx, input }) => {
       refuseWhileImpersonating(ctx);
+      refusePhoneSession(ctx.session);
       assertPinChoice(input.pin);
       await assertPlantTakesPins(ctx.db, ctx.companyId);
       const target = await ctx.db.query.membership.findFirst({ where: and(eq(membership.id, input.membershipId), eq(membership.companyId, ctx.companyId)) });
@@ -688,6 +730,7 @@ export const companyRouter = router({
   membersUpdateRole: actionProcedure("member.updateRole")
     .input(z.object({ membershipId: z.string(), role: z.enum(companyRoles) }))
     .mutation(async ({ ctx, input }) => {
+      refusePhoneSession(ctx.session);
       const targetMembership = await ctx.db.query.membership.findFirst({
         where: and(
           eq(membership.id, input.membershipId),

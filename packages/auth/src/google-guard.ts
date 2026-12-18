@@ -1,6 +1,6 @@
 import type { createDb } from "@orrn/db";
 import { atomicBatch } from "@orrn/db/atomic";
-import { account, passkey, session, twoFactor, user } from "@orrn/db/schema/auth";
+import { account, passkey, session, twoFactor, user, phoneOtp, userPhone } from "@orrn/db/schema/auth";
 import { invite, platformAdmin } from "@orrn/db/schema/tenant";
 import { APIError, getOAuthState } from "better-auth/api";
 import { google } from "better-auth/social-providers";
@@ -287,7 +287,7 @@ async function acceptInvitesQuietly(db: Db, userId: string, email: string): Prom
  * When Google is linked to an account whose email was never proven, Google has just proven it, and
  * whoever set the account up (an admin who also saw the invite link, say) may still hold a way in.
  * So every sign-in method that person could have added goes: the password (and any must-change
- * flag), every passkey, the authenticator app (its `two_factor` row and `twoFactorEnabled`), every
+ * flag), every passkey, the number that takes WhatsApp codes, the authenticator app (its `two_factor` row and `twoFactorEnabled`), every
  * other session and every orrn buddy grant (`google_linked_unverified`); and the email is marked verified. One D1 batch, all or nothing.
  *
  * It runs before Better Auth writes the link row. If the batch fails, nothing changes and nothing
@@ -310,6 +310,8 @@ async function onGoogleLink(db: Db, userId: string, ctx: HookCtx): Promise<void>
     db.delete(account).where(and(eq(account.userId, userId), eq(account.providerId, "credential"))),
     db.delete(passkey).where(eq(passkey.userId, userId)),
     db.delete(twoFactor).where(eq(twoFactor.userId, userId)),
+    db.delete(userPhone).where(eq(userPhone.userId, userId)),
+    db.delete(phoneOtp).where(eq(phoneOtp.userId, userId)),
     db.delete(session).where(keep ? and(eq(session.userId, userId), ne(session.id, keep)) : eq(session.userId, userId)),
     db.update(user).set({ emailVerified: true, mustChangePassword: false, twoFactorEnabled: false }).where(eq(user.id, userId)),
     // orrn buddy: whoever held a way in may also have connected Hermes, so the person's buddy grants end with the

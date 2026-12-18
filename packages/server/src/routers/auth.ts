@@ -7,6 +7,8 @@ import { hashPassword } from "@orrn/auth/password";
 import { account, passkey, session as sessionTable, user, userPin } from "@orrn/db/schema/auth";
 import { company, membership } from "@orrn/db/schema/tenant";
 import { createAuth } from "@orrn/auth";
+import { PHONE_SESSION_MESSAGE } from "@orrn/auth/enrolment-guard";
+import { phoneSignInOffered } from "@orrn/auth/phone-otp";
 import { passkeyConfigForEnv } from "@orrn/auth/passkey-config";
 import { hashPin, isSamePin, pinSignInOffered } from "@orrn/auth/pin";
 import { hasNoEmail } from "@orrn/auth/pin-roles";
@@ -26,7 +28,8 @@ import { isPinSession, listActiveMemberships, pinChangeDue, pinSessionRefused } 
 import { buddyAccess, buddyOn } from "../lib/buddy/access";
 import { now } from "../lib/clock";
 import type { Context } from "../context";
-import { authedProcedure, companyProcedure, publicProcedure, router } from "../index";
+import { authedProcedure, companyProcedure, publicProcedure, router, phoneSignInTaken } from "../index";
+import { phoneSignInRouter } from "./phoneSignIn";
 
 const navOrderInput = z
   .strictObject({
@@ -88,6 +91,7 @@ async function companyKeysAllowed(
   ctx: { db: Parameters<typeof signInMethodsFor>[0]; impersonation?: unknown; membership?: Context["membership"]; session: { session: unknown } },
   userId: string,
 ): Promise<boolean> {
+  if (!phoneSignInTaken(ctx)) return false;
   if (pinSessionRefused(ctx)) return false;
   if (ctx.impersonation || ctx.membership?.requireStrongSignIn !== true) return true;
   if (isStrongSession((ctx.session.session as { signInMethod?: unknown }).signInMethod)) return true;
@@ -105,14 +109,18 @@ export const authRouter = router({
    * of its secrets are set; the passkey relying party is the web host (`passkey-config.ts`, the same
    * value the auth plugin uses). `native`: whether each phone app's passkey association is set up
    * on this stage (the iOS Team ID is bound; the Android key hash is an allowed origin); the phone
-   * hides its passkey button otherwise. `pin`: some plant on this stage takes PINs (which one is never said). Never add a secret or a per-user fact here: anyone can call it.
+   * hides its passkey button otherwise. `whatsapp`: the stage can send codes and some plant takes them. `pin`: some
+   * plant on this stage takes PINs. Which plant is never said. Never add a secret or a per-user fact here: anyone can call it.
    */
   methods: publicProcedure.query(async ({ ctx }) => ({
     google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
     passkey: { rpID: passkeyConfigForEnv(env).rpID },
     native: { ios: Boolean(env.ORRN_APPLE_TEAM_ID?.trim()), android: Boolean(env.ANDROID_APK_KEY_HASH?.trim()) },
+    whatsapp: await phoneSignInOffered(ctx.db as never, env),
     pin: await pinSignInOffered(ctx.db),
   })),
+
+  phone: phoneSignInRouter,
 
   me: authedProcedure.query(async ({ ctx }) => {
     const userId = ctx.session.user.id;
@@ -219,7 +227,8 @@ export const authRouter = router({
               /** The EFFECTIVE list (B1): every module that is on, spelled out, so old phones keep their tabs. */
               modules: effectiveModules(companyRow.modules),
               role: ctx.role,
-              settings: (companyRow.settings ?? {}) as { lengthUnit?: LengthUnit; [key: string]: unknown },
+              // A session made with a WhatsApp code in a plant that takes none gets no settings, only the plant's name.
+              settings: (phoneSignInTaken(ctx) ? (companyRow.settings ?? {}) : {}) as { lengthUnit?: LengthUnit; [key: string]: unknown },
               /** Units and formats every screen of this plant uses (default, then the plant's choice). */
               units: screenPrefs(readUnitSettings(companyRow.settings)),
               navOrder: readNavOrder(ownMembership?.preferences),
@@ -321,6 +330,9 @@ export const authRouter = router({
   setPassword: authedProcedure
     .input(z.object({ password: z.string().min(8) }))
     .mutation(async ({ ctx, input }) => {
+      if ((ctx.session.session as { signInMethod?: unknown }).signInMethod === "whatsapp") {
+        throw new TRPCError({ code: "FORBIDDEN", message: PHONE_SESSION_MESSAGE });
+      }
       refusePinSession(ctx);
       // First password for a magic-link account only. Better Auth refuses a
       // second one with a generic 500; say CONFLICT so the welcome stepper can

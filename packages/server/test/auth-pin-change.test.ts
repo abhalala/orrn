@@ -103,7 +103,7 @@ describe("a temporary PIN", () => {
     }
     // The public ones act for nobody signed in; the portal refuses every PIN session.
     expect(open.filter((path) => !path.startsWith("portal.")).sort()).toEqual(
-      ["auth.changeInitialPin", "auth.me", "auth.methods", "die.share.view", "healthCheck", "invite.acceptByToken", "invite.sendSetPasswordLink", "invite.status", "release.check", "resolve.publicBundle", "waitlist.submit"].sort(),
+      ["auth.changeInitialPin", "auth.me", "auth.methods", "auth.phone.requestCode", "die.share.view", "healthCheck", "invite.acceptByToken", "invite.sendSetPasswordLink", "invite.status", "release.check", "resolve.publicBundle", "waitlist.submit"].sort(),
     );
   }, 60_000);
 

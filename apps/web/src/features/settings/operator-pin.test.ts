@@ -9,6 +9,7 @@ describe("operator PIN", () => {
     const refused = (code: string, reason?: string) => operatorPinErrorKey({ data: { code, meta: reason ? { reason } : null } });
     expect(refused("BAD_REQUEST", "PIN_WEAK")).toBe("settings.team.pin.weak");
     expect(refused("CONFLICT", "USERNAME_TAKEN")).toBe("settings.team.pin.taken");
+    expect(refused("FORBIDDEN", "PHONE_SESSION_REFUSED")).toBe("auth.errors.phoneSessionNoAccess");
     expect(refused("PRECONDITION_FAILED")).toBe("settings.team.pin.cannot");
     expect(operatorPinErrorKey(new Error("x"))).toBe("errors.generic");
   });

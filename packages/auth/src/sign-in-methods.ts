@@ -106,7 +106,7 @@ export const PASSKEY_REGISTER_PATH = "/passkey/verify-registration";
  */
 export async function writeUserAudit(
   db: Db,
-  input: { userId: string; action: "auth.passkey.add" | "auth.passkey.remove" | "auth.google.link" | "auth.pin.locked" | "auth.pin.plantLimited"; companyId?: string; meta?: Record<string, unknown> },
+  input: { userId: string; action: "auth.passkey.add" | "auth.passkey.remove" | "auth.google.link" | "auth.phone.add" | "auth.phone.remove" | "auth.pin.locked" | "auth.pin.plantLimited"; companyId?: string; meta?: Record<string, unknown> },
 ): Promise<void> {
   try {
     await db.insert(auditLog).values({

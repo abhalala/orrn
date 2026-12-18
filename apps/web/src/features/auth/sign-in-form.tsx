@@ -16,13 +16,14 @@ import { passkeySupport } from "./passkey-support";
 import { PasswordField } from "./password-field";
 import { PinSignIn } from "./pin-sign-in";
 import { resetRedirectUrl } from "./password-reset";
+import { PhoneSignIn } from "./phone-sign-in";
 import { useFinishSignIn } from "./use-finish-sign-in";
 import { usePageTitle } from "./use-page-title";
 
 /** Loose shape check only; the server is the judge. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-type Mode = "password" | "totp" | "backup" | "pin";
+type Mode = "password" | "totp" | "backup" | "phone" | "pin";
 
 /** Server answers to a passkey the person picked from the email field's autofill (`@better-auth/passkey`). */
 const AUTOFILL_PICK_FAILURES = new Set(["PASSKEY_NOT_FOUND", "AUTHENTICATION_FAILED", "CHALLENGE_NOT_FOUND", "UNABLE_TO_CREATE_SESSION"]);
@@ -253,9 +254,10 @@ export function SignInForm({
   // The alert names neither field, so both point at it (WCAG 3.3.1, 1.3.1).
   const alertId = `${bodyId}-alert`;
   const stepTitle = mode === "password" ? t("auth.login.title") : mode === "totp" ? t("auth.totp.title") : t("auth.totp.backupTitle");
-  // The PIN step names itself.
-  usePageTitle(heading && mode !== "pin" ? stepTitle : null);
+  // The WhatsApp and PIN steps name themselves.
+  usePageTitle(heading && mode !== "phone" && mode !== "pin" ? stepTitle : null);
 
+  if (mode === "phone") return <PhoneSignIn finish={finish} heading={heading} onBack={() => switchMode("password")} />;
   if (mode === "pin") return <PinSignIn finish={finish} onBack={() => switchMode("password")} />;
 
   return (
@@ -437,6 +439,10 @@ export function SignInForm({
             setAltError(key);
             setAltErrorOnTop(false);
             if (key === null) setFormError(null);
+          }}
+          onPhone={() => {
+            setAltError(null);
+            switchMode("phone");
           }}
           onPasskeyEnded={() => setAutofillRound((n) => n + 1)}
           disabled={pending}

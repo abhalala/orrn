@@ -58,6 +58,7 @@ export async function contextFromGrant(
       companySlug: company.slug,
       companyStatus: company.status,
       strict: sql<number | null>`json_extract(${company.settings}, '$.requireStrongSignIn')`,
+      whatsappOtp: sql<number | null>`json_extract(${company.settings}, '$.whatsappOtpLogin')`,
       pin: sql<number | null>`json_extract(${company.settings}, '$.pinLogin')`,
     })
     .from(buddyGrant)
@@ -95,6 +96,7 @@ export async function contextFromGrant(
       role: row.role,
       companyStatus: row.companyStatus,
       requireStrongSignIn: Number(row.strict) === 1,
+      whatsappOtpLogin: Number(row.whatsappOtp) === 1,
       pinLogin: Number(row.pin) === 1,
     },
     companyId: row.companyId,

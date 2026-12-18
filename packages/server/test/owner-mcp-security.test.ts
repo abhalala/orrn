@@ -465,6 +465,7 @@ describe("M5: the mint rules", () => {
     await refused({ impersonation: { actorUserId: "staff", companyId: p.companyId, grantId: "g", expiresAt: new Date() } });
     await refused({ session: { user: { id: p.users.owner.id }, session: { id: "s", signInMethod: "passkey", createdAt: new Date(Date.now() - 11 * 60_000) } } });
     await refused({ role: "manager" });
+    await refused({ session: { user: { id: p.users.owner.id }, session: { id: "s", signInMethod: "whatsapp", createdAt: new Date() } } });
     await env.db.update(user).set({ mustChangePassword: true }).where(eq(user.id, p.users.owner.id));
     await refused({});
   });

@@ -32,6 +32,17 @@ import { hasStrongMethod, plantRequiresStrongSignIn, signInMethodsFor } from "./
  * changes the server sentence. Tested in packages/server/test/auth-sign-in-methods.test.ts.
  */
 export const STRONG_SIGN_IN_NEEDED = "STRONG_SIGN_IN_NEEDED";
+/** The session was made with a WhatsApp code, which may not change how the account signs in (docs/WHATSAPP_OTP.md). */
+export const PHONE_SESSION_REFUSED = "PHONE_SESSION_REFUSED";
+export const PHONE_SESSION_MESSAGE = "You signed in with a WhatsApp code. Sign in another way to change how you sign in.";
+
+/**
+ * A code reaches whoever holds the phone (a borrowed phone, a moved SIM), in any plant. So a session made with one may
+ * not add, remove or replace any other way in: that would outlive the number and open plants that take no codes.
+ */
+export function assertNotPhoneSession(signInMethod: unknown): void {
+  if (signInMethod === "whatsapp") throw new APIError("FORBIDDEN", { code: PHONE_SESSION_REFUSED, message: PHONE_SESSION_MESSAGE });
+}
 const MESSAGE = "A plant you belong to needs a passkey, Google or your authenticator code. Sign in with one of them, then add this.";
 const REMOVE_MESSAGE = "A plant you belong to needs a passkey, Google or your authenticator code. Sign in with one of them, then remove this.";
 
@@ -57,6 +68,7 @@ type Ctx = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
  * person who has a strong method, in a strict plant.
  */
 export async function assertEnrolmentAllowed(db: Db, input: { userId: string; signInMethod: unknown; removing?: boolean }): Promise<void> {
+  assertNotPhoneSession(input.signInMethod);
   if (isStrongSession(input.signInMethod)) return;
   if (input.signInMethod === "pin") throw new APIError("FORBIDDEN", { code: PIN_SESSION_LIMITED, message: PIN_MESSAGE });
   if (!(await plantRequiresStrongSignIn(db, input.userId))) return;

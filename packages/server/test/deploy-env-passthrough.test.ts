@@ -109,6 +109,17 @@ describe("deploy env reaches alchemy through turbo", () => {
     for (const workflow of ["deploy-dev.yml", "deploy-prod.yml"]) expect(jobEnvNames(workflow)).toContain("BUDDY_HERMES_PROFILE");
   });
 
+  test("the WhatsApp code sender's names pass through; its token reaches only the deploy step (docs/WHATSAPP_OTP.md)", () => {
+    const names = ["WHATSAPP_OTP_PROVIDER", "WHATSAPP_CLOUD_PHONE_NUMBER_ID", "WHATSAPP_OTP_TEMPLATE", "WHATSAPP_OTP_TEMPLATE_LANG", "WHATSAPP_CLOUD_TOKEN"];
+    const allowed = passThrough();
+    for (const n of names) expect(allowed.has(n)).toBe(true);
+    for (const workflow of ["deploy-dev.yml", "deploy-prod.yml"]) {
+      expect(jobEnvNames(workflow)).toEqual(expect.arrayContaining(names));
+      const owners = envBlocks(workflow).filter((b) => b.names.includes("WHATSAPP_CLOUD_TOKEN")).map((b) => b.owner);
+      expect({ workflow, owners }).toEqual({ workflow, owners: [expect.stringMatching(/^Deploy (dev|prod)/)] });
+    }
+  });
+
   test("the WhatsApp bot's names pass through; its key reaches only the deploy step", () => {
     for (const n of ["WHATSAPP_BOT_KEY", "WHATSAPP_COMPANIES", "WHATSAPP_BOT_NUMBER"]) expect(passThrough().has(n)).toBe(true);
     for (const workflow of ["deploy-dev.yml", "deploy-prod.yml"]) {

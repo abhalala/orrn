@@ -323,6 +323,7 @@ on top of the new head; the SQL header of a renumbered file says what it was cal
 | 0071 | whatsapp | Owner MCP and the WhatsApp bot (branch feat/whatsapp-bot): `mcp_grant` (an MCP client's hashed token, or a WhatsApp number linked to one member), `mcp_call` (call log, rate limit, confirm ids), `whatsapp_link_code` (one-time codes, hash only) |
 | 0072 | dispatch_returns | Bundles back from a completed dispatch: table `dispatch_return`, `dispatch_item.return_id` and its index (additive) |
 | 0073 | packing_list_parts | `pl_hide` on `customer`, `dispatch` and `packing_list`: the parts a packing list leaves off when printed; NULL = nobody chose (additive) |
+| 0074 | whatsapp_otp | Sign-in with a WhatsApp code (off everywhere): `user_phone`, `phone_otp`; `membership.phone`, a contact number an owner or admin types |
 
 The two data steps and the 0028 refusal are what [DEPLOY_PROMOTION.md](DEPLOY_PROMOTION.md) checks before a real database
 gets them. If you need a number before a lane merges, take the next one after the highest merged and tell whoever is merging.

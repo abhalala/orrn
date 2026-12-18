@@ -17,6 +17,7 @@ import { Copy, UserPlus } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { accessErrorKey } from "@/features/auth/auth-errors";
 import { PortalLoginsSection } from "@/features/portal/staff-logins";
 import { useCompanyWhen } from "@/features/stock/use-company-when";
 import { Can } from "@/shared/components/can";
@@ -27,6 +28,7 @@ import { trpc } from "@/shared/utils/trpc";
 
 import { OperatorPinSheet } from "./operator-pin";
 import { MemberAssign } from "./member-assign";
+import { MemberPhone } from "./member-phone";
 import { invitableRoles, isExpired, validEmail } from "./model";
 
 type Outputs = inferRouterOutputs<AppRouter>;
@@ -75,6 +77,11 @@ export function TeamTab() {
       key: "assign",
       header: `${t("adm.kindOne.department")} / ${t("adm.kindOne.designation")}`,
       cell: (m) => <MemberAssign member={m} name={m.user.name || m.user.email} />,
+    },
+    {
+      key: "phone",
+      header: t("settings.team.phone"),
+      cell: (m) => <MemberPhone member={m} name={m.user.name || m.user.email} locked={m.role === "owner" && me?.company?.role !== "owner"} />,
     },
     { key: "joined", header: t("settings.team.joined"), hideOnPhone: true, cell: (m) => <span className="whitespace-nowrap">{when(m.createdAt)}</span> },
     {
@@ -248,8 +255,8 @@ function ConfirmClaim({ invite }: { invite: Invite }) {
         setEmail(null);
         refresh();
       },
-      onError: () => {
-        toast.error(t("settings.team.claim.failed"));
+      onError: (e) => {
+        toast.error(t(accessErrorKey(e, "settings.team.claim.failed")));
         setEmail(null);
         refresh();
       },
@@ -307,7 +314,7 @@ function ResendInvite({ invite, onResent }: { invite: Invite; onResent(link: Inv
         onResent({ email: invite.email, link: res.link, emailSent: res.emailSent, expiresAt: res.expiresAt, resent: true });
         void queryClient.invalidateQueries({ queryKey: trpc.invite.list.queryKey() });
       },
-      onError: () => toast.error(t("settings.team.resendFailed")),
+      onError: (e) => toast.error(t(accessErrorKey(e, "settings.team.resendFailed"))),
     }),
   );
   return (
@@ -411,7 +418,7 @@ function InviteSheet({ open, onOpenChange, onInvited }: { open: boolean; onOpenC
         setError(undefined);
         onOpenChange(false);
       },
-      onError: () => setError(t("settings.team.inviteFailed")),
+      onError: (e) => setError(t(accessErrorKey(e, "settings.team.inviteFailed"))),
     }),
   );
 
@@ -524,7 +531,7 @@ function RoleSheet({ member, onClose }: { member: Member | null; onClose(): void
         void queryClient.invalidateQueries({ queryKey: trpc.company.membersList.queryKey() });
         onClose();
       },
-      onError: (error) => toast.error(t((error as { data?: { meta?: { reason?: string } | null } | null }).data?.meta?.reason === "PIN_ONLY" ? "settings.team.pin.only" : "settings.team.roleFailed")),
+      onError: (error) => toast.error(t((error as { data?: { meta?: { reason?: string } | null } | null }).data?.meta?.reason === "PIN_ONLY" ? "settings.team.pin.only" : accessErrorKey(error, "settings.team.roleFailed"))),
     }),
   );
   const name = member ? member.user.name || member.user.email : "";

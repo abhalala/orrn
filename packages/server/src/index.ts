@@ -73,6 +73,26 @@ export const protectedProcedure = authedProcedure;
  */
 export const STRONG_SIGN_IN_NEEDED = "STRONG_SIGN_IN_NEEDED";
 export const STRONG_METHOD_NEEDED = "STRONG_METHOD_NEEDED";
+/** The session was made with a WhatsApp code and this plant does not take them. Clients sign out and say so. */
+export const PHONE_SIGN_IN_OFF = "PHONE_SIGN_IN_OFF";
+
+/**
+ * The flag is per plant and a session is per person, so it is checked on every tenant call: a code accepted for one
+ * plant never opens another, and switching the flag off ends the access of sessions already made.
+ */
+export function phoneSignInTaken(ctx: { session: { session?: unknown } | null; impersonation?: unknown; membership?: { whatsappOtpLogin?: boolean } | null }): boolean {
+  const method = (ctx.session?.session as { signInMethod?: unknown } | undefined)?.signInMethod;
+  return method !== "whatsapp" || (!ctx.impersonation && ctx.membership?.whatsappOtpLogin === true);
+}
+
+function assertPhoneSignInTaken(ctx: Parameters<typeof phoneSignInTaken>[0]) {
+  if (phoneSignInTaken(ctx)) return;
+  throw new TRPCMetaError({
+    code: "FORBIDDEN",
+    message: "This plant doesn't take sign-in with a WhatsApp code. Sign in another way.",
+    meta: { reason: PHONE_SIGN_IN_OFF },
+  });
+}
 
 /** The session was made with a PIN and this plant, or the person's role in it, does not take one. Clients sign out and say so. */
 export const PIN_SIGN_IN_OFF = "PIN_SIGN_IN_OFF";
@@ -114,6 +134,7 @@ export const companyProcedure = authedProcedure.use(async ({ ctx, next, path, ty
   }
 
   await assertStrongSignIn({ ...ctx, companyId: ctx.companyId, membership: ctx.membership });
+  assertPhoneSignInTaken({ session: ctx.session, impersonation: ctx.impersonation, membership: ctx.membership });
   if (pinSessionRefused(ctx)) throw pinRefusal();
 
   // FP-PF-07: a mutation of a module that is off for this plant is refused at the router level
@@ -182,7 +203,24 @@ export function anyActionProcedure(...actions: readonly Action[]) {
   );
 }
 
+/**
+ * Giving somebody access outlives the session that gave it, so a session made with a WhatsApp code never may (an invite
+ * to the thief's own email, say): `invite.create|resend`, `company.membersUpdateRole`, the party logins' grant,
+ * `edge.enroll`, `die.share.create`, `invite.confirmEmail`, the PIN calls on the Team tab, linking a number to the
+ * WhatsApp bot (`whatsapp.code`, `whatsapp.links.add`) and making an MCP token. A new procedure that hands out a lasting key or link calls it too.
+ */
+export function refusePhoneSession(session: { session?: unknown } | null): void {
+  if ((session?.session as { signInMethod?: unknown } | undefined)?.signInMethod !== "whatsapp") return;
+  throw new TRPCMetaError({
+    code: "FORBIDDEN",
+    message: "You signed in with a WhatsApp code. Sign in another way to give people access.",
+    meta: { reason: "PHONE_SESSION_REFUSED" },
+  });
+}
+
 export const platformProcedure = authedProcedure.use(({ ctx, next }) => {
+  // Staff reach every plant, so never with a WhatsApp code (a person made staff while signed in with one).
+  assertPhoneSignInTaken({ session: ctx.session });
   if (!ctx.isPlatformAdmin || !ctx.platformRole) {
     throw new TRPCError({
       code: "FORBIDDEN",
@@ -249,6 +287,8 @@ export const portalProcedure = t.procedure.use(async ({ ctx, next }) => {
   if (ctx.impersonation || ctx.impersonationHeaderRejected || ctx.request.headers.get(IMPERSONATE_HEADER)) {
     throw new TRPCError({ code: "FORBIDDEN", message: PORTAL_REFUSALS.impersonation });
   }
+  // A party login is in a plant the code was not for: a session made with a WhatsApp code never enters the portal.
+  assertPhoneSignInTaken({ session: ctx.session });
   const portal = await resolvePortalAccess(ctx.db, {
     userId: ctx.session.user.id,
     companyHeader: ctx.request.headers.get(COMPANY_HEADER),

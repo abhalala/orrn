@@ -21,7 +21,7 @@ import { errorText } from "../lib/pack";
 import { can } from "../lib/permissions";
 import { REPLAY_KEY_PATTERN, replayRowId, replayToken } from "../lib/replayToken";
 import type { OrrnDb } from "../lib/atomic";
-import { actionProcedure, companyProcedure, publicProcedure, router } from "../index";
+import { actionProcedure, companyProcedure, publicProcedure, refusePhoneSession, router } from "../index";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** An invite link works for a week from when it was sent (or sent again). */
@@ -148,6 +148,7 @@ export const inviteRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      refusePhoneSession(ctx.session);
       // Emails are compared case-insensitively everywhere; store them lower-cased (audit S7).
       const email = input.email.toLowerCase();
       // An operator's placeholder address receives nothing.
@@ -267,6 +268,7 @@ export const inviteRouter = router({
   confirmEmail: actionProcedure("member.invite")
     .input(z.object({ inviteId: z.string().min(1).max(64), email: z.string().trim().min(1).max(320) }))
     .mutation(async ({ ctx, input }) => {
+      refusePhoneSession(ctx.session);
       const email = input.email.toLowerCase();
       const read = () => ctx.db.query.invite.findFirst({ where: and(eq(invite.id, input.inviteId), eq(invite.companyId, ctx.companyId)) });
       const target = await read();
@@ -316,6 +318,7 @@ export const inviteRouter = router({
   resend: actionProcedure("member.invite")
     .input(z.object({ inviteId: z.string().min(1).max(64) }))
     .mutation(async ({ ctx, input }) => {
+      refusePhoneSession(ctx.session);
       const target = await ctx.db.query.invite.findFirst({
         where: and(eq(invite.id, input.inviteId), eq(invite.companyId, ctx.companyId)),
       });

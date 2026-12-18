@@ -32,6 +32,11 @@ jobs:
       # Google sign-in. Optional: without both the sign-in screens hide Google. Set the pair together.
       GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      # Sign-in codes over WhatsApp (docs/WHATSAPP_OTP.md). Optional, not secrets; WHATSAPP_CLOUD_TOKEN is on the deploy step only.
+      WHATSAPP_OTP_PROVIDER: ${{ vars.WHATSAPP_OTP_PROVIDER }}
+      WHATSAPP_CLOUD_PHONE_NUMBER_ID: ${{ vars.WHATSAPP_CLOUD_PHONE_NUMBER_ID }}
+      WHATSAPP_OTP_TEMPLATE: ${{ vars.WHATSAPP_OTP_TEMPLATE }}
+      WHATSAPP_OTP_TEMPLATE_LANG: ${{ vars.WHATSAPP_OTP_TEMPLATE_LANG }}
       # orrn buddy (Hermes): the four HERMES_* secrets are on the deploy step only (security L6), not here.
       # Company slugs that may connect the buddy (v1: fourcubesllp). Not a secret.
       BUDDY_COMPANIES: ${{ vars.BUDDY_COMPANIES }}
@@ -102,6 +107,7 @@ jobs:
           HERMES_ACCESS_CLIENT_ID: ${{ secrets.HERMES_ACCESS_CLIENT_ID }}
           HERMES_ACCESS_CLIENT_SECRET: ${{ secrets.HERMES_ACCESS_CLIENT_SECRET }}
           HERMES_API_KEY: ${{ secrets.HERMES_API_KEY }}
+          WHATSAPP_CLOUD_TOKEN: ${{ secrets.WHATSAPP_CLOUD_TOKEN }}
           WHATSAPP_BOT_KEY: ${{ secrets.WHATSAPP_BOT_KEY }}
 
       - name: Verify production database preservation

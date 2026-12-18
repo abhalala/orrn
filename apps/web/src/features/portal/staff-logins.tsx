@@ -12,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
 import { Copy, UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { accessErrorKey } from "@/features/auth/auth-errors";
 import { toast } from "sonner";
 
 import { CustomerField, type Picked } from "@/features/orders/components/pickers";
@@ -77,7 +78,7 @@ function PortalLoginsBody() {
         toast.success(t("portal.staff.revokedToast"));
         refresh();
       },
-      onError: (e) => toast.error(t(staffErrorKey(e))),
+      onError: (e) => toast.error(t(accessErrorKey(e, staffErrorKey(e)))),
     }),
   );
   const regrant = useMutation(
@@ -87,7 +88,7 @@ function PortalLoginsBody() {
         if (res.inviteUrl) setLink({ email: vars.email, url: res.inviteUrl });
         else toast.success(t("portal.staff.regranted", { email: vars.email }));
       },
-      onError: (e) => toast.error(t(staffErrorKey(e))),
+      onError: (e) => toast.error(t(accessErrorKey(e, staffErrorKey(e)))),
     }),
   );
 
@@ -220,7 +221,7 @@ export function GrantSheet({
         setErrors({});
         onGranted(vars.email, res.inviteUrl);
       },
-      onError: (e) => setErrors({ form: t(staffErrorKey(e)) }),
+      onError: (e) => setErrors({ form: t(accessErrorKey(e, staffErrorKey(e))) }),
     }),
   );
 

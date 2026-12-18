@@ -151,6 +151,8 @@ export async function mintOwnerMcpGrantForSession(ctx: MintCtx, input: { label: 
   if (!userId || !ctx.companyId) throw new OwnerMcpMintError("Sign in to a plant first.");
   if (!ctx.role || !OWNER_MCP_ROLES.includes(ctx.role)) throw new OwnerMcpMintError("Only an owner or a plant admin can connect an MCP client.");
   const s = ctx.session?.session as { signInMethod?: unknown; createdAt?: unknown } | undefined;
+  // A session made with a WhatsApp code gives no lasting access (docs/WHATSAPP_OTP.md).
+  if (s?.signInMethod === "whatsapp") throw new OwnerMcpMintError("Sign in another way to make an MCP token.");
   const raw = s?.createdAt;
   const since = raw instanceof Date ? raw.getTime() : typeof raw === "string" || typeof raw === "number" ? new Date(raw).getTime() : NaN;
   const at = now().getTime();

@@ -18,7 +18,7 @@ import { dieBand, dieFile, dieShare } from "@orrn/db/schema/dies";
 import { user } from "@orrn/db/schema/auth";
 import { dieLabel } from "@orrn/domain";
 
-import { anyActionProcedure, publicProcedure, router } from "../index";
+import { anyActionProcedure, publicProcedure, refusePhoneSession, router } from "../index";
 import { atomicBatch } from "../lib/atomic";
 import { auditInsert, auditInsertGuarded } from "../lib/audit";
 import { now as clockNow } from "../lib/clock";
@@ -81,6 +81,7 @@ export const dieShareRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      refusePhoneSession(ctx.session);
       const keyed = input.clientMutationId ? { id: await replayRowId(ctx.companyId, "die_share.create", input.clientMutationId), key: input.clientMutationId } : null;
       const shareReplay = async () => {
         if (!keyed) return null;

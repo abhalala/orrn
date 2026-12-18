@@ -44,6 +44,8 @@ export type ActiveMembership = {
    * Absent on an impersonation membership (support is never held by it).
    */
   requireStrongSignIn?: boolean;
+  /** The plant takes sessions made with a WhatsApp code (`company.settings.whatsappOtpLogin`, off by default). */
+  whatsappOtpLogin?: boolean;
   /** The plant takes sessions made with a PIN (`company.settings.pinLogin`, off by default) and it set this person's PIN. */
   pinLogin?: boolean;
 };
@@ -89,6 +91,8 @@ export async function listActiveMemberships(db: Db, userId: string, opts: { pinS
       onboardedAt: membership.onboardedAt,
       /** 1 when the plant requires secure sign-in (council round 1, A4). */
       strict: sql<number | null>`json_extract(${company.settings}, '$.requireStrongSignIn')`,
+      /** 1 when the plant takes WhatsApp codes. */
+      whatsappOtp: sql<number | null>`json_extract(${company.settings}, '$.whatsappOtpLogin')`,
       /** 1 when the plant takes PINs. */
       pin: sql<number | null>`json_extract(${company.settings}, '$.pinLogin')`,
       /** 1 when this plant set the person's PIN: the only plant a PIN session is in. */
@@ -123,6 +127,7 @@ export async function resolveTenantContext(
         role: chosen.role,
         companyStatus: chosen.companyStatus,
         requireStrongSignIn: Number(chosen.strict) === 1,
+        whatsappOtpLogin: Number(chosen.whatsappOtp) === 1,
         pinLogin: Number(chosen.pin) === 1 && Number(chosen.pinPlant) === 1,
       }
     : null;

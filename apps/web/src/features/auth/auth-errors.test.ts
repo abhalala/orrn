@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  accessErrorKey,
   inviteAcceptOutcome,
   inviteSignUpRefusal,
   isExistingAccount,
   loginErrorKey,
   offersPasswordLink,
+  phoneCodeErrorKey,
+  phoneRequestErrorKey,
   signInErrorKey,
   totpErrorKey,
 } from "./auth-errors";
@@ -126,5 +129,36 @@ describe("no password yet (plan 2026-11-18, Task 8)", () => {
     expect(offersPasswordLink("auth.errors.tooMany")).toBe(false);
     expect(offersPasswordLink("errors.network")).toBe(false);
     expect(offersPasswordLink(null)).toBe(false);
+  });
+});
+
+describe("sign-in with a WhatsApp code", () => {
+  test("a refused code never reads as a wrong email or password", () => {
+    expect(phoneCodeErrorKey({ code: "PHONE_CODE_REFUSED", status: 401 })).toBe("auth.errors.phoneCodeWrong");
+    expect(phoneCodeErrorKey({ status: 429 })).toBe("auth.errors.tooMany");
+    expect(phoneCodeErrorKey(new TypeError("Failed to fetch"))).toBe("errors.network");
+    expect(phoneCodeErrorKey({ status: 500 })).toBe("errors.generic");
+  });
+
+  test("a failed request for a code gets its own words", () => {
+    const refused = (code: string, reason?: string) => phoneRequestErrorKey({ data: { code, meta: reason ? { reason } : null } });
+    expect(refused("BAD_REQUEST")).toBe("auth.errors.phoneInvalid");
+    expect(refused("TOO_MANY_REQUESTS")).toBe("auth.errors.tooMany");
+    expect(refused("BAD_GATEWAY")).toBe("settings.signIn.phoneSendFailed");
+    expect(refused("FORBIDDEN", "FRESH_SIGN_IN_NEEDED")).toBe("auth.errors.signInAgain");
+    expect(refused("FORBIDDEN")).toBe("settings.signIn.phoneOff");
+    expect(refused("INTERNAL_SERVER_ERROR")).toBe("errors.generic");
+    expect(phoneRequestErrorKey(new TypeError("Failed to fetch"))).toBe("errors.network");
+  });
+
+  test("a refused invite or role change says it is the WhatsApp session, anything else keeps its own words", () => {
+    const refused = { data: { code: "FORBIDDEN", meta: { reason: "PHONE_SESSION_REFUSED" } } };
+    expect(accessErrorKey(refused, "settings.team.inviteFailed")).toBe("auth.errors.phoneSessionNoAccess");
+    expect(accessErrorKey({ data: { code: "FORBIDDEN" } }, "settings.team.inviteFailed")).toBe("settings.team.inviteFailed");
+    expect(accessErrorKey(new TypeError("offline"), "settings.team.roleFailed")).toBe("settings.team.roleFailed");
+  });
+
+  test("a plant that does not take codes says so on the sign-in page", () => {
+    expect(loginErrorKey("PHONE_SIGN_IN_OFF")).toBe("auth.errors.phoneSignInOff");
   });
 });

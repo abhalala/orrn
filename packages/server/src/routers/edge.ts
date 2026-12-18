@@ -15,7 +15,7 @@ import { env } from "@orrn/env/server";
 
 import { deleteDnsRecord, deleteTunnel, findDnsRecord } from "../lib/cloudflare";
 import { createEdgeEnrollmentNode } from "../lib/edge-v1";
-import { actionProcedure, companyProcedure, router } from "../index";
+import { actionProcedure, companyProcedure, refusePhoneSession, router } from "../index";
 
 /** Live (not revoked) edge nodes a plant may hold, any kind, Godseye's included (security review 2026-11-04). */
 export const MAX_EDGE_NODES_PER_COMPANY = 5;
@@ -97,6 +97,8 @@ export const edgeRouter = router({
    * ignored), and a plant holds at most MAX_EDGE_NODES_PER_COMPANY live nodes.
    */
   enroll: edgeManageProcedure.input(edgeNodeEnrollmentInputSchema).mutation(async ({ ctx, input }) => {
+    // The node keeps its own secret, so it would outlive the session.
+    refusePhoneSession(ctx.session);
     const targetCompany = await ctx.db
       .select({ id: company.id, name: company.name, status: company.status })
       .from(company)

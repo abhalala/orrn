@@ -15,6 +15,7 @@ import { CompanyAccessTab } from "@/features/admin/company-access-tab";
 import { CompanyAuditTab } from "@/features/admin/company-audit-tab";
 import { CompanyLimitsTab } from "@/features/admin/company-limits-tab";
 import { CompanyPlanTab } from "@/features/admin/company-plan-tab";
+import { CompanyWhatsappLogin } from "@/features/admin/company-whatsapp-login";
 import { CompanyPrintingTab } from "@/features/admin/company-printing-tab";
 import { formatDay } from "@/features/admin/format";
 import { companyAction, companyStatusKey, companyStatusTone } from "@/features/admin/status";
@@ -121,7 +122,12 @@ function AdminCompany() {
         value={tab}
         onValueChange={(next) => void navigate({ search: { tab: next as Tab }, replace: true })}
       >
-        {tab === "plan" ? <CompanyPlanTab company={company} /> : null}
+        {tab === "plan" ? (
+          <>
+            <CompanyPlanTab company={company} />
+            <CompanyWhatsappLogin company={company} />
+          </>
+        ) : null}
         {tab === "limits" ? <CompanyLimitsTab company={company} /> : null}
         {tab === "printing" ? <CompanyPrintingTab company={company} /> : null}
         {tab === "access" ? <CompanyAccessTab detail={detail.data} /> : null}

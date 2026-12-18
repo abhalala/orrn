@@ -69,7 +69,7 @@ describe("the plant's name for the sign-in page rides in sessionStorage", () => 
 describe("createStrongSignInHandler", () => {
   const deps = () => ({
     signOut: mock(async () => {}),
-    toLogin: mock(async () => {}),
+    toLogin: mock(async (_: string) => {}),
     refreshMe: mock(async () => {}),
     toWelcome: mock(async () => {}),
     remember: mock((_: string | null) => {}),
@@ -93,6 +93,15 @@ describe("createStrongSignInHandler", () => {
     const d = { ...deps(), signOut: mock(async () => Promise.reject(new Error("offline"))) };
     await createStrongSignInHandler(d, 0)({ reason: "STRONG_SIGN_IN_NEEDED", plant: null });
     expect(d.toLogin).toHaveBeenCalledTimes(1);
+  });
+
+  test("PHONE_SIGN_IN_OFF: signs out and says why, without naming a plant", async () => {
+    expect(strongSignInRefusal({ data: { code: "FORBIDDEN", meta: { reason: "PHONE_SIGN_IN_OFF" } } })).toEqual({ reason: "PHONE_SIGN_IN_OFF", plant: null });
+    const d = deps();
+    await createStrongSignInHandler(d, 0)({ reason: "PHONE_SIGN_IN_OFF", plant: null });
+    expect(d.signOut).toHaveBeenCalledTimes(1);
+    expect(d.toLogin).toHaveBeenCalledWith("PHONE_SIGN_IN_OFF");
+    expect(d.remember).not.toHaveBeenCalled();
   });
 
   test("STRONG_METHOD_NEEDED: reads auth.me again and goes to /welcome, no sign-out", async () => {

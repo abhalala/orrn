@@ -303,10 +303,9 @@ export async function handleBuddyChat(request: Request, ctx: Context, deps: Chat
   if (!access.person) return empty(403);
   // No live, unexpired grant (revoked or past `expires_at`): the same 404, and Hermes is never called (D-L1).
   if (!access.configured || !access.listed || !access.link || !access.grantId) return empty(404);
-  if (ctx.membership.requireStrongSignIn === true) {
-    const method = (ctx.session.session as { signInMethod?: unknown } | undefined)?.signInMethod;
-    if (!isStrongSession(method)) return empty(403);
-  }
+  const method = (ctx.session.session as { signInMethod?: unknown } | undefined)?.signInMethod;
+  if (ctx.membership.requireStrongSignIn === true && !isStrongSession(method)) return empty(403);
+  if (method === "whatsapp" && ctx.membership.whatsappOtpLogin !== true) return empty(403);
   if (pinSessionRefused(ctx) || pinChangeDue(ctx)) return empty(403);
   const cfg = resolveHermesConfig(buddyEnv());
   if (!cfg.ok) return empty(404);

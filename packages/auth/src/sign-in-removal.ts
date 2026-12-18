@@ -6,7 +6,7 @@ import { expireCookie, setSessionCookie } from "better-auth/cookies";
 import { and, eq, isNotNull, ne, or, sql, type SQL } from "drizzle-orm";
 
 import { revokeBuddyGrants } from "./buddy-revoke";
-import { assertEnrolmentAllowed } from "./enrolment-guard";
+import { assertEnrolmentAllowed, assertNotPhoneSession } from "./enrolment-guard";
 import { sessionOfRequest } from "./session-method";
 import {
   COMPANY_REQUIRES_STRONG_METHOD,
@@ -187,6 +187,8 @@ async function unlinkAccount(db: Db, ctx: Ctx, caller: Caller, createdAt: Date):
     const row = rows.find((r) => (typeof body.accountId === "string" ? r.accountId === body.accountId : true));
     if (!row) throw new APIError("BAD_REQUEST", { code: "ACCOUNT_NOT_FOUND", message: "Account not found" });
     const target = { wayIn: providerId === "google" || Boolean(row.password), strong: providerId === "google" };
+    // A password unlink is not a strong removal, but a session made with a WhatsApp code may not do it either.
+    assertNotPhoneSession((await sessionOfRequest(db, ctx))?.signInMethod ?? caller.signInMethod);
     if (target.strong) await assertStrongRemovalAllowed(db, ctx, caller);
     const deleted = await db
       .delete(account)

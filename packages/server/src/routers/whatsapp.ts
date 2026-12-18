@@ -7,7 +7,7 @@ import { company, mcpGrant, membership, user } from "@orrn/db/schema";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 
-import { actionProcedure, companyProcedure, router } from "../index";
+import { actionProcedure, companyProcedure, refusePhoneSession, router } from "../index";
 import { now } from "../lib/clock";
 import { TRPCMetaError } from "../lib/errorMeta";
 import { isPinSession } from "../lib/tenantContext";
@@ -33,6 +33,8 @@ async function onHere(ctx: { db: any; companyId: string }): Promise<boolean> {
 
 /** The bot serves this plant, the sign-in is at most 10 minutes old and the password is the person's own. */
 async function assertMayLink(ctx: { db: any; companyId: string; session: { user: { id: string }; session?: unknown } }): Promise<{ signInMethod: string | null }> {
+  // A WhatsApp code reaches whoever holds the phone; a link would outlive the number (docs/WHATSAPP_OTP.md).
+  refusePhoneSession(ctx.session);
   if (!(await onHere(ctx))) throw new TRPCError({ code: "FORBIDDEN", message: "The WhatsApp bot is not on for this plant" });
   const session = ctx.session.session as { signInMethod?: unknown; createdAt?: unknown } | undefined;
   const since = session?.createdAt ? new Date(session.createdAt as string | Date).getTime() : NaN;

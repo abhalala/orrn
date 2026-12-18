@@ -8,6 +8,7 @@ import { trustedOriginsFor } from "./origins";
 import { passkeyConfigForEnv } from "./passkey-config";
 import { expoProxyGuard } from "./expo-proxy-guard";
 import { limitPasskeyOptions } from "./passkey-throttle";
+import { phoneSignIn } from "./phone-sign-in";
 import { hasNoEmail } from "./pin-roles";
 import { pinSessionGuard, pinSignIn } from "./pin-sign-in";
 import { forgetGoogleLinkToken, googleDatabaseHooks, googleProviderFor, noteGoogleLinkToken, webLoginUrl } from "./google-guard";
@@ -288,6 +289,9 @@ function buildAuth(opts: { magicLinkStoreToken?: MagicLinkStoreToken } = {}, env
     plugins: [
       expo(),
       twoFactor(),
+      // A phone number and a WhatsApp code: refused unless the stage has a sender and the plant is switched on
+      // (phone-otp.ts). Tested in packages/server/test/auth-phone-otp.test.ts.
+      phoneSignIn(db, environment),
       // A username and a PIN: refused unless the person's plant takes PINs (pin.ts).
       // Tested in packages/server/test/auth-pin.test.ts.
       pinSignIn(db, environment.BETTER_AUTH_SECRET),

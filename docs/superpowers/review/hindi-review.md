@@ -10,7 +10,7 @@ What to check:
 2. Is it the word the plant actually uses? (for example ग्राहक or पार्टी, रद्द or कैंसल)
 3. Words kept in English on purpose: bundle, die, dispatch, PO, kg, kg/12ft, serial numbers, codes, numbers, orrn. Tell us if any of these should be Hindi, or if more words should stay English.
 
-Counts: 12812 screen strings in 60 groups, 45 guides with 866 strings.
+Counts: 12862 screen strings in 60 groups, 45 guides with 866 strings.
 
 ## Screen strings
 
@@ -293,7 +293,7 @@ Counts: 12812 screen strings in 60 groups, 45 guides with 866 strings.
 | `keepOrder` | Keep my order | मेरा क्रम रखें |
 | `arrangeHint` | Items above More stay at the top of the menu. Drag an item across the line to move it. | "और" वाली रेखा के ऊपर के आइटम मेन्यू में सबसे ऊपर रहते हैं। किसी आइटम को रेखा के पार खींचकर ले जाएं। |
 
-### auth (171)
+### auth (190)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -313,6 +313,7 @@ Counts: 12812 screen strings in 60 groups, 45 guides with 866 strings.
 | `login.pin` | Sign in with a PIN | PIN से साइन इन करें |
 | `login.passkey` | Sign in with a passkey | पासकी से साइन इन करें |
 | `login.google` | Continue with Google | Google से जारी रखें |
+| `login.whatsapp` | Sign in with a WhatsApp code | WhatsApp कोड से साइन इन करें |
 | `login.finishing` | Signing you in | साइन इन हो रहा है |
 | `login.passwordLink` | Email me a link to set a password | पासवर्ड बनाने का लिंक ईमेल करें |
 | `login.passwordLinkSending` | Sending | भेज रहे हैं |
@@ -321,6 +322,19 @@ Counts: 12812 screen strings in 60 groups, 45 guides with 866 strings.
 | `login.strongSignInNeededPlant` | This plant needs a passkey, Google or your authenticator code. Sign in with one of them. | इस प्लांट के लिए पासकी, Google या आपका authenticator कोड चाहिए। इनमें से किसी एक से साइन इन करें। |
 | `login.strongSignInNeededPhone` | {plant} needs a passkey, Google or your authenticator code. If this phone can't use a passkey or Google, sign in on the web with your passkey or Google, then turn on the authenticator app in Settings > Sign-in. | {plant} के लिए पासकी, Google या आपका authenticator कोड चाहिए। अगर इस फ़ोन पर पासकी या Google नहीं चलता, तो वेब पर अपनी पासकी या Google से साइन इन करें, फिर सेटिंग्स > साइन इन में authenticator ऐप चालू करें। |
 | `login.strongSignInNeededPhonePlant` | This plant needs a passkey, Google or your authenticator code. If this phone can't use a passkey or Google, sign in on the web with your passkey or Google, then turn on the authenticator app in Settings > Sign-in. | इस प्लांट के लिए पासकी, Google या आपका authenticator कोड चाहिए। अगर इस फ़ोन पर पासकी या Google नहीं चलता, तो वेब पर अपनी पासकी या Google से साइन इन करें, फिर सेटिंग्स > साइन इन में authenticator ऐप चालू करें। |
+| `phone.title` | Sign in with WhatsApp | WhatsApp से साइन इन करें |
+| `phone.body` | Type the WhatsApp number you confirmed in orrn. We send a 6-digit code to it. | वह WhatsApp नंबर लिखें जो आपने orrn में पक्का किया है। हम उस पर 6 अंकों का कोड भेजेंगे। |
+| `phone.number` | WhatsApp number | WhatsApp नंबर |
+| `phone.numberHint` | Add the country code if the number is not Indian. | नंबर भारत का नहीं है तो देश का कोड भी लिखें। |
+| `phone.numberRequired` | Type your WhatsApp number. | अपना WhatsApp नंबर लिखें। |
+| `phone.send` | Send code | कोड भेजें |
+| `phone.codeTitle` | Type the code | कोड लिखें |
+| `phone.codeBody` | If {phone} is set up for sign-in, a 6-digit code is on its way on WhatsApp. It works for 5 minutes. | अगर {phone} साइन इन के लिए सेट है, तो WhatsApp पर 6 अंकों का कोड आ रहा है। यह 5 मिनट चलेगा। |
+| `phone.code` | 6-digit code | 6 अंकों का कोड |
+| `phone.resend` | Send a new code | नया कोड भेजें |
+| `phone.resendIn` | You can ask for a new code in {seconds} seconds. | नया कोड {seconds} सेकंड बाद मांग सकते हैं। |
+| `phone.otherNumber` | Use another number | दूसरा नंबर लिखें |
+| `phone.back` | Sign in another way | दूसरे तरीके से साइन इन करें |
 | `pin.title` | Sign in with your PIN | अपने PIN से साइन इन करें |
 | `pin.body` | Type the username and 6-digit PIN your manager gave you. | मैनेजर का दिया हुआ यूज़रनेम और 6 अंकों का PIN टाइप करें। |
 | `pin.username` | Username | यूज़रनेम |
@@ -361,6 +375,11 @@ Counts: 12812 screen strings in 60 groups, 45 guides with 866 strings.
 | `errors.googleNotForStaff` | Godseye staff accounts can't use Google. Sign in with a passkey, or with your password and code. | Godseye स्टाफ अकाउंट Google से साइन इन नहीं कर सकते। पासकी से, या अपने पासवर्ड और कोड से साइन इन करें। |
 | `errors.googleEmailNotVerified` | Google hasn't verified this email address. Sign in another way. | Google ने इस ईमेल की पुष्टि नहीं की है। दूसरे तरीके से साइन इन करें। |
 | `errors.googleLinkFromSettings` | This account already has a passkey or authenticator app. Sign in with it, then link Google in Settings > Sign-in. | इस अकाउंट में पहले से पासकी या ऑथेंटिकेटर ऐप है। उससे साइन इन करें, फिर सेटिंग्स > साइन इन में Google जोड़ें। |
+| `errors.phoneInvalid` | That is not a full phone number. Check it and try again. | यह पूरा फ़ोन नंबर नहीं है। जांचें और फिर से कोशिश करें। |
+| `errors.phoneCodeWrong` | That code is wrong or has expired. Try again, or ask for a new one. | यह कोड गलत है या इसका समय खत्म हो गया है। फिर से कोशिश करें या नया कोड मांगें। |
+| `errors.phoneSignInOff` | This plant doesn't take sign-in with a WhatsApp code. Sign in another way. | यह प्लांट WhatsApp कोड से साइन इन नहीं लेता। दूसरे तरीके से साइन इन करें। |
+| `errors.phoneSessionRefused` | You signed in with a WhatsApp code. Sign in another way to change how you sign in. | आपने WhatsApp कोड से साइन इन किया है। साइन इन के तरीके बदलने के लिए दूसरे तरीके से साइन इन करें। |
+| `errors.phoneSessionNoAccess` | You signed in with a WhatsApp code. Sign in another way to give people access. | आपने WhatsApp कोड से साइन इन किया है। लोगों को एक्सेस देने के लिए दूसरे तरीके से साइन इन करें। |
 | `errors.passkeyCancelled` | Passkey sign-in was cancelled. Try again, or sign in another way. | पासकी से साइन इन रद्द हो गया। फिर से कोशिश करें, या दूसरे तरीके से साइन इन करें। |
 | `errors.passkeyNotFound` | orrn doesn't know this passkey. Try another one, or sign in another way. | orrn इस पासकी को नहीं पहचानता। दूसरी पासकी आज़माएं, या दूसरे तरीके से साइन इन करें। |
 | `errors.signInFailed` | Sign-in didn't finish. Try again, or sign in another way. | साइन इन पूरा नहीं हुआ। फिर से कोशिश करें, या दूसरे तरीके से साइन इन करें। |
@@ -2464,7 +2483,7 @@ Counts: 12812 screen strings in 60 groups, 45 guides with 866 strings.
 | `collectors.backlog` | {count} waiting to send | {count} भेजने बाकी |
 | `collectors.error` | Last problem: {message} | आखिरी दिक्कत: {message} |
 
-### settings (417)
+### settings (437)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -2589,6 +2608,18 @@ Counts: 12812 screen strings in 60 groups, 45 guides with 866 strings.
 | `signIn.turnOff` | Turn off | बंद करें |
 | `signIn.needsPassword` | Set a password first. The code is asked after your password. | पहले पासवर्ड सेट करें। कोड पासवर्ड के बाद पूछा जाता है। |
 | `signIn.turnOffBody` | Type your password to turn off the authenticator app. | authenticator ऐप बंद करने के लिए अपना पासवर्ड टाइप करें। |
+| `signIn.phone` | WhatsApp number | WhatsApp नंबर |
+| `signIn.phoneHint` | Sign in with a code sent to this number on WhatsApp. | WhatsApp पर इस नंबर पर आए कोड से साइन इन करें। |
+| `signIn.phoneAdd` | Add number | नंबर जोड़ें |
+| `signIn.phoneChange` | Change number | नंबर बदलें |
+| `signIn.phoneAdded` | Number confirmed | नंबर पक्का हो गया |
+| `signIn.phoneConfirm` | Confirm number | नंबर पक्का करें |
+| `signIn.phoneSent` | We sent a 6-digit code to {phone} on WhatsApp. It works for 5 minutes. | हमने WhatsApp पर {phone} पर 6 अंकों का कोड भेजा है। यह 5 मिनट चलेगा। |
+| `signIn.phoneSendFailed` | WhatsApp did not take the message. Check the number and try again. | WhatsApp ने मैसेज नहीं लिया। नंबर जांचें और फिर से कोशिश करें। |
+| `signIn.phoneRemoveTitle` | Remove this number? | यह नंबर हटाएं? |
+| `signIn.phoneRemoveBody` | You can no longer sign in with a WhatsApp code. Devices signed in with one are signed out. | इसके बाद आप WhatsApp कोड से साइन इन नहीं कर पाएंगे। जो डिवाइस कोड से साइन इन हैं, वे साइन आउट हो जाएंगे। |
+| `signIn.phoneRemoved` | Number removed | नंबर हटाया |
+| `signIn.phoneOff` | WhatsApp codes are off for your account now, so this number does not sign you in. | आपके अकाउंट के लिए WhatsApp कोड अभी बंद हैं, इसलिए इस नंबर से साइन इन नहीं होगा। |
 | `signIn.turnedOn` | Authenticator app turned on. | authenticator ऐप चालू हो गया। |
 | `signIn.turnedOff` | Authenticator app turned off. | authenticator ऐप बंद हो गया। |
 | `signIn.reasonLast` | This is your last way to sign in. Add another one first. | यह साइन इन करने का आपका आखिरी तरीका है। पहले दूसरा तरीका जोड़ें। |
@@ -2722,6 +2753,14 @@ Counts: 12812 screen strings in 60 groups, 45 guides with 866 strings.
 | `team.removeBody` | They lose access to this company straight away. | इस कंपनी में उनका एक्सेस तुरंत बंद हो जाएगा। |
 | `team.removed` | {name} removed | {name} को हटा दिया |
 | `team.ownerLocked` | Only an owner can change another owner. | मालिक का रोल सिर्फ़ दूसरा मालिक बदल सकता है। |
+| `team.phone` | WhatsApp number | WhatsApp नंबर |
+| `team.phoneAdd` | Add number | नंबर जोड़ें |
+| `team.phoneChange` | Change number | नंबर बदलें |
+| `team.phoneTitle` | WhatsApp number of {name} | {name} का WhatsApp नंबर |
+| `team.phoneHint` | For reaching this person. It does not sign them in. Leave it empty to remove it. | इस व्यक्ति से संपर्क के लिए। इससे साइन इन नहीं होता। हटाने के लिए खाली छोड़ें। |
+| `team.phoneSaved` | Number saved | नंबर सेव हो गया |
+| `team.phoneTaken` | Another member of this plant has that number. | इस प्लांट के दूसरे मेंबर के पास यह नंबर है। |
+| `team.phoneFailed` | The number was not saved. Try again. | नंबर सेव नहीं हुआ। फिर से कोशिश करें। |
 | `team.you` | You | आप |
 | `team.name` | Name | नाम |
 | `team.joined` | Joined | कब जुड़े |
@@ -3422,7 +3461,7 @@ Counts: 12812 screen strings in 60 groups, 45 guides with 866 strings.
 | `notFoundTitle` | We don't have that guide | यह गाइड हमारे पास नहीं है |
 | `notFoundBody` | The link may be old or mistyped. Pick a guide from the list. | लिंक पुराना या गलत हो सकता है। लिस्ट से कोई गाइड चुनें। |
 
-### admin (398)
+### admin (405)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -3625,6 +3664,13 @@ Counts: 12812 screen strings in 60 groups, 45 guides with 866 strings.
 | `plan.modules` | Modules | मॉड्यूल |
 | `plan.modulesHint` | Untick a module to hide it from the company's menus. | किसी मॉड्यूल का टिक हटाएं तो वह कंपनी के मेन्यू से छिप जाएगा। |
 | `plan.modulesNone` | Keep at least one module on. | कम से कम एक मॉड्यूल चालू रखें। |
+| `plan.whatsappTitle` | Sign-in with a WhatsApp code | WhatsApp कोड से साइन इन |
+| `plan.whatsappBody` | People of this plant can sign in with a code sent to the WhatsApp number they confirmed. Google, passkeys and passwords keep working. | इस प्लांट के लोग अपने पक्के किए WhatsApp नंबर पर आए कोड से साइन इन कर सकते हैं। Google, पासकी और पासवर्ड पहले जैसे चलते रहेंगे। |
+| `plan.whatsappNotReady` | WhatsApp codes are not set up on this site yet, so this can't be turned on. | इस साइट पर WhatsApp कोड अभी सेट नहीं हैं, इसलिए इसे चालू नहीं कर सकते। |
+| `plan.whatsappTurnOn` | Turn on | चालू करें |
+| `plan.whatsappTurnOff` | Turn off | बंद करें |
+| `plan.whatsappOn` | WhatsApp sign-in is on | WhatsApp साइन इन चालू है |
+| `plan.whatsappOff` | WhatsApp sign-in is off | WhatsApp साइन इन बंद है |
 | `plan.moduleNames.customers` | Customers | कस्टमर |
 | `plan.moduleNames.dies` | Dies | डाई |
 | `plan.moduleNames.bundles` | Packing and stock | पैकिंग और स्टॉक |
@@ -11937,7 +11983,7 @@ Please check, Lalubhai:
 | `loadFailed` | Couldn't load your requests. Try again. | आपके अनुरोध लोड नहीं हुए। फिर कोशिश करें। |
 | `cantAsk` | Your role can't send help requests. | आपकी भूमिका मदद का अनुरोध नहीं भेज सकती। |
 
-### audit (508)
+### audit (512)
 
 | Key | English | हिंदी |
 |---|---|---|
@@ -12104,6 +12150,10 @@ Please check, Lalubhai:
 | `actions.auth__google__link` | Google sign-in linked | Google साइन-इन जोड़ा |
 | `actions.auth__passkey__add` | Passkey added | पासकी जोड़ी |
 | `actions.auth__passkey__remove` | Passkey removed | पासकी हटाई |
+| `actions.auth__phone__add` | WhatsApp number confirmed for sign-in | साइन इन के लिए WhatsApp नंबर पक्का किया |
+| `actions.auth__phone__remove` | WhatsApp number removed from sign-in | साइन इन से WhatsApp नंबर हटाया |
+| `actions.member__phone` | Team member's WhatsApp number changed | टीम मेंबर का WhatsApp नंबर बदला |
+| `actions.platform__company__whatsapp_login` | WhatsApp sign-in changed by orrn support | orrn सपोर्ट ने WhatsApp साइन इन बदला |
 | `actions.auth__password_force_change` | Password change asked for | पासवर्ड बदलने को कहा |
 | `actions.auth__password_set` | Password set | पासवर्ड सेट किया |
 | `actions.auth__pin__change` | Own PIN chosen | अपना PIN चुना |

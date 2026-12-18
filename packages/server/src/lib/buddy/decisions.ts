@@ -108,6 +108,7 @@ export const BUDDY_DECISIONS = {
     "company.membersAddOperator": deny("Adds a member with a PIN (§4.2)."),
     "company.membersSetPin": deny("Sets a sign-in secret (§4.2)."),
     "company.membersRemove": deny("Removes a member (§4.2)."),
+    "company.membersSetPhone": deny("A member's phone number: an owner or admin types it on the Team tab."),
     "foundry.casts.setSeriesStart": deny("Writes a company setting (the cast series start) (§4.2)."),
 
     // Owner decision 2 (2026-11-20): attestation acts stay a person's act on the screen, not even drafts.

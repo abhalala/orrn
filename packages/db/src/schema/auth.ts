@@ -1,5 +1,5 @@
 import { relations, sql } from "drizzle-orm";
-import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const user = sqliteTable("user", {
   id: text("id").primaryKey(),
@@ -157,6 +157,55 @@ export const passkey = sqliteTable(
   (table) => [
     index("passkey_userId_idx").on(table.userId),
     index("passkey_credentialID_idx").on(table.credentialID),
+  ],
+);
+
+/**
+ * The number a person signs in with over WhatsApp (docs/WHATSAPP_OTP.md). A row exists only once a code sent
+ * to the number came back, so every row is verified: one number per person, one person per number. The number an
+ * admin typed for a member is `membership.phone`, a contact detail that signs nobody in.
+ */
+export const userPhone = sqliteTable(
+  "user_phone",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** E.164 with the plus sign. */
+    phone: text("phone").notNull(),
+    verifiedAt: integer("verified_at", { mode: "timestamp_ms" }).notNull(),
+    /** The last sign-in with it. A number unused for `PHONE_IDLE_MS` must be verified again (numbers are reissued). */
+    lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [uniqueIndex("user_phone_phone_unique").on(table.phone)],
+);
+
+/**
+ * One-time codes sent over WhatsApp (`@orrn/auth` phone-otp.ts): `login` signs a person in, `verify` proves a
+ * number in Settings. Only an HMAC of the code is kept. Rows stay a day, because the send limits and the lockout
+ * count them.
+ */
+export const phoneOtp = sqliteTable(
+  "phone_otp",
+  {
+    id: text("id").primaryKey(),
+    purpose: text("purpose", { enum: ["login", "verify"] }).notNull(),
+    phone: text("phone").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    /** Wrong codes typed against this row. */
+    failures: integer("failures").notNull().default(0),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    /** Set when the code was used, replaced by a newer one, or could not be sent. */
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    index("phone_otp_phone_idx").on(table.phone, table.purpose, table.createdAt),
+    index("phone_otp_user_idx").on(table.userId, table.purpose, table.createdAt),
+    index("phone_otp_created_idx").on(table.createdAt),
   ],
 );
 
