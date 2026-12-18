@@ -120,6 +120,15 @@ describe("deploy env reaches alchemy through turbo", () => {
     }
   });
 
+  test("the WhatsApp bot's names pass through; its key reaches only the deploy step", () => {
+    for (const n of ["WHATSAPP_BOT_KEY", "WHATSAPP_COMPANIES", "WHATSAPP_BOT_NUMBER"]) expect(passThrough().has(n)).toBe(true);
+    for (const workflow of ["deploy-dev.yml", "deploy-prod.yml"]) {
+      const owners = envBlocks(workflow).filter((b) => b.names.includes("WHATSAPP_BOT_KEY")).map((b) => b.owner);
+      expect(owners).toEqual([expect.stringMatching(/^Deploy (dev|prod)/)]);
+      expect(jobEnvNames(workflow)).toEqual(expect.arrayContaining(["WHATSAPP_COMPANIES", "WHATSAPP_BOT_NUMBER"]));
+    }
+  });
+
   test("the Google sign-in pair passes through and both workflows set it", () => {
     const allowed = passThrough();
     for (const n of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]) expect(allowed.has(n)).toBe(true);

@@ -563,6 +563,8 @@ describe("what a session made with a code can never do", () => {
     expect(await refusal(byCode.invite.confirmEmail({ inviteId, email: "thief@test.orrn" }))).toMatchObject(refused);
     expect(await refusal(byCode.company.membersAddOperator({ name: "Thief", role: "packer", username: "thief.one", pin: "493817" }))).toMatchObject(refused);
     expect(await refusal(byCode.company.membersSetPin({ membershipId: target!.id, username: "thief.two", pin: "493817" }))).toMatchObject(refused);
+    expect(await refusal(byCode.whatsapp.code({ phone: newPhone() }))).toMatchObject(refused);
+    expect(await refusal(byCode.whatsapp.links.add({ userId: users.packer.id, phone: newPhone() }))).toMatchObject(refused);
     expect(await refusal(byCode.portal.users.grant({ customerId: "none", email: "thief@test.orrn" }))).toMatchObject(refused);
     expect(await refusal(byCode.edge.enroll({ nodeName: "Test node", siteLabel: "Test site" } as never))).toMatchObject(refused);
     expect(await refusal(byCode.die.share.create({ sectionId: "none" }))).toMatchObject(refused);

@@ -262,6 +262,15 @@ if (hermesMissing.length > 0 && hermesMissing.length < 4) {
 }
 
 /**
+ * The WhatsApp bot (design 2026-12-17). Optional: the key and the plant list both set = on for those plants (comma list
+ * of slugs). The key is what the bot sends; the number is the bot's own, shown in Settings.
+ */
+const whatsappBotKey = process.env.WHATSAPP_BOT_KEY?.trim() ?? "";
+const whatsappCompanies = process.env.WHATSAPP_COMPANIES?.trim() ?? "";
+const whatsappBotNumber = process.env.WHATSAPP_BOT_NUMBER?.trim() ?? "";
+console.log(`WhatsApp  -> ${whatsappBotKey && whatsappCompanies ? "configured" : "not configured"}`);
+
+/**
  * Native passkeys (plan 2026-11-18, Task 6). Optional owner values, not secrets:
  * - `ORRN_APPLE_TEAM_ID`: the web build writes `/.well-known/apple-app-site-association` with it, and the
  *   Worker gets it so `auth.methods.native.ios` tells the iPhone app to show its passkey button.
@@ -361,6 +370,9 @@ export const server = await Worker("server", {
     ...(hermesAccessClientSecret ? { HERMES_ACCESS_CLIENT_SECRET: alchemy.secret(hermesAccessClientSecret) } : {}),
     ...(hermesApiKey ? { HERMES_API_KEY: alchemy.secret(hermesApiKey) } : {}),
     ...(buddyCompanies ? { BUDDY_COMPANIES: buddyCompanies } : {}),
+    ...(whatsappBotKey ? { WHATSAPP_BOT_KEY: alchemy.secret(whatsappBotKey) } : {}),
+    ...(whatsappCompanies ? { WHATSAPP_COMPANIES: whatsappCompanies } : {}),
+    ...(whatsappBotNumber ? { WHATSAPP_BOT_NUMBER: whatsappBotNumber } : {}),
     ...(buddyHermesProfile ? { BUDDY_HERMES_PROFILE: buddyHermesProfile } : {}),
     // Native passkeys (see above): absent value = no binding, and that app hides its passkey button.
     ...(appleTeamId ? { ORRN_APPLE_TEAM_ID: appleTeamId } : {}),

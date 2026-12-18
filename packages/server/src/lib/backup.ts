@@ -70,6 +70,11 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "buddy_grant",
   "buddy_call",
   "buddy_draft",
+  // Owner MCP: the grant (a credential) and its call log. A restored plant connects its MCP clients again.
+  "mcp_grant",
+  "mcp_call",
+  // WhatsApp link codes: 10-minute credentials.
+  "whatsapp_link_code",
 ]);
 
 /**

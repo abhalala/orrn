@@ -39,6 +39,7 @@ import { sourceMeta } from "../lib/ingest/merge/provenance";
 import { atomicBatch, mapInChunks, pushChunkedInserts, type OrrnDb, type SqliteBatchItem } from "../lib/atomic";
 import { bundleBlockReason, holdingDispatchCodes } from "../lib/bundleHold";
 import { codesUnderASeries } from "../lib/dieLookup";
+import { cancelVoidedLabels } from "../lib/edge-v1";
 import { assertFirstPiece } from "../lib/qa";
 import { formatBundleSerial, formatGroupCode } from "../lib/bundleSerial";
 import { bundleBandTone, bundleBandTones } from "../lib/bundleBand";
@@ -1733,6 +1734,7 @@ export const bundleRouter = router({
         if (existing.ageingRowId && isPackAbort(e)) throw await ageingDrawRaceRefusal(ctx.db, ctx.companyId, existing.ageingRowId);
         throw e;
       }
+      if (voiding) await cancelVoidedLabels(ctx.db, ctx.companyId, sql`${existing.id}`);
 
       return { success: true };
     }),

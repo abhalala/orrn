@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import type { OrrnDb } from "@orrn/db";
@@ -8,7 +8,7 @@ import { cast } from "@orrn/db/schema/foundry";
 import { bundle, bundleGroup } from "@orrn/db/schema/inventory";
 import { labelTemplate, printLog, printerProfile, printStatuses } from "@orrn/db/schema/printing";
 import type { LabelDocument } from "@orrn/domain";
-import { spoolDeployment } from "@orrn/db/schema/spool";
+import { edgeCommand, spoolDeployment } from "@orrn/db/schema/spool";
 import { unwrapSecret } from "@orrn/crypto";
 import { env } from "@orrn/env/server";
 
@@ -57,6 +57,18 @@ function refuseVoidLabel(row: { serial: string; status: string } | undefined) {
 async function assertBundleNotVoid(db: OrrnDb, companyId: string, bundleId: string | null | undefined) {
   if (!bundleId) return;
   refuseVoidLabel(await db.query.bundle.findFirst({ columns: { serial: true, status: true }, where: and(eq(bundle.id, bundleId), eq(bundle.companyId, companyId)) }));
+}
+
+/** The print computer was asked to cancel one of these jobs and has not refused: their keys may print nothing any more. */
+async function cancelAsked(db: OrrnDb, companyId: string, jobKeys: readonly (string | null)[]): Promise<boolean> {
+  const keys = [...new Set(jobKeys)].filter((k) => k !== null).slice(0, 50);
+  if (keys.length === 0) return false;
+  const asked = await db
+    .select({ id: edgeCommand.id })
+    .from(edgeCommand)
+    .where(and(eq(edgeCommand.companyId, companyId), inArray(edgeCommand.jobKey, keys), eq(edgeCommand.kind, "cancel_job"), ne(edgeCommand.state, "rejected")))
+    .limit(1);
+  return asked.length > 0;
 }
 
 /** Get the active spool deployment for the current company, or throw. */
@@ -670,7 +682,7 @@ export const spoolRouter = router({
       // when the label content differs from what that attempt already sent (another profile, copies, a
       // changed sales order on the label): the spool would refuse that key as a conflict. Anything else
       // (a transport retry, a second tap, a reprint whose first try never reached the spool) reuses the
-      // latest attempt, hence the key.
+      // latest attempt, hence the key. A cancelled attempt is never reused.
       const labelVersion = template.version;
       const isEdgeV1Node = deployment.installId !== null;
       const payloadHash = await labelPayloadHash({
@@ -689,12 +701,15 @@ export const spoolRouter = router({
       let attempt = 1;
       if (latest) {
         const rows = await ctx.db
-          .select({ spoolJobId: printLog.spoolJobId, payloadHash: printLog.payloadHash })
+          .select({ spoolJobId: printLog.spoolJobId, payloadHash: printLog.payloadHash, status: printLog.status, jobKey: printLog.jobKey })
           .from(printLog)
           .where(and(scope, eq(printLog.attempt, latest.attempt)));
         const went = rows.some((r) => r.spoolJobId != null);
         const changed = rows.some((r) => r.payloadHash != null && r.payloadHash !== payloadHash);
-        attempt = (input.reprint && went) || changed ? latest.attempt + 1 : latest.attempt;
+        // A cancelled label never prints under its old key: the print computer answers that key with the
+        // cancelled job. So a bundle restored after its void (or a label cancelled by hand) gets a new one.
+        const stopped = rows.some((r) => r.status === "cancelled") || (await cancelAsked(ctx.db, ctx.companyId!, rows.map((r) => r.jobKey)));
+        attempt = (input.reprint && went) || changed || stopped ? latest.attempt + 1 : latest.attempt;
       }
       const codes = await bundleCodes(ctx.db, ctx.companyId!, [bundleRow]);
       const jobKey = spoolJobKey(codes.get(bundleRow.id)!, labelVersion, attempt);
